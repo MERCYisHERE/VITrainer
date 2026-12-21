@@ -1,0 +1,2863 @@
+{
+  "schema": "vise.re_explosions_radio_weapons.v1",
+  "license": "MIT",
+  "binary": {
+    "filename": "game_scarlett_master.exe",
+    "build": "1.0.2.1",
+    "platform": "Xbox Series (Scarlett)",
+    "image_base": "0x140000000",
+    "size_of_image": "0x0B06D000",
+    "time_date_stamp": "0x6AF783D4"
+  },
+  "explosions": {
+    "enum_name": "eExplosionTag",
+    "par_enum_data_rva": "0x06DED4F0",
+    "par_enum_values_rva": "0x061FA8F0",
+    "lower_hash_table_rva": "0x061FC9D0",
+    "tag_to_hash_fn_rva": "0x01B3D750",
+    "c_explosion_args_ctor_rva": "0x01C58060",
+    "c_explosion_manager_add_rva": "0x01C581A0",
+    "valid_id_range": [
+      -1,
+      67
+    ],
+    "total_entries": 69,
+    "dual_hash_verified_count": 59,
+    "hash_only_count": 10,
+    "bounds_check_proof": "lea eax, [rcx + 1]; cmp eax, 0x44; ja return_false (at 0x03C2BDD4, 0x03C2BD14, 0x03C2BCB4, 0x01B3D750)",
+    "gtav_migration_warning": "GTA VI 1.0.2.1 forked eExplosionTag from RDR2 and renumbered nearly every tag after EXP_TAG_GRENADE (0). EXP_TAG_STICKYBOMB=1, EXP_TAG_MOLOTOV=2, EXP_TAG_ROCKET=38 (NOT 4!), EXP_TAG_SMOKEGRENADE=13 (NOT 20!). FIRE::ADD_EXPLOSION takes a packed 16-byte Vector3 (7 cells = 0x38B), NOT 3 separate float cells.",
+    "tags": [
+      {
+        "id": -1,
+        "name": "EXP_TAG_DONTCARE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xE3433327",
+        "joaat32_case_sensitive": "0xD3D74313",
+        "par_enum_entry_rva": "0x061FA8F0",
+        "lower_hash_entry_rva": "0x061FC9D0"
+      },
+      {
+        "id": 0,
+        "name": "EXP_TAG_GRENADE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x8A81EE87",
+        "joaat32_case_sensitive": "0x13DC33EC",
+        "par_enum_entry_rva": "0x061FA8FC",
+        "lower_hash_entry_rva": "0x061FC9D4"
+      },
+      {
+        "id": 1,
+        "name": "EXP_TAG_STICKYBOMB",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x00776EE2",
+        "joaat32_case_sensitive": "0xF0F69706",
+        "par_enum_entry_rva": "0x061FA908",
+        "lower_hash_entry_rva": "0x061FC9D8"
+      },
+      {
+        "id": 2,
+        "name": "EXP_TAG_MOLOTOV",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xF06FF2EA",
+        "joaat32_case_sensitive": "0x0B578639",
+        "par_enum_entry_rva": "0x061FA914",
+        "lower_hash_entry_rva": "0x061FC9DC"
+      },
+      {
+        "id": 3,
+        "name": "EXP_TAG_MOLOTOV_VOLATILE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x2EC815C6",
+        "joaat32_case_sensitive": "0x237AD6D1",
+        "par_enum_entry_rva": "0x061FA920",
+        "lower_hash_entry_rva": "0x061FC9E0"
+      },
+      {
+        "id": 4,
+        "name": "EXP_TAG_HI_OCTANE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x06A02001",
+        "joaat32_case_sensitive": "0xA457C2C3",
+        "par_enum_entry_rva": "0x061FA92C",
+        "lower_hash_entry_rva": "0x061FC9E4"
+      },
+      {
+        "id": 5,
+        "name": "EXP_TAG_CAR",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x873EFA90",
+        "joaat32_case_sensitive": "0xC032807F",
+        "par_enum_entry_rva": "0x061FA938",
+        "lower_hash_entry_rva": "0x061FC9E8"
+      },
+      {
+        "id": 6,
+        "name": "EXP_TAG_PLANE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x1EFAECAF",
+        "joaat32_case_sensitive": "0xEEB11903",
+        "par_enum_entry_rva": "0x061FA944",
+        "lower_hash_entry_rva": "0x061FC9EC"
+      },
+      {
+        "id": 7,
+        "name": "EXP_TAG_PETROL_PUMP",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xF9C8CA18",
+        "joaat32_case_sensitive": "0x9CCE071A",
+        "par_enum_entry_rva": "0x061FA950",
+        "lower_hash_entry_rva": "0x061FC9F0"
+      },
+      {
+        "id": 8,
+        "name": "EXP_TAG_DIR_STEAM",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xA1DCCBA6",
+        "joaat32_case_sensitive": "0x82BD573A",
+        "par_enum_entry_rva": "0x061FA95C",
+        "lower_hash_entry_rva": "0x061FC9F4"
+      },
+      {
+        "id": 9,
+        "name": "EXP_TAG_DIR_FLAME",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x68AB5E33",
+        "joaat32_case_sensitive": "0x05AA20BF",
+        "par_enum_entry_rva": "0x061FA968",
+        "lower_hash_entry_rva": "0x061FC9F8"
+      },
+      {
+        "id": 10,
+        "name": "EXP_TAG_DIR_WATER_HYDRANT",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x1FD48F6A",
+        "joaat32_case_sensitive": "0x391F09A0",
+        "par_enum_entry_rva": "0x061FA974",
+        "lower_hash_entry_rva": "0x061FC9FC"
+      },
+      {
+        "id": 11,
+        "name": "EXP_TAG_BOAT",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x78C99422",
+        "joaat32_case_sensitive": "0x18E5B027",
+        "par_enum_entry_rva": "0x061FA980",
+        "lower_hash_entry_rva": "0x061FCA00"
+      },
+      {
+        "id": 12,
+        "name": "EXP_TAG_BULLET",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xC10B20E5",
+        "joaat32_case_sensitive": "0xFAFFC1FB",
+        "par_enum_entry_rva": "0x061FA98C",
+        "lower_hash_entry_rva": "0x061FCA04"
+      },
+      {
+        "id": 13,
+        "name": "EXP_TAG_SMOKEGRENADE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xF910656E",
+        "joaat32_case_sensitive": "0x451CADB6",
+        "par_enum_entry_rva": "0x061FA998",
+        "lower_hash_entry_rva": "0x061FCA08"
+      },
+      {
+        "id": 14,
+        "name": "EXP_TAG_BZGAS",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x69BBC23A",
+        "joaat32_case_sensitive": "0x7AA9D62E",
+        "par_enum_entry_rva": "0x061FA9A4",
+        "lower_hash_entry_rva": "0x061FCA0C"
+      },
+      {
+        "id": 15,
+        "name": "EXP_TAG_GAS_CANISTER",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xC946D0BE",
+        "joaat32_case_sensitive": "0xEC9102E1",
+        "par_enum_entry_rva": "0x061FA9B0",
+        "lower_hash_entry_rva": "0x061FCA10"
+      },
+      {
+        "id": 16,
+        "name": "EXP_TAG_EXTINGUISHER",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x9D23C3A1",
+        "joaat32_case_sensitive": "0xEC985201",
+        "par_enum_entry_rva": "0x061FA9BC",
+        "lower_hash_entry_rva": "0x061FCA14"
+      },
+      {
+        "id": 17,
+        "name": "EXP_TAG_TRAIN",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x6DC5550C",
+        "joaat32_case_sensitive": "0xA4971D91",
+        "par_enum_entry_rva": "0x061FA9C8",
+        "lower_hash_entry_rva": "0x061FCA18"
+      },
+      {
+        "id": 18,
+        "name": "EXP_TAG_DIR_FLAME_EXPLODE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xFFE56FF4",
+        "joaat32_case_sensitive": "0xC1BB7242",
+        "par_enum_entry_rva": "0x061FA9D4",
+        "lower_hash_entry_rva": "0x061FCA1C"
+      },
+      {
+        "id": 19,
+        "name": "EXP_TAG_VEHICLE_BULLET",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x64DB13C9",
+        "joaat32_case_sensitive": "0x757DBF78",
+        "par_enum_entry_rva": "0x061FA9E0",
+        "lower_hash_entry_rva": "0x061FCA20"
+      },
+      {
+        "id": 20,
+        "name": "EXP_TAG_BIRD_CRAP",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x9659A344",
+        "joaat32_case_sensitive": "0xC72B5AC2",
+        "par_enum_entry_rva": "0x061FA9EC",
+        "lower_hash_entry_rva": "0x061FCA24"
+      },
+      {
+        "id": 21,
+        "name": "EXP_TAG_FIREWORK",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x41479092",
+        "joaat32_case_sensitive": "0x6A4FC63B",
+        "par_enum_entry_rva": "0x061FA9F8",
+        "lower_hash_entry_rva": "0x061FCA28"
+      },
+      {
+        "id": 22,
+        "name": "EXP_TAG_TORPEDO",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x9B90DFE7",
+        "joaat32_case_sensitive": "0x86A27D05",
+        "par_enum_entry_rva": "0x061FAA04",
+        "lower_hash_entry_rva": "0x061FCA2C"
+      },
+      {
+        "id": 23,
+        "name": "EXP_TAG_TORPEDO_UNDERWATER",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x4E2AE8C4",
+        "joaat32_case_sensitive": "0x69249A54",
+        "par_enum_entry_rva": "0x061FAA10",
+        "lower_hash_entry_rva": "0x061FCA30"
+      },
+      {
+        "id": 24,
+        "name": "EXP_TAG_LANTERN",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x46C9117F",
+        "joaat32_case_sensitive": "0x1CED662C",
+        "par_enum_entry_rva": "0x061FAA1C",
+        "lower_hash_entry_rva": "0x061FCA34"
+      },
+      {
+        "id": 25,
+        "name": "EXP_TAG_DYNAMITE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x1A5C656F",
+        "joaat32_case_sensitive": "0xCD997887",
+        "par_enum_entry_rva": "0x061FAA28",
+        "lower_hash_entry_rva": "0x061FCA38"
+      },
+      {
+        "id": 26,
+        "name": "EXP_TAG_DYNAMITESTACK",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x5D8C4E64",
+        "joaat32_case_sensitive": "0x6135BCBC",
+        "par_enum_entry_rva": "0x061FAA34",
+        "lower_hash_entry_rva": "0x061FCA3C"
+      },
+      {
+        "id": 27,
+        "name": "EXP_TAG_DYNAMITE_VOLATILE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xF07232C4",
+        "joaat32_case_sensitive": "0x7C2E0CA8",
+        "par_enum_entry_rva": "0x061FAA40",
+        "lower_hash_entry_rva": "0x061FCA40"
+      },
+      {
+        "id": 28,
+        "name": "EXP_TAG_AIR_TANK",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x2E39481A",
+        "joaat32_case_sensitive": "0xC3BC304A",
+        "par_enum_entry_rva": "0x061FAA4C",
+        "lower_hash_entry_rva": "0x061FCA44"
+      },
+      {
+        "id": 29,
+        "name": "EXP_TAG_PLACED_DYNAMITE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x005FD230",
+        "joaat32_case_sensitive": "0x8EEA5F84",
+        "par_enum_entry_rva": "0x061FAA58",
+        "lower_hash_entry_rva": "0x061FCA48"
+      },
+      {
+        "id": 30,
+        "name": "EXP_TAG_FIRE_ARROW",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xFA6679A9",
+        "joaat32_case_sensitive": "0x97149C4E",
+        "par_enum_entry_rva": "0x061FAA64",
+        "lower_hash_entry_rva": "0x061FCA4C"
+      },
+      {
+        "id": 31,
+        "name": "EXP_TAG_DYNAMITE_ARROW",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x5C71F1DB",
+        "joaat32_case_sensitive": "0x76A0F58C",
+        "par_enum_entry_rva": "0x061FAA70",
+        "lower_hash_entry_rva": "0x061FCA50"
+      },
+      {
+        "id": 32,
+        "name": "EXP_TAG_PHOSPHOROUS_BULLET",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xEC8B6636",
+        "joaat32_case_sensitive": "0x76F8F7EC",
+        "par_enum_entry_rva": "0x061FAA7C",
+        "lower_hash_entry_rva": "0x061FCA54"
+      },
+      {
+        "id": 33,
+        "name": "EXP_TAG_LIGHTNING_STRIKE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xA17FF181",
+        "joaat32_case_sensitive": "0x9B8FFD7A",
+        "par_enum_entry_rva": "0x061FAA88",
+        "lower_hash_entry_rva": "0x061FCA58"
+      },
+      {
+        "id": 34,
+        "name": "EXP_TAG_TRACKING_ARROW",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x35515F33",
+        "joaat32_case_sensitive": "0x50225055",
+        "par_enum_entry_rva": "0x061FAA94",
+        "lower_hash_entry_rva": "0x061FCA5C"
+      },
+      {
+        "id": 35,
+        "name": "EXP_TAG_MOTORBIKE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x152179D4",
+        "joaat32_case_sensitive": "0x6084AD35",
+        "par_enum_entry_rva": "0x061FAAA0",
+        "lower_hash_entry_rva": "0x061FCA60"
+      },
+      {
+        "id": 36,
+        "name": "EXP_TAG_DIR_GAS_CANISTER",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xD26A85F8",
+        "joaat32_case_sensitive": "0x346ECC21",
+        "par_enum_entry_rva": "0x061FAAAC",
+        "lower_hash_entry_rva": "0x061FCA64"
+      },
+      {
+        "id": 37,
+        "name": "EXP_TAG_FLARE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x5E2703F4",
+        "joaat32_case_sensitive": "0x477DBDA0",
+        "par_enum_entry_rva": "0x061FAAB8",
+        "lower_hash_entry_rva": "0x061FCA68"
+      },
+      {
+        "id": 38,
+        "name": "EXP_TAG_ROCKET",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x6E26E617",
+        "joaat32_case_sensitive": "0x98D5FD8F",
+        "par_enum_entry_rva": "0x061FAAC4",
+        "lower_hash_entry_rva": "0x061FCA6C"
+      },
+      {
+        "id": 39,
+        "name": "EXP_TAG_TANKER",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x2FA09A72",
+        "joaat32_case_sensitive": "0x4F9AE76B",
+        "par_enum_entry_rva": "0x061FAAD0",
+        "lower_hash_entry_rva": "0x061FCA70"
+      },
+      {
+        "id": 40,
+        "name": "EXP_TAG_TANK_SHELL",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x019B810D",
+        "joaat32_case_sensitive": "0x57FF5A9D",
+        "par_enum_entry_rva": "0x061FAADC",
+        "lower_hash_entry_rva": "0x061FCA74"
+      },
+      {
+        "id": 41,
+        "name": "EXP_TAG_GAS_CANISTER_SMALL",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x778212F4",
+        "joaat32_case_sensitive": "0xF97843DB",
+        "par_enum_entry_rva": "0x061FAAE8",
+        "lower_hash_entry_rva": "0x061FCA78"
+      },
+      {
+        "id": 42,
+        "name": "EXP_TAG_GAS_CANISTER_MEDIUM",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xB01363D5",
+        "joaat32_case_sensitive": "0xC2814CB7",
+        "par_enum_entry_rva": "0x061FAAF4",
+        "lower_hash_entry_rva": "0x061FCA7C"
+      },
+      {
+        "id": 43,
+        "name": "EXP_TAG_GAS_CANISTER_LARGE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x4447B630",
+        "joaat32_case_sensitive": "0x180963D0",
+        "par_enum_entry_rva": "0x061FAB00",
+        "lower_hash_entry_rva": "0x061FCA80"
+      },
+      {
+        "id": 44,
+        "name": "EXP_TAG_PETROL_CAN",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x9B8A5FF0",
+        "joaat32_case_sensitive": "0x1779E5DB",
+        "par_enum_entry_rva": "0x061FAB0C",
+        "lower_hash_entry_rva": "0x061FCA84"
+      },
+      {
+        "id": 45,
+        "name": "EXP_TAG_TRUCK",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x38C51930",
+        "joaat32_case_sensitive": "0xAA609650",
+        "par_enum_entry_rva": "0x061FAB18",
+        "lower_hash_entry_rva": "0x061FCA88"
+      },
+      {
+        "id": 46,
+        "name": "EXP_TAG_EXTINGUISHER_FOAM",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x8D3DF560",
+        "joaat32_case_sensitive": "0x65B7AAD8",
+        "par_enum_entry_rva": "0x061FAB24",
+        "lower_hash_entry_rva": "0x061FCA8C"
+      },
+      {
+        "id": 47,
+        "name": "EXP_TAG_EXTINGUISHER_POWDER",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x8B3FEF78",
+        "joaat32_case_sensitive": "0x5F4132F1",
+        "par_enum_entry_rva": "0x061FAB30",
+        "lower_hash_entry_rva": "0x061FCA90"
+      },
+      {
+        "id": 48,
+        "name": "EXP_TAG_EXTINGUISHER_WATER",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xD5C6D499",
+        "joaat32_case_sensitive": "0xD1C0C6D6",
+        "par_enum_entry_rva": "0x061FAB3C",
+        "lower_hash_entry_rva": "0x061FCA94"
+      },
+      {
+        "id": 49,
+        "name": null,
+        "status": "BINARY_HASH_ONLY",
+        "joaat32_lower": "0x1A829392",
+        "joaat32_case_sensitive": "0x475AD1C1",
+        "par_enum_entry_rva": "0x061FAB48",
+        "lower_hash_entry_rva": "0x061FCA98"
+      },
+      {
+        "id": 50,
+        "name": null,
+        "status": "BINARY_HASH_ONLY",
+        "joaat32_lower": "0xB1ACF251",
+        "joaat32_case_sensitive": "0xB63E4B51",
+        "par_enum_entry_rva": "0x061FAB54",
+        "lower_hash_entry_rva": "0x061FCA9C"
+      },
+      {
+        "id": 51,
+        "name": null,
+        "status": "BINARY_HASH_ONLY",
+        "joaat32_lower": "0xFB5ADD8A",
+        "joaat32_case_sensitive": "0x3A7CFE47",
+        "par_enum_entry_rva": "0x061FAB60",
+        "lower_hash_entry_rva": "0x061FCAA0"
+      },
+      {
+        "id": 52,
+        "name": "EXP_TAG_DIR_AIR",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x1C21D624",
+        "joaat32_case_sensitive": "0x62F7B621",
+        "par_enum_entry_rva": "0x061FAB6C",
+        "lower_hash_entry_rva": "0x061FCAA4"
+      },
+      {
+        "id": 53,
+        "name": "EXP_TAG_FLASHBANG",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x58399629",
+        "joaat32_case_sensitive": "0x1A2E46BF",
+        "par_enum_entry_rva": "0x061FAB78",
+        "lower_hash_entry_rva": "0x061FCAA8"
+      },
+      {
+        "id": 54,
+        "name": "EXP_TAG_PROXIMITY_MINE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x80BB0799",
+        "joaat32_case_sensitive": "0x6A47E497",
+        "par_enum_entry_rva": "0x061FAB84",
+        "lower_hash_entry_rva": "0x061FCAAC"
+      },
+      {
+        "id": 55,
+        "name": "EXP_TAG_GAS_BARREL",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x229EEB43",
+        "joaat32_case_sensitive": "0x2F842C20",
+        "par_enum_entry_rva": "0x061FAB90",
+        "lower_hash_entry_rva": "0x061FCAB0"
+      },
+      {
+        "id": 56,
+        "name": "EXP_TAG_HELI",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x3E28884E",
+        "joaat32_case_sensitive": "0x632E41DD",
+        "par_enum_entry_rva": "0x061FAB9C",
+        "lower_hash_entry_rva": "0x061FCAB4"
+      },
+      {
+        "id": 57,
+        "name": "EXP_TAG_CAR_ENGINE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x0087AC29",
+        "joaat32_case_sensitive": "0x9404087A",
+        "par_enum_entry_rva": "0x061FABA8",
+        "lower_hash_entry_rva": "0x061FCAB8"
+      },
+      {
+        "id": 58,
+        "name": "EXP_TAG_BREACHING_CHARGE",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x92C7F1EB",
+        "joaat32_case_sensitive": "0x9068E8A8",
+        "par_enum_entry_rva": "0x061FABB4",
+        "lower_hash_entry_rva": "0x061FCABC"
+      },
+      {
+        "id": 59,
+        "name": null,
+        "status": "BINARY_HASH_ONLY",
+        "joaat32_lower": "0x6D53FDCB",
+        "joaat32_case_sensitive": "0x23D52DD2",
+        "par_enum_entry_rva": "0x061FABC0",
+        "lower_hash_entry_rva": "0x061FCAC0"
+      },
+      {
+        "id": 60,
+        "name": null,
+        "status": "BINARY_HASH_ONLY",
+        "joaat32_lower": "0x8ED6D1B6",
+        "joaat32_case_sensitive": "0x2941D592",
+        "par_enum_entry_rva": "0x061FABCC",
+        "lower_hash_entry_rva": "0x061FCAC4"
+      },
+      {
+        "id": 61,
+        "name": "EXP_TAG_CAR_ELECTRIC",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0xAE4BC719",
+        "joaat32_case_sensitive": "0xB8B9F601",
+        "par_enum_entry_rva": "0x061FABD8",
+        "lower_hash_entry_rva": "0x061FCAC8"
+      },
+      {
+        "id": 62,
+        "name": null,
+        "status": "BINARY_HASH_ONLY",
+        "joaat32_lower": "0x0FBE62EC",
+        "joaat32_case_sensitive": "0xD3DAA86D",
+        "par_enum_entry_rva": "0x061FABE4",
+        "lower_hash_entry_rva": "0x061FCACC"
+      },
+      {
+        "id": 63,
+        "name": "EXP_TAG_DIR_WATER_HYDRANT_LOW",
+        "status": "DUAL_HASH_VERIFIED",
+        "joaat32_lower": "0x9112497A",
+        "joaat32_case_sensitive": "0xA844C0E2",
+        "par_enum_entry_rva": "0x061FABF0",
+        "lower_hash_entry_rva": "0x061FCAD0"
+      },
+      {
+        "id": 64,
+        "name": null,
+        "status": "BINARY_HASH_ONLY",
+        "joaat32_lower": "0xB0FB6EC3",
+        "joaat32_case_sensitive": "0x0AC8A943",
+        "par_enum_entry_rva": "0x061FABFC",
+        "lower_hash_entry_rva": "0x061FCAD4"
+      },
+      {
+        "id": 65,
+        "name": null,
+        "status": "BINARY_HASH_ONLY",
+        "joaat32_lower": "0x3FB25D92",
+        "joaat32_case_sensitive": "0x9501B90A",
+        "par_enum_entry_rva": "0x061FAC08",
+        "lower_hash_entry_rva": "0x061FCAD8"
+      },
+      {
+        "id": 66,
+        "name": null,
+        "status": "BINARY_HASH_ONLY",
+        "joaat32_lower": "0x6BCCCE1F",
+        "joaat32_case_sensitive": "0xD14700A6",
+        "par_enum_entry_rva": "0x061FAC14",
+        "lower_hash_entry_rva": "0x061FCADC"
+      },
+      {
+        "id": 67,
+        "name": null,
+        "status": "BINARY_HASH_ONLY",
+        "joaat32_lower": "0xE5C71B54",
+        "joaat32_case_sensitive": "0x77B301F8",
+        "par_enum_entry_rva": "0x061FAC20",
+        "lower_hash_entry_rva": "0x061FCAE0"
+      }
+    ],
+    "natives": [
+      {
+        "name": "FIRE::ADD_EXPLOSION",
+        "hash": "0x6256DACF8290A709",
+        "stub_rva": "0x03C04930",
+        "impl_rva": "0x0593BE00",
+        "cells": "7 cells (0x38B): +0x00 Vector3 pos (packed 16B: f32 x,y,z,pad), +0x10 i32 explosionTag (-1..67), +0x18 f32 damageScale, +0x20 BOOL isAudible, +0x28 BOOL isInvisible, +0x30 f32 cameraShake",
+        "return": "void",
+        "notes": "CRITICAL ABI CHANGE vs GTA V: Vector3 is packed 16B (2 cells), NOT 3 separate float cells (no 9th noDamage arg). Calls CExplosionArgs ctor (0x01C58060) and CExplosionManager::AddExplosion (0x01C581A0). Special-cases tag == 0xD (EXP_TAG_SMOKEGRENADE) at 0x0593BE6A."
+      },
+      {
+        "name": "FIRE::ADD_EXPLOSION_WITH_USER_VFX",
+        "hash": "0xC5985661AC45DA60",
+        "stub_rva": "0x03C048A0",
+        "impl_rva": "0x03C388D0",
+        "cells": "8 cells (0x40B): +0x00 Vector3 pos (packed 16B), +0x10 i32 explosionTag (-1..67), +0x18 u32 explosionFxHash, +0x20 f32 damageScale, +0x28 BOOL isAudible, +0x30 BOOL isInvisible, +0x38 f32 cameraShake",
+        "return": "void",
+        "notes": "Packed 16B Vector3; overrides VFX with 32-bit JOAAT explosionFxHash."
+      },
+      {
+        "name": "FIRE::ADD_OWNED_EXPLOSION",
+        "hash": "0x9B2B2FE927B56E85",
+        "stub_rva": "0x03C04BB0",
+        "impl_rva": "0x03C38540",
+        "cells": "9 cells (0x48B): +0x00 Entity/Ped owner (16B handle), +0x10 Vector3 pos (packed 16B), +0x20 i32 explosionTag (-1..67), +0x28 f32 damageScale, +0x30 BOOL isAudible, +0x38 BOOL isInvisible, +0x40 f32 cameraShake",
+        "return": "void",
+        "notes": "16B GTA VI Entity handle + 16B packed Vector3; sets owner via 0x05302DC0 before CExplosionManager::AddExplosion (0x01C581A0)."
+      },
+      {
+        "name": "FIRE::IS_EXPLOSION_ACTIVE_IN_AREA",
+        "hash": "0x4005500F26917D51",
+        "stub_rva": "0x03C0E890",
+        "impl_rva": "0x03C2BDD0",
+        "cells": "5 cells (0x28B): +0x00 i32 explosionTag (-1..67), +0x08 Vector3 min (packed 16B), +0x18 Vector3 max (packed 16B)",
+        "return": "BOOL",
+        "notes": "Bounds-checks (u32)(explosionTag + 1) <= 0x44 (tag in [-1, 67]); passes activeOnly=false to 0x03C2BD50."
+      },
+      {
+        "name": "FIRE::IS_EXPLOSION_IN_AREA",
+        "hash": "0xEC5DA52C7C6E45BC",
+        "stub_rva": "0x03C0E900",
+        "impl_rva": "0x03C2BD10",
+        "cells": "5 cells (0x28B): +0x00 i32 explosionTag (-1..67), +0x08 Vector3 min (packed 16B), +0x18 Vector3 max (packed 16B)",
+        "return": "BOOL",
+        "notes": "Bounds-checks (u32)(explosionTag + 1) <= 0x44 (tag in [-1, 67]); passes flag=true to 0x03C2BD50."
+      },
+      {
+        "name": "FIRE::IS_EXPLOSION_IN_SPHERE",
+        "hash": "0x27D3446F29D227B9",
+        "stub_rva": "0x03C0E9D0",
+        "impl_rva": "0x03C2BCB0",
+        "cells": "4 cells (0x20B): +0x00 i32 explosionTag (-1..67), +0x08 Vector3 center (packed 16B), +0x18 f32 radius",
+        "return": "BOOL",
+        "notes": "Bounds-checks (u32)(explosionTag + 1) <= 0x44 (tag in [-1, 67]); forwards to 0x025499C0."
+      },
+      {
+        "name": "FIRE::_IS_EXPLOSION_IN_SCRIPT_AREA",
+        "hash": "0x49C2A82A199DB28E",
+        "stub_rva": "0x03C0E970",
+        "impl_rva": "0x03C2BCE0",
+        "cells": "2 cells (0x10B): +0x00 i32 explosionTag, +0x08 i32 scriptAreaHandle",
+        "return": "BOOL",
+        "notes": "Resolves script area via 0x04F1F810 and checks explosions via 0x02549B80."
+      },
+      {
+        "name": "FIRE::_IS_EXPLOSION_IN_VOLUME",
+        "hash": "0x3036EF851DB7DD5B",
+        "stub_rva": "0x03C0EA40",
+        "impl_rva": "0x03C2BC80",
+        "cells": "2 cells (0x10B): +0x00 i32 explosionTag, +0x08 i32 volumeHandle",
+        "return": "BOOL",
+        "notes": "Resolves volume via 0x015A98F0 and checks explosions via 0x02549AB0."
+      }
+    ]
+  },
+  "radio": {
+    "architecture_summary": "GTA VI 1.0.2.1 removes classic GTA V string-based radio natives (SET_VEH_RADIO_STATION, SET_RADIO_TO_STATION_NAME, GET_PLAYER_RADIO_STATION_NAME, SET_MOBILE_RADIO_ENABLED_DURING_GAMEPLAY). Radio stations are data-driven Audio GameObjects loaded by audRadioAudioEntity::Init (0x01DFF060) via format string 'RADIO_STATIONS_%02u' (0x0677972C, i=1..16, type 0x0E) referencing RadioStationSettings objects (type 0x36, m_NameHash at +0x08). Every radio native accepts/returns 32-bit lowercase JOAAT hashes (u32), not C-strings.",
+    "globals_and_constants": {
+      "audRadioAudioEntity_ptr_rva": "0x0AB5CDF8",
+      "audRadioAudioEntity_init_rva": "0x01DFF060",
+      "audio_metadata_lookup_fn_rva": "0x04E7E0F0",
+      "radio_station_list_type_id": "0x0E",
+      "radio_station_settings_type_id": "0x36",
+      "radio_config_object_type_id": "0x16",
+      "radio_config_object_hash": "0xE782A79E",
+      "radio_stations_format_string_rva": "0x0677972C",
+      "radio_stations_format_string": "RADIO_STATIONS_%02u",
+      "radio_stations_list_range": [
+        1,
+        16
+      ],
+      "radio_speech_format_string_rva": "0x06785361",
+      "radio_speech_format_string": "RADIO_SPEECH_%d",
+      "off_string_rva": "0x0678790E",
+      "off_string": "OFF",
+      "off_joaat32": "0x077E9145",
+      "skip_radio_forward_seconds_rva": "0x06184B70",
+      "skip_radio_forward_seconds": 300.0,
+      "default_genre_unspecified_hash": "0x52286504",
+      "default_genre_off_hash": "0x14AEB456",
+      "init_defaults_ymm_rva": "0x0615BBC0"
+    },
+    "binary_verified_station_identifiers": [
+      {
+        "name": "OFF",
+        "joaat32_lower": "0x077E9145",
+        "proof": ".rdata:0x0678790E 'OFF' hashed at 0x04C07DFA (GET_RADIO_STATION_NAME_impl) + 8 verified .text immediates (e.g., 0x00055C13: mov edx, 0x77e9145)"
+      },
+      {
+        "name": "RADIO_STATIONS_01..RADIO_STATIONS_16",
+        "joaat32_lower": "0x14DA885C..0x93108612",
+        "proof": ".rdata:0x0677972C 'RADIO_STATIONS_%02u' formatted in loop i=1..16 inside audRadioAudioEntity::Init (0x01DFF12E..0x01DFF1F7) to load RadioStationList (type 0x0E) GameObjects from external audio .dat151 packs; zero individual RADIO_01.. station names are hardcoded inside the stripped master executable."
+      }
+    ],
+    "runtime_enumeration_recipe": "Call AUDIO::GET_NUM_UNLOCKED_RADIO_STATIONS() (0xAF1FE2180E9DF134), then loop i = 0..N-1 calling AUDIO::GET_RADIO_STATION_NAME(i) (0xFB9357464D7135EA) to retrieve every active u32 JOAAT32 station hash, and pass that hash to AUDIO::_CHANGE_ENTITY_RADIO_STATION(veh, stationHash, true, false) (0xBB4785FF35F169D8).",
+    "radio_genre_enum": {
+      "enum_name": "RadioGenre",
+      "par_enum_data_rva": "0x06D9E440",
+      "values_table_rva": "0x061D8A10",
+      "name_hash_cs": "0xBF2FA113",
+      "total_entries": 79,
+      "dual_hash_verified_count": 51,
+      "hash_only_count": 28,
+      "entries": [
+        {
+          "index": 0,
+          "name": "Radio_Genre_All",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x73BBEA9C",
+          "joaat32_case_sensitive": "0x2B65838D",
+          "par_enum_entry_rva": "0x061D8A10"
+        },
+        {
+          "index": 1,
+          "name": "Radio_Genre_Off",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x14AEB456",
+          "joaat32_case_sensitive": "0x12D21258",
+          "par_enum_entry_rva": "0x061D8A1C"
+        },
+        {
+          "index": 2,
+          "name": "Radio_Genre_Unspecified",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x52286504",
+          "joaat32_case_sensitive": "0x7C1817CF",
+          "par_enum_entry_rva": "0x061D8A28"
+        },
+        {
+          "index": 3,
+          "name": "Radio_Genre_African",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xF7B02389",
+          "joaat32_case_sensitive": "0x1A98C5ED",
+          "par_enum_entry_rva": "0x061D8A34"
+        },
+        {
+          "index": 4,
+          "name": "Radio_Genre_African_Dance",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xA635C48A",
+          "joaat32_case_sensitive": "0x21724619",
+          "par_enum_entry_rva": "0x061D8A40"
+        },
+        {
+          "index": 5,
+          "name": "Radio_Genre_African_Jazz",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x0C79A4AE",
+          "joaat32_case_sensitive": "0x447538D6",
+          "par_enum_entry_rva": "0x061D8A4C"
+        },
+        {
+          "index": 6,
+          "name": "Radio_Genre_African_Pop",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xD3F0A8A0",
+          "joaat32_case_sensitive": "0x3DCF6515",
+          "par_enum_entry_rva": "0x061D8A58"
+        },
+        {
+          "index": 7,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0xD2EBA728",
+          "joaat32_case_sensitive": "0x76F7B281",
+          "par_enum_entry_rva": "0x061D8A64"
+        },
+        {
+          "index": 8,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0xDC34647B",
+          "joaat32_case_sensitive": "0xC305EA1D",
+          "par_enum_entry_rva": "0x061D8A70"
+        },
+        {
+          "index": 9,
+          "name": "Radio_Genre_Classical",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xCAEEAEBF",
+          "joaat32_case_sensitive": "0x30BCD62D",
+          "par_enum_entry_rva": "0x061D8A7C"
+        },
+        {
+          "index": 10,
+          "name": "Radio_Genre_Country",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x2D0C4EB1",
+          "joaat32_case_sensitive": "0x13991B55",
+          "par_enum_entry_rva": "0x061D8A88"
+        },
+        {
+          "index": 11,
+          "name": "Radio_Genre_Country_Classic",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xC43774D7",
+          "joaat32_case_sensitive": "0x69D4DAD5",
+          "par_enum_entry_rva": "0x061D8A94"
+        },
+        {
+          "index": 12,
+          "name": "Radio_Genre_Country_Modern",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xAE6E2C34",
+          "joaat32_case_sensitive": "0xEC98A25B",
+          "par_enum_entry_rva": "0x061D8AA0"
+        },
+        {
+          "index": 13,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0x0A4E655F",
+          "joaat32_case_sensitive": "0xBA97AC67",
+          "par_enum_entry_rva": "0x061D8AAC"
+        },
+        {
+          "index": 14,
+          "name": "Radio_Genre_Club_Dance",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x4C2174B5",
+          "joaat32_case_sensitive": "0xE5872686",
+          "par_enum_entry_rva": "0x061D8AB8"
+        },
+        {
+          "index": 15,
+          "name": "Radio_Genre_Club_Edm",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x623F38ED",
+          "joaat32_case_sensitive": "0x400C927B",
+          "par_enum_entry_rva": "0x061D8AC4"
+        },
+        {
+          "index": 16,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0xA3626275",
+          "joaat32_case_sensitive": "0x27B3772F",
+          "par_enum_entry_rva": "0x061D8AD0"
+        },
+        {
+          "index": 17,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0xA5DD9468",
+          "joaat32_case_sensitive": "0xC34541C1",
+          "par_enum_entry_rva": "0x061D8ADC"
+        },
+        {
+          "index": 18,
+          "name": "Radio_Genre_Club_House",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x9F2C4DEA",
+          "joaat32_case_sensitive": "0xA1ECE58E",
+          "par_enum_entry_rva": "0x061D8AE8"
+        },
+        {
+          "index": 19,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0xC845D7DC",
+          "joaat32_case_sensitive": "0x50FAEA17",
+          "par_enum_entry_rva": "0x061D8AF4"
+        },
+        {
+          "index": 20,
+          "name": "Radio_Genre_Club_Pop",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x65CF0800",
+          "joaat32_case_sensitive": "0x0CE1CE49",
+          "par_enum_entry_rva": "0x061D8B00"
+        },
+        {
+          "index": 21,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0xFC829842",
+          "joaat32_case_sensitive": "0x0F7B0C5E",
+          "par_enum_entry_rva": "0x061D8B0C"
+        },
+        {
+          "index": 22,
+          "name": "Radio_Genre_Club_Techno",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x5477924D",
+          "joaat32_case_sensitive": "0x45464C17",
+          "par_enum_entry_rva": "0x061D8B18"
+        },
+        {
+          "index": 23,
+          "name": "Radio_Genre_Dance",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xE15C9B4A",
+          "joaat32_case_sensitive": "0x243325F6",
+          "par_enum_entry_rva": "0x061D8B24"
+        },
+        {
+          "index": 24,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0x4A395F4B",
+          "joaat32_case_sensitive": "0x14532F13",
+          "par_enum_entry_rva": "0x061D8B30"
+        },
+        {
+          "index": 25,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0x4398AF73",
+          "joaat32_case_sensitive": "0xA6F0D538",
+          "par_enum_entry_rva": "0x061D8B3C"
+        },
+        {
+          "index": 26,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0xE91E96DE",
+          "joaat32_case_sensitive": "0xAF8BA33D",
+          "par_enum_entry_rva": "0x061D8B48"
+        },
+        {
+          "index": 27,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0x6DAA8C3E",
+          "joaat32_case_sensitive": "0x49F9B3F6",
+          "par_enum_entry_rva": "0x061D8B54"
+        },
+        {
+          "index": 28,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0x8AE4532B",
+          "joaat32_case_sensitive": "0xD71E2C31",
+          "par_enum_entry_rva": "0x061D8B60"
+        },
+        {
+          "index": 29,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0x0E66A188",
+          "joaat32_case_sensitive": "0x809BD2D0",
+          "par_enum_entry_rva": "0x061D8B6C"
+        },
+        {
+          "index": 30,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0xC3BBC327",
+          "joaat32_case_sensitive": "0xB3709441",
+          "par_enum_entry_rva": "0x061D8B78"
+        },
+        {
+          "index": 31,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0xBB0BC742",
+          "joaat32_case_sensitive": "0x02D570B7",
+          "par_enum_entry_rva": "0x061D8B84"
+        },
+        {
+          "index": 32,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0xB38EE443",
+          "joaat32_case_sensitive": "0x4F4A3D43",
+          "par_enum_entry_rva": "0x061D8B90"
+        },
+        {
+          "index": 33,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0xF755C6C3",
+          "joaat32_case_sensitive": "0xC0AAF161",
+          "par_enum_entry_rva": "0x061D8B9C"
+        },
+        {
+          "index": 34,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0xD47370DF",
+          "joaat32_case_sensitive": "0x3C4C8716",
+          "par_enum_entry_rva": "0x061D8BA8"
+        },
+        {
+          "index": 35,
+          "name": "Radio_Genre_Haitian",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x11A9CE3C",
+          "joaat32_case_sensitive": "0xBBF8387B",
+          "par_enum_entry_rva": "0x061D8BB4"
+        },
+        {
+          "index": 36,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0x265567B1",
+          "joaat32_case_sensitive": "0x6F9EDA6A",
+          "par_enum_entry_rva": "0x061D8BC0"
+        },
+        {
+          "index": 37,
+          "name": "Radio_Genre_Hip_Hop",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x7EF6AFBD",
+          "joaat32_case_sensitive": "0xC0A79CEB",
+          "par_enum_entry_rva": "0x061D8BCC"
+        },
+        {
+          "index": 38,
+          "name": "Radio_Genre_Classic_Hip_Hop",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x547760A4",
+          "joaat32_case_sensitive": "0x8CFFFE57",
+          "par_enum_entry_rva": "0x061D8BD8"
+        },
+        {
+          "index": 39,
+          "name": "Radio_Genre_Grime",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xB7682C6D",
+          "joaat32_case_sensitive": "0x76F4B491",
+          "par_enum_entry_rva": "0x061D8BE4"
+        },
+        {
+          "index": 40,
+          "name": "Radio_Genre_Latin_Hip_Hop",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x2EDBDDD1",
+          "joaat32_case_sensitive": "0xF08E5646",
+          "par_enum_entry_rva": "0x061D8BF0"
+        },
+        {
+          "index": 41,
+          "name": "Radio_Genre_Modern_Hip_Hop",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x241714B8",
+          "joaat32_case_sensitive": "0xE26673C1",
+          "par_enum_entry_rva": "0x061D8BFC"
+        },
+        {
+          "index": 42,
+          "name": "Radio_Genre_Jazz",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xEB1B49B9",
+          "joaat32_case_sensitive": "0x12ECC754",
+          "par_enum_entry_rva": "0x061D8C08"
+        },
+        {
+          "index": 43,
+          "name": "Radio_Genre_Smooth_Jazz",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x4209C69B",
+          "joaat32_case_sensitive": "0x78E50BEB",
+          "par_enum_entry_rva": "0x061D8C14"
+        },
+        {
+          "index": 44,
+          "name": "Radio_Genre_Latin",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x82396758",
+          "joaat32_case_sensitive": "0x7582F6C4",
+          "par_enum_entry_rva": "0x061D8C20"
+        },
+        {
+          "index": 45,
+          "name": "Radio_Genre_Latin_Dance",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xE2D7512E",
+          "joaat32_case_sensitive": "0x16EE238C",
+          "par_enum_entry_rva": "0x061D8C2C"
+        },
+        {
+          "index": 46,
+          "name": "Radio_Genre_Latin_Pop",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xDDA4991E",
+          "joaat32_case_sensitive": "0x4847F5F1",
+          "par_enum_entry_rva": "0x061D8C38"
+        },
+        {
+          "index": 47,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0xAEAE0B0F",
+          "joaat32_case_sensitive": "0x4BFCF32C",
+          "par_enum_entry_rva": "0x061D8C44"
+        },
+        {
+          "index": 48,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0x896EB522",
+          "joaat32_case_sensitive": "0xC776B205",
+          "par_enum_entry_rva": "0x061D8C50"
+        },
+        {
+          "index": 49,
+          "name": "Radio_Genre_Mexican",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x2D432FA1",
+          "joaat32_case_sensitive": "0x479D6A20",
+          "par_enum_entry_rva": "0x061D8C5C"
+        },
+        {
+          "index": 50,
+          "name": "Radio_Genre_Meditation",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xFE6547ED",
+          "joaat32_case_sensitive": "0xFFD9865C",
+          "par_enum_entry_rva": "0x061D8C68"
+        },
+        {
+          "index": 51,
+          "name": "Radio_Genre_Metal",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x8B8B5E49",
+          "joaat32_case_sensitive": "0x6CCED73C",
+          "par_enum_entry_rva": "0x061D8C74"
+        },
+        {
+          "index": 52,
+          "name": "Radio_Genre_Hair_Metal",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xFE0E93E3",
+          "joaat32_case_sensitive": "0xF30B162C",
+          "par_enum_entry_rva": "0x061D8C80"
+        },
+        {
+          "index": 53,
+          "name": "Radio_Genre_Nu_Metal",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x72FE4021",
+          "joaat32_case_sensitive": "0xA4BC681D",
+          "par_enum_entry_rva": "0x061D8C8C"
+        },
+        {
+          "index": 54,
+          "name": "Radio_Genre_Thrash_Metal",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x41C99DB0",
+          "joaat32_case_sensitive": "0x66BFA64F",
+          "par_enum_entry_rva": "0x061D8C98"
+        },
+        {
+          "index": 55,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0x25D5B5C3",
+          "joaat32_case_sensitive": "0x6BA8F996",
+          "par_enum_entry_rva": "0x061D8CA4"
+        },
+        {
+          "index": 56,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0x75C86B0D",
+          "joaat32_case_sensitive": "0x79381380",
+          "par_enum_entry_rva": "0x061D8CB0"
+        },
+        {
+          "index": 57,
+          "name": "Radio_Genre_Pop",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xEAECC0F3",
+          "joaat32_case_sensitive": "0x458AEA74",
+          "par_enum_entry_rva": "0x061D8CBC"
+        },
+        {
+          "index": 58,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0x53FE388B",
+          "joaat32_case_sensitive": "0x119C144A",
+          "par_enum_entry_rva": "0x061D8CC8"
+        },
+        {
+          "index": 59,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0x8C62913F",
+          "joaat32_case_sensitive": "0xCDF81E41",
+          "par_enum_entry_rva": "0x061D8CD4"
+        },
+        {
+          "index": 60,
+          "name": "Radio_Genre_Pop_Rnb",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xDAB80268",
+          "joaat32_case_sensitive": "0x243BAC1F",
+          "par_enum_entry_rva": "0x061D8CE0"
+        },
+        {
+          "index": 61,
+          "name": "Radio_Genre_Synth_Pop",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x4253A0F1",
+          "joaat32_case_sensitive": "0xE9A8D048",
+          "par_enum_entry_rva": "0x061D8CEC"
+        },
+        {
+          "index": 62,
+          "name": "Radio_Genre_Reggae",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x6136008B",
+          "joaat32_case_sensitive": "0xEE83EB52",
+          "par_enum_entry_rva": "0x061D8CF8"
+        },
+        {
+          "index": 63,
+          "name": "Radio_Genre_Reggae_Classic",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x83FEB67E",
+          "joaat32_case_sensitive": "0xFFF9D6A4",
+          "par_enum_entry_rva": "0x061D8D04"
+        },
+        {
+          "index": 64,
+          "name": "Radio_Genre_Reggae_Modern",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x1B1F9E31",
+          "joaat32_case_sensitive": "0x32A58369",
+          "par_enum_entry_rva": "0x061D8D10"
+        },
+        {
+          "index": 65,
+          "name": "Radio_Genre_Rhythm_And_Blues",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xF5577068",
+          "joaat32_case_sensitive": "0x28F91158",
+          "par_enum_entry_rva": "0x061D8D1C"
+        },
+        {
+          "index": 66,
+          "name": "Radio_Genre_Blues",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x7CEE4BB4",
+          "joaat32_case_sensitive": "0x46F7AB2A",
+          "par_enum_entry_rva": "0x061D8D28"
+        },
+        {
+          "index": 67,
+          "name": "Radio_Genre_Funk",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x5E6AEF53",
+          "joaat32_case_sensitive": "0xFFA5FEBE",
+          "par_enum_entry_rva": "0x061D8D34"
+        },
+        {
+          "index": 68,
+          "name": "Radio_Genre_Motown",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x4627B06F",
+          "joaat32_case_sensitive": "0x3E163438",
+          "par_enum_entry_rva": "0x061D8D40"
+        },
+        {
+          "index": 69,
+          "name": "Radio_Genre_Soul",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xEF83B31C",
+          "joaat32_case_sensitive": "0xF88E59B9",
+          "par_enum_entry_rva": "0x061D8D4C"
+        },
+        {
+          "index": 70,
+          "name": "Radio_Genre_Rock",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xAF640CA0",
+          "joaat32_case_sensitive": "0x133D378B",
+          "par_enum_entry_rva": "0x061D8D58"
+        },
+        {
+          "index": 71,
+          "name": "Radio_Genre_Classic_Rock",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x6BB58AB6",
+          "joaat32_case_sensitive": "0xB22640DF",
+          "par_enum_entry_rva": "0x061D8D64"
+        },
+        {
+          "index": 72,
+          "name": "Radio_Genre_Modern_Rock",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x30A883E3",
+          "joaat32_case_sensitive": "0x0CFF8165",
+          "par_enum_entry_rva": "0x061D8D70"
+        },
+        {
+          "index": 73,
+          "name": "Radio_Genre_Punk",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xF2BC7C80",
+          "joaat32_case_sensitive": "0x09B16CDA",
+          "par_enum_entry_rva": "0x061D8D7C"
+        },
+        {
+          "index": 74,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0xF89AAAAF",
+          "joaat32_case_sensitive": "0x5F46F360",
+          "par_enum_entry_rva": "0x061D8D88"
+        },
+        {
+          "index": 75,
+          "name": "Radio_Genre_Surf",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0x2769A6D3",
+          "joaat32_case_sensitive": "0xDDC9CA61",
+          "par_enum_entry_rva": "0x061D8D94"
+        },
+        {
+          "index": 76,
+          "name": "Radio_Genre_Talk_Radio",
+          "status": "DUAL_HASH_VERIFIED",
+          "joaat32_lower": "0xFE786C30",
+          "joaat32_case_sensitive": "0x6FB05077",
+          "par_enum_entry_rva": "0x061D8DA0"
+        },
+        {
+          "index": 77,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0xAFF7D68A",
+          "joaat32_case_sensitive": "0x49450136",
+          "par_enum_entry_rva": "0x061D8DAC"
+        },
+        {
+          "index": 78,
+          "name": null,
+          "status": "BINARY_HASH_ONLY",
+          "joaat32_lower": "0x8EFFB84C",
+          "joaat32_case_sensitive": "0xDA7E8515",
+          "par_enum_entry_rva": "0x061D8DB8"
+        }
+      ]
+    },
+    "natives": [
+      {
+        "name": "AUDIO::SKIP_RADIO_FORWARD",
+        "hash": "0x71D163DA92244226",
+        "stub_rva": "0x04BF9810",
+        "impl_rva": "0x04C02A40",
+        "cells": "0 cells",
+        "return": "void",
+        "notes": "Loads double 300.0s from .rdata:0x06184B70 and tail-calls 0x0243D270(audRadioAudioEntity @ 0x0AB5CDF8, 300.0)."
+      },
+      {
+        "name": "AUDIO::_SKIP_RADIO_STATION_FORWARD",
+        "hash": "0x26B0B99597630CA0",
+        "stub_rva": "0x04BF9850",
+        "impl_rva": "0x04C029F0",
+        "cells": "2 cells (0x10B): +0x00 u32 stationHash (JOAAT32), +0x08 f32 skipSeconds",
+        "return": "BOOL",
+        "notes": "Resolves station by 32-bit JOAAT hash via 0x009C9040(audRadioAudioEntity, stationHash), converts f32->f64, calls 0x0243D2D0."
+      },
+      {
+        "name": "AUDIO::_SKIP_RADIO_CURRENT_TRACK_TO_TIME",
+        "hash": "0xB5F36A8274590B89",
+        "stub_rva": "0x04BF97B0",
+        "impl_rva": "0x04C02A60",
+        "cells": "2 cells (0x10B): +0x00 u32 stationHash (JOAAT32), +0x08 f32 targetTimeSec",
+        "return": "BOOL",
+        "notes": "Resolves station via 0x009C9040 and seeks current track via 0x02460B30."
+      },
+      {
+        "name": "AUDIO::GET_RADIO_STATION_NAME",
+        "hash": "0xFB9357464D7135EA",
+        "stub_rva": "0x04BF4A40",
+        "impl_rva": "0x04C07DD0",
+        "cells": "1 cell (0x08B): +0x00 i32 stationIndex",
+        "return": "u32 (JOAAT32 station hash)",
+        "notes": "CRITICAL ABI CHANGE vs GTA V: returns u32 JOAAT32 hash (NOT const char*!). Reads [audRadioStation+0x360]->+0x08; returns joaat32('OFF') (0x077E9145 from .rdata:0x0678790E) if index invalid."
+      },
+      {
+        "name": "AUDIO::_GET_RADIO_STATION_INFO",
+        "hash": "0x677FF584DDFB6EF5",
+        "stub_rva": "0x04BF49F0",
+        "impl_rva": "0x04C07E20",
+        "cells": "2 cells (0x10B): +0x00 u32 stationHash, +0x08 void* outStructPtr",
+        "return": "void",
+        "notes": "Populates station metadata struct via 0x02462970 from audRadioAudioEntity->stations[+0x08], count [+0x10]."
+      },
+      {
+        "name": "AUDIO::GET_PLAYER_RADIO_STATION_INDEX",
+        "hash": "0x3F95236C1750883B",
+        "stub_rva": "0x04BF4920",
+        "impl_rva": "0x04C07EA0",
+        "cells": "0 cells",
+        "return": "i32 (station index, or 0xFF = 255 if OFF)",
+        "notes": "Queries active player radio station via 0x00127200 / 0x017F1FF0; returns 0xFF when no station active."
+      },
+      {
+        "name": "AUDIO::_GET_PLAYER_RADIO_STATION_HASH",
+        "hash": "0x0329D4DB2FC4C2D5",
+        "stub_rva": "0x04BF48C0",
+        "impl_rva": "0x04C07EE0",
+        "cells": "0 cells",
+        "return": "u32 (JOAAT32 station hash, or 0 if OFF)",
+        "notes": "Replaces GTA V GET_PLAYER_RADIO_STATION_NAME. Reads [playerEmitter+0x1C0]->[+0x360]->+0x08."
+      },
+      {
+        "name": "AUDIO::GET_PLAYER_RADIO_STATION_GENRE",
+        "hash": "0x94CF96E6CE45C1FD",
+        "stub_rva": "0x04BF4810",
+        "impl_rva": "0x04C07F70",
+        "cells": "0 cells",
+        "return": "u32 (RadioGenre JOAAT32 hash)",
+        "notes": "Returns RadioGenre lowercase JOAAT32 hash from 0x0245C070; defaults to 0x52286504 (Radio_Genre_Unspecified) when no active station."
+      },
+      {
+        "name": "AUDIO::GET_NUM_UNLOCKED_RADIO_STATIONS",
+        "hash": "0xAF1FE2180E9DF134",
+        "stub_rva": "0x04BF4630",
+        "impl_rva": "0x04C08390",
+        "cells": "0 cells",
+        "return": "i32",
+        "notes": "Returns count of currently unlocked stations in audRadioAudioEntity. Use with GET_RADIO_STATION_NAME(0..N-1) at runtime to enumerate every live station hash!"
+      },
+      {
+        "name": "AUDIO::_CHANGE_ENTITY_RADIO_STATION",
+        "hash": "0xBB4785FF35F169D8",
+        "stub_rva": "0x04BF27C0",
+        "impl_rva": "0x04C0E3F0",
+        "cells": "5 cells (0x28B): +0x00 Entity entity (16B handle), +0x10 u32 stationHash (JOAAT32), +0x18 BOOL p2, +0x20 BOOL p3",
+        "return": "BOOL",
+        "notes": "Replaces GTA V SET_VEH_RADIO_STATION. Resolves CPhysical (0x00350170), looks up RadioStationSettings (GameObjects type 0x36 via 0x04E7E0F0), tunes either Radio emitter (0x01977810) or vehicle audio entity (0x0183B4C0)."
+      },
+      {
+        "name": "AUDIO::_CHANGE_AMBIENT_EMITTER_RADIO_STATION",
+        "hash": "0xF5FA75CD1DB37E7D",
+        "stub_rva": "0x04BF2760",
+        "impl_rva": "0x04C0E530",
+        "cells": "3 cells (0x18B): +0x00 u32 emitterHash, +0x08 u32 stationHash (JOAAT32), +0x10 BOOL p2",
+        "return": "BOOL",
+        "notes": "Tunes a static/ambient world radio emitter by hash to a RadioStationSettings (type 0x36) hash."
+      },
+      {
+        "name": "AUDIO::_GET_ENTITY_RADIO_STATION",
+        "hash": "0x383462BD52AD0E50",
+        "stub_rva": "0x04BF40D0",
+        "impl_rva": "0x04C08790",
+        "cells": "2 cells (0x10B): +0x00 Entity entity (16B handle)",
+        "return": "u32 (JOAAT32 station hash, or 0)",
+        "notes": "Reads active RadioStationSettings->m_NameHash (+0x08) for a vehicle or object radio emitter."
+      },
+      {
+        "name": "AUDIO::_GET_ENTITY_TUNED_RADIO_STATION",
+        "hash": "0x54A9D57ABE784094",
+        "stub_rva": "0x04BF4140",
+        "impl_rva": "0x04C08720",
+        "cells": "2 cells (0x10B): +0x00 Entity entity (16B handle)",
+        "return": "u32 (JOAAT32 station hash, or 0)",
+        "notes": "Reads the tuned station hash on an entity's radio emitter."
+      },
+      {
+        "name": "AUDIO::_GET_VEHICLE_RADIO_STATION_INDEX",
+        "hash": "0x33D8038EC5429B60",
+        "stub_rva": "0x04BF50E0",
+        "impl_rva": "0x017F1F60",
+        "cells": "2 cells (0x10B): +0x00 Vehicle veh (16B handle)",
+        "return": "i32 (station index)",
+        "notes": "Returns numeric station index for a vehicle."
+      },
+      {
+        "name": "AUDIO::_TURN_PLAYER_RADIO_ON",
+        "hash": "0x5F757FE3CEA9DC72",
+        "stub_rva": "0x04BFA6D0",
+        "impl_rva": "0x04BFB050",
+        "cells": "1 cell (0x08B): +0x00 BOOL forceOrImmediate",
+        "return": "BOOL",
+        "notes": "Enables player radio playback."
+      },
+      {
+        "name": "AUDIO::_TURN_PLAYER_RADIO_OFF",
+        "hash": "0xCCF4C8D984F88D22",
+        "stub_rva": "0x04BFA680",
+        "impl_rva": "0x04BFB0B0",
+        "cells": "1 cell (0x08B): +0x00 BOOL forceOrImmediate",
+        "return": "void",
+        "notes": "Disables player radio playback."
+      },
+      {
+        "name": "AUDIO::_TURN_LOCAL_PLAYER_RADIO_OFF",
+        "hash": "0x40AAB1CCD2216464",
+        "stub_rva": "0x04BFA630",
+        "impl_rva": "0x04BFB100",
+        "cells": "1 cell (0x08B): +0x00 BOOL forceOrImmediate",
+        "return": "void",
+        "notes": "Disables local player radio playback."
+      },
+      {
+        "name": "AUDIO::_TURN_ENTITY_RADIO_ON",
+        "hash": "0x31B01D2DA84EFE7B",
+        "stub_rva": "0x04BFA5C0",
+        "impl_rva": "0x04BFB160",
+        "cells": "3 cells (0x18B): +0x00 Entity entity (16B handle), +0x10 BOOL flag",
+        "return": "BOOL",
+        "notes": "Turns on an entity's (vehicle/object) radio."
+      },
+      {
+        "name": "AUDIO::_TURN_ENTITY_RADIO_OFF",
+        "hash": "0xE762788D92177600",
+        "stub_rva": "0x04BFA550",
+        "impl_rva": "0x04BFB230",
+        "cells": "3 cells (0x18B): +0x00 Entity entity (16B handle), +0x10 BOOL flag",
+        "return": "BOOL",
+        "notes": "Turns off an entity's (vehicle/object) radio."
+      },
+      {
+        "name": "AUDIO::_GET_LOCAL_PLAYER_RADIO_IS_ON",
+        "hash": "0x5B3F2FC4B516FABC",
+        "stub_rva": "0x04BF4590",
+        "impl_rva": "0x04C083B0",
+        "cells": "0 cells",
+        "return": "BOOL",
+        "notes": "Returns true if local player radio is currently on."
+      },
+      {
+        "name": "AUDIO::_GET_ENTITY_RADIO_IS_ON",
+        "hash": "0x2D6C7D8A73506B74",
+        "stub_rva": "0x04BF3FF0",
+        "impl_rva": "0x058CBD30",
+        "cells": "3 cells (0x18B): +0x00 Entity entity (16B handle), +0x10 BOOL checkAudibleOrActive",
+        "return": "BOOL",
+        "notes": "Checks entity Radio emitter state (0x0245D380 == 1) or vehicle audio entity +0x3D7."
+      },
+      {
+        "name": "AUDIO::_GET_ENTITY_RADIO_GENRE",
+        "hash": "0x4566140E698983A5",
+        "stub_rva": "0x04BF3F90",
+        "impl_rva": "0x04C088C0",
+        "cells": "2 cells (0x10B): +0x00 Entity entity (16B handle)",
+        "return": "u32 (RadioGenre JOAAT32 hash)",
+        "notes": "Returns RadioGenre hash of an entity's active station."
+      },
+      {
+        "name": "AUDIO::_SET_ENTITY_RADIO_VOLUME",
+        "hash": "0x3ABE57D595F9AD3F",
+        "stub_rva": "0x04BF8A10",
+        "impl_rva": "0x04C03A80",
+        "cells": "4 cells (0x20B): +0x00 Entity entity (16B handle), +0x10 f32 volume, +0x18 BOOL flag",
+        "return": "BOOL",
+        "notes": "Sets radio volume on an entity emitter."
+      },
+      {
+        "name": "AUDIO::DOES_PLAYER_VEH_HAVE_RADIO",
+        "hash": "0x0045375EEF69681D",
+        "stub_rva": "0x04BF3610",
+        "impl_rva": "0x04C0C360",
+        "cells": "0 cells",
+        "return": "BOOL",
+        "notes": "Returns true if player's current vehicle has a radio."
+      },
+      {
+        "name": "AUDIO::IS_RADIO_RETUNING",
+        "hash": "0xB5DEB19A5EAE58C6",
+        "stub_rva": "0x04BF66A0",
+        "impl_rva": "0x04C064C0",
+        "cells": "0 cells",
+        "return": "BOOL",
+        "notes": "Returns true while radio is retuning."
+      },
+      {
+        "name": "AUDIO::FREEZE_RADIO_STATION",
+        "hash": "0xEC7A2C2F79854901",
+        "stub_rva": "0x04BF3B30",
+        "impl_rva": "0x04C0BAE0",
+        "cells": "1 cell (0x08B): +0x00 u32 stationHash (JOAAT32)",
+        "return": "void",
+        "notes": "Takes u32 JOAAT32 stationHash (NOT const char* as in GTA V!)."
+      },
+      {
+        "name": "AUDIO::UNFREEZE_RADIO_STATION",
+        "hash": "0xC84DC8F4AF232CC2",
+        "stub_rva": "0x04BFA730",
+        "impl_rva": "0x04BFB020",
+        "cells": "1 cell (0x08B): +0x00 u32 stationHash (JOAAT32)",
+        "return": "void",
+        "notes": "Unfreezes station by u32 JOAAT32 stationHash."
+      },
+      {
+        "name": "AUDIO::LOCK_RADIO_STATION",
+        "hash": "0x4F4A39ADD16BF546",
+        "stub_rva": "0x04BF6DC0",
+        "impl_rva": "0x04C05DC0",
+        "cells": "1 cell (0x08B): +0x00 u32 stationHash (JOAAT32)",
+        "return": "void",
+        "notes": "Locks station by u32 JOAAT32 stationHash."
+      },
+      {
+        "name": "AUDIO::_UNLOCK_RADIO_STATION",
+        "hash": "0xEE3CB3E2D33ED8E3",
+        "stub_rva": "0x04BFA820",
+        "impl_rva": "0x04BFAFB0",
+        "cells": "1 cell (0x08B): +0x00 u32 stationHash (JOAAT32)",
+        "return": "void",
+        "notes": "Unlocks station by u32 JOAAT32 stationHash."
+      },
+      {
+        "name": "AUDIO::_SET_RADIO_STATION_MUSIC_ONLY",
+        "hash": "0xFD2745E884486216",
+        "stub_rva": "0x04BF92E0",
+        "impl_rva": "0x04C02D20",
+        "cells": "2 cells (0x10B): +0x00 u32 stationHash (JOAAT32), +0x08 BOOL musicOnly",
+        "return": "void",
+        "notes": "Toggles music-only mode for a station hash."
+      },
+      {
+        "name": "AUDIO::_FORCE_RADIO_STATION_TRACK",
+        "hash": "0x998A94AA11CD5714",
+        "stub_rva": "0x04BF3AE0",
+        "impl_rva": "0x04C0BB20",
+        "cells": "2 cells (0x10B): +0x00 u32 stationHash (JOAAT32), +0x08 u32 trackHash (JOAAT32)",
+        "return": "void",
+        "notes": "Forces a specific track hash on a station."
+      },
+      {
+        "name": "AUDIO::GET_CURRENT_TRACK_SOUND_NAME",
+        "hash": "0x82C12348BE8EF532",
+        "stub_rva": "0x04BF3D20",
+        "impl_rva": "0x04C08F20",
+        "cells": "1 cell (0x08B): +0x00 u32 stationHash (JOAAT32)",
+        "return": "u32 (JOAAT32 track sound hash)",
+        "notes": "Returns u32 JOAAT32 hash of current playing track sound on stationHash."
+      },
+      {
+        "name": "AUDIO::_GET_CURRENT_TRACK_DURATION",
+        "hash": "0xBD161DCEA2827A85",
+        "stub_rva": "0x04BF3CC0",
+        "impl_rva": "0x04C08F70",
+        "cells": "1 cell (0x08B): +0x00 u32 stationHash (JOAAT32)",
+        "return": "f32 (seconds)",
+        "notes": "Returns duration of current track."
+      },
+      {
+        "name": "AUDIO::_GET_CURRENT_TRACK_TIME",
+        "hash": "0x9F04FC8DDB7DC4CA",
+        "stub_rva": "0x04BF3DF0",
+        "impl_rva": "0x04C08E80",
+        "cells": "1 cell (0x08B): +0x00 u32 stationHash (JOAAT32)",
+        "return": "f32 (seconds)",
+        "notes": "Returns elapsed time of current track."
+      },
+      {
+        "name": "AUDIO::_GET_CURRENT_TRACK_TIME_REMAINING",
+        "hash": "0xC5B48E0FBDE625BF",
+        "stub_rva": "0x04BF3D90",
+        "impl_rva": "0x04C08ED0",
+        "cells": "1 cell (0x08B): +0x00 u32 stationHash (JOAAT32)",
+        "return": "f32 (seconds)",
+        "notes": "Returns remaining time of current track."
+      },
+      {
+        "name": "AUDIO::_FIND_ENTITY_RADIO_ARTIST_TEXT",
+        "hash": "0x4561E0BA4D1CE9CA",
+        "stub_rva": "0x04BF39B0",
+        "impl_rva": "0x04C0BD00",
+        "cells": "2 cells (0x10B): +0x00 Entity entity (16B handle)",
+        "return": "const char* (or text key ptr)",
+        "notes": "Resolves artist localization label for entity's active radio track."
+      },
+      {
+        "name": "AUDIO::_FIND_ENTITY_RADIO_SONG_TEXT",
+        "hash": "0x2698153DBC2B0B9A",
+        "stub_rva": "0x04BF3A10",
+        "impl_rva": "0x04C0BBD0",
+        "cells": "2 cells (0x10B): +0x00 Entity entity (16B handle)",
+        "return": "const char* (or text key ptr)",
+        "notes": "Resolves song localization label for entity's active radio track."
+      },
+      {
+        "name": "AUDIO::_PUSH_ENTITY_RADIO_OVERRIDE",
+        "hash": "0x334FA1E99A0A0520",
+        "stub_rva": "0x04BF73E0",
+        "impl_rva": "0x01976EC0",
+        "cells": "3 cells (0x18B): +0x00 Entity entity (16B handle), +0x10 void* overrideStructPtr",
+        "return": "BOOL",
+        "notes": "Pushes a scripted radio override struct onto an entity."
+      },
+      {
+        "name": "AUDIO::_REMOVE_ENTITY_RADIO_OVERRIDE",
+        "hash": "0xA39D75E25DCB8010",
+        "stub_rva": "0x04BF7DB0",
+        "impl_rva": "0x04C046B0",
+        "cells": "2 cells (0x10B): +0x00 Entity entity (16B handle)",
+        "return": "BOOL",
+        "notes": "Removes an active scripted radio override from an entity."
+      },
+      {
+        "name": "AUDIO::_PUSH_PLAYER_RADIO_OVERRIDE",
+        "hash": "0x9D27516D9F8BE4F7",
+        "stub_rva": "0x04BF7570",
+        "impl_rva": "0x04C05760",
+        "cells": "1 cell (0x08B): +0x00 void* overrideStructPtr",
+        "return": "BOOL",
+        "notes": "Pushes a player radio override struct (replaces mobile/scripted radio override patterns)."
+      },
+      {
+        "name": "AUDIO::_PUSH_LOCAL_PLAYER_RADIO_OVERRIDE",
+        "hash": "0x9204CFC4E4C4BC4B",
+        "stub_rva": "0x04BF74B0",
+        "impl_rva": "0x04C057B0",
+        "cells": "1 cell (0x08B): +0x00 void* overrideStructPtr",
+        "return": "BOOL",
+        "notes": "Pushes a local-player radio override struct."
+      }
+    ]
+  },
+  "weapons_and_ammo": {
+    "architecture_summary": "GTA VI 1.0.2.1 replaces classic GTA V weapon/component/ammo natives (GIVE_WEAPON_TO_PED, GIVE_WEAPON_COMPONENT_TO_PED, REMOVE_WEAPON_COMPONENT_FROM_PED, SET_PED_AMMO, GET_AMMO_IN_PED_WEAPON) with an RDR2-evolved Inventory GUID + CWeaponObject + 32-bit JOAAT hash architecture. Weapon, component/modification, ammo, and group definitions are loaded from external catalog/PSO packs into sorted runtime registries; zero COMPONENT_* or AMMO_* literals are hardcoded in the stripped master executable.",
+    "runtime_registries": {
+      "CItemInfoManager_ptr_rva": "0x0A922F88",
+      "CAmmoInfoManager_ptr_rva": "0x0A922F80",
+      "CInventoryManager_ptr_rva": "0x0A922BD8",
+      "item_pool_base_ptr_rva": "0x0AB83EC0",
+      "CAmmoInfoManager_find_fn_rva": "0x01A1FCE0",
+      "CPedInventory_resolve_mut_fn_rva": "0x004DD470",
+      "CPedInventory_resolve_const_fn_rva": "0x050AB0D0",
+      "CAmmoInventory_offset_in_CPedInventory": "0x190",
+      "CWeaponObject_resolve_fn_rva": "0x04F39FD0",
+      "CWeaponObject_apply_mods_fn_rva": "0x03B16CB0",
+      "weapon_group_switch_fn_rva": "0x0049F170"
+    },
+    "runtime_enumeration_recipes": {
+      "components_for_weapon": "Call WEAPON::_GET_MODIFICATIONS_OF_WEAPON_ITEM(weaponHash, &outScriptArray) (0xEA6BBD45D8A1E164) to query 0x0A922F88 for all valid u32 JOAAT32 component/modification hashes for any weapon.",
+      "ammo_types_for_weapon": "Call WEAPON::_GET_AMMO_TYPES_FOR_WEAPON_TYPE(weaponHash, &outScriptArray) (0x0333B71EC5ECD7C7) or WEAPON::_GET_DEFAULT_AMMO_TYPE_FOR_WEAPON(weaponHash) (0x70CEED7D1368EFE5) to retrieve valid u32 JOAAT32 ammo hashes.",
+      "validate_ammo": "Call WEAPON::IS_AMMO_VALID(ammoHash) (0xA2E21E7BB392A436) to check membership in CAmmoInfoManager (0x0A922F80)."
+    },
+    "binary_verified_weapon_hashes": [
+      {
+        "name": "WEAPON_UNARMED",
+        "joaat32_lower": "0xA2719263",
+        "text_imm_count": 11,
+        "example_ins_rva": "0x00C171B5",
+        "example_fn_rva": "0x00C170C0",
+        "example_disasm": "cmp eax, 0xa2719263",
+        "rdata_rvas": [
+          "0x0616F718"
+        ]
+      },
+      {
+        "name": "WEAPON_MELEE_KNIFE",
+        "joaat32_lower": "0xDB21AC8C",
+        "text_imm_count": 1,
+        "example_ins_rva": "0x0468293E",
+        "example_fn_rva": "0x046827F0",
+        "example_disasm": "mov edx, 0xdb21ac8c",
+        "rdata_rvas": []
+      },
+      {
+        "name": "WEAPON_FIREEXTINGUISHER",
+        "joaat32_lower": "0x060EC506",
+        "text_imm_count": 2,
+        "example_ins_rva": "0x00A390AF",
+        "example_fn_rva": "0x00A38ED0",
+        "example_disasm": "cmp dword ptr [r12 + 0x20], 0x60ec506",
+        "rdata_rvas": []
+      },
+      {
+        "name": "WEAPON_PETROLCAN",
+        "joaat32_lower": "0x34A67B97",
+        "text_imm_count": 2,
+        "example_ins_rva": "0x03AFF35C",
+        "example_fn_rva": "0x03AFF220",
+        "example_disasm": "mov edx, 0x34a67b97",
+        "rdata_rvas": []
+      },
+      {
+        "name": "WEAPON_MINIGUN",
+        "joaat32_lower": "0x42BF8A85",
+        "text_imm_count": 1,
+        "example_ins_rva": "0x0251F97C",
+        "example_fn_rva": "0x0251F450",
+        "example_disasm": "cmp esi, 0x42bf8a85",
+        "rdata_rvas": []
+      },
+      {
+        "name": "WEAPON_SNOWBALL",
+        "joaat32_lower": "0x0787F0BB",
+        "text_imm_count": 3,
+        "example_ins_rva": "0x01AC167A",
+        "example_fn_rva": "0x01AC1460",
+        "example_disasm": "cmp ebp, 0x787f0bb",
+        "rdata_rvas": []
+      },
+      {
+        "name": "WEAPON_THROWN_POISONBOTTLE",
+        "joaat32_lower": "0xDD8E0D05",
+        "text_imm_count": 1,
+        "example_ins_rva": "0x01C06CA0",
+        "example_fn_rva": "0x01C06840",
+        "example_disasm": "cmp dword ptr [rbx], 0xdd8e0d05",
+        "rdata_rvas": []
+      },
+      {
+        "name": "WEAPON_BLEEDING",
+        "joaat32_lower": "0x8B7333FB",
+        "text_imm_count": 1,
+        "example_ins_rva": "0x00D1C4A8",
+        "example_fn_rva": "0x00D1C240",
+        "example_disasm": "cmp ebp, 0x8b7333fb",
+        "rdata_rvas": []
+      },
+      {
+        "name": "WEAPON_DROWNING",
+        "joaat32_lower": "0xFF58C4FB",
+        "text_imm_count": 1,
+        "example_ins_rva": "0x00D1C5E7",
+        "example_fn_rva": "0x00D1C240",
+        "example_disasm": "cmp ebp, 0xff58c4fb",
+        "rdata_rvas": []
+      },
+      {
+        "name": "WEAPON_DROWNING_IN_VEHICLE",
+        "joaat32_lower": "0x736F5990",
+        "text_imm_count": 1,
+        "example_ins_rva": "0x00D1C5F3",
+        "example_fn_rva": "0x00D1C240",
+        "example_disasm": "cmp ebp, 0x736f5990",
+        "rdata_rvas": []
+      },
+      {
+        "name": "WEAPON_EXHAUSTION",
+        "joaat32_lower": "0x364A29EC",
+        "text_imm_count": 2,
+        "example_ins_rva": "0x0184C302",
+        "example_fn_rva": "0x0184BAB0",
+        "example_disasm": "cmp eax, 0x364a29ec",
+        "rdata_rvas": []
+      },
+      {
+        "name": "WEAPON_FALL",
+        "joaat32_lower": "0xCDC174B0",
+        "text_imm_count": 1,
+        "example_ins_rva": "0x00D1C4EC",
+        "example_fn_rva": "0x00D1C240",
+        "example_disasm": "cmp ebp, 0xcdc174b0",
+        "rdata_rvas": []
+      },
+      {
+        "name": "WEAPON_FIRE",
+        "joaat32_lower": "0xDF8E89EB",
+        "text_imm_count": 1,
+        "example_ins_rva": "0x00D1C5DB",
+        "example_fn_rva": "0x00D1C240",
+        "example_disasm": "cmp ebp, 0xdf8e89eb",
+        "rdata_rvas": []
+      },
+      {
+        "name": "WEAPON_RAMMED_BY_CAR",
+        "joaat32_lower": "0x07FC7D7A",
+        "text_imm_count": 1,
+        "example_ins_rva": "0x00D1C4B4",
+        "example_fn_rva": "0x00D1C240",
+        "example_disasm": "cmp ebp, 0x7fc7d7a",
+        "rdata_rvas": []
+      },
+      {
+        "name": "WEAPON_RUN_OVER_BY_CAR",
+        "joaat32_lower": "0xA36D413E",
+        "text_imm_count": 1,
+        "example_ins_rva": "0x0332AAAA",
+        "example_fn_rva": "0x0332A8F0",
+        "example_disasm": "cmp dword ptr [r14 + 0x20], 0xa36d413e",
+        "rdata_rvas": []
+      }
+    ],
+    "binary_verified_weapon_groups": [
+      {
+        "name": "GROUP_MG",
+        "joaat32_lower": "0x451B04BC",
+        "switch_index_0x0049F170": 0,
+        "text_imm_count": 3,
+        "example_ins_rva": "0x0049F1E6",
+        "example_fn_rva": "0x0049F170",
+        "example_disasm": "cmp ecx, 0x451b04bc",
+        "rdata_rvas": []
+      },
+      {
+        "name": "GROUP_PISTOL",
+        "joaat32_lower": "0x18D5FA97",
+        "switch_index_0x0049F170": 1,
+        "text_imm_count": 9,
+        "example_ins_rva": "0x0049F194",
+        "example_fn_rva": "0x0049F170",
+        "example_disasm": "cmp ecx, 0x18d5fa97",
+        "rdata_rvas": [
+          "0x066CEA3C"
+        ]
+      },
+      {
+        "name": "GROUP_REPEATER",
+        "joaat32_lower": "0xDC8FB3E9",
+        "switch_index_0x0049F170": 2,
+        "text_imm_count": 2,
+        "example_ins_rva": "0x0049F1CD",
+        "example_fn_rva": "0x0049F170",
+        "example_disasm": "cmp ecx, 0xdc8fb3e9",
+        "rdata_rvas": []
+      },
+      {
+        "name": "GROUP_REVOLVER",
+        "joaat32_lower": "0xBE5B8969",
+        "switch_index_0x0049F170": 3,
+        "text_imm_count": 8,
+        "example_ins_rva": "0x0049F207",
+        "example_fn_rva": "0x0049F170",
+        "example_disasm": "cmp ecx, 0xbe5b8969",
+        "rdata_rvas": [
+          "0x066CEA38"
+        ]
+      },
+      {
+        "name": "GROUP_RIFLE",
+        "joaat32_lower": "0x39D5C192",
+        "switch_index_0x0049F170": 4,
+        "text_imm_count": 11,
+        "example_ins_rva": "0x0049F1DE",
+        "example_fn_rva": "0x0049F170",
+        "example_disasm": "cmp ecx, 0x39d5c192",
+        "rdata_rvas": []
+      },
+      {
+        "name": "GROUP_SHOTGUN",
+        "joaat32_lower": "0x33431399",
+        "switch_index_0x0049F170": 5,
+        "text_imm_count": 15,
+        "example_ins_rva": "0x00194D41",
+        "example_fn_rva": "0x00194CD0",
+        "example_disasm": "cmp eax, 0x33431399",
+        "rdata_rvas": [
+          "0x06720F10"
+        ]
+      },
+      {
+        "name": "GROUP_SMG",
+        "joaat32_lower": "0xC6E9A5C5",
+        "switch_index_0x0049F170": 6,
+        "text_imm_count": 5,
+        "example_ins_rva": "0x0049F1BD",
+        "example_fn_rva": "0x0049F170",
+        "example_disasm": "cmp ecx, 0xc6e9a5c5",
+        "rdata_rvas": []
+      },
+      {
+        "name": "GROUP_SNIPER",
+        "joaat32_lower": "0xB7BBD827",
+        "switch_index_0x0049F170": 7,
+        "text_imm_count": 21,
+        "example_ins_rva": "0x000B2D42",
+        "example_fn_rva": "0x000B2CF0",
+        "example_disasm": "cmp dword ptr [rcx + 0x2c], 0xb7bbd827",
+        "rdata_rvas": []
+      },
+      {
+        "name": "GROUP_MELEE",
+        "joaat32_lower": "0xD49321D4",
+        "switch_index_0x0049F170": 8,
+        "text_imm_count": 4,
+        "example_ins_rva": "0x0049F1C5",
+        "example_fn_rva": "0x0049F170",
+        "example_disasm": "cmp ecx, 0xd49321d4",
+        "rdata_rvas": []
+      },
+      {
+        "name": "GROUP_THROWN",
+        "joaat32_lower": "0x5C4C5883",
+        "switch_index_0x0049F170": 10,
+        "text_imm_count": 4,
+        "example_ins_rva": "0x0049F1EE",
+        "example_fn_rva": "0x0049F170",
+        "example_disasm": "cmp ecx, 0x5c4c5883",
+        "rdata_rvas": [
+          "0x066CEA40"
+        ]
+      },
+      {
+        "name": "GROUP_HEAVY",
+        "joaat32_lower": "0xA27A4F9F",
+        "switch_index_0x0049F170": null,
+        "text_imm_count": 4,
+        "example_ins_rva": "0x00194D3A",
+        "example_fn_rva": "0x00194CD0",
+        "example_disasm": "cmp eax, 0xa27a4f9f",
+        "rdata_rvas": []
+      },
+      {
+        "name": "GROUP_LAUNCHER",
+        "joaat32_lower": "0x992827F7",
+        "switch_index_0x0049F170": null,
+        "text_imm_count": 8,
+        "example_ins_rva": "0x00194D33",
+        "example_fn_rva": "0x00194CD0",
+        "example_disasm": "cmp eax, 0x992827f7",
+        "rdata_rvas": []
+      },
+      {
+        "name": "GROUP_STUNGUN",
+        "joaat32_lower": "0x29268262",
+        "switch_index_0x0049F170": null,
+        "text_imm_count": 2,
+        "example_ins_rva": "0x026BCD07",
+        "example_fn_rva": "0x026BC950",
+        "example_disasm": "cmp dword ptr [rax + 0x2c], 0x29268262",
+        "rdata_rvas": []
+      },
+      {
+        "name": "GROUP_UNARMED",
+        "joaat32_lower": "0xA00FC1E4",
+        "switch_index_0x0049F170": null,
+        "text_imm_count": 4,
+        "example_ins_rva": "0x015B9AFC",
+        "example_fn_rva": "0x015B9AB0",
+        "example_disasm": "cmp ebx, 0xa00fc1e4",
+        "rdata_rvas": [
+          "0x06722C90"
+        ]
+      }
+    ],
+    "binary_verified_shader_weapon_strings": [
+      {
+        "name": "weapon_muv_cutout",
+        "rva": "0x06779A3A",
+        "joaat32_lower": "0xD53F9082"
+      },
+      {
+        "name": "weapon_muv_clearcoat",
+        "rva": "0x0677AE44",
+        "joaat32_lower": "0x50F46D20"
+      },
+      {
+        "name": "weapon_garment_2lyr",
+        "rva": "0x0677CFAB",
+        "joaat32_lower": "0xB229B724"
+      },
+      {
+        "name": "weapon_muv_anisotropy_sheen",
+        "rva": "0x0677F7AE",
+        "joaat32_lower": "0x02A2341E"
+      },
+      {
+        "name": "weapon_muv_emissive",
+        "rva": "0x067818F5",
+        "joaat32_lower": "0xEF73AFDE"
+      },
+      {
+        "name": "weapon_muv_iridescence",
+        "rva": "0x06783AB3",
+        "joaat32_lower": "0x4B3B5683"
+      },
+      {
+        "name": "weapon_muv_alpha",
+        "rva": "0x06785EFF",
+        "joaat32_lower": "0x348B6795"
+      },
+      {
+        "name": "weapon_muv_iridescence_alpha",
+        "rva": "0x06785F42",
+        "joaat32_lower": "0xDF937B19"
+      }
+    ],
+    "enums": {
+      "eWeaponAttachPoint": {
+        "enum_name": "eWeaponAttachPoint",
+        "par_enum_data_rva": "0x06DED5F0",
+        "values_table_rva": "0x063953D0",
+        "name_hash_cs": "0x39670166",
+        "count": 21,
+        "flags": "0x0001",
+        "entries": [
+          {
+            "index": 0,
+            "value": -1,
+            "name": "WEAPON_ATTACH_POINT_INVALID",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x9ACBE8A0",
+            "entry_rva": "0x063953D0"
+          },
+          {
+            "index": 1,
+            "value": 0,
+            "name": "WEAPON_ATTACH_POINT_HAND_PRIMARY",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x7D2A64F4",
+            "entry_rva": "0x063953DC"
+          },
+          {
+            "index": 2,
+            "value": 1,
+            "name": "WEAPON_ATTACH_POINT_HAND_SECONDARY",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xC1120329",
+            "entry_rva": "0x063953E8"
+          },
+          {
+            "index": 3,
+            "value": 2,
+            "name": "WEAPON_ATTACH_POINT_PISTOL_R",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x6C9CE41A",
+            "entry_rva": "0x063953F4"
+          },
+          {
+            "index": 4,
+            "value": 2,
+            "name": null,
+            "status": "BINARY_HASH_ONLY",
+            "joaat32_case_sensitive": "0xDE667595",
+            "entry_rva": "0x06395400"
+          },
+          {
+            "index": 5,
+            "value": 3,
+            "name": "WEAPON_ATTACH_POINT_PISTOL_L",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xC43A9394",
+            "entry_rva": "0x0639540C"
+          },
+          {
+            "index": 6,
+            "value": 4,
+            "name": "WEAPON_ATTACH_POINT_KNIFE",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xA30CEB03",
+            "entry_rva": "0x06395418"
+          },
+          {
+            "index": 7,
+            "value": 5,
+            "name": "WEAPON_ATTACH_POINT_LASSO",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x7F8C5936",
+            "entry_rva": "0x06395424"
+          },
+          {
+            "index": 8,
+            "value": 6,
+            "name": "WEAPON_ATTACH_POINT_THROWER",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xD771BCA9",
+            "entry_rva": "0x06395430"
+          },
+          {
+            "index": 9,
+            "value": 7,
+            "name": "WEAPON_ATTACH_POINT_BOW",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x1F362A02",
+            "entry_rva": "0x0639543C"
+          },
+          {
+            "index": 10,
+            "value": 8,
+            "name": "WEAPON_ATTACH_POINT_BOW_ALTERNATE",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xC6DAB7DB",
+            "entry_rva": "0x06395448"
+          },
+          {
+            "index": 11,
+            "value": 9,
+            "name": "WEAPON_ATTACH_POINT_RIFLE",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xE5943420",
+            "entry_rva": "0x06395454"
+          },
+          {
+            "index": 12,
+            "value": 10,
+            "name": "WEAPON_ATTACH_POINT_RIFLE_ALTERNATE",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xB296625D",
+            "entry_rva": "0x06395460"
+          },
+          {
+            "index": 13,
+            "value": 11,
+            "name": "WEAPON_ATTACH_POINT_LANTERN",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x7BAF0A70",
+            "entry_rva": "0x0639546C"
+          },
+          {
+            "index": 14,
+            "value": 12,
+            "name": "WEAPON_ATTACH_POINT_MELEE",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xEF133C2A",
+            "entry_rva": "0x06395478"
+          },
+          {
+            "index": 15,
+            "value": 13,
+            "name": "WEAPON_ATTACH_POINT_WAISTBAND",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xD9D8CD1B",
+            "entry_rva": "0x06395484"
+          },
+          {
+            "index": 16,
+            "value": 14,
+            "name": null,
+            "status": "BINARY_HASH_ONLY",
+            "joaat32_case_sensitive": "0xE3ACA1D9",
+            "entry_rva": "0x06395490"
+          },
+          {
+            "index": 17,
+            "value": 15,
+            "name": null,
+            "status": "BINARY_HASH_ONLY",
+            "joaat32_case_sensitive": "0x1EA03AA8",
+            "entry_rva": "0x0639549C"
+          },
+          {
+            "index": 18,
+            "value": 16,
+            "name": null,
+            "status": "BINARY_HASH_ONLY",
+            "joaat32_case_sensitive": "0xE0F33AF0",
+            "entry_rva": "0x063954A8"
+          },
+          {
+            "index": 19,
+            "value": 17,
+            "name": null,
+            "status": "BINARY_HASH_ONLY",
+            "joaat32_case_sensitive": "0x89D101CB",
+            "entry_rva": "0x063954B4"
+          },
+          {
+            "index": 20,
+            "value": 18,
+            "name": "MAX_WEAPON_ATTACH_POINTS",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xB71C312C",
+            "entry_rva": "0x063954C0"
+          }
+        ]
+      },
+      "eDamageType": {
+        "enum_name": "eDamageType",
+        "par_enum_data_rva": "0x06D9E3E0",
+        "values_table_rva": "0x061FA7B0",
+        "name_hash_cs": "0xD0D753FF",
+        "count": 19,
+        "flags": "0x0009",
+        "entries": [
+          {
+            "index": 0,
+            "value": 0,
+            "name": "UNKNOWN",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xA421F17E",
+            "entry_rva": "0x061FA7B0"
+          },
+          {
+            "index": 1,
+            "value": 1,
+            "name": "NONE",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xCBB56BF2",
+            "entry_rva": "0x061FA7BC"
+          },
+          {
+            "index": 2,
+            "value": 2,
+            "name": "MELEE",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xFBBC2EBC",
+            "entry_rva": "0x061FA7C8"
+          },
+          {
+            "index": 3,
+            "value": 3,
+            "name": null,
+            "status": "BINARY_HASH_ONLY",
+            "joaat32_case_sensitive": "0x81043E8E",
+            "entry_rva": "0x061FA7D4"
+          },
+          {
+            "index": 4,
+            "value": 4,
+            "name": "BULLET",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x0A8AE350",
+            "entry_rva": "0x061FA7E0"
+          },
+          {
+            "index": 5,
+            "value": 5,
+            "name": "BULLET_RUBBER",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xC5403EC0",
+            "entry_rva": "0x061FA7EC"
+          },
+          {
+            "index": 6,
+            "value": 6,
+            "name": "ARROW",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x992622CA",
+            "entry_rva": "0x061FA7F8"
+          },
+          {
+            "index": 7,
+            "value": 7,
+            "name": "EXPLOSIVE",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xA4D24E6E",
+            "entry_rva": "0x061FA804"
+          },
+          {
+            "index": 8,
+            "value": 8,
+            "name": "FIRE",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x1147345D",
+            "entry_rva": "0x061FA810"
+          },
+          {
+            "index": 9,
+            "value": 9,
+            "name": "COLLISION",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xA869C908",
+            "entry_rva": "0x061FA81C"
+          },
+          {
+            "index": 10,
+            "value": 10,
+            "name": "FALL",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x21354626",
+            "entry_rva": "0x061FA828"
+          },
+          {
+            "index": 11,
+            "value": 11,
+            "name": "DROWN",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xCAE075C0",
+            "entry_rva": "0x061FA834"
+          },
+          {
+            "index": 12,
+            "value": 12,
+            "name": "ELECTRIC",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x578009E3",
+            "entry_rva": "0x061FA840"
+          },
+          {
+            "index": 13,
+            "value": 13,
+            "name": "BARBED_WIRE",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x5590F3E0",
+            "entry_rva": "0x061FA84C"
+          },
+          {
+            "index": 14,
+            "value": 14,
+            "name": "FIRE_EXTINGUISHER",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x488C9DBA",
+            "entry_rva": "0x061FA858"
+          },
+          {
+            "index": 15,
+            "value": 15,
+            "name": "SMOKE",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x6317B786",
+            "entry_rva": "0x061FA864"
+          },
+          {
+            "index": 16,
+            "value": 16,
+            "name": "WATER_CANNON",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xCD379715",
+            "entry_rva": "0x061FA870"
+          },
+          {
+            "index": 17,
+            "value": 17,
+            "name": null,
+            "status": "BINARY_HASH_ONLY",
+            "joaat32_case_sensitive": "0xD10788C7",
+            "entry_rva": "0x061FA87C"
+          },
+          {
+            "index": 18,
+            "value": 18,
+            "name": "POISON",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xD6339CD2",
+            "entry_rva": "0x061FA888"
+          }
+        ]
+      },
+      "eFireType": {
+        "enum_name": "eFireType",
+        "par_enum_data_rva": "0x06B0D208",
+        "values_table_rva": "0x061FA8A0",
+        "name_hash_cs": "0x8AB0A505",
+        "count": 5,
+        "flags": "0x0009",
+        "entries": [
+          {
+            "index": 0,
+            "value": 0,
+            "name": "FIRE_TYPE_NONE",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xEFD5C3C6",
+            "entry_rva": "0x061FA8A0"
+          },
+          {
+            "index": 1,
+            "value": 1,
+            "name": "FIRE_TYPE_MELEE",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0xBAE51864",
+            "entry_rva": "0x061FA8AC"
+          },
+          {
+            "index": 2,
+            "value": 2,
+            "name": "FIRE_TYPE_BULLET",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x531FE434",
+            "entry_rva": "0x061FA8B8"
+          },
+          {
+            "index": 3,
+            "value": 3,
+            "name": "FIRE_TYPE_PROJECTILE",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x3BEA5540",
+            "entry_rva": "0x061FA8C4"
+          },
+          {
+            "index": 4,
+            "value": 4,
+            "name": "FIRE_TYPE_VOLUMETRIC_PARTICLE",
+            "status": "CS_HASH_VERIFIED",
+            "joaat32_case_sensitive": "0x55A72643",
+            "entry_rva": "0x061FA8D0"
+          }
+        ]
+      }
+    },
+    "natives": [
+      {
+        "name": "WEAPON::_ADD_WEAPON_OBJECT_COMPONENTS",
+        "hash": "0x7EB4D8252084C7E1",
+        "stub_rva": "0x04A7E7C0",
+        "impl_rva": "0x04ABDAB0",
+        "cells": "3 cells (0x18B): +0x00 Object weaponObj (16B handle), +0x10 ScriptArray* componentHashArray (count@+0x08, stride@+0x10, u32 hashes@+0x28)",
+        "return": "BOOL",
+        "notes": "Resolves CObject (0x0133BBD0) -> CWeaponObject (0x04F39FD0), loops u32 component hashes via 0x02551070 and applies via 0x03B16CB0 -> 0x00534050."
+      },
+      {
+        "name": "WEAPON::_REMOVE_WEAPON_OBJECT_COMPONENT",
+        "hash": "0x097C22FBD51D88D4",
+        "stub_rva": "0x04A8D440",
+        "impl_rva": "0x04AA4F10",
+        "cells": "3 cells (0x18B): +0x00 Object weaponObj (16B handle), +0x10 u32 componentHash (JOAAT32)",
+        "return": "BOOL",
+        "notes": "Removes a single u32 JOAAT32 component hash from a CWeaponObject via 0x02551150 -> 0x03B16CB0."
+      },
+      {
+        "name": "WEAPON::_REMOVE_WEAPON_OBJECT_COMPONENTS",
+        "hash": "0x6F96CA1470CDD36D",
+        "stub_rva": "0x04A8D4A0",
+        "impl_rva": "0x04AA4E60",
+        "cells": "3 cells (0x18B): +0x00 Object weaponObj (16B handle), +0x10 ScriptArray* componentHashArray",
+        "return": "BOOL",
+        "notes": "Batch-removes an array of u32 JOAAT32 component hashes from a CWeaponObject."
+      },
+      {
+        "name": "WEAPON::_CAN_WEAPON_GUID_ACCEPT_COMPONENT",
+        "hash": "0xD7FA81D97726E299",
+        "stub_rva": "0x04A7F750",
+        "impl_rva": "0x04ABBC80",
+        "cells": "3 cells (0x18B): +0x00 i32 inventoryId, +0x08 Guid* weaponGuid, +0x10 u32 componentHash (JOAAT32)",
+        "return": "BOOL",
+        "notes": "Queries CInventoryManager (0x0A922BD8) via 0x00B44D50 -> 0x00C59A70 -> 0x02EE4050 to check component compatibility for an inventory weapon GUID."
+      },
+      {
+        "name": "WEAPON::_GET_MODIFICATIONS_OF_WEAPON_ITEM",
+        "hash": "0xEA6BBD45D8A1E164",
+        "stub_rva": "0x04A847F0",
+        "impl_rva": "0x04AAF690",
+        "cells": "2 cells (0x10B): +0x00 u32 weaponItemHash (JOAAT32), +0x08 ScriptArray** outModHashesPtr",
+        "return": "BOOL",
+        "notes": "Binary-searches CItemInfoManager (0x0A922F88, pool base 0x0AB83EC0) by u32 weaponItemHash and populates ScriptArray with all valid u32 JOAAT32 component/modification hashes at runtime!"
+      },
+      {
+        "name": "WEAPON::_IS_WEAPON_MOD_ON_WEAPON_OBJECT",
+        "hash": "0x0BBE7D0D80981DB3",
+        "stub_rva": "0x04A8B2B0",
+        "impl_rva": "0x04AA68C0",
+        "cells": "3 cells (0x18B): +0x00 Object weaponObj (16B handle), +0x10 u32 componentHash (JOAAT32)",
+        "return": "BOOL",
+        "notes": "Returns true if componentHash is currently attached to weaponObj."
+      },
+      {
+        "name": "WEAPON::_IS_FLASHLIGHT_ON_WEAPON_OBJECT",
+        "hash": "0x0EDAF24C4F42011D",
+        "stub_rva": "0x04A88E90",
+        "impl_rva": "0x04AA8610",
+        "cells": "2 cells (0x10B): +0x00 Object weaponObj (16B handle)",
+        "return": "BOOL",
+        "notes": "Returns true if weaponObj's flashlight attachment is turned on."
+      },
+      {
+        "name": "WEAPON::_SET_FLASHLIGHT_ON_WEAPON_OBJECT",
+        "hash": "0xF293FF178DF6CD4B",
+        "stub_rva": "0x04A8F6D0",
+        "impl_rva": "0x04AA2170",
+        "cells": "3 cells (0x18B): +0x00 Object weaponObj (16B handle), +0x10 BOOL toggle",
+        "return": "void",
+        "notes": "Toggles flashlight on a CWeaponObject."
+      },
+      {
+        "name": "WEAPON::IS_FLASH_LIGHT_ON",
+        "hash": "0x338BA50A44ED0EE7",
+        "stub_rva": "0x04A88E10",
+        "impl_rva": "0x04AA8680",
+        "cells": "2 cells (0x10B): +0x00 Ped ped (16B handle)",
+        "return": "BOOL",
+        "notes": "Checks whether the ped's currently equipped weapon flashlight is active."
+      },
+      {
+        "name": "WEAPON::_IS_PED_CURRENT_WEAPON_SILENCED",
+        "hash": "0x272EFAD142263DCA",
+        "stub_rva": "0x04A89310",
+        "impl_rva": "0x04AA7F40",
+        "cells": "2 cells (0x10B): +0x00 Ped ped (16B handle)",
+        "return": "BOOL",
+        "notes": "Checks whether the ped's currently equipped weapon has a suppressor/silencer attached."
+      },
+      {
+        "name": "WEAPON::SET_PED_AMMO_BY_TYPE",
+        "hash": "0xEE189281A02E1E0F",
+        "stub_rva": "0x04A90910",
+        "impl_rva": "0x05BEBE90",
+        "cells": "5 cells (0x28B): +0x00 Ped ped (16B handle), +0x10 u32 ammoHash (JOAAT32), +0x18 i32 amount, +0x20 u32 addReasonHash",
+        "return": "void",
+        "notes": "Replaces GTA V SET_PED_AMMO. Validates ammoHash in CAmmoInfoManager (0x0A922F80) via 0x01A1FCE0, then updates CPedInventory+0x190 via 0x01DE4920."
+      },
+      {
+        "name": "WEAPON::GET_PED_AMMO_BY_TYPE",
+        "hash": "0xAA86B93EC62DDFCE",
+        "stub_rva": "0x04A84F50",
+        "impl_rva": "0x05E8BEC0",
+        "cells": "3 cells (0x18B): +0x00 Ped ped (16B handle), +0x10 u32 ammoHash (JOAAT32)",
+        "return": "i32",
+        "notes": "Replaces GTA V GET_AMMO_IN_PED_WEAPON. Validates ammoHash in 0x0A922F80 and reads CPedInventory+0x190 via 0x00D15860."
+      },
+      {
+        "name": "WEAPON::GET_PED_AMMO_TYPE_FROM_WEAPON",
+        "hash": "0xCD94608B80152C74",
+        "stub_rva": "0x04A84FB0",
+        "impl_rva": "0x05A8C8D0",
+        "cells": "3 cells (0x18B): +0x00 Ped ped (16B handle), +0x10 u32 weaponHash (JOAAT32)",
+        "return": "u32 (JOAAT32 ammoHash)",
+        "notes": "Returns active u32 JOAAT32 ammo type hash currently selected for weaponHash on ped."
+      },
+      {
+        "name": "WEAPON::_GET_AMMO_COUNT_FOR_PED_WEAPON_GUID",
+        "hash": "0xDE0AE69BB7DC0EC5",
+        "stub_rva": "0x04A81C40",
+        "impl_rva": "0x012E8440",
+        "cells": "3 cells (0x18B): +0x00 Ped ped (16B handle), +0x10 Guid* weaponGuid",
+        "return": "i32",
+        "notes": "Returns reserve ammo count for a specific ped weapon inventory GUID."
+      },
+      {
+        "name": "WEAPON::GET_AMMO_IN_CLIP_BY_INVENTORY_UID",
+        "hash": "0x767F0AE99870FF7A",
+        "stub_rva": "0x04A81CC0",
+        "impl_rva": "0x04AB5220",
+        "cells": "4 cells (0x20B): +0x00 Ped ped (16B handle), +0x10 i32* outClipAmmo, +0x18 Guid* weaponGuid",
+        "return": "BOOL",
+        "notes": "Reads current magazine/clip ammo count for a weapon inventory GUID."
+      },
+      {
+        "name": "WEAPON::SET_AMMO_IN_CLIP",
+        "hash": "0x29A34B68232D56CB",
+        "stub_rva": "0x04A8E1C0",
+        "impl_rva": "0x04AA3F50",
+        "cells": "4 cells (0x20B): +0x00 Ped ped (16B handle), +0x10 Guid* weaponGuid (8B ptr), +0x18 i32 ammoCount",
+        "return": "BOOL",
+        "notes": "CRITICAL ABI CHANGE vs GTA V: arg2 (+0x10) is a 64-bit Guid* pointer (mov rbx, qword ptr [rax + 0x10]), NOT a u32 weaponHash!"
+      },
+      {
+        "name": "WEAPON::_SET_AMMO_TYPE_FOR_PED_WEAPON",
+        "hash": "0xADC7CC1D3363BC6C",
+        "stub_rva": "0x04A8E2C0",
+        "impl_rva": "0x04AA3CB0",
+        "cells": "4 cells (0x20B): +0x00 Ped ped (16B handle), +0x10 u32 weaponHash (JOAAT32), +0x18 u32 ammoHash (JOAAT32)",
+        "return": "void",
+        "notes": "Looks up CWeaponInfo (0x011FFE60), finds ammoHash index in weapon's supported ammo list (0x032EFAA0), switches active ammo via 0x04AA3D30."
+      },
+      {
+        "name": "WEAPON::_SET_AMMO_TYPE_FOR_PED_WEAPON_OBJECT",
+        "hash": "0x1EEE791FC7DFAD5E",
+        "stub_rva": "0x04A8E250",
+        "impl_rva": "0x04AA3E00",
+        "cells": "5 cells (0x28B): +0x00 Ped ped (16B handle), +0x10 Object weaponObj (16B handle), +0x20 u32 ammoHash (JOAAT32)",
+        "return": "void",
+        "notes": "Switches ammo type on a ped's specific weapon object."
+      },
+      {
+        "name": "WEAPON::_REFILL_AMMO_IN_CURRENT_PED_WEAPON",
+        "hash": "0x543FAA0BF5D54848",
+        "stub_rva": "0x04A8CA20",
+        "impl_rva": "0x04AA5560",
+        "cells": "2 cells (0x10B): +0x00 Ped ped (16B handle)",
+        "return": "BOOL",
+        "notes": "Refills ammo in ped's currently equipped weapon."
+      },
+      {
+        "name": "WEAPON::_REMOVE_ALL_PED_AMMO",
+        "hash": "0x14344DEBE47C3F21",
+        "stub_rva": "0x04A8CD80",
+        "impl_rva": "0x04AA54E0",
+        "cells": "2 cells (0x10B): +0x00 Ped ped (16B handle)",
+        "return": "void",
+        "notes": "Clears all reserve ammo from ped's inventory."
+      },
+      {
+        "name": "WEAPON::SET_PED_INFINITE_AMMO",
+        "hash": "0x293DE5FCF74F740B",
+        "stub_rva": "0x04A90B70",
+        "impl_rva": "0x04AA08E0",
+        "cells": "4 cells (0x20B): +0x00 Ped ped (16B handle), +0x10 BOOL toggle, +0x18 u32 weaponOrAmmoHash (JOAAT32)",
+        "return": "void",
+        "notes": "Toggles infinite reserve ammo for a specific weapon/ammo hash on CPedInventory+0x190."
+      },
+      {
+        "name": "WEAPON::_SET_PED_INFINITE_AMMO_ALL",
+        "hash": "0xB97496400434A90C",
+        "stub_rva": "0x04A90BD0",
+        "impl_rva": "0x04AA0880",
+        "cells": "3 cells (0x18B): +0x00 Ped ped (16B handle), +0x10 BOOL toggle",
+        "return": "void",
+        "notes": "Toggles infinite reserve ammo for ALL weapons on ped via 0x01DB4130(CPedInventory+0x190, toggle)."
+      },
+      {
+        "name": "WEAPON::_SET_PED_INFINITE_AMMO_CLIP",
+        "hash": "0x494358BE0455E1F9",
+        "stub_rva": "0x04A90C30",
+        "impl_rva": "0x04AA0800",
+        "cells": "3 cells (0x18B): +0x00 Ped ped (16B handle), +0x10 BOOL toggle",
+        "return": "void",
+        "notes": "Toggles bottomless clip via 0x02EE5150(CPedInventory+0x190, toggle) AND sets bit 11 (0x800) at CPedWeaponComponent+0x15D4."
+      },
+      {
+        "name": "WEAPON::IS_AMMO_VALID",
+        "hash": "0xA2E21E7BB392A436",
+        "stub_rva": "0x04A886A0",
+        "impl_rva": "0x04AA8FC0",
+        "cells": "1 cell (0x08B): +0x00 u32 ammoHash (JOAAT32)",
+        "return": "BOOL",
+        "notes": "Binary-searches CAmmoInfoManager (0x0A922F80) and tests byte[+0x19]==1 && ((byte[info->0x10+0x20] & 2) != 0)."
+      },
+      {
+        "name": "WEAPON::GET_MAX_AMMO",
+        "hash": "0x85DF36CC23E9EDD3",
+        "stub_rva": "0x04A842E0",
+        "impl_rva": "0x0149E3F0",
+        "cells": "4 cells (0x20B): +0x00 Ped ped (16B handle), +0x10 i32* outMaxAmmo, +0x18 u32 weaponHash (JOAAT32)",
+        "return": "BOOL",
+        "notes": "Note parameter order: (ped, &outMaxAmmo, weaponHash) -> BOOL."
+      },
+      {
+        "name": "WEAPON::GET_MAX_AMMO_BY_TYPE",
+        "hash": "0x8CB2BC12796D1755",
+        "stub_rva": "0x04A84070",
+        "impl_rva": "0x04AB12B0",
+        "cells": "4 cells (0x20B): +0x00 Ped ped (16B handle), +0x10 i32* outMaxAmmo, +0x18 u32 ammoHash (JOAAT32)",
+        "return": "BOOL",
+        "notes": "Note parameter order: (ped, &outMaxAmmo, ammoHash) -> BOOL."
+      },
+      {
+        "name": "WEAPON::GET_MAX_AMMO_IN_CLIP",
+        "hash": "0x15769D055C723003",
+        "stub_rva": "0x04A84280",
+        "impl_rva": "0x05E8BF40",
+        "cells": "3 cells (0x18B): +0x00 Ped ped (16B handle), +0x10 u32 weaponHash (JOAAT32)",
+        "return": "i32",
+        "notes": "Returns max magazine capacity for weaponHash on ped."
+      },
+      {
+        "name": "WEAPON::_GET_MAX_AMMO_IN_CLIP_WITH_COMPONENTS",
+        "hash": "0xFE41ADD8B7FECF66",
+        "stub_rva": "0x04A84220",
+        "impl_rva": "0x04AB0DB0",
+        "cells": "2 cells (0x10B): +0x00 u32 weaponHash (JOAAT32), +0x08 ScriptArray* componentHashes",
+        "return": "i32",
+        "notes": "Computes max magazine capacity taking extended-mag component hashes into account."
+      },
+      {
+        "name": "WEAPON::_GET_DEFAULT_AMMO_TYPE_FOR_WEAPON",
+        "hash": "0x70CEED7D1368EFE5",
+        "stub_rva": "0x04A82C20",
+        "impl_rva": "0x04AB2EC0",
+        "cells": "1 cell (0x08B): +0x00 u32 weaponHash (JOAAT32)",
+        "return": "u32 (JOAAT32 ammoHash)",
+        "notes": "Resolves weaponHash via 0x00081790 and returns default ammo JOAAT32 hash."
+      },
+      {
+        "name": "WEAPON::_GET_AMMO_TYPES_FOR_WEAPON_TYPE",
+        "hash": "0x0333B71EC5ECD7C7",
+        "stub_rva": "0x04A81E10",
+        "impl_rva": "0x04AB4650",
+        "cells": "2 cells (0x10B): +0x00 u32 weaponHash (JOAAT32), +0x08 ScriptArray** outAmmoHashesPtr",
+        "return": "BOOL",
+        "notes": "Enumerates all supported u32 JOAAT32 ammo hashes for weaponHash at runtime!"
+      },
+      {
+        "name": "WEAPON::GET_CURRENT_PED_WEAPON",
+        "hash": "0x465FE2ABC5781BB4",
+        "stub_rva": "0x04A82950",
+        "impl_rva": "0x0213CCD0",
+        "cells": "5 cells (0x28B): +0x00 Ped ped (16B handle), +0x10 u32* outWeaponHash, +0x18 i32 attachPoint (eWeaponAttachPoint), +0x20 BOOL unusedOrFlag",
+        "return": "BOOL",
+        "notes": "Writes active u32 JOAAT32 weaponHash at attachPoint (0 = HAND_PRIMARY) into outWeaponHash."
+      },
+      {
+        "name": "WEAPON::SET_CURRENT_PED_WEAPON",
+        "hash": "0xAB6883F352096D4D",
+        "stub_rva": "0x04A8ECA0",
+        "impl_rva": "0x04AA2E50",
+        "cells": "8 cells (0x40B): +0x00 Ped ped (16B handle), +0x10 u32 weaponHash, +0x18 BOOL equipNow, +0x20 i32 attachPoint, +0x28 BOOL p4, +0x30 BOOL p5, +0x38 i32 p6",
+        "return": "void",
+        "notes": "Equips weaponHash on ped at attachPoint."
+      },
+      {
+        "name": "WEAPON::_GET_CURRENT_PED_WEAPON_GUID",
+        "hash": "0xC498B5E24B6DE1D7",
+        "stub_rva": "0x04A828E0",
+        "impl_rva": "0x05E8C0F0",
+        "cells": "3 cells (0x18B): +0x00 Ped ped (16B handle), +0x10 Guid* outWeaponGuid",
+        "return": "BOOL",
+        "notes": "Retrieves inventory GUID of ped's currently equipped weapon (needed for SET_AMMO_IN_CLIP and component GUID APIs)."
+      },
+      {
+        "name": "WEAPON::_GIVE_WEAPON_TO_PED_WITH_OPTIONS",
+        "hash": "0xF6B90B9A3B4F8493",
+        "stub_rva": "0x04A87F20",
+        "impl_rva": "0x0192CE10",
+        "cells": "10 cells (0x50B): +0x00 Ped ped (16B handle), +0x10..+0x3F 48B weapon options struct (copied via 2x vmovups ymm), +0x40 Guid* outGuid, +0x48 i32 flags",
+        "return": "BOOL",
+        "notes": "Primary 1.0.2.1 weapon-grant native (classic GIVE_WEAPON_TO_PED does not exist in 1.0.2.1)."
+      },
+      {
+        "name": "WEAPON::GIVE_LOADOUT_TO_PED",
+        "hash": "0xCAC8B3FE410DB19E",
+        "stub_rva": "0x04A87E00",
+        "impl_rva": "0x04AA9650",
+        "cells": "6 cells (0x30B): +0x00 Ped ped (16B handle), +0x10 u32 loadoutHash, +0x18 BOOL equipNow, +0x20 void* p3, +0x28 i32 p4",
+        "return": "BOOL",
+        "notes": "Grants a predefined weapon loadout hash to ped."
+      },
+      {
+        "name": "WEAPON::HAS_PED_GOT_WEAPON",
+        "hash": "0x770BD74372134FD0",
+        "stub_rva": "0x04A881D0",
+        "impl_rva": "0x01AEE780",
+        "cells": "5 cells (0x28B): +0x00 Ped ped (16B handle), +0x10 u32 weaponHash, +0x18 i32 attachPointOrFlags, +0x20 BOOL p3",
+        "return": "BOOL",
+        "notes": "Returns true if ped owns weaponHash."
+      },
+      {
+        "name": "WEAPON::GET_PED_WEAPON_GUID_AT_ATTACH_POINT",
+        "hash": "0xA71ADD9A96D61DDE",
+        "stub_rva": "0x04A853E0",
+        "impl_rva": "0x01079670",
+        "cells": "5 cells (0x28B): +0x00 Ped ped (16B handle), +0x10 Guid* outGuid, +0x18 i32 attachPoint (eWeaponAttachPoint), +0x20 i32 p3",
+        "return": "BOOL",
+        "notes": "Retrieves weapon inventory GUID mounted at an eWeaponAttachPoint slot (0..17)."
+      }
+    ]
+  }
+}

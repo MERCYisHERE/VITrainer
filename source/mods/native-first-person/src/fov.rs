@@ -1,0 +1,275 @@
+//! First-person FOV at the title's final camera handoff (from `apps/larp/first_person_fov.rs`).
+
+use std::sync::atomic::{AtomicU64, AtomicU8, AtomicUsize, Ordering};
+
+use crate::fov_sync;
+use crate::hooks::{ptr_ok, rel32_call_target, CLASS_IN_VEHICLE, CLASS_ON_FOOT, HOOKS};
+use crate::log;
+use larp_loader::callhook::Regs;
+
+const PUBLISH_CALL: usize = 0x00c6_cb20;
+/// Reference publish RVA (`first_person_fov.rs`); the call at [`PUBLISH_CALL`] may target another mapping.
+const PUBLISH_REF: usize = 0x00f5_1cb0;
+const STACK_FRAME: usize = 0x1d0;
+const FOV: usize = 0x50;
+const VIEW_STATE: usize = 0x0507_3c20;
+const VIEW_VTABLE: usize = 0x065b_7d70;
+const GAMEPLAY_VTABLE: usize = 0x065b_6020;
+const DIRECTORS: usize = 0x098c_14f4;
+const CAMERA: usize = 0x098c_1580;
+const CAMERA_CLASS: usize = 0x098c_1590;
+const CAMERAS: usize = 0x098c_15b4;
+static BASE: AtomicUsize = AtomicUsize::new(0);
+static LAST_APPLY_LOG: AtomicU64 = AtomicU64::new(0);
+static LAST_SKIP_LOG: AtomicUsize = AtomicUsize::new(0);
+/// Cached player vehicle state from VISE script natives: `0` = unknown, `1` = on foot, `2` = in vehicle.
+static NATIVE_IN_VEHICLE: AtomicU8 = AtomicU8::new(0);
+
+pub fn set_player_in_vehicle(in_vehicle: bool) {
+    NATIVE_IN_VEHICLE.store(if in_vehicle { 2 } else { 1 }, Ordering::Relaxed);
+}
+
+fn resolve_in_vehicle(native_state: u8, fallback: bool) -> bool {
+    match native_state {
+        1 => false,
+        2 => true,
+        _ => fallback,
+    }
+}
+
+fn apply_label(in_vehicle: bool) -> &'static str {
+    if in_vehicle {
+        "vehicle"
+    } else {
+        "foot"
+    }
+}
+
+fn adjusted(native: f32, horizontal: f32) -> Option<f32> {
+    if !(f32::from(fov_sync::FOV_MIN)..=f32::from(fov_sync::FOV_MAX)).contains(&horizontal)
+        || !(1.0..=130.0).contains(&native)
+    {
+        return None;
+    }
+    let half_tan = |degrees: f32| (f64::from(degrees).to_radians() * 0.5).tan();
+    let scale = half_tan(horizontal) * (9.0 / 16.0) / half_tan(54.0);
+    let vertical = (2.0 * (half_tan(native) * scale).atan()).to_degrees() as f32;
+    (1.0..=130.0).contains(&vertical).then_some(vertical)
+}
+
+#[derive(Clone, Copy)]
+struct Selection {
+    gameplay: usize,
+    director: usize,
+    directors: u32,
+    camera: usize,
+    cameras: u32,
+    class: u32,
+}
+
+impl Selection {
+    fn gameplay_only(self) -> bool {
+        self.directors == 1
+            && self.gameplay != 0
+            && self.director == self.gameplay
+            && self.cameras == 1
+            && self.camera != 0
+            && matches!(self.class, CLASS_ON_FOOT | CLASS_IN_VEHICLE)
+    }
+
+    fn in_vehicle(self) -> bool {
+        self.class == CLASS_IN_VEHICLE
+    }
+
+    unsafe fn lens(self, base: usize, view: usize) -> Option<f32> {
+        let director = self.director;
+        if !ptr_ok(director as u64) || !ptr_ok(view as u64) {
+            return None;
+        }
+        unsafe {
+            if (director as *const usize).read() != base + GAMEPLAY_VTABLE
+                || ((director + 0x258) as *const u32).read() != 1
+                || ((director + 0x25e) as *const u8).read() != 0
+                || ((director + 0x238) as *const usize).read() != self.camera
+                || ((director + 0x910) as *const usize).read() != self.camera
+            {
+                return None;
+            }
+        }
+        unsafe {
+            if (view as *const usize).read() != base + VIEW_VTABLE
+                || ((view + HOOKS.view_state_layout.mode_at) as *const u32).read() != 2
+            {
+                return None;
+            }
+            Some(((director + 0x180 + FOV) as *const f32).read())
+        }
+    }
+}
+
+unsafe fn gameplay_lens(base: usize) -> Option<(f32, bool, u32)> {
+    let selected = unsafe {
+        Selection {
+            gameplay: ((base + HOOKS.gameplay_director) as *const usize).read(),
+            director: ((base + HOOKS.dominant_director) as *const usize).read(),
+            directors: ((base + DIRECTORS) as *const u32).read(),
+            camera: ((base + CAMERA) as *const usize).read(),
+            cameras: ((base + CAMERAS) as *const u32).read(),
+            class: ((base + CAMERA_CLASS) as *const u32).read(),
+        }
+    };
+    if !selected.gameplay_only() {
+        return None;
+    }
+    let view_state =
+        unsafe { std::mem::transmute::<usize, extern "C" fn() -> usize>(base + VIEW_STATE) };
+    let in_vehicle = resolve_in_vehicle(
+        NATIVE_IN_VEHICLE.load(Ordering::Relaxed),
+        selected.in_vehicle(),
+    );
+    unsafe { selected.lens(base, view_state()) }.map(|native| (native, in_vehicle, selected.class))
+}
+
+fn apply(lens: &mut f32, native: f32, horizontal: f32, in_vehicle: bool, class: u32) {
+    let Some(value) = adjusted(native, horizontal) else {
+        return;
+    };
+    if lens.to_bits() == value.to_bits() {
+        return;
+    }
+    if lens.to_bits() != native.to_bits() {
+        let key = lens.to_bits() as usize;
+        if LAST_SKIP_LOG.swap(key, Ordering::Relaxed) != key {
+            log::line(&format!(
+                "NativeFirstPerson: fov skip stack={:.2} director_native={:.2} (want horiz={})",
+                *lens, native, horizontal as u8
+            ));
+        }
+        return;
+    }
+    *lens = value;
+    let key = (if in_vehicle { 1u64 << 32 } else { 0 }) | u64::from(horizontal.to_bits());
+    if LAST_APPLY_LOG.swap(key, Ordering::Relaxed) != key {
+        log::line(&format!(
+            "NativeFirstPerson: fov apply {}={} (class={class:#x})",
+            apply_label(in_vehicle),
+            horizontal as u8
+        ));
+    }
+}
+
+unsafe extern "C" fn before_publish(regs: *mut Regs) {
+    if !crate::ENABLED.load(Ordering::Acquire) { return; }
+    let base = BASE.load(Ordering::Acquire);
+    let regs = unsafe { &*regs };
+    let caller_sp = std::ptr::addr_of!(regs.ret) as usize + size_of::<u64>();
+    if base == 0
+        || regs.ret as usize != base + PUBLISH_CALL + 5
+        || regs.rcx as usize != caller_sp + STACK_FRAME
+    {
+        return;
+    }
+    let Some((native, in_vehicle, class)) = (unsafe { gameplay_lens(base) }) else {
+        return;
+    };
+    let horizontal = fov_sync::horizontal_fov(in_vehicle);
+    let lens = unsafe { &mut *((regs.rcx as usize + FOV) as *mut f32) };
+    apply(lens, native, horizontal, in_vehicle, class);
+}
+
+/// Validates FOV hook byte expectations and resolves the publish call target.
+///
+/// # Safety
+/// Mapped title image at `base`.
+pub unsafe fn precheck(base: usize) -> Option<usize> {
+    const CHECKS: &[(usize, &[u8])] = &[
+        (PUBLISH_CALL - 8, &[0x48, 0x8d, 0x8c, 0x24, 0xd0, 1, 0, 0]),
+        (0x00f5_202a, &[0xe8, 0x81, 0xd8, 0x45, 0x04]),
+        (0x053a_fac5, &[0xc5, 0xfa, 0x11, 0x41, 0x50]),
+        (VIEW_STATE, &[0x48, 0x83, 0xec, 0x28, 0xe8, 0xa7, 0, 0, 0]),
+    ];
+    for &(rva, expected) in CHECKS {
+        let got = unsafe { std::slice::from_raw_parts((base + rva) as *const u8, expected.len()) };
+        if got != expected {
+            log::line(&format!(
+                "NativeFirstPerson: FOV byte check failed at title+{rva:#x}"
+            ));
+            return None;
+        }
+    }
+
+    let site = base + PUBLISH_CALL;
+    let call = unsafe { std::slice::from_raw_parts(site as *const u8, 5) };
+    let Some(publish) = rel32_call_target(call, site) else {
+        log::line(&format!(
+            "NativeFirstPerson: FOV hook failed: no call at title+{PUBLISH_CALL:#x} (bytes {call:02x?})"
+        ));
+        return None;
+    };
+    let expected = base + PUBLISH_REF;
+    if publish != expected {
+        log::line(&format!(
+            "NativeFirstPerson: FOV publish call at title+{PUBLISH_CALL:#x} targets {publish:#x} (title+{:#x}), not reference title+{PUBLISH_REF:#x}",
+            publish.saturating_sub(base)
+        ));
+    }
+    Some(publish)
+}
+
+/// Installs the FOV hook after [`precheck`] succeeds.
+///
+/// # Safety
+/// Mapped title image at `base`, other threads paused, and `publish` returned by [`precheck`].
+pub unsafe fn install_checked(base: usize, publish: usize) -> Result<(), String> {
+    let site = base + PUBLISH_CALL;
+    unsafe { crate::restore::redirect_call(site, publish, before_publish) }?;
+    BASE.store(base, Ordering::Release);
+    Ok(())
+}
+
+pub fn publish_call_rva() -> usize {
+    PUBLISH_CALL
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{adjusted, apply, resolve_in_vehicle};
+
+    #[test]
+    fn adjusted_rejects_out_of_range_inputs() {
+        assert_eq!(adjusted(54.0, 69.0), None);
+        assert!(adjusted(54.0, 70.0).is_some());
+        assert_eq!(adjusted(54.0, 121.0), None);
+        assert_eq!(adjusted(0.5, 90.0), None);
+        assert_eq!(adjusted(131.0, 90.0), None);
+        assert_eq!(adjusted(f32::NAN, 90.0), None);
+        assert_eq!(adjusted(54.0, f32::NAN), None);
+    }
+
+    #[test]
+    fn adjusted_16_9_baseline_at_54_vertical() {
+        // 90 deg horizontal at 16:9 corresponds to 2 * atan(tan(45) * 9/16) ~= 58.7155 deg vertical.
+        let v = adjusted(54.0, 90.0).expect("valid FOV");
+        assert!((v - 58.7155).abs() < 0.01, "got {v}");
+    }
+
+    #[test]
+    fn apply_only_rewrites_when_lens_matches_director_native() {
+        let mut lens = 54.0f32;
+        apply(&mut lens, 54.0, 90.0, false, 0xa2e9_2989);
+        assert!((lens - adjusted(54.0, 90.0).unwrap()).abs() < 1e-5);
+
+        // If stack lens differs from director native (e.g. blend/override), leave untouched.
+        let mut blended = 40.0f32;
+        apply(&mut blended, 54.0, 90.0, true, 0x1f13_c983);
+        assert_eq!(blended, 40.0);
+    }
+
+    #[test]
+    fn resolve_in_vehicle_prefers_native_state() {
+        assert!(!resolve_in_vehicle(1, true));
+        assert!(resolve_in_vehicle(2, false));
+        assert!(!resolve_in_vehicle(0, false));
+        assert!(resolve_in_vehicle(0, true));
+    }
+}

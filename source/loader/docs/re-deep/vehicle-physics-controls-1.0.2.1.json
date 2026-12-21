@@ -1,0 +1,4039 @@
+{
+  "schema": "gta6-re-vehicle-physics-controls-v1",
+  "build": "1.0.2.1",
+  "platform": "Xbox Series (Scarlett)",
+  "binary": "game_scarlett_master.exe",
+  "image_base": "0x140000000",
+  "size_of_image": "0x0B06D000",
+  "coff_timestamp": "0x6AF783D4",
+  "license": "MIT",
+  "summary": {
+    "total_vehicle_natives_in_profile": 699,
+    "audited_entries": 90,
+    "active_audited": 80,
+    "stubbed_noop_audited": 2,
+    "removed_audited": 8,
+    "total_true_stubbed_noops_across_all_699_vehicle_natives": 5,
+    "extracted_par_enum_tables": 10
+  },
+  "all_stubbed_noop_vehicle_natives": [
+    {
+      "name": "VEHICLE::DETACH_VEHICLE_FROM_ANY_TOW_TRUCK",
+      "hash": "0x2A6CF278FD7300BD",
+      "stub_rva": "0x04A80750"
+    },
+    {
+      "name": "VEHICLE::SET_DISABLE_RANDOM_TRAINS_THIS_FRAME",
+      "hash": "0x178990082BD779FC",
+      "stub_rva": "0x04A8EFB0"
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_DOORS_LOCKED_FOR_ALL_PLAYERS",
+      "hash": "0x56B70723DC7E6882",
+      "stub_rva": "0x04A92EF0"
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_DOORS_LOCKED_FOR_PLAYER",
+      "hash": "0x047290F0CA65715E",
+      "stub_rva": "0x04A92FA0"
+    },
+    {
+      "name": "VEHICLE::_GET_IS_VEHICLE_STUCK",
+      "hash": "0x0F6BB7512E461A16",
+      "stub_rva": "0x04A83BA0"
+    }
+  ],
+  "natives": [
+    {
+      "name": "VEHICLE::SET_VEHICLE_FORWARD_SPEED",
+      "category": "speed_physics",
+      "status": "ACTIVE",
+      "hash": "0x60ED09180606D50B",
+      "stub_rva": "0x04A933C0",
+      "impl_rva": "0x0213B820",
+      "core_rva": "0x001E38C0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "speedMps"
+        },
+        {
+          "offset": "+0x18",
+          "size": 8,
+          "type": "BOOL",
+          "name": "bFlag"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C01",
+        "CVehicleECS_C25"
+      ],
+      "gta5_to_gta6_diff": "BREAKING: Adds 3rd argument (+0x18 BOOL r8b) not present in GTA V (Vehicle is also 16B scrGuid).",
+      "notes": "If veh+0x31 bit 0 is set, writes speed to C01+0x44C and sets C01+0x222|=0x40. If C25+0x6F4&0x10, writes C01+0x44C and sets C01+0x225|=4. Checks veh+0xFA against bitmask 0x62 (types 1,5,6: plane/heli/blimp) before calling 0x001E38C0."
+    },
+    {
+      "name": "VEHICLE::MODIFY_VEHICLE_TOP_SPEED",
+      "category": "speed_physics",
+      "status": "ACTIVE",
+      "hash": "0x8B353295CA526C73",
+      "stub_rva": "0x04A8BE20",
+      "impl_rva": "0x04AA60F0",
+      "core_rva": "0x0310FA10 -> 0x03D52930",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "percentageDelta"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C01"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle); explicitly clamped to [-99.0f, +100.0f].",
+      "notes": "Clamps percentageDelta between .rdata:0x0615B6C8 (-99.0f) and .rdata:0x06159C58 (100.0f), writes directly to C01+0x460."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE",
+      "category": "speed_physics",
+      "status": "ACTIVE",
+      "hash": "0xAD41E5E73182066B",
+      "stub_rva": "0x04A92630",
+      "impl_rva": "0x04A9E620",
+      "core_rva": "0x010488A0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "powerMultiplier"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C0C"
+      ],
+      "gta5_to_gta6_diff": "Active with 16B Vehicle handle; writes to CVehicleECS_C0C cheat sub-struct.",
+      "notes": "Initializes 32B block via 0x0515DA50, sets float[0]=powerMultiplier, copies via 0x010488A0 into C0C+0xB8..+0xD7 and sets C0C+0xD9=1."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY",
+      "category": "speed_physics",
+      "status": "ACTIVE",
+      "hash": "0xFE1F80AD8D9CCCDA",
+      "stub_rva": "0x04A94020",
+      "impl_rva": "0x00F26720",
+      "core_rva": "0x00F26870",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "bArg1"
+        },
+        {
+          "offset": "+0x18",
+          "size": 8,
+          "type": "i32",
+          "name": "nFlagsOrMode"
+        },
+        {
+          "offset": "+0x20",
+          "size": 8,
+          "type": "BOOL",
+          "name": "bArg3"
+        }
+      ],
+      "return_type": "BOOL",
+      "components": [
+        "CVehicle"
+      ],
+      "gta5_to_gta6_diff": "BREAKING: GTA V took (Vehicle, float p1=5.0f). GTA VI 1.0.2.1 takes (Vehicle[16B], BOOL, i32, BOOL) \u2014 passing float 5.0f at +0x10 is read as BOOL!=0 and leaves +0x18/+0x20 uninitialized!",
+      "notes": "Builds a 0x100-byte placement request on stack, tests veh+0xFA < 7, writes nFlagsOrMode to req+0x88, sets req+0x7B=1 if bArg3!=0, invokes 0x00F26870 and returns BOOL."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_OUT_OF_CONTROL",
+      "category": "speed_physics",
+      "status": "ACTIVE",
+      "hash": "0x6F3C6EA75E7D4D13",
+      "stub_rva": "0x04A94090",
+      "impl_rva": "0x04A9CA90",
+      "core_rva": "0x01B2C4A0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "killDriver"
+        },
+        {
+          "offset": "+0x18",
+          "size": 8,
+          "type": "BOOL",
+          "name": "explodeOnImpact"
+        },
+        {
+          "offset": "+0x20",
+          "size": 16,
+          "type": "Ped (16B scrGuid)",
+          "name": "culpritPed"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalECS_G15"
+      ],
+      "gta5_to_gta6_diff": "BREAKING: Adds 4th parameter (+0x20 16B Ped culprit scrGuid) compared to GTA V 3-arg signature.",
+      "notes": "If killDriver!=0, calls 0x0205EA00(veh, culpritPed, 0xA7C6FE59, 0). Calls vtable+0x430 on CVehicle, then sets GlobalECS_G15+0x10 bit 14 (0x0E) = explodeOnImpact via 0x01B2C4A0."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_REDUCE_GRIP",
+      "category": "speed_physics",
+      "status": "ACTIVE",
+      "hash": "0x119635536CC86D8E",
+      "stub_rva": "0x04A94350",
+      "impl_rva": "0x04A9C890",
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "toggle"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C0C"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Directly sets/clears bit 5 (mask 0x20) of dword [CVehicleECS_C0C + 0xFC]."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_GRAVITY",
+      "category": "speed_physics",
+      "status": "ACTIVE",
+      "hash": "0x588ADBCC60B33179",
+      "stub_rva": "0x04A934E0",
+      "impl_rva": "0x04A9D5B0",
+      "core_rva": "0x011D9480",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "bGravityEnabled"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C01",
+        "CVehicleECS_C17"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Passes 9.8f (.rdata:0x0615D670) when true or 0.0f when false to 0x011D9480; scales by vehicle type / CVehicleECS_C17 Swiss-table sub-handling gravity multiplier and stores result at CVehicleECS_C01+0x448."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_MAX_SPEED",
+      "category": "speed_physics",
+      "status": "ACTIVE",
+      "hash": "0xD264EE6C33562751",
+      "stub_rva": "0x04A93D30",
+      "impl_rva": "0x04A9CDC0",
+      "core_rva": "0x010483D0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "maxSpeedMps"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalMaxSpeedTable(0x0A4A2A00)"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Registers or updates a vehicle pool handle entry in global speed-limiter list 0x0A4A2A00 (guarded by lock 0x07C747E8, vehicle pool 0x0ABBE8C8)."
+    },
+    {
+      "name": "VEHICLE::_OVERRIDE_VEHICLE_MAX_SPEED",
+      "category": "speed_physics",
+      "status": "ACTIVE",
+      "hash": "0xA647587907CCC565",
+      "stub_rva": "0x04A8C3B0",
+      "impl_rva": "0x04AA5AD0",
+      "core_rva": "0x03D52950 -> 0x03D52930",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "targetMaxSpeedMps"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C01",
+        "CVehicleECS_C10"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Reads CHandlingData+0x9C (fInitialDriveMaxFlatVel) from C10+0x18, runs speed curve 0x053816E0, computes deltaPct = (target * 100 / base) - 100, clamps to [-99.0f, +100.0f], and writes C01+0x460 (same field as MODIFY_VEHICLE_TOP_SPEED)."
+    },
+    {
+      "name": "VEHICLE::_SET_CUSTOM_VEHICLE_SPEED_MULTIPLIERS",
+      "category": "speed_physics",
+      "status": "ACTIVE",
+      "hash": "0x1B9C1D158B720C17",
+      "stub_rva": "0x04A8ED60",
+      "impl_rva": "0x04AA2DC0",
+      "core_rva": "0x01155000",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "mult0"
+        },
+        {
+          "offset": "+0x18",
+          "size": 8,
+          "type": "f32",
+          "name": "mult1"
+        },
+        {
+          "offset": "+0x20",
+          "size": 8,
+          "type": "f32",
+          "name": "mult2"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C11"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Ensures CVehicleECS_C11 exists via 0x01155000, writes mult0->C11+0xCD0, mult1->C11+0xCD4, mult2->C11+0xCD8, and sets bit 1 (0x02) of byte [C11+0x3078]."
+    },
+    {
+      "name": "VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED",
+      "category": "speed_physics",
+      "status": "ACTIVE",
+      "hash": "0x6EAD60F401AD0CBB",
+      "stub_rva": "0x04A866B0",
+      "impl_rva": "0x04AABD90",
+      "core_rva": "0x053816E0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "f32",
+      "components": [
+        "CVehicleECS_C10"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Reads C10+0x8C * CHandlingData[C10+0x18]+0x9C and passes through piecewise linear speed curve 0x053816E0 (.rdata:0x061F7AE0 / 0x061F7B00, max 134.112 m/s = 300 mph)."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_HANDBRAKE",
+      "category": "speed_physics",
+      "status": "ACTIVE",
+      "hash": "0x3B1668EF6E41AE51",
+      "stub_rva": "0x04A93540",
+      "impl_rva": "0x05E8B6B0",
+      "core_rva": "0x05299B00",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "toggle"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C0C"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Applies named control input modifier hash 0x281E61A5 (1.0f or 0.0f) on CVehicleECS_C0C via 0x05299A50."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_BURNOUT",
+      "category": "speed_physics",
+      "status": "ACTIVE",
+      "hash": "0x7DC679BC88D6D0F1",
+      "stub_rva": "0x04A920F0",
+      "impl_rva": "0x04A9ED50",
+      "core_rva": "0x03D1F540",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "toggle"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C0C"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Sets/clears bit 1 (mask 0x02) of dword [CVehicleECS_C0C + 0xFC]; when enabled, also releases handbrake via 0x05299B00(C0C, 0)."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_BRAKE",
+      "category": "speed_physics",
+      "status": "ACTIVE",
+      "hash": "0xA1F1DEE0AEDBD5CF",
+      "stub_rva": "0x04A92090",
+      "impl_rva": "0x04A9EDB0",
+      "core_rva": "0x05299B70",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "brakeAmount"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C0C"
+      ],
+      "gta5_to_gta6_diff": "CHANGED: Takes f32 brake amount (not BOOL as in some GTA V docs).",
+      "notes": "Applies named control input modifier hash 0x0E83633C on CVehicleECS_C0C via 0x05299A50."
+    },
+    {
+      "name": "VEHICLE::_HAS_NITROUS",
+      "category": "nitrous_fuel",
+      "status": "ACTIVE",
+      "hash": "0xCAC43A3DF62352DD",
+      "stub_rva": "0x04A88170",
+      "impl_rva": "0x04AA94D0",
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "BOOL",
+      "components": [
+        "CVehicleECS_C12"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Returns true iff float [CVehicleECS_C12 + 0xA8] (m_nitrousCapacity) > 0.0f."
+    },
+    {
+      "name": "VEHICLE::IS_NITROUS_ACTIVE",
+      "category": "nitrous_fuel",
+      "status": "ACTIVE",
+      "hash": "0x6A3A984C13B3B0E7",
+      "stub_rva": "0x04A89130",
+      "impl_rva": "0x04AA8320",
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "BOOL",
+      "components": [
+        "CVehicleECS_C12"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Returns byte [CVehicleECS_C12 + 0xAC] (m_bNitrousActive)."
+    },
+    {
+      "name": "VEHICLE::_SET_NITROUS_LEVEL",
+      "category": "nitrous_fuel",
+      "status": "ACTIVE",
+      "hash": "0xF8608BD96BB7A1E7",
+      "stub_rva": "0x04A907B0",
+      "impl_rva": "0x04AA0F10",
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "normalizedLevel"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C12"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Writes [CVehicleECS_C12 + 0xA4] = normalizedLevel * [CVehicleECS_C12 + 0xA8]. Requires capacity > 0 (install NITROUS_BOOST_BASIC 0x587B20F4 or call _OVERRIDE_NITROUS_CAPACITY first)."
+    },
+    {
+      "name": "VEHICLE::_OVERRIDE_NITROUS_CAPACITY",
+      "category": "nitrous_fuel",
+      "status": "ACTIVE",
+      "hash": "0x20040CD6E8318D64",
+      "stub_rva": "0x04A8C300",
+      "impl_rva": "0x04AA5B50",
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "capacity"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C12"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Directly writes float [CVehicleECS_C12 + 0xA8] = capacity. Setting > 0.0f enables nitrous on any vehicle with CVehiclePowertrainComponent."
+    },
+    {
+      "name": "VEHICLE::_SET_NITROUS_AI_ENABLED",
+      "category": "nitrous_fuel",
+      "status": "ACTIVE",
+      "hash": "0x9399B76927E69743",
+      "stub_rva": "0x04A90730",
+      "impl_rva": "0x04AA0F70",
+      "core_rva": "0x008A3B20",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "enabled"
+        },
+        {
+          "offset": "+0x18",
+          "size": 28,
+          "type": "struct NitrousAIConfig (28B across 4 cells +0x18..+0x30)",
+          "name": "config"
+        }
+      ],
+      "return_type": "BOOL",
+      "components": [
+        "CVehicleECS_C2C"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Resolves CVehicleECS_C2C -> +0x78 task 0x1DF via 0x008A3B20; writes enabled to task+0x5D8 and copies 28B config to task+0x5DC..+0x5F7."
+    },
+    {
+      "name": "VEHICLE::_GET_VEHICLE_PETROL_CAPACITY_AND_LEVEL",
+      "category": "nitrous_fuel",
+      "status": "ACTIVE",
+      "hash": "0x9D3825FF88C2ACF0",
+      "stub_rva": "0x04A86FC0",
+      "impl_rva": "0x0213C420",
+      "core_rva": "0x04E686A0 / 0x0004A6B0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32*",
+          "name": "outCapacity"
+        },
+        {
+          "offset": "+0x18",
+          "size": 8,
+          "type": "f32*",
+          "name": "outCurrentLevel"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C12"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1 (real multi-tank fuel system!).",
+      "notes": "Sums CFuelTank[0..C12+0xC4-1] (array at C12+0xC8, stride 0x14): capacity=[tank+0x00] via 0x04E686A0, level=[tank+0x04] via 0x0004A6B0."
+    },
+    {
+      "name": "VEHICLE::_SET_PETROL_LEVEL_FRACTION",
+      "category": "nitrous_fuel",
+      "status": "ACTIVE",
+      "hash": "0x27AF2B2CB362AC7B",
+      "stub_rva": "0x04A90D90",
+      "impl_rva": "0x05929C50",
+      "core_rva": "0x05929CE0 -> 0x0004A980",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "fraction"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C12"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Rejects fraction outside [0.0f, 1.0f]; iterates C12+0xC4 fuel tanks at C12+0xC8 (stride 0x14), setting each tank level = fraction * [tank+0x00] via 0x0004A980."
+    },
+    {
+      "name": "VEHICLE::_SET_MIN_PETROL_LEVEL_FRACTION",
+      "category": "nitrous_fuel",
+      "status": "ACTIVE",
+      "hash": "0x6B5AE56CDDA2D72A",
+      "stub_rva": "0x04A905B0",
+      "impl_rva": "0x04AA1320",
+      "core_rva": "0x03D31940 -> 0x03D2E540",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "minFraction"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C12"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1 (great for infinite fuel!).",
+      "notes": "Clamps minFraction to [0.0f, 1.0f], writes [tank+0x08] = minFraction, and raises [tank+0x04] = max([tank+0x04], minFraction * [tank+0x00]). Passing 1.0f locks fuel tanks full!"
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_PETROL_TANK_HEALTH",
+      "category": "nitrous_fuel",
+      "status": "ACTIVE",
+      "hash": "0x1C4136B3954D6E71",
+      "stub_rva": "0x04A94170",
+      "impl_rva": "0x04A9CA40",
+      "core_rva": "0x05B3B140",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "normalizedHealth"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalECS_G15"
+      ],
+      "gta5_to_gta6_diff": "BREAKING SCALE CHANGE: GTA V used 0..1000.0f. GTA VI 1.0.2.1 computes damage = 1.0f - health (normalized [0.0f..1.0f])!",
+      "notes": "Calls 0x05B3B140(veh, partGroupHash=0x1A5B72CC, damage=1.0f-health, b1=1) on GlobalECS_G15."
+    },
+    {
+      "name": "VEHICLE::GET_VEHICLE_PETROL_TANK_HEALTH",
+      "category": "nitrous_fuel",
+      "status": "ACTIVE",
+      "hash": "0x92AF6741E1A564CA",
+      "stub_rva": "0x04A87020",
+      "impl_rva": "0x04AAA890",
+      "core_rva": "0x01733D90",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "f32",
+      "components": [
+        "GlobalECS_G15"
+      ],
+      "gta5_to_gta6_diff": "BREAKING SCALE CHANGE: Returns 1.0f - relativeDamage (normalized [0.0f..1.0f]), NOT 0..1000.0f!",
+      "notes": "Calls 0x01733D90(veh, partGroupHash=0x1A5B72CC) on GlobalECS_G15 and returns 1.0f - damage."
+    },
+    {
+      "name": "VEHICLE::_OVERRIDE_VEHICLE_PETROL_TANK_HEALTH",
+      "category": "nitrous_fuel",
+      "status": "ACTIVE",
+      "hash": "0x3D3EFDBC5EF45AE0",
+      "stub_rva": "0x04A8C410",
+      "impl_rva": "0x04AA5A70",
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "overrideHealth"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C2E"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Directly writes float [CVehicleECS_C2E + 0x244] = overrideHealth."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_FIXED",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0x562E51A9867EED7D",
+      "stub_rva": "0x04A93300",
+      "impl_rva": "0x04A9D780",
+      "core_rva": "0x01D1B1C0 -> 0x05EF43C0 + 0x05B65960",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalECS_G15",
+        "CVehicleECS_C01",
+        "CVehicleECS_C0F"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle); also absorbs removed SET_VEHICLE_DEFORMATION_FIXED & FIX_VEHICLE_WINDOW.",
+      "notes": "Stamps g_GameTimeMs (0x0ABBEF40) into G15+0x268 via 0x05EF43C0, then dispatches full repair across C01 (physics/deformation), C0F (doors/windows), and G15 (part damage) via 0x05B65960."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_DEFORMATION_FIXED",
+      "category": "repair_damage",
+      "status": "REMOVED",
+      "hash": null,
+      "stub_rva": null,
+      "impl_rva": null,
+      "core_rva": null,
+      "arg_cells": null,
+      "return_type": null,
+      "components": [],
+      "gta5_to_gta6_diff": "REMOVED in GTA VI 1.0.2.1. Use SET_VEHICLE_FIXED (full repair) or _SET_VEHICLE_DEFORMATION_DISABLED / _SET_VEHICLE_DEFORMATION_SCALE.",
+      "notes": "Verified absent from all 1,042 named VEHICLE TU handlers and profiles/natives.1.0.2.1.json."
+    },
+    {
+      "name": "VEHICLE::_SET_CLEAR_VEHICLE_DAMAGE",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0x46E0930180CA6E6F",
+      "stub_rva": "0x04A8EAB0",
+      "impl_rva": "0x04A9D780",
+      "core_rva": "0x01D1B1C0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalECS_G15",
+        "CVehicleECS_C01",
+        "CVehicleECS_C0F"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1 (exact implementation alias of SET_VEHICLE_FIXED).",
+      "notes": "Stub 0x04A8EAB0 calls the exact same implementation 0x04A9D780 as SET_VEHICLE_FIXED."
+    },
+    {
+      "name": "VEHICLE::_SET_VEHICLE_DEFORMATION_DISABLED",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0xDD0FC4180A6C4582",
+      "stub_rva": "0x04A92830",
+      "impl_rva": "0x04A9E3D0",
+      "core_rva": "0x03D524C0 -> 0x00FDD150 / 0x00DB6370",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "disabled"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C01"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "When true, calls 0x00FDD150 setting C01+0x584 |= 2 and clearing active deformation. When false, calls 0x00DB6370 restoring deformation support via C01+0x3C0."
+    },
+    {
+      "name": "VEHICLE::_SET_VEHICLE_DEFORMATION_SCALE",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0x900563B76B45FEF7",
+      "stub_rva": "0x04A92890",
+      "impl_rva": "0x05E8B790",
+      "core_rva": "0x00FB00B0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "scale"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C01"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Updates float [CVehicleECS_C01 + 0x284] inside the 36-byte deformation config block C01+0x278..+0x298 via 0x00FB00B0."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_ENGINE_HEALTH",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0x74B9AB107423A466",
+      "stub_rva": "0x04A93100",
+      "impl_rva": "0x04A9D900",
+      "core_rva": "0x05B3B140",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "normalizedHealth"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalECS_G15"
+      ],
+      "gta5_to_gta6_diff": "BREAKING SCALE CHANGE: GTA V used -4000..1000.0f. GTA VI 1.0.2.1 computes damage = 1.0f - health (normalized [0.0f..1.0f])!",
+      "notes": "Calls 0x05B3B140(veh, partGroupHash=0xC647B0E0, damage=1.0f-health, b1=1) on GlobalECS_G15."
+    },
+    {
+      "name": "VEHICLE::GET_VEHICLE_ENGINE_HEALTH",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0xBC4DDF7E6F240053",
+      "stub_rva": "0x04A865D0",
+      "impl_rva": "0x01733D60",
+      "core_rva": "0x01733D90",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "f32",
+      "components": [
+        "GlobalECS_G15"
+      ],
+      "gta5_to_gta6_diff": "BREAKING SCALE CHANGE: Returns 1.0f - relativeDamage (normalized [0.0f..1.0f]), NOT 0..1000.0f!",
+      "notes": "Calls 0x01733D90(veh, partGroupHash=0xC647B0E0) on GlobalECS_G15 and returns 1.0f - damage."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_BODY_HEALTH",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0x0D73985FAA33551B",
+      "stub_rva": "0x04A91FD0",
+      "impl_rva": "0x04A9EE20",
+      "core_rva": "0x05B3B140",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "normalizedHealth"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalECS_G15"
+      ],
+      "gta5_to_gta6_diff": "BREAKING SCALE CHANGE: GTA V used 0..1000.0f. GTA VI 1.0.2.1 computes damage = 1.0f - health (normalized [0.0f..1.0f])!",
+      "notes": "Calls 0x05B3B140(veh, partGroupHash=0x7570E9F7, damage=1.0f-health, b1=1) on GlobalECS_G15."
+    },
+    {
+      "name": "VEHICLE::GET_VEHICLE_BODY_HEALTH",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0x81CC3E91BDEEC47A",
+      "stub_rva": "0x04A86150",
+      "impl_rva": "0x01A9C9C0",
+      "core_rva": "0x01733D90",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "f32",
+      "components": [
+        "GlobalECS_G15",
+        "CVehicleECS_C1E"
+      ],
+      "gta5_to_gta6_diff": "BREAKING SCALE CHANGE: Returns normalized [0.0f..1.0f] value adjusted by installed armor mod factor from CVehicleECS_C1E.",
+      "notes": "Computes (1.0f - dmg) + max(0.2f, armorModFactor) * (dmg - bodyDmgOffset) using part-group hash 0x7570E9F7."
+    },
+    {
+      "name": "VEHICLE::_GET_VEHICLE_PERCENT_HEALTH",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0x1721E2C44D50D142",
+      "stub_rva": "0x04A86EE0",
+      "impl_rva": "0x05B94DF0",
+      "core_rva": "0x01DA8D70",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "bIncludeCategory2"
+        }
+      ],
+      "return_type": "f32",
+      "components": [
+        "GlobalECS_G15",
+        "CVehicleECS_C01"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Iterates G15+0x14C part-damage records (stride 0x20 at G15+0x150) to compute aggregate vehicle health fraction."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_UNDRIVEABLE",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0x8EC5D56B9177B454",
+      "stub_rva": "0x04A94DA0",
+      "impl_rva": "0x058F61C0",
+      "core_rva": "0x058F6210 -> 0x00DB01A0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "undriveable"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalECS_G3F"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Calls 0x00DB01A0(G3F, flagBit=1, undriveable) updating bit 1 of dword [GlobalECS_G3F + 0xF74] when byte [G3F+0xF80]==1."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_TYRES_CAN_BURST",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0xCAEF901A142F5B16",
+      "stub_rva": "0x04A94D40",
+      "impl_rva": "0x04A9BB90",
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "canBurst"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C32",
+        "CVehicleECS_C17"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (pass false for bulletproof tyres); when re-enabling (true), respects innate bulletproof flag in C17 sub-handling+0x208 bit 1.",
+      "notes": "Toggles bit 5 (mask 0x20, inverted: 1=bulletproof) of dword [CVehicleECS_C32 + 0x10] and fires callback [C32+0x30](C32+0x18, 5)."
+    },
+    {
+      "name": "VEHICLE::_SET_VEHICLE_TYRE_BULLETPROOF",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0x066BB7701A1F08A3",
+      "stub_rva": "0x04A94C10",
+      "impl_rva": "0x04A9BEF0",
+      "core_rva": "0x0552ACC0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "tyreIndex"
+        },
+        {
+          "offset": "+0x18",
+          "size": 8,
+          "type": "BOOL",
+          "name": "bulletproof"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C32"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1 (per-wheel bulletproof toggle).",
+      "notes": "Maps tyreIndex (0..7) -> eHierarchyId via .rdata:0x066CEA50, resolves CWheel* via 0x0552ACC0 (C32+0xC8 table -> C32+0x98 ptrs), writes byte [CWheel + 0xBDC] = bulletproof."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_TYRE_FIXED",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0xE96DF8FD94B93678",
+      "stub_rva": "0x04A94CE0",
+      "impl_rva": "0x04A9BD80",
+      "core_rva": "0x0552ACC0 -> 0x01363800",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "tyreIndex"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C32"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle; maps tyreIndex 0..7 via .rdata:0x066CEA50).",
+      "notes": "Resolves CWheel* via 0x0552ACC0 and calls 0x01363800 resetting tyre health/flags at CWheel+0x1190, +0x10B0..+0x1154, +0x12AC/+0x12CC/+0x1300."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_STRONG",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0x36077FC254CEAAEA",
+      "stub_rva": "0x04A949C0",
+      "impl_rva": "0x01B2C450",
+      "core_rva": "0x01B2C4A0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "strong"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalECS_G15"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Sets bit 20 (0x14, mask 0x100000) of dword [GlobalECS_G15 + 0x10] via 0x01B2C4A0 (default 0; creates G15 component lazily if needed)."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_CAN_BE_VISIBLY_DAMAGED",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0x17EEABE3B407ECE5",
+      "stub_rva": "0x04A92270",
+      "impl_rva": "0x04A9EB50",
+      "core_rva": "0x01B2C4A0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "canBeVisiblyDamaged"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalECS_G15"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Sets bit 1 (mask 0x02) of dword [GlobalECS_G15 + 0x10] via 0x01B2C4A0 (default 1)."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_DIRT_LEVEL",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0x116EA2F58A73CB9F",
+      "stub_rva": "0x04A92AA0",
+      "impl_rva": "0x05E8B700",
+      "core_rva": "0x00967B90",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "f32",
+          "name": "dirtLevel"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C16"
+      ],
+      "gta5_to_gta6_diff": "BREAKING SCALE CHANGE (corrects prior docs): GTA V used 0.0..15.0. GTA VI 1.0.2.1 STRICTLY rejects dirtLevel < 0.0f or > 1.0f at 0x05E8B737..0x05E8B749!",
+      "notes": "Validates 0.0f <= dirtLevel <= 1.0f, then calls 0x00967B90(C16, dirtLevel, channel=0, 0, 1, 0) writing float [CVehicleECS_C16 + 0xA4]."
+    },
+    {
+      "name": "VEHICLE::EXPLODE_VEHICLE",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0x13A896288A231261",
+      "stub_rva": "0x04A81600",
+      "impl_rva": "0x04AB5E70",
+      "core_rva": "0x02B869C0 -> 0x02B86770",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "UNUSED (ignored by stub)",
+          "name": "unusedLegacySlot"
+        },
+        {
+          "offset": "+0x18",
+          "size": 8,
+          "type": "BOOL",
+          "name": "bUseLastDamageCulprit"
+        },
+        {
+          "offset": "+0x20",
+          "size": 16,
+          "type": "Entity (16B scrGuid)",
+          "name": "culpritEntity"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalECS_G16"
+      ],
+      "gta5_to_gta6_diff": "BREAKING: GTA V took (Vehicle, BOOL isAudible, BOOL isInvisible). GTA VI 1.0.2.1 ignores +0x10, uses +0x18 as bUseLastDamageCulprit (GlobalECS_G16+0x10), and takes a 16B culprit Entity handle at +0x20!",
+      "notes": "Triggers vehicle explosion via 0x02B869C0 -> 0x02B86770 with resolved culprit entity (from G16+0x10 or +0x20 handle)."
+    },
+    {
+      "name": "VEHICLE::_SHIELD_VEHICLE_PROOFS",
+      "category": "repair_damage",
+      "status": "ACTIVE",
+      "hash": "0x05ACF97CB2FF90DC",
+      "stub_rva": "0x04A954A0",
+      "impl_rva": "0x04A9B010",
+      "core_rva": "0x003DD960",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "bAllowDamageOrClearShield"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalECS_G17"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Inverts arg1 (xor bl, 1) and writes bit 13 (0x0D) of dword [GlobalECS_G17 + 0x10] via 0x003DD960 (lazily attaching G17 when arg1==0)."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_DOORS_LOCKED",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0xF8A2AA2669087595",
+      "stub_rva": "0x04A92FE0",
+      "impl_rva": "0x00FC4FD0",
+      "core_rva": "0x00FC5030",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "lockStatus"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalECS_G3F",
+        "CVehicleECS_C12",
+        "CVehicleECS_C1D",
+        "CVehicleECS_C0F"
+      ],
+      "gta5_to_gta6_diff": "EXPANDED ENUM RANGE: Accepts lockStatus 0..20 (0x00..0x14), expanded from GTA V 0..10!",
+      "notes": "Writes dword [G3F+0xF4C]=lockStatus. State 11 (0xB) propagates previous status to all CVehicleDoor+0x40; states 5, 7, 20 set C12+0x10 bit 13 (0x2000) immobilizer; states >=2 stamp g_GameTimeMs into C1D+0x80."
+    },
+    {
+      "name": "VEHICLE::GET_VEHICLE_DOOR_LOCK_STATUS",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0xB0DB962C379802EB",
+      "stub_rva": "0x04A86480",
+      "impl_rva": "0x04AABFF0",
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "i32",
+      "components": [
+        "GlobalECS_G3F"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle; returns 0..20).",
+      "notes": "Reads dword [GlobalECS_G3F + 0xF4C]."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_INDIVIDUAL_DOORS_LOCKED",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x6A33BF09560E28AE",
+      "stub_rva": "0x04A93910",
+      "impl_rva": "0x05E8B5C0",
+      "core_rva": "0x00FC5030 + 0x005D24E0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "doorIndex"
+        },
+        {
+          "offset": "+0x18",
+          "size": 8,
+          "type": "i32",
+          "name": "lockStatus"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalECS_G3F",
+        "CVehicleECS_C0F"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle; doorIndex uses 0..5 script door ID).",
+      "notes": "Finds CVehicleDoor via 0x0099B8C0(C0F, doorIndex), switches G3F lock state to 11 (0xB, partially locked), and writes dword [door+0x40] = lockStatus."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_DOORS_LOCKED_FOR_ALL_PLAYERS",
+      "category": "doors_windows_seats",
+      "status": "STUBBED_NOOP",
+      "hash": "0x56B70723DC7E6882",
+      "stub_rva": "0x04A92EF0",
+      "impl_rva": null,
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 0,
+          "type": "UNREAD (no-op)",
+          "name": "none"
+        }
+      ],
+      "return_type": "void",
+      "components": [],
+      "gta5_to_gta6_diff": "STUBBED NO-OP in 1.0.2.1! Stub 0x04A92EF0 locks 0x0AAD44E0, unlocks, and returns without reading args.",
+      "notes": "One of only 5 true stubbed no-ops among all 699 VEHICLE:: natives. Use SET_VEHICLE_DOORS_LOCKED or _SET_VEHICLE_DOORS_LOCKED_FOR_PED instead."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_DOORS_LOCKED_FOR_PLAYER",
+      "category": "doors_windows_seats",
+      "status": "STUBBED_NOOP",
+      "hash": "0x047290F0CA65715E",
+      "stub_rva": "0x04A92FA0",
+      "impl_rva": null,
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 0,
+          "type": "UNREAD (no-op)",
+          "name": "none"
+        }
+      ],
+      "return_type": "void",
+      "components": [],
+      "gta5_to_gta6_diff": "STUBBED NO-OP in 1.0.2.1! Stub 0x04A92FA0 locks 0x0AAD44E0, unlocks, and returns without reading args. Replaced by _SET_VEHICLE_DOORS_LOCKED_FOR_PED.",
+      "notes": "One of only 5 true stubbed no-ops among all 699 VEHICLE:: natives."
+    },
+    {
+      "name": "VEHICLE::_SET_VEHICLE_DOORS_LOCKED_FOR_PED",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x88EA2F09E464074E",
+      "stub_rva": "0x04A92F30",
+      "impl_rva": "0x05B355A0",
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 16,
+          "type": "Ped (16B scrGuid)",
+          "name": "ped"
+        },
+        {
+          "offset": "+0x20",
+          "size": 8,
+          "type": "BOOL",
+          "name": "locked"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalECS_G3F"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1 (live replacement for stubbed SET_VEHICLE_DOORS_LOCKED_FOR_PLAYER).",
+      "notes": "Resolves Vehicle + Ped and updates GlobalECS_G3F per-ped lock list (+0xF54 count / +0xF58 array)."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_DOOR_OPEN",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x5B98DBEDAAF31C6D",
+      "stub_rva": "0x04A92E20",
+      "impl_rva": "0x04A9DAD0",
+      "core_rva": "0x04A9DB30 -> 0x01ABA480",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "doorIndex"
+        },
+        {
+          "offset": "+0x18",
+          "size": 8,
+          "type": "BOOL",
+          "name": "loose"
+        },
+        {
+          "offset": "+0x20",
+          "size": 8,
+          "type": "BOOL",
+          "name": "openInstantly"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C0F"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle; doorIndex uses 0..5 script door IDs matching CVehicleDoor+0x60, NOT internal eDoorId 0..11).",
+      "notes": "Looks up CVehicleDoor via 0x0099B8C0(C0F, doorIndex). If C0F absent, sets bit (1<<doorIndex) in fallback struct 0x0047D150+0x28. Otherwise opens door via 0x005D2E20 / 0x01ABA480."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_DOOR_SHUT",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0xE02F15F695C3DB46",
+      "stub_rva": "0x04A92E90",
+      "impl_rva": "0x04A9D9C0",
+      "core_rva": "0x04A9DA10 -> 0x005D4080 / 0x01ABA480",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "doorIndex"
+        },
+        {
+          "offset": "+0x18",
+          "size": 8,
+          "type": "BOOL",
+          "name": "closeInstantly"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C0F"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle; script doorIndex 0..5).",
+      "notes": "Skips broken doors ([door->+8 + 0x18] & 1 or [door+0x58] & 0x40000); closes instantly via 0x005D4080 or smoothly to 0.0f via 0x01ABA480."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_DOORS_SHUT",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0xA4EE0DA55B00329B",
+      "stub_rva": "0x04A93040",
+      "impl_rva": "0x01ABA3B0",
+      "core_rva": "0x005D4080 / 0x01ABA480",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "closeInstantly"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C0F"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Loops all C0F+0x24 doors (stride 0xC0 at C0F+0x30), closing each instantly via 0x005D4080+0x012B0C80 or smoothly via 0x01ABA480."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_DOOR_BROKEN",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x5E39287F699930DF",
+      "stub_rva": "0x04A92BC0",
+      "impl_rva": "0x04A9E090",
+      "core_rva": "0x05C1AE50",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "doorIndex"
+        },
+        {
+          "offset": "+0x18",
+          "size": 8,
+          "type": "BOOL",
+          "name": "deleteDoor"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C0F",
+        "GlobalECS_G15"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle; script doorIndex 0..5).",
+      "notes": "Guards veh+0xFA against bitmask 0x707F, finds CVehicleDoor via 0x0099B8C0, sets G15+0x78 |= 4, detaches or deletes door via 0x05C1AE50."
+    },
+    {
+      "name": "VEHICLE::GET_NUMBER_OF_VEHICLE_DOORS",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x187C68171888220C",
+      "stub_rva": "0x04A84E20",
+      "impl_rva": "0x04AAEB60",
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "i32",
+      "components": [
+        "CVehicleECS_C0F"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Returns dword [CVehicleECS_C0F + 0x24]."
+    },
+    {
+      "name": "VEHICLE::_DOES_VEHICLE_HAVE_DOOR",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x668E1BDBC2DA5019",
+      "stub_rva": "0x04A80EF0",
+      "impl_rva": "0x04AB67D0",
+      "core_rva": "0x051F88F0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "doorIndex"
+        }
+      ],
+      "return_type": "BOOL",
+      "components": [
+        "CVehicleECS_C0F"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Returns 0x051F88F0(C0F+0x24, C0F+0x30, doorIndex) != nullptr."
+    },
+    {
+      "name": "VEHICLE::GET_VEHICLE_DOOR_ANGLE_RATIO",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x098A5D55219FEBD4",
+      "stub_rva": "0x04A86410",
+      "impl_rva": "0x04AAC040",
+      "core_rva": "0x051F88F0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "doorIndex"
+        }
+      ],
+      "return_type": "f32",
+      "components": [
+        "CVehicleECS_C0F"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Clamps float [door->+8 + 0x08] to [0.0f, 1.0f]."
+    },
+    {
+      "name": "VEHICLE::IS_VEHICLE_DOOR_DAMAGED",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x1CCF9BB8A9653CFA",
+      "stub_rva": "0x04A89F80",
+      "impl_rva": "0x04AA79A0",
+      "core_rva": "0x051F88F0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "doorIndex"
+        }
+      ],
+      "return_type": "BOOL",
+      "components": [
+        "CVehicleECS_C0F"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Returns true if ([door+0x58]&0x20100)==0x20000 OR bit 18 (0x40000) set OR [door->+8 + 0x18] bit 0 set."
+    },
+    {
+      "name": "VEHICLE::IS_VEHICLE_DOOR_FULLY_OPEN",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0xC3856EF8851E6EEB",
+      "stub_rva": "0x04A89FE0",
+      "impl_rva": "0x04AA78D0",
+      "core_rva": "0x051F88F0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "doorIndex"
+        }
+      ],
+      "return_type": "BOOL",
+      "components": [
+        "CVehicleECS_C0F"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Returns true if door broken/detached OR angle ratio [door->+8 + 0x08] exceeds full-open threshold."
+    },
+    {
+      "name": "VEHICLE::SMASH_VEHICLE_WINDOW",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x6E20D1C36CF323AE",
+      "stub_rva": "0x04A95660",
+      "impl_rva": "0x04A9ABB0",
+      "core_rva": "0x02B89070",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "windowIndex"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicle"
+      ],
+      "gta5_to_gta6_diff": "EXPANDED: Translates script windowIndex 0..11 via .rdata:0x066CEA70 (0..7 match GTA V; 8..11 are 4 new GTA VI windows -> eHierarchyId 89..92).",
+      "notes": "Requires veh+0xFA <= 6; queues window damage event (type 6, damage=[0x0AAEC040]) via 0x02B89070 -> 0x002E5B80."
+    },
+    {
+      "name": "VEHICLE::FIX_VEHICLE_WINDOW",
+      "category": "doors_windows_seats",
+      "status": "REMOVED",
+      "hash": null,
+      "stub_rva": null,
+      "impl_rva": null,
+      "core_rva": null,
+      "arg_cells": null,
+      "return_type": null,
+      "components": [],
+      "gta5_to_gta6_diff": "REMOVED in GTA VI 1.0.2.1. Use SET_VEHICLE_FIXED (which repairs all windows via C0F) or ROLL_UP_WINDOW for unbroken rolled-down windows.",
+      "notes": "Verified absent from all 1,042 named VEHICLE TU handlers and profiles/natives.1.0.2.1.json."
+    },
+    {
+      "name": "VEHICLE::ROLL_DOWN_WINDOW",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x295C2A6C00FD3840",
+      "stub_rva": "0x04A8DA70",
+      "impl_rva": "0x05AAC740",
+      "core_rva": "0x05AAC780 -> 0x01549FC0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "windowIndex"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C0F"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle; script windowIndex 0..11 via .rdata:0x066CEA70).",
+      "notes": "Calls 0x05AAC780(veh, bUp=0, windowIndex, 0) -> 0x01549FC0 on CVehicleECS_C0F."
+    },
+    {
+      "name": "VEHICLE::ROLL_DOWN_WINDOWS",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x96BAA334B9DDFC73",
+      "stub_rva": "0x04A8DAD0",
+      "impl_rva": "0x0576A680",
+      "core_rva": "0x0576A6C0 -> 0x01549FC0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C0F",
+        "GlobalECS_G3F"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Iterates CVehicleLayoutInfo+0x844 rollable windows using G3F+0xF40 seat layout variant and rolls down each valid window via 0x01549FC0."
+    },
+    {
+      "name": "VEHICLE::ROLL_UP_WINDOW",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0xDA11EA31D6B94BA3",
+      "stub_rva": "0x04A8DB30",
+      "impl_rva": "0x04AA4950",
+      "core_rva": "0x05AAC780 -> 0x02093850",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "windowIndex"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C0F"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle; script windowIndex 0..11 via .rdata:0x066CEA70).",
+      "notes": "Calls 0x05AAC780(veh, bUp=1, windowIndex, 0) -> 0x02093850 on CVehicleECS_C0F."
+    },
+    {
+      "name": "VEHICLE::REMOVE_VEHICLE_WINDOW",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0xEA0D220E8BA0EA5D",
+      "stub_rva": "0x04A8D2D0",
+      "impl_rva": "0x04AA5090",
+      "core_rva": "0x03D52610 -> 0x03D52630",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "windowIndex"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C0F",
+        "GlobalECS_G29"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle; script windowIndex 0..11 via .rdata:0x066CEA70).",
+      "notes": "Requires veh+0xFA <= 6; resolves bone via layoutInfo->hierarchyMap, updates C0F and removes glass frag via GlobalECS_G29+0x18."
+    },
+    {
+      "name": "VEHICLE::_EJECT_VEHICLE_WINDOW",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x68DE53D66EC185BE",
+      "stub_rva": "0x04A81320",
+      "impl_rva": "0x04AB6480",
+      "core_rva": "0x02B89070",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "windowIndex"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicle"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Same pipeline as SMASH_VEHICLE_WINDOW (.rdata:0x066CEA70 -> 0x02B89070) but uses eject damage threshold [0x0AAEC048]."
+    },
+    {
+      "name": "VEHICLE::IS_VEHICLE_WINDOW_INTACT",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0xC1FA4ED3F186EF59",
+      "stub_rva": "0x04A8ABD0",
+      "impl_rva": "0x04AA6B30",
+      "core_rva": "0x04EC0400",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "windowIndex"
+        }
+      ],
+      "return_type": "BOOL",
+      "components": [
+        "CVehicleECS_C0F",
+        "GlobalECS_G29",
+        "CVehicleECS_C01"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle; script windowIndex 0..11 via .rdata:0x066CEA70).",
+      "notes": "Checks C0F window rolled-down state (0x04EC04E0), GlobalECS_G29 frag glass presence (0x04EC0F30), and C01+0x128 collider."
+    },
+    {
+      "name": "VEHICLE::IS_VEHICLE_SEAT_FREE",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x355B131B1FAD3E4E",
+      "stub_rva": "0x04A8A720",
+      "impl_rva": "0x05E8BB50",
+      "core_rva": "0x04DB6390",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "seatIndex"
+        }
+      ],
+      "return_type": "BOOL",
+      "components": [
+        "GlobalECS_G3F"
+      ],
+      "gta5_to_gta6_diff": "Same seat indexing as GTA V (-2=any passenger, -1=driver, 0+=passengers; 16B Vehicle handle).",
+      "notes": "Increments seatIndex by 1 (driver -1 -> 0; any-passenger -2 -> -1 loops 1..totalSeats-1), validates seat via 0x051EDEB0 and checks occupant via 0x04DB6390(G3F+0x40, idx) == nullptr."
+    },
+    {
+      "name": "VEHICLE::GET_PED_IN_VEHICLE_SEAT",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x8F49AC9944BF22DD",
+      "stub_rva": "0x04A85110",
+      "impl_rva": "0x04AAE900",
+      "core_rva": "0x04DB6390 -> 0x002A6520",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "seatIndex"
+        }
+      ],
+      "return_type": "Ped (16B scrGuid)",
+      "components": [
+        "GlobalECS_G3F"
+      ],
+      "gta5_to_gta6_diff": "Returns 16-byte Ped scrGuid (vmovups to ctx->result); supports up to 16 seats (script -1..14, internal 0..15).",
+      "notes": "Resolves vehicle via 0x00350170, checks (seatIndex+1) < 16, fetches occupant CPed* via 0x04DB6390(G3F+0x40, seatIndex+1), converts to 16B Ped scrGuid via 0x002A6520."
+    },
+    {
+      "name": "VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0xEA19D1F9563AA0E3",
+      "stub_rva": "0x04A84370",
+      "impl_rva": "0x0213C8A0",
+      "core_rva": "0x04DB6280",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "i32",
+      "components": [
+        "GlobalECS_G3F"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (totalSeats - 1; 16B Vehicle handle).",
+      "notes": "Reads byte [CVehicleLayoutInfo + 0x83D] via 0x04DB6280 and decrements by 1."
+    },
+    {
+      "name": "VEHICLE::GET_VEHICLE_MODEL_NUMBER_OF_SEATS",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x00C5E83C65A878C9",
+      "stub_rva": "0x04A86CF0",
+      "impl_rva": "0x05E8BE60",
+      "core_rva": "0x000BF810",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 8,
+          "type": "u64",
+          "name": "modelHashMM3_64"
+        }
+      ],
+      "return_type": "i32",
+      "components": [
+        "CModelInfo"
+      ],
+      "gta5_to_gta6_diff": "BREAKING: Takes 64-bit MurmurHash3_x64_128 model hash (mov rcx, [rax]), NOT 32-bit JOAAT!",
+      "notes": "Resolves CBaseModelInfo via 0x000BF810, checks (byte[info+0x99]&7)==5 (MI_TYPE_VEHICLE), reads byte [[info+0xF8]+0x845] (fallback 0x053051B0([info+0x280])+0x2C)."
+    },
+    {
+      "name": "VEHICLE::_GET_DRIVER_SEAT_INDEX",
+      "category": "doors_windows_seats",
+      "status": "ACTIVE",
+      "hash": "0x6CAB093019D8AB2F",
+      "stub_rva": "0x04BF3F30",
+      "impl_rva": "0x04C08990",
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "i32",
+      "components": [
+        "GlobalECS_G3F"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Reads sign-extended byte [GlobalECS_G3F + 0x40] and subtracts 1 (yielding -1 for standard seat 0 driver)."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_LIGHTS",
+      "category": "appearance_lights_sirens",
+      "status": "ACTIVE",
+      "hash": "0x6AD351829D60F5F1",
+      "stub_rva": "0x04A93C10",
+      "impl_rva": "0x058E01F0",
+      "core_rva": "0x058E0240 -> 0x019B8E40",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "mode"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C1C"
+      ],
+      "gta5_to_gta6_diff": "BREAKING MODE CHANGE (corrects prior docs): GTA V used 0..4 (3=force on, 4=force off). GTA VI 1.0.2.1 REJECTS mode >= 3 (cmp edi, 3; setae) and treats mode == 0 as no-op \u2014 ONLY mode 1 (off) and mode 2 (on) have effect!",
+      "notes": "Calls 0x019B8E40 on CVehicleECS_C1C with headlight group hash 0xC6A2C4F2 (.rdata:0x06700B88) set to 0 (mode=1) or 1 (mode=2), and clears secondary group 0x3EDD8F5C (.rdata:0x066CEA34). For forced all-lights-on use _SET_VEHICLE_ALL_LIGHTS_ON."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_FULLBEAM",
+      "category": "appearance_lights_sirens",
+      "status": "ACTIVE",
+      "hash": "0x9408EC238C9C66B2",
+      "stub_rva": "0x04A93480",
+      "impl_rva": "0x04A9D610",
+      "core_rva": "0x04A9D660 -> 0x0006BE10",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "toggle"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C1C"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Calls 0x0006BE10 on CVehicleECS_C1C with fullbeam light-group hash 0xE3A0BAC9 (.rdata:0x06700B8C) and toggle."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_SIREN",
+      "category": "appearance_lights_sirens",
+      "status": "ACTIVE",
+      "hash": "0xBF8DB1700AE93DC1",
+      "stub_rva": "0x04A94660",
+      "impl_rva": "0x04A9C510",
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "toggle"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C11"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Toggles bit 5 (mask 0x20) of dword [CVehicleECS_C11 + 0x18] and invokes listener callback [C11+0x38](C11+0x20, 0x45) on change."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_HAS_MUTED_SIRENS",
+      "category": "appearance_lights_sirens",
+      "status": "ACTIVE",
+      "hash": "0xA8F21F3C1960BF50",
+      "stub_rva": "0x04A93600",
+      "impl_rva": "0x0213B6B0",
+      "core_rva": "0x04EC35B0 -> 0x04EC35F0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "muted"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C09"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Atomically sets/clears bit 35 (0x23 -> dword [C09+0x1C] bit 3, mask 0x08) in CVehicleECS_C09 audio flags via lock or/and at 0x04EC35F0."
+    },
+    {
+      "name": "VEHICLE::_SET_EMERGENCY_VEHICLE_SIREN_STATE",
+      "category": "appearance_lights_sirens",
+      "status": "ACTIVE",
+      "hash": "0x23E82748BCEE97B8",
+      "stub_rva": "0x04A8F360",
+      "impl_rva": "0x04AA26A0",
+      "core_rva": "0x019B8100",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "sirenState_0to5"
+        },
+        {
+          "offset": "+0x18",
+          "size": 8,
+          "type": "i32",
+          "name": "subMode_0to2"
+        },
+        {
+          "offset": "+0x20",
+          "size": 8,
+          "type": "i32",
+          "name": "param3"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C1C"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1.",
+      "notes": "Validates sirenState <= 5 and clamps subMode >= 3 to 0, then invokes 0x019B8100(C1C, 4, sirenState, subMode, param3, 0)."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_ENGINE_ON",
+      "category": "appearance_lights_sirens",
+      "status": "ACTIVE",
+      "hash": "0x3465D18749B305EB",
+      "stub_rva": "0x04A93160",
+      "impl_rva": "0x01B8A8E0",
+      "core_rva": "0x01B8A940",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "BOOL",
+          "name": "value"
+        },
+        {
+          "offset": "+0x18",
+          "size": 8,
+          "type": "BOOL",
+          "name": "instantly"
+        },
+        {
+          "offset": "+0x20",
+          "size": 8,
+          "type": "BOOL",
+          "name": "disableAutoStart"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "CVehicleECS_C12"
+      ],
+      "gta5_to_gta6_diff": "Same 4-argument semantics as GTA V (16B Vehicle handle).",
+      "notes": "Updates CVehicleECS_C12 (CVehiclePowertrainComponent) engine state via 0x00407EE0 (turn on) or 0x05883D30 (turn off), touching C12+0x10 flags and C12+0x58 |= 4."
+    },
+    {
+      "name": "VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING",
+      "category": "appearance_lights_sirens",
+      "status": "ACTIVE",
+      "hash": "0xD33613CFE552CF8A",
+      "stub_rva": "0x04A839C0",
+      "impl_rva": "0x04AB1900",
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "BOOL",
+      "components": [
+        "CVehicleECS_C12"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (16B Vehicle handle).",
+      "notes": "Returns (byte [CVehicleECS_C12 + 0x10] & 4) >> 2."
+    },
+    {
+      "name": "VEHICLE::GET_VEHICLE_PLATE_TYPE",
+      "category": "appearance_lights_sirens",
+      "status": "ACTIVE",
+      "hash": "0x326D86CE4371B078",
+      "stub_rva": "0x04A87090",
+      "impl_rva": "0x04AAA7A0",
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "i32 (eVehiclePlateType 0..3)",
+      "components": [
+        "CVehicleECS_C1E"
+      ],
+      "gta5_to_gta6_diff": "Same semantics as GTA V (returns eVehiclePlateType 0..3, default 3=VPT_NONE).",
+      "notes": "Iterates CVehicleECS_C1E+0x46C/+0x470 plate entries via 0x04E68240/0x04E682E0/0x032EB7C0."
+    },
+    {
+      "name": "VEHICLE::_RESET_VEHICLE_NUMBER_PLATE_TEXT",
+      "category": "appearance_lights_sirens",
+      "status": "ACTIVE",
+      "hash": "0x627BE048D91DF1C7",
+      "stub_rva": "0x04A8D8A0",
+      "impl_rva": "0x04AA4AB0",
+      "core_rva": "0x03D45840",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "void",
+      "components": [
+        "GlobalECS_G40",
+        "CVehicleECS_C16"
+      ],
+      "gta5_to_gta6_diff": "NEW in GTA VI 1.0.2.1 (SET_VEHICLE_NUMBER_PLATE_TEXT is removed).",
+      "notes": "Resolves GlobalECS_G40 (CVehicleModComponent) and CVehicleECS_C16, resets plate string to empty/generated default via 0x03D45840, updating G40+0x508."
+    },
+    {
+      "name": "VEHICLE::IS_VEHICLE_EXTRA_TURNED_ON",
+      "category": "appearance_lights_sirens",
+      "status": "ACTIVE_BEHAVIOR_CHANGED",
+      "hash": "0xDAE82BAE3137EEBD",
+      "stub_rva": "0x04A8A040",
+      "impl_rva": "0x04AA7860",
+      "core_rva": "0x051F88F0",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        },
+        {
+          "offset": "+0x10",
+          "size": 8,
+          "type": "i32",
+          "name": "doorId"
+        }
+      ],
+      "return_type": "BOOL",
+      "components": [
+        "CVehicleECS_C0F"
+      ],
+      "gta5_to_gta6_diff": "CRITICAL ANOMALY: Does NOT inspect vehicle extras! Implementation 0x04AA7860 queries CVehicleECS_C0F (doors) via 0x051F88F0(doorId) and returns (byte[door+0x5A] & 2) >> 1 (i.e. CVehicleDoor+0x58 bit 17 = 0x20000)!",
+      "notes": "Sits alphabetically adjacent to _IS_VEHICLE_DOOR_BROKEN / IS_VEHICLE_DOOR_DAMAGED / IS_VEHICLE_DOOR_FULLY_OPEN (0x04A89F20..0x04A8A040). Classic vehicle extras are replaced by CVehicleModComponent shop items."
+    },
+    {
+      "name": "VEHICLE::GET_VEHICLE_CLASS",
+      "category": "appearance_lights_sirens",
+      "status": "ACTIVE",
+      "hash": "0xB9A1D69F41F0839E",
+      "stub_rva": "0x04A862E0",
+      "impl_rva": "0x04AAC1F0",
+      "core_rva": null,
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 16,
+          "type": "Vehicle (16B scrGuid)",
+          "name": "vehicle"
+        }
+      ],
+      "return_type": "i32 (eVehicleClass 0..29)",
+      "components": [
+        "CVehicle",
+        "CModelInfo"
+      ],
+      "gta5_to_gta6_diff": "Expanded return range 0..29 (eVehicleClass has 30 entries in 1.0.2.1).",
+      "notes": "Reads byte [*(CBaseModelInfo**)(veh + 0x20) + 0x3DA] & 0x1F."
+    },
+    {
+      "name": "VEHICLE::GET_VEHICLE_CLASS_FROM_NAME",
+      "category": "appearance_lights_sirens",
+      "status": "ACTIVE",
+      "hash": "0x295D8BE7A3545C70",
+      "stub_rva": "0x04A86280",
+      "impl_rva": "0x04AAC230",
+      "core_rva": "0x000BF810",
+      "arg_cells": [
+        {
+          "offset": "+0x00",
+          "size": 8,
+          "type": "u64",
+          "name": "modelHashMM3_64"
+        }
+      ],
+      "return_type": "i32 (eVehicleClass 0..29)",
+      "components": [
+        "CModelInfo"
+      ],
+      "gta5_to_gta6_diff": "BREAKING: Takes 64-bit MurmurHash3_x64_128 model hash (mov rcx, [rax]), NOT 32-bit JOAAT!",
+      "notes": "Looks up CBaseModelInfo via 0x000BF810 and returns byte [info + 0x3DA] & 0x1F."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_NUMBER_PLATE_TEXT",
+      "category": "appearance_lights_sirens",
+      "status": "REMOVED",
+      "hash": null,
+      "stub_rva": null,
+      "impl_rva": null,
+      "core_rva": null,
+      "arg_cells": null,
+      "return_type": null,
+      "components": [],
+      "gta5_to_gta6_diff": "REMOVED in GTA VI 1.0.2.1. Only GET_VEHICLE_PLATE_TYPE and _RESET_VEHICLE_NUMBER_PLATE_TEXT exist.",
+      "notes": "Direct plate text setter absent from all 1,042 VEHICLE TU handlers; plate string state lives at CVehicleModComponent+0x508 (0x03D458E0)."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_COLOURS",
+      "category": "appearance_lights_sirens",
+      "status": "REMOVED",
+      "hash": null,
+      "stub_rva": null,
+      "impl_rva": null,
+      "core_rva": null,
+      "arg_cells": null,
+      "return_type": null,
+      "components": [],
+      "gta5_to_gta6_diff": "REMOVED in GTA VI 1.0.2.1. Replaced by shop paint items applied via VEHICLE::_ADD_MOD_ITEM_TO_VEHICLE (slots PAINT1_COLOUR 0xFDB508CB, PAINT2_COLOUR 0x96853611, PAINT3_COLOUR 0x5A3D8325) backed by g_PaintCatalog (0x0A922F70).",
+      "notes": "Verified absent from all 1,042 named VEHICLE TU handlers."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_CUSTOM_PRIMARY_COLOUR",
+      "category": "appearance_lights_sirens",
+      "status": "REMOVED",
+      "hash": null,
+      "stub_rva": null,
+      "impl_rva": null,
+      "core_rva": null,
+      "arg_cells": null,
+      "return_type": null,
+      "components": [],
+      "gta5_to_gta6_diff": "REMOVED in GTA VI 1.0.2.1. Replaced by shop paint items in PAINT1_COLOUR (0xFDB508CB) via _ADD_MOD_ITEM_TO_VEHICLE (RGB queryable via _GET_PURCHASABLE_PAINT_RGB).",
+      "notes": "Verified absent from all 1,042 named VEHICLE TU handlers."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_CUSTOM_SECONDARY_COLOUR",
+      "category": "appearance_lights_sirens",
+      "status": "REMOVED",
+      "hash": null,
+      "stub_rva": null,
+      "impl_rva": null,
+      "core_rva": null,
+      "arg_cells": null,
+      "return_type": null,
+      "components": [],
+      "gta5_to_gta6_diff": "REMOVED in GTA VI 1.0.2.1. Replaced by shop paint items in PAINT2_COLOUR (0x96853611) via _ADD_MOD_ITEM_TO_VEHICLE.",
+      "notes": "Verified absent from all 1,042 named VEHICLE TU handlers."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_EXTRA",
+      "category": "appearance_lights_sirens",
+      "status": "REMOVED",
+      "hash": null,
+      "stub_rva": null,
+      "impl_rva": null,
+      "core_rva": null,
+      "arg_cells": null,
+      "return_type": null,
+      "components": [],
+      "gta5_to_gta6_diff": "REMOVED in GTA VI 1.0.2.1. Vehicle extras/propsets are managed via CVehicleModComponent shop items (PROPSET_EXTERIOR 0x232D2B5F, PROPSET_INTERIOR 0xAC89920D, UTILITY 0xDAF5042E, CARGO 0xF225A922).",
+      "notes": "Verified absent from all 1,042 named VEHICLE TU handlers."
+    },
+    {
+      "name": "VEHICLE::SET_VEHICLE_LIVERY",
+      "category": "appearance_lights_sirens",
+      "status": "REMOVED",
+      "hash": null,
+      "stub_rva": null,
+      "impl_rva": null,
+      "core_rva": null,
+      "arg_cells": null,
+      "return_type": null,
+      "components": [],
+      "gta5_to_gta6_diff": "REMOVED in GTA VI 1.0.2.1. Liveries are applied as shop mod items via VEHICLE::_ADD_MOD_ITEM_TO_VEHICLE (enumerated dynamically from g_ModKitCatalog 0x0A922F20).",
+      "notes": "Verified absent from all 1,042 named VEHICLE TU handlers."
+    }
+  ],
+  "script_lookup_tables": {
+    "wheel_index_to_hierarchy_id": {
+      "rdata_rva": "0x066CEA50",
+      "used_by": [
+        "SET_VEHICLE_TYRE_FIXED",
+        "_SET_VEHICLE_TYRE_BULLETPROOF"
+      ],
+      "mapping": [
+        {
+          "script_tyre_index": 0,
+          "hierarchy_id": 30,
+          "hierarchy_name": "VEH_WHEEL_LF"
+        },
+        {
+          "script_tyre_index": 1,
+          "hierarchy_id": 31,
+          "hierarchy_name": "VEH_WHEEL_RF"
+        },
+        {
+          "script_tyre_index": 2,
+          "hierarchy_id": 34,
+          "hierarchy_name": "VEH_WHEEL_LM1"
+        },
+        {
+          "script_tyre_index": 3,
+          "hierarchy_id": 35,
+          "hierarchy_name": "VEH_WHEEL_RM1"
+        },
+        {
+          "script_tyre_index": 4,
+          "hierarchy_id": 32,
+          "hierarchy_name": "VEH_WHEEL_LR"
+        },
+        {
+          "script_tyre_index": 5,
+          "hierarchy_id": 33,
+          "hierarchy_name": "VEH_WHEEL_RR"
+        },
+        {
+          "script_tyre_index": 6,
+          "hierarchy_id": 30,
+          "hierarchy_name": "VEH_WHEEL_LF"
+        },
+        {
+          "script_tyre_index": 7,
+          "hierarchy_id": 32,
+          "hierarchy_name": "VEH_WHEEL_LR"
+        }
+      ]
+    },
+    "window_index_to_hierarchy_id": {
+      "rdata_rva": "0x066CEA70",
+      "used_by": [
+        "SMASH_VEHICLE_WINDOW",
+        "ROLL_DOWN_WINDOW",
+        "ROLL_UP_WINDOW",
+        "REMOVE_VEHICLE_WINDOW",
+        "_EJECT_VEHICLE_WINDOW",
+        "IS_VEHICLE_WINDOW_INTACT"
+      ],
+      "mapping": [
+        {
+          "script_window_index": 0,
+          "hierarchy_id": 83,
+          "hierarchy_name": "VEH_WINDOW_LF"
+        },
+        {
+          "script_window_index": 1,
+          "hierarchy_id": 84,
+          "hierarchy_name": "VEH_WINDOW_RF"
+        },
+        {
+          "script_window_index": 2,
+          "hierarchy_id": 85,
+          "hierarchy_name": "VEH_WINDOW_LR"
+        },
+        {
+          "script_window_index": 3,
+          "hierarchy_id": 86,
+          "hierarchy_name": "VEH_WINDOW_RR"
+        },
+        {
+          "script_window_index": 4,
+          "hierarchy_id": 87,
+          "hierarchy_name": "VEH_WINDOW_LM"
+        },
+        {
+          "script_window_index": 5,
+          "hierarchy_id": 88,
+          "hierarchy_name": "VEH_WINDOW_RM"
+        },
+        {
+          "script_window_index": 6,
+          "hierarchy_id": 81,
+          "hierarchy_name": "VEH_WINDSCREEN"
+        },
+        {
+          "script_window_index": 7,
+          "hierarchy_id": 82,
+          "hierarchy_name": "VEH_WINDSCREEN_R"
+        },
+        {
+          "script_window_index": 8,
+          "hierarchy_id": 89,
+          "hierarchy_name": null
+        },
+        {
+          "script_window_index": 9,
+          "hierarchy_id": 90,
+          "hierarchy_name": null
+        },
+        {
+          "script_window_index": 10,
+          "hierarchy_id": 91,
+          "hierarchy_name": null
+        },
+        {
+          "script_window_index": 11,
+          "hierarchy_id": 92,
+          "hierarchy_name": null
+        }
+      ]
+    },
+    "script_door_index_mapping": {
+      "lookup_rvas": [
+        "0x0099B8C0",
+        "0x051F88F0"
+      ],
+      "field": "CVehicleDoor+0x60",
+      "proof": "_SET_CARGO_COMPARTMENT_OPEN (0x04AA3320) and _SET_CARGO_COMPARTMENT_LOCKED (0x04AA3529) pass constant r8d=5; all constant binary callers pass only {0,1,2,3,5}, confirming classic GTA V script door indices (0=FL, 1=FR, 2=RL, 3=RR, 4=Bonnet, 5=Boot/Cargo) rather than internal eDoorId 0..11."
+    },
+    "script_seat_index_mapping": {
+      "proof_rvas": [
+        "0x05E8BB99",
+        "0x04AAE92C",
+        "0x04C089CC"
+      ],
+      "formula": "internalSeatIdx = scriptSeatIdx + 1 (max 16 seats: script -1..14 -> internal 0..15; script -2 -> any passenger 1..totalSeats-1)"
+    }
+  },
+  "par_enum_data": {
+    "eDoorId": {
+      "type_name": "eDoorId",
+      "notes": "Internal PSO/metadata door ID enum (13 entries, -1..11). IMPORTANT: Script natives (SET_VEHICLE_DOOR_OPEN/SHUT/BROKEN, etc.) do NOT use this 0..11 ordering; they match CVehicleDoor+0x60 using classic GTA V script door indices (0=FL, 1=FR, 2=RL, 3=RR, 4=Bonnet, 5=Boot/Cargo) as proven by _SET_CARGO_COMPARTMENT_OPEN/LOCKED passing r8d=5.",
+      "data_rva": "0x06BB7940",
+      "values_rva": "0x06503250",
+      "name_hash": "0xD632957F",
+      "count": 13,
+      "flags": "0x1",
+      "entries": [
+        {
+          "value": -1,
+          "name": "VEH_EXT_DOOR_INVALID_ID",
+          "name_hash": "0x872E72B8"
+        },
+        {
+          "value": 0,
+          "name": "VEH_EXT_DOOR_DSIDE_F",
+          "name_hash": "0x4777412F"
+        },
+        {
+          "value": 1,
+          "name": "VEH_EXT_DOOR_DSIDE_M",
+          "name_hash": "0xC6173E71"
+        },
+        {
+          "value": 2,
+          "name": "VEH_EXT_DOOR_DSIDE_M1",
+          "name_hash": "0xA1A30A32"
+        },
+        {
+          "value": 3,
+          "name": "VEH_EXT_DOOR_DSIDE_M2",
+          "name_hash": "0xD1C3EA77"
+        },
+        {
+          "value": 4,
+          "name": "VEH_EXT_DOOR_DSIDE_R",
+          "name_hash": "0x45E3BE0C"
+        },
+        {
+          "value": 5,
+          "name": "VEH_EXT_DOOR_PSIDE_F",
+          "name_hash": "0xAF8B490A"
+        },
+        {
+          "value": 6,
+          "name": "VEH_EXT_DOOR_PSIDE_M",
+          "name_hash": "0x700649F5"
+        },
+        {
+          "value": 7,
+          "name": "VEH_EXT_DOOR_PSIDE_M1",
+          "name_hash": "0xA28462EE"
+        },
+        {
+          "value": 8,
+          "name": "VEH_EXT_DOOR_PSIDE_M2",
+          "name_hash": "0x91CDC181"
+        },
+        {
+          "value": 9,
+          "name": "VEH_EXT_DOOR_PSIDE_R",
+          "name_hash": "0x66F637D9"
+        },
+        {
+          "value": 10,
+          "name": "VEH_EXT_BONNET",
+          "name_hash": "0xAC1B2F6D"
+        },
+        {
+          "value": 11,
+          "name": "VEH_EXT_BOOT",
+          "name_hash": "0x9550236C"
+        }
+      ]
+    },
+    "eWindowId": {
+      "type_name": "eWindowId",
+      "notes": "Internal PSO/metadata window ID enum (13 entries, -1..11). IMPORTANT: Script window natives (SMASH_VEHICLE_WINDOW, ROLL_DOWN_WINDOW, ROLL_UP_WINDOW, REMOVE_VEHICLE_WINDOW, _EJECT_VEHICLE_WINDOW, IS_VEHICLE_WINDOW_INTACT) translate script windowIndex 0..11 through .rdata:0x066CEA70 where 0=LF, 1=RF, 2=LR, 3=RR, 4=LM, 5=RM, 6=WINDSCREEN, 7=WINDSCREEN_R, 8..11=new GTA VI windows (eHierarchyId 89..92).",
+      "data_rva": "0x06BB7960",
+      "values_rva": "0x06503300",
+      "name_hash": "0x14B10183",
+      "count": 13,
+      "flags": "0x1",
+      "entries": [
+        {
+          "value": -1,
+          "name": null,
+          "name_hash": "0x6672F16F"
+        },
+        {
+          "value": 0,
+          "name": "VEH_EXT_WINDSCREEN",
+          "name_hash": "0x595F80BE"
+        },
+        {
+          "value": 1,
+          "name": "VEH_EXT_WINDSCREEN_R",
+          "name_hash": "0xDFFDC915"
+        },
+        {
+          "value": 2,
+          "name": "VEH_EXT_WINDOW_LF",
+          "name_hash": "0xF1706C45"
+        },
+        {
+          "value": 3,
+          "name": "VEH_EXT_WINDOW_RF",
+          "name_hash": "0xE4D7BA88"
+        },
+        {
+          "value": 4,
+          "name": "VEH_EXT_WINDOW_LR",
+          "name_hash": "0xC8031967"
+        },
+        {
+          "value": 5,
+          "name": "VEH_EXT_WINDOW_RR",
+          "name_hash": "0x2A5BC583"
+        },
+        {
+          "value": 6,
+          "name": "VEH_EXT_WINDOW_LM",
+          "name_hash": "0x837F9065"
+        },
+        {
+          "value": 7,
+          "name": "VEH_EXT_WINDOW_RM",
+          "name_hash": "0xAA254514"
+        },
+        {
+          "value": 8,
+          "name": null,
+          "name_hash": "0x01B05B19"
+        },
+        {
+          "value": 9,
+          "name": null,
+          "name_hash": "0x11735A9A"
+        },
+        {
+          "value": 10,
+          "name": null,
+          "name_hash": "0x3FCCD755"
+        },
+        {
+          "value": 11,
+          "name": null,
+          "name_hash": "0xA1E07B6A"
+        }
+      ]
+    },
+    "eVehicleClass": {
+      "type_name": "eVehicleClass",
+      "notes": "Expanded from 23 classes in GTA V to 30 classes (0..29) in GTA VI 1.0.2.1. Stored in CBaseModelInfo+0x3DA bits 0..4 (and eax, 0x1F) and returned by GET_VEHICLE_CLASS / GET_VEHICLE_CLASS_FROM_NAME.",
+      "data_rva": "0x06C0B258",
+      "values_rva": "0x065035D0",
+      "name_hash": "0x320E22C4",
+      "count": 30,
+      "flags": "0x9",
+      "entries": [
+        {
+          "value": 0,
+          "name": "VC_COMPACT",
+          "name_hash": "0xCC62076E"
+        },
+        {
+          "value": 1,
+          "name": "VC_SEDAN",
+          "name_hash": "0x61D88A7A"
+        },
+        {
+          "value": 2,
+          "name": "VC_SUV",
+          "name_hash": "0x8B005219"
+        },
+        {
+          "value": 3,
+          "name": "VC_COUPE",
+          "name_hash": "0x3BB999B8"
+        },
+        {
+          "value": 4,
+          "name": "VC_MUSCLE",
+          "name_hash": "0xBF84838A"
+        },
+        {
+          "value": 5,
+          "name": "VC_SPORT_CLASSIC",
+          "name_hash": "0x466A15EE"
+        },
+        {
+          "value": 6,
+          "name": "VC_SPORT",
+          "name_hash": "0x668550C5"
+        },
+        {
+          "value": 7,
+          "name": "VC_SUPER",
+          "name_hash": "0x6CCE8989"
+        },
+        {
+          "value": 8,
+          "name": "VC_MOTORCYCLE",
+          "name_hash": "0x192EAD8E"
+        },
+        {
+          "value": 9,
+          "name": "VC_OFF_ROAD",
+          "name_hash": "0x10260399"
+        },
+        {
+          "value": 10,
+          "name": "VC_INDUSTRIAL",
+          "name_hash": "0xDE345BB1"
+        },
+        {
+          "value": 11,
+          "name": "VC_UTILITY",
+          "name_hash": "0xB058210A"
+        },
+        {
+          "value": 12,
+          "name": "VC_VAN",
+          "name_hash": "0xE129CF6E"
+        },
+        {
+          "value": 13,
+          "name": "VC_CYCLE",
+          "name_hash": "0xCA6E3DDA"
+        },
+        {
+          "value": 14,
+          "name": "VC_BOAT",
+          "name_hash": "0xD65C5DB9"
+        },
+        {
+          "value": 15,
+          "name": "VC_HELICOPTER",
+          "name_hash": "0x5C5AB04E"
+        },
+        {
+          "value": 16,
+          "name": "VC_PLANE",
+          "name_hash": "0xFC3D23F7"
+        },
+        {
+          "value": 17,
+          "name": "VC_SERVICE",
+          "name_hash": "0x7FBDB26C"
+        },
+        {
+          "value": 18,
+          "name": "VC_EMERGENCY",
+          "name_hash": "0x1624E771"
+        },
+        {
+          "value": 19,
+          "name": "VC_MILITARY",
+          "name_hash": "0xAE8E0738"
+        },
+        {
+          "value": 20,
+          "name": "VC_COMMERCIAL",
+          "name_hash": "0x8E9724BC"
+        },
+        {
+          "value": 21,
+          "name": "VC_RAIL",
+          "name_hash": "0x77CE24AB"
+        },
+        {
+          "value": 22,
+          "name": "VC_BUGGY",
+          "name_hash": "0x6EB53CDE"
+        },
+        {
+          "value": 23,
+          "name": "VC_CART",
+          "name_hash": "0xAECD52F6"
+        },
+        {
+          "value": 24,
+          "name": null,
+          "name_hash": "0xBC6B6985"
+        },
+        {
+          "value": 25,
+          "name": null,
+          "name_hash": "0xE859C5EA"
+        },
+        {
+          "value": 26,
+          "name": null,
+          "name_hash": "0x7A82E7BF"
+        },
+        {
+          "value": 27,
+          "name": null,
+          "name_hash": "0xA5312107"
+        },
+        {
+          "value": 28,
+          "name": null,
+          "name_hash": "0xC3E4F1AC"
+        },
+        {
+          "value": 29,
+          "name": "VC_PICKUP",
+          "name_hash": "0x0AFA3D72"
+        }
+      ]
+    },
+    "VehicleType": {
+      "type_name": "VehicleType",
+      "notes": "Runtime CVehicle+0xFA type byte (16 entries, -1..14). Tested via bitmask in SET_VEHICLE_FORWARD_SPEED (0x62), _OVERRIDE_VEHICLE_MAX_SPEED (0x718D), SET_VEHICLE_DOOR_SHUT/BROKEN (0x707F), SMASH_VEHICLE_WINDOW (<=6), and SET_VEHICLE_GRAVITY (2, 7).",
+      "data_rva": "0x06D70CF8",
+      "values_rva": "0x06503180",
+      "name_hash": "0x4858D8D5",
+      "count": 16,
+      "flags": "0x1",
+      "entries": [
+        {
+          "value": -1,
+          "name": "VEHICLE_TYPE_NONE",
+          "name_hash": "0x02F2B9BC"
+        },
+        {
+          "value": 0,
+          "name": "VEHICLE_TYPE_CAR",
+          "name_hash": "0xE4EFAA3D"
+        },
+        {
+          "value": 1,
+          "name": "VEHICLE_TYPE_PLANE",
+          "name_hash": "0x2ECBF689"
+        },
+        {
+          "value": 2,
+          "name": "VEHICLE_TYPE_QUADBIKE",
+          "name_hash": "0xE4A1698D"
+        },
+        {
+          "value": 3,
+          "name": "VEHICLE_TYPE_DRAFT",
+          "name_hash": "0x56CC31C5"
+        },
+        {
+          "value": 4,
+          "name": null,
+          "name_hash": "0x338F4A42"
+        },
+        {
+          "value": 5,
+          "name": "VEHICLE_TYPE_HELI",
+          "name_hash": "0x3DEA4DC1"
+        },
+        {
+          "value": 6,
+          "name": "VEHICLE_TYPE_BLIMP",
+          "name_hash": "0x60171A7D"
+        },
+        {
+          "value": 7,
+          "name": "VEHICLE_TYPE_BIKE",
+          "name_hash": "0x7870AD72"
+        },
+        {
+          "value": 8,
+          "name": "VEHICLE_TYPE_BICYCLE",
+          "name_hash": "0x8358C789"
+        },
+        {
+          "value": 9,
+          "name": "VEHICLE_TYPE_BOAT",
+          "name_hash": "0xB2BA952B"
+        },
+        {
+          "value": 10,
+          "name": "VEHICLE_TYPE_CANOE",
+          "name_hash": "0xE5DFCBCA"
+        },
+        {
+          "value": 11,
+          "name": null,
+          "name_hash": "0x5D4092D1"
+        },
+        {
+          "value": 12,
+          "name": "VEHICLE_TYPE_TRAIN",
+          "name_hash": "0x557C4D67"
+        },
+        {
+          "value": 13,
+          "name": null,
+          "name_hash": "0xB1ECF129"
+        },
+        {
+          "value": 14,
+          "name": null,
+          "name_hash": "0xD5B10876"
+        }
+      ]
+    },
+    "eVehiclePlateType": {
+      "type_name": "eVehiclePlateType",
+      "notes": "Returned by VEHICLE::GET_VEHICLE_PLATE_TYPE (default 3 = VPT_NONE on invalid vehicle).",
+      "data_rva": "0x06BB79E0",
+      "values_rva": "0x06503590",
+      "name_hash": "0xACAF8D56",
+      "count": 4,
+      "flags": "0x9",
+      "entries": [
+        {
+          "value": 0,
+          "name": "VPT_FRONT_AND_BACK_PLATES",
+          "name_hash": "0x33F43B66"
+        },
+        {
+          "value": 1,
+          "name": "VPT_FRONT_PLATES",
+          "name_hash": "0x3B13B1A3"
+        },
+        {
+          "value": 2,
+          "name": "VPT_BACK_PLATES",
+          "name_hash": "0x47CCA31A"
+        },
+        {
+          "value": 3,
+          "name": "VPT_NONE",
+          "name_hash": "0xC4C43467"
+        }
+      ]
+    },
+    "eVehicleWheelType": {
+      "type_name": "eVehicleWheelType",
+      "notes": "Wheel category enum (9 entries, 0..8).",
+      "data_rva": "0x06BB79C0",
+      "values_rva": "0x06503510",
+      "name_hash": "0x6ABCD159",
+      "count": 9,
+      "flags": "0x9",
+      "entries": [
+        {
+          "value": 0,
+          "name": "VWT_SPORT",
+          "name_hash": "0x9F022550"
+        },
+        {
+          "value": 1,
+          "name": "VWT_MUSCLE",
+          "name_hash": "0xBA2D6E6D"
+        },
+        {
+          "value": 2,
+          "name": "VWT_LOWRIDER",
+          "name_hash": "0x9A3F2B21"
+        },
+        {
+          "value": 3,
+          "name": "VWT_SUV",
+          "name_hash": "0x1354EF63"
+        },
+        {
+          "value": 4,
+          "name": "VWT_OFFROAD",
+          "name_hash": "0x3E5EE69D"
+        },
+        {
+          "value": 5,
+          "name": "VWT_TUNER",
+          "name_hash": "0x75FBA410"
+        },
+        {
+          "value": 6,
+          "name": "VWT_BIKE",
+          "name_hash": "0xEB8074C8"
+        },
+        {
+          "value": 7,
+          "name": "VWT_HIEND",
+          "name_hash": "0x1DB4D39F"
+        },
+        {
+          "value": 8,
+          "name": null,
+          "name_hash": "0x2BAAB8C2"
+        }
+      ]
+    },
+    "eVehicleModType": {
+      "type_name": "eVehicleModType",
+      "notes": "Legacy/metadata mod type enum (32 entries, 0..31). Note that runtime vehicle modding in 1.0.2.1 uses 32-bit shop-item hashes via _ADD_MOD_ITEM_TO_VEHICLE rather than VMT integer slots.",
+      "data_rva": "0x06BB7A20",
+      "values_rva": "0x065038C0",
+      "name_hash": "0x8CE79DF3",
+      "count": 32,
+      "flags": "0x9",
+      "entries": [
+        {
+          "value": 0,
+          "name": "VMT_SPOILER",
+          "name_hash": "0x3E90C7A3"
+        },
+        {
+          "value": 1,
+          "name": "VMT_BUMPER_F",
+          "name_hash": "0xD64193C6"
+        },
+        {
+          "value": 2,
+          "name": "VMT_BUMPER_R",
+          "name_hash": "0x7AFB5D3B"
+        },
+        {
+          "value": 3,
+          "name": "VMT_SKIRT",
+          "name_hash": "0x16ADAD17"
+        },
+        {
+          "value": 4,
+          "name": "VMT_EXHAUST",
+          "name_hash": "0x245C773D"
+        },
+        {
+          "value": 5,
+          "name": "VMT_CHASSIS",
+          "name_hash": "0x87A8977F"
+        },
+        {
+          "value": 6,
+          "name": "VMT_GRILL",
+          "name_hash": "0x787E89FE"
+        },
+        {
+          "value": 7,
+          "name": "VMT_BONNET",
+          "name_hash": "0x45031A1F"
+        },
+        {
+          "value": 8,
+          "name": "VMT_WING_L",
+          "name_hash": "0xD2C1A7C5"
+        },
+        {
+          "value": 9,
+          "name": "VMT_WING_R",
+          "name_hash": "0x8A831749"
+        },
+        {
+          "value": 10,
+          "name": "VMT_ROOF",
+          "name_hash": "0x3629AFBD"
+        },
+        {
+          "value": 11,
+          "name": "VMT_ENGINE",
+          "name_hash": "0x09360C58"
+        },
+        {
+          "value": 12,
+          "name": "VMT_BRAKES",
+          "name_hash": "0x8C52D14B"
+        },
+        {
+          "value": 13,
+          "name": "VMT_GEARBOX",
+          "name_hash": "0x95046981"
+        },
+        {
+          "value": 14,
+          "name": "VMT_HORN",
+          "name_hash": "0x06018EC6"
+        },
+        {
+          "value": 15,
+          "name": "VMT_SUSPENSION",
+          "name_hash": "0xC6BFCE76"
+        },
+        {
+          "value": 16,
+          "name": "VMT_ARMOUR",
+          "name_hash": "0x79126FDE"
+        },
+        {
+          "value": 17,
+          "name": null,
+          "name_hash": "0x1527D8EA"
+        },
+        {
+          "value": 18,
+          "name": null,
+          "name_hash": "0x468261FA"
+        },
+        {
+          "value": 19,
+          "name": null,
+          "name_hash": "0x58CE3B00"
+        },
+        {
+          "value": 20,
+          "name": null,
+          "name_hash": "0x41A96A23"
+        },
+        {
+          "value": 21,
+          "name": null,
+          "name_hash": "0x92E39D44"
+        },
+        {
+          "value": 22,
+          "name": null,
+          "name_hash": "0x76551AF0"
+        },
+        {
+          "value": 23,
+          "name": "VMT_NITROUS",
+          "name_hash": "0xC36A407C"
+        },
+        {
+          "value": 24,
+          "name": "VMT_TURBO",
+          "name_hash": "0x8B24DE10"
+        },
+        {
+          "value": 25,
+          "name": "VMT_SUBWOOFER",
+          "name_hash": "0x63E0F1FC"
+        },
+        {
+          "value": 26,
+          "name": "VMT_TYRE_SMOKE",
+          "name_hash": "0xEC8B6940"
+        },
+        {
+          "value": 27,
+          "name": "VMT_HYDRAULICS",
+          "name_hash": "0xE9A12813"
+        },
+        {
+          "value": 28,
+          "name": "VMT_XENON_LIGHTS",
+          "name_hash": "0x9E5750C4"
+        },
+        {
+          "value": 29,
+          "name": null,
+          "name_hash": "0x5B639A2C"
+        },
+        {
+          "value": 30,
+          "name": "VMT_WHEELS",
+          "name_hash": "0xFC0963DF"
+        },
+        {
+          "value": 31,
+          "name": "VMT_WHEELS_REAR_OR_HYDRAULICS",
+          "name_hash": "0x72701F3D"
+        }
+      ]
+    },
+    "eVehicleColorType": {
+      "type_name": "eVehicleColorType",
+      "notes": "Paint finish classification enum (8 entries, 0..7).",
+      "data_rva": "0x06BB7A40",
+      "values_rva": "0x06503A50",
+      "name_hash": "0x92DA87D7",
+      "count": 8,
+      "flags": "0x9",
+      "entries": [
+        {
+          "value": 0,
+          "name": "VCT_METALLIC",
+          "name_hash": "0xE43B0848"
+        },
+        {
+          "value": 1,
+          "name": "VCT_CLASSIC",
+          "name_hash": "0xA09F868E"
+        },
+        {
+          "value": 2,
+          "name": "VCT_PEARLESCENT",
+          "name_hash": "0x4A7E849C"
+        },
+        {
+          "value": 3,
+          "name": "VCT_MATTE",
+          "name_hash": "0xE67405F3"
+        },
+        {
+          "value": 4,
+          "name": "VCT_METALS",
+          "name_hash": "0x22DEF261"
+        },
+        {
+          "value": 5,
+          "name": "VCT_CHROME",
+          "name_hash": "0x28D7C1D8"
+        },
+        {
+          "value": 6,
+          "name": "VCT_NONE",
+          "name_hash": "0x88F86030"
+        },
+        {
+          "value": 7,
+          "name": "VCT_MAX",
+          "name_hash": "0xBB94B895"
+        }
+      ]
+    },
+    "eSwankness": {
+      "type_name": "eSwankness",
+      "notes": "Vehicle swankness tier enum (6 entries, 0..5).",
+      "data_rva": "0x06BB7980",
+      "values_rva": "0x065033B0",
+      "name_hash": "0x29AB9AA4",
+      "count": 6,
+      "flags": "0x9",
+      "entries": [
+        {
+          "value": 0,
+          "name": "SWANKNESS_0",
+          "name_hash": "0x9D420A45"
+        },
+        {
+          "value": 1,
+          "name": "SWANKNESS_1",
+          "name_hash": "0xD2F975B3"
+        },
+        {
+          "value": 2,
+          "name": "SWANKNESS_2",
+          "name_hash": "0xC0CDD15C"
+        },
+        {
+          "value": 3,
+          "name": "SWANKNESS_3",
+          "name_hash": "0xF839C037"
+        },
+        {
+          "value": 4,
+          "name": "SWANKNESS_4",
+          "name_hash": "0xE6479C53"
+        },
+        {
+          "value": 5,
+          "name": "SWANKNESS_5",
+          "name_hash": "0x1C1B07F9"
+        }
+      ]
+    },
+    "eDriveType": {
+      "type_name": "eDriveType",
+      "notes": "Drivetrain type enum (4 entries, 0..3).",
+      "data_rva": "0x0686E198",
+      "values_rva": "0x061C0180",
+      "name_hash": "0x1130FE8B",
+      "count": 4,
+      "flags": "0x9",
+      "entries": [
+        {
+          "value": 0,
+          "name": "DRIVE_TYPE_NONE",
+          "name_hash": "0xD861C86F"
+        },
+        {
+          "value": 1,
+          "name": null,
+          "name_hash": "0x93C71872"
+        },
+        {
+          "value": 2,
+          "name": null,
+          "name_hash": "0xBD4CBB95"
+        },
+        {
+          "value": 3,
+          "name": null,
+          "name_hash": "0xC9609EEC"
+        }
+      ]
+    }
+  },
+  "vehicle_globals": {
+    "g_VehicleScriptLock": {
+      "rva": "0x0AAD44E0",
+      "lock_fn": "0x00004B40",
+      "unlock_fn": "0x04D9DAB0"
+    },
+    "g_VehicleMaxSpeedOverrideList": {
+      "rva": "0x0A4A2A00",
+      "lock_rva": "0x07C747E8",
+      "vehicle_pool_rva": "0x0ABBE8C8"
+    },
+    "g_GameTimeMs": {
+      "rva": "0x0ABBEF40"
+    },
+    "g_VehicleECS_Resolver": {
+      "rva": "0x00D35050",
+      "rtti_hash": "0xF820AAA9",
+      "domain_tag": "0x40000"
+    }
+  },
+  "cvehicle_and_ecs_layouts": {
+    "CVehicle": {
+      "entity_type_byte": 2,
+      "fields": [
+        {
+          "offset": "+0x20",
+          "type": "CVehicleModelInfo*",
+          "field": "m_modelInfo",
+          "proof": "0x04AAC219, 0x0576A6FB"
+        },
+        {
+          "offset": "+0x30",
+          "type": "u8",
+          "field": "m_entityType (== 2)",
+          "proof": "0x00FC505A"
+        },
+        {
+          "offset": "+0x31",
+          "type": "u8",
+          "field": "m_entityFlags (bit 0 = deferred speed)",
+          "proof": "0x0213B873"
+        },
+        {
+          "offset": "+0x9C",
+          "type": "u32",
+          "field": "m_ecsHandle",
+          "proof": "0x0213B85E, 0x04AA94F9"
+        },
+        {
+          "offset": "+0xFA",
+          "type": "u8",
+          "field": "m_vehicleType (VehicleType 0..14)",
+          "proof": "0x0213B87C, 0x03D52976, 0x04A9ABDC"
+        }
+      ]
+    },
+    "CVehicleModelInfo": {
+      "fields": [
+        {
+          "offset": "+0x60",
+          "type": "u64",
+          "field": "m_modelHash (MM3-64)",
+          "proof": "0x04AABE11"
+        },
+        {
+          "offset": "+0x99",
+          "type": "u8",
+          "field": "m_modelTypeBits (& 7 == 5 -> MI_TYPE_VEHICLE)",
+          "proof": "0x05E8BE76"
+        },
+        {
+          "offset": "+0xF8",
+          "type": "CVehicleLayoutInfo*",
+          "field": "m_layoutInfo (+0x00 boneMap, +0x83D totalSeats, +0x844 rollableWindows, +0x845 modelSeats)",
+          "proof": "0x05E8BE84, 0x04DB628E, 0x0576A702"
+        },
+        {
+          "offset": "+0x3DA",
+          "type": "u8",
+          "field": "m_vehicleClassBits (& 0x1F -> eVehicleClass 0..29)",
+          "proof": "0x04AAC21D, 0x04AAC25D"
+        }
+      ]
+    },
+    "CVehicleECS_C01": {
+      "component_id": "0x01",
+      "inferred_name": "CVehiclePhysicsAndDeformationComponent",
+      "getters": [
+        "0x04DB7A10",
+        "0x01345CA0",
+        "0x038E1E80"
+      ],
+      "fields": [
+        {
+          "offset": "+0x008",
+          "type": "uintptr_t",
+          "field": "taggedOwnerVehiclePtr (& ~0xF)",
+          "proof": "0x011D9492, 0x03D5295C"
+        },
+        {
+          "offset": "+0x128",
+          "type": "void*",
+          "field": "m_windowPhysicsCollider",
+          "proof": "0x04EC04B0"
+        },
+        {
+          "offset": "+0x222",
+          "type": "u8",
+          "field": "m_speedFlagsA (bit 6 = 0x40 deferred forward speed)",
+          "proof": "0x0213B8E6"
+        },
+        {
+          "offset": "+0x225",
+          "type": "u8",
+          "field": "m_speedFlagsB (bit 2 = 0x04 forward speed pending)",
+          "proof": "0x0213B8AF"
+        },
+        {
+          "offset": "+0x278",
+          "type": "struct[0x24]",
+          "field": "m_deformationConfig (+0x284 = f32 m_deformationScale)",
+          "proof": "0x05E8B7D3, 0x00FB00B7"
+        },
+        {
+          "offset": "+0x3C0",
+          "type": "void**",
+          "field": "m_deformationBuffers",
+          "proof": "0x00DB63AE"
+        },
+        {
+          "offset": "+0x448",
+          "type": "f32",
+          "field": "m_gravity (default 9.8f * mult)",
+          "proof": "0x011D95C8"
+        },
+        {
+          "offset": "+0x44C",
+          "type": "f32",
+          "field": "m_pendingForwardSpeed",
+          "proof": "0x0213B8A7, 0x0213B8DE"
+        },
+        {
+          "offset": "+0x460",
+          "type": "f32",
+          "field": "m_topSpeedModifierPct (clamped [-99, +100])",
+          "proof": "0x03D52930, 0x03D52941"
+        },
+        {
+          "offset": "+0x584",
+          "type": "u8",
+          "field": "m_deformFlags (bit 1 = 0x02 deformation disabled)",
+          "proof": "0x00FDD175"
+        }
+      ]
+    },
+    "CVehicleECS_C09": {
+      "component_id": "0x09",
+      "inferred_name": "CVehicleAudioComponent",
+      "getters": [
+        "0x04EC34B0",
+        "0x00AE2980"
+      ],
+      "fields": [
+        {
+          "offset": "+0x018",
+          "type": "u32[]",
+          "field": "m_audioFlags (atomic bitset; bit 35 / +0x1C bit 3 = m_bHasMutedSirens)",
+          "proof": "0x0213B6DA, 0x04EC3604"
+        }
+      ]
+    },
+    "CVehicleECS_C0C": {
+      "component_id": "0x0C",
+      "inferred_name": "CVehicleControlComponent",
+      "getters": [
+        "0x04EC2D10"
+      ],
+      "fields": [
+        {
+          "offset": "+0x05C/+0x060",
+          "type": "u32 / ptr",
+          "field": "m_controlInputModifiers (brake 0x0E83633C, handbrake 0x281E61A5)",
+          "proof": "0x05299BB6, 0x05299B4D"
+        },
+        {
+          "offset": "+0x0B8..+0x0D7",
+          "type": "struct[0x20]",
+          "field": "m_cheatPowerModifier (+0xB8 = f32 powerMult, +0xD9 = u8 active)",
+          "proof": "0x04A9E671, 0x010488A4"
+        },
+        {
+          "offset": "+0x0FC",
+          "type": "u32",
+          "field": "m_controlFlags (bit 1 = 0x02 Burnout, bit 5 = 0x20 ReduceGrip)",
+          "proof": "0x03D1F540, 0x04A9C8CC"
+        }
+      ]
+    },
+    "CVehicleECS_C0F": {
+      "component_id": "0x0F",
+      "inferred_name": "CVehicleDoorsAndWindowsComponent",
+      "getters": [
+        "0x04F1BF10",
+        "0x00AE2BE0"
+      ],
+      "fields": [
+        {
+          "offset": "+0x024",
+          "type": "i32",
+          "field": "m_doorCount",
+          "proof": "0x04AAEB9C, 0x04A9DB52"
+        },
+        {
+          "offset": "+0x030",
+          "type": "CVehicleDoor*",
+          "field": "m_doors (stride 0xC0: +0x08 statePtr[+0x08 ratio, +0x18 flags], +0x10 ownerVeh, +0x40 indivLock, +0x58 flags, +0x60 scriptDoorId)",
+          "proof": "0x0099B8C9, 0x005D24E0, 0x04AA79A0, 0x04AA7860"
+        }
+      ]
+    },
+    "CVehicleECS_C10": {
+      "component_id": "0x10",
+      "inferred_name": "CVehicleHandlingComponent",
+      "getters": [
+        "0x05056860"
+      ],
+      "fields": [
+        {
+          "offset": "+0x018",
+          "type": "CHandlingData*",
+          "field": "m_handlingData (+0x9C = f32 fInitialDriveMaxFlatVel)",
+          "proof": "0x03D529C9, 0x04AABDD5"
+        },
+        {
+          "offset": "+0x08C",
+          "type": "f32",
+          "field": "m_maxSpeedScale",
+          "proof": "0x04AABDE3"
+        }
+      ]
+    },
+    "CVehicleECS_C11": {
+      "component_id": "0x11",
+      "inferred_name": "CVehicleStateAndSirenComponent",
+      "getters": [
+        "0x04E24670",
+        "0x04F3F580"
+      ],
+      "fields": [
+        {
+          "offset": "+0x018",
+          "type": "u32",
+          "field": "m_stateFlags (bit 5 = 0x20 m_bSirenOn; listener callback at +0x38)",
+          "proof": "0x04A9C54C"
+        },
+        {
+          "offset": "+0xCD0/+0xCD4/+0xCD8",
+          "type": "f32[3]",
+          "field": "m_customSpeedMultipliers (enabled by byte [+0x3078] |= 2)",
+          "proof": "0x04AA2E14..0x04AA2E2C"
+        }
+      ]
+    },
+    "CVehicleECS_C12": {
+      "component_id": "0x12",
+      "inferred_name": "CVehiclePowertrainComponent",
+      "getters": [
+        "0x050572A0",
+        "0x00A57F00"
+      ],
+      "fields": [
+        {
+          "offset": "+0x010",
+          "type": "u32",
+          "field": "m_engineFlags (bit 2 = 0x04 running, bits 6..7 = ignition, bit 13 = 0x2000 lock immobilizer)",
+          "proof": "0x04AB1939, 0x01B8A9AB, 0x00FC50F2"
+        },
+        {
+          "offset": "+0x058",
+          "type": "u32",
+          "field": "m_engineCtrlFlags (bit 2 = 0x04 set on engine on)",
+          "proof": "0x01B8A9C3"
+        },
+        {
+          "offset": "+0x0A4",
+          "type": "f32",
+          "field": "m_nitrousLevel",
+          "proof": "0x04AA0F5B"
+        },
+        {
+          "offset": "+0x0A8",
+          "type": "f32",
+          "field": "m_nitrousCapacity (> 0 enables nitrous)",
+          "proof": "0x04AA9509, 0x04AA5B93"
+        },
+        {
+          "offset": "+0x0AC",
+          "type": "u8",
+          "field": "m_bNitrousActive",
+          "proof": "0x04AA8359"
+        },
+        {
+          "offset": "+0x0C4",
+          "type": "u32",
+          "field": "m_numFuelTanks",
+          "proof": "0x0213C46A, 0x05929CB5"
+        },
+        {
+          "offset": "+0x0C8",
+          "type": "CFuelTank*",
+          "field": "m_fuelTanks (stride 0x14: +0x00 capacity, +0x04 level, +0x08 minLevelFraction)",
+          "proof": "0x04E686B4, 0x0004A6C4, 0x03D2E559"
+        }
+      ]
+    },
+    "CVehicleECS_C16": {
+      "component_id": "0x16",
+      "inferred_name": "CVehicleDirtAndShaderComponent",
+      "getters": [
+        "0x04EC8C40"
+      ],
+      "fields": [
+        {
+          "offset": "+0x03D",
+          "type": "u8",
+          "field": "m_dirtLockFlag",
+          "proof": "0x00967B9F"
+        },
+        {
+          "offset": "+0x0A4",
+          "type": "f32",
+          "field": "m_exteriorDirtLevel ([0.0f..1.0f])",
+          "proof": "0x00967BDE"
+        },
+        {
+          "offset": "+0x0AC",
+          "type": "f32",
+          "field": "m_interiorDirtLevel ([0.0f..1.0f])",
+          "proof": "0x00967C20"
+        }
+      ]
+    },
+    "CVehicleECS_C17": {
+      "component_id": "0x17",
+      "inferred_name": "CVehicleSubHandlingMapComponent",
+      "getters": [
+        "0x04FE37F0",
+        "0x01943A10"
+      ],
+      "fields": [
+        {
+          "offset": "+0x028/+0x030/+0x038",
+          "type": "SwissTable",
+          "field": "m_subHandlingDataMap (gravity mult +0x40 bits 0..1; innate bulletproof tyres +0x208 bit 1)",
+          "proof": "0x011D94CD, 0x04A9BBEE"
+        }
+      ]
+    },
+    "CVehicleECS_C1C": {
+      "component_id": "0x1C",
+      "inferred_name": "CVehicleLightsComponent",
+      "getters": [
+        "0x04E9DBE0"
+      ],
+      "fields": [
+        {
+          "offset": "methods",
+          "type": "controller",
+          "field": "0x019B8E40 (SET_VEHICLE_LIGHTS), 0x0006BE10 (SET_VEHICLE_FULLBEAM), 0x019B8100 (_SET_EMERGENCY_VEHICLE_SIREN_STATE)",
+          "proof": "0x058E0251, 0x04A9D670, 0x04AA26E4"
+        }
+      ]
+    },
+    "CVehicleECS_C1E_GlobalECS_G40": {
+      "component_id": "0x1E / G40",
+      "inferred_name": "CVehicleModComponent",
+      "getters": [
+        "0x04E68150",
+        "0x04E681D0"
+      ],
+      "fields": [
+        {
+          "offset": "+0x2E0",
+          "type": "u32",
+          "field": "m_fittedModKitHash",
+          "proof": "0x04AB0104"
+        },
+        {
+          "offset": "+0x304/+0x308",
+          "type": "u32 / CModItemInfo**",
+          "field": "m_installedMods",
+          "proof": "0x01244DC0"
+        },
+        {
+          "offset": "+0x46C/+0x470",
+          "type": "u32 / u32*",
+          "field": "m_plateTypeModEntries",
+          "proof": "0x04AAA835"
+        },
+        {
+          "offset": "+0x508",
+          "type": "u64",
+          "field": "m_plateTextPtrOrHash (_RESET_VEHICLE_NUMBER_PLATE_TEXT)",
+          "proof": "0x03D458E0"
+        }
+      ]
+    },
+    "CVehicleECS_C2E": {
+      "component_id": "0x2E",
+      "inferred_name": "CVehiclePetrolOverrideComponent",
+      "getters": [
+        "0x0502B780",
+        "0x00AA6A60"
+      ],
+      "fields": [
+        {
+          "offset": "+0x244",
+          "type": "f32",
+          "field": "m_overridePetrolTankHealth",
+          "proof": "0x04AA5AB3"
+        }
+      ]
+    },
+    "CVehicleECS_C32": {
+      "component_id": "0x32",
+      "inferred_name": "CVehicleWheelsComponent",
+      "getters": [
+        "0x0515D910"
+      ],
+      "fields": [
+        {
+          "offset": "+0x010",
+          "type": "u32",
+          "field": "m_wheelFlags (bit 5 = 0x20 m_bTyresBulletproof)",
+          "proof": "0x04A9BC99, 0x04A9BD3F"
+        },
+        {
+          "offset": "+0x094/+0x098",
+          "type": "u32 / CWheel**",
+          "field": "m_wheels (CWheel+0xBDC = u8 bulletproof; +0x1190 = u64 damageFlags)",
+          "proof": "0x0552ACE1, 0x04A9BF4B, 0x01363857"
+        },
+        {
+          "offset": "+0x0C8",
+          "type": "u8[22]",
+          "field": "m_hierarchyToWheelIdx (indexed by eHierarchyId - 0x1E)",
+          "proof": "0x0552ACCE"
+        }
+      ]
+    },
+    "GlobalECS_G15": {
+      "component_id": "G15",
+      "inferred_name": "CEntityPartDamageComponent",
+      "getters": [
+        "0x05049640",
+        "0x04DB7B80"
+      ],
+      "fields": [
+        {
+          "offset": "+0x010",
+          "type": "u32[]",
+          "field": "m_damageFlags (bit 1=CanBeVisiblyDamaged, bit 14=OutOfControlExplodeOnImpact, bit 20=Strong)",
+          "proof": "0x01B2C586"
+        },
+        {
+          "offset": "+0x078",
+          "type": "u8",
+          "field": "m_doorDamageFlags (bit 2 = 0x04 door broken)",
+          "proof": "0x05C1AEA1"
+        },
+        {
+          "offset": "+0x14C/+0x150",
+          "type": "u32 / ptr",
+          "field": "m_partDamageEntries (stride 0x20)",
+          "proof": "0x01DA8DEF"
+        },
+        {
+          "offset": "+0x268",
+          "type": "u32",
+          "field": "m_lastFixTimeMs (stamped by SET_VEHICLE_FIXED)",
+          "proof": "0x05EF43C6"
+        }
+      ],
+      "part_group_hashes": {
+        "engine": "0xC647B0E0",
+        "body": "0x7570E9F7",
+        "petrol_tank": "0x1A5B72CC"
+      }
+    },
+    "GlobalECS_G17": {
+      "component_id": "G17",
+      "inferred_name": "CEntityProofsComponent",
+      "getters": [
+        "0x003DDB40"
+      ],
+      "fields": [
+        {
+          "offset": "+0x010",
+          "type": "u32",
+          "field": "m_proofFlags (bit 13 = 0x0D inverted _SHIELD_VEHICLE_PROOFS)",
+          "proof": "0x04A9B061, 0x003DD97F"
+        }
+      ]
+    },
+    "GlobalECS_G3F": {
+      "component_id": "G3F",
+      "inferred_name": "CVehicleLockAndSeatComponent",
+      "getters": [
+        "0x000F7490",
+        "0x04EB3780"
+      ],
+      "fields": [
+        {
+          "offset": "+0x008",
+          "type": "uintptr_t",
+          "field": "taggedOwnerVehiclePtr (& ~0xF)",
+          "proof": "0x00FC5049"
+        },
+        {
+          "offset": "+0x040",
+          "type": "CSeatManager",
+          "field": "m_seatManager (+0x40 byte = driverSeat+1; 0x04DB6390 gets CPed* by seatIdx+1)",
+          "proof": "0x05E8BBAF, 0x04AAE956, 0x04C089CC"
+        },
+        {
+          "offset": "+0xF40",
+          "type": "u32",
+          "field": "m_seatLayoutVariant",
+          "proof": "0x0576A744"
+        },
+        {
+          "offset": "+0xF4C",
+          "type": "i32",
+          "field": "m_doorLockStatus (0..20)",
+          "proof": "0x00FC50CF, 0x04AAC02C"
+        },
+        {
+          "offset": "+0xF54/+0xF58",
+          "type": "u32 / ptr",
+          "field": "m_perPedLockList",
+          "proof": "0x04AABFC3"
+        },
+        {
+          "offset": "+0xF74",
+          "type": "u32",
+          "field": "m_driveableFlags (bit 1 = Undriveable, gated by byte [+0xF80]==1)",
+          "proof": "0x00DB01AD, 0x00DB01C8"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,435 @@
+{
+  "schema": "vise.re-deep.player-swap-and-mods.v1",
+  "build": "1.0.2.1",
+  "binary": {
+    "filename": "game_scarlett_master.exe",
+    "image_base": "0x140000000",
+    "size_of_image": "0x0B06D000",
+    "timestamp": "0x6AF783D4",
+    "model_hash_algorithm": "MurmurHash3_x64_128_lo64_seed0_lowercase (0x04F66DE0 via 0x04F66800 ns=5)",
+    "mod_and_perschar_hash_algorithm": "JOAAT32_lowercase (0x04FC2180)"
+  },
+  "player_swap_and_perschar": {
+    "protagonists": [
+      {
+        "name": "player_jason",
+        "short_name": "jason",
+        "perschar_hash": "0x072B3FF4",
+        "short_name_joaat32": "0x257E5BAC",
+        "story_slot_id": "0xC0000003",
+        "secondary_hash": "0x25350E5C",
+        "mm3_lo64": "0xB7431D4F0C0A634F",
+        "binary_proof": [
+          "0x00A28898",
+          "0x0284858E",
+          "0x03316B0F",
+          "0x00E8D641",
+          "0x0150A611"
+        ]
+      },
+      {
+        "name": "player_lucia",
+        "short_name": "lucia",
+        "perschar_hash": "0xD058819F",
+        "short_name_joaat32": "0x2FE5AF54",
+        "story_slot_id": "0xC0000002",
+        "secondary_hash": "0xB3634B85",
+        "mm3_lo64": "0xA6B910D64A400959",
+        "binary_proof": [
+          "0x00A288AA",
+          "0x0284858E",
+          "0x03316B16",
+          "0x00E8D649",
+          "0x0150A61F"
+        ]
+      }
+    ],
+    "engine_internals": {
+      "real_player_ped_swap_core_rva": "0x01EBA830",
+      "swap_flag_wrapper_rva": "0x05C72EF0",
+      "player_switch_in_progress_flag_rva": "0x0A9515A0",
+      "switch_mgr_change_to_ped_rva": "0x0284A940",
+      "switch_mgr_change_perschar_async_rva": "0x0284AA10",
+      "switch_mgr_tick_async_rva": "0x01CA1F10",
+      "switch_mgr_getter_rva": "0x05506990",
+      "local_player_ped_ptr_rva": "0x0AB56E38",
+      "local_player_ped_single_writer_rva": "0x05C222F5",
+      "player_story_mgr_rva": "0x0A94B7A8",
+      "partner_perschar_hash_offset_in_story_mgr": "0x138",
+      "event_mgr_rva": "0x0AB7F658",
+      "perschar_config_lookup_rva": "0x04FCD1C0",
+      "perschar_config_table_rva": "0x078B0DC0",
+      "perschar_live_map_lookup_rva": "0x05168730",
+      "perschar_live_map_ptr_rva": "0x0A9EC8E8",
+      "perschar_guid_resolver_rva": "0x00445600",
+      "perschar_guid_rtti_hash": "0x830B8272",
+      "ped_ecs_c30_perschar_comp_rva": "0x04E23C00",
+      "perschar_pool_lookup_rva": "0x052EFD90",
+      "perschar_pool_ptr_rva": "0x0A9EC8F0",
+      "raw_ped_pool_rva": "0x0ABB6918",
+      "ped_pool_resolver_rva": "0x04FDEC90",
+      "async_handle_wrapper_rva": "0x0192D3C0",
+      "script_resource_bit30_lookup_rva": "0x014A2270",
+      "script_resource_bit30_table_rva": "0x098C4858"
+    },
+    "critical_corrections": [
+      {
+        "native": "PLAYER::CHANGE_PLAYER_PED",
+        "hash": "0xF4F8302A9720DDC6",
+        "finding": "Does NOT invoke the real player ped swap core (0x01EBA830). Inserts a 0x18-byte wrapper (vtable 0x06622FC0) into 0x0AB76CF8/0x0AB76D00 and dispatches script event 0x24A (vtable 0x06383290) to g_EventMgr (0x0AB7F658)."
+      },
+      {
+        "native": "PLAYER::_CHANGE_PLAYER_TO_PED",
+        "hash": "0x0AB768C90340657C",
+        "finding": "5th argument p4 (+0x28) IS actively consumed by CPlayerSwitchMgr::ChangePlayerToPed (0x0284A940 via tail jump from 0x0451BC50). When oldPed != newPed && p4 != 0 calls 0x039A94D0(CPedECS_C12(oldPed)); after swap calls 0x05CD08A0(newPed->ecs_handle) and also 0x05CD08A0(oldPed->ecs_handle) when p4 == 0."
+      },
+      {
+        "native": "PLAYER::_CHANGE_PLAYER_PERSCHAR_ASYNC",
+        "hash": "0xA0A1CFBB9A79C349",
+        "finding": "Passing scriptResourceId = -1 (0xFFFFFFFF) CRASHES in 0x014A2270 because bit 30 is set (bt ebx, 0x1e @ 0x0192D6FE) and 0x014A2270 indexes [0x098C4858] + (0x3FFFFFFF * 8). Always pass scriptResourceId = 0."
+      }
+    ],
+    "player_natives": [
+      {
+        "name": "PLAYER::SET_PLAYER_MODEL",
+        "hash": "0x895CEAF912BFC7FF",
+        "stub_rva": "0x044FCDC0",
+        "impl_rva": "0x0451BDA0",
+        "status": "DEAD_WRITE_ONLY_QUEUE",
+        "return_type": "void",
+        "args": [
+          {"offset": "+0x00", "size": 8, "type": "u8", "name": "playerIndex"},
+          {"offset": "+0x08", "size": 8, "type": "u64", "name": "modelHash"},
+          {"offset": "+0x10", "size": 8, "type": "BOOL", "name": "flag"}
+        ]
+      },
+      {
+        "name": "PLAYER::CHANGE_PLAYER_PED",
+        "hash": "0xF4F8302A9720DDC6",
+        "stub_rva": "0x0445C5A0",
+        "impl_rva": "0x04488250",
+        "status": "EVENT_0x24A_ONLY_NOT_LOCAL_SWAP",
+        "return_type": "void",
+        "args": [
+          {"offset": "+0x00", "size": 8, "type": "i32", "name": "playerIdOrTag"},
+          {"offset": "+0x08", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x18", "size": 8, "type": "BOOL", "name": "bKeepScriptedTasks"},
+          {"offset": "+0x20", "size": 8, "type": "BOOL", "name": "bClearDamagedRelationship"}
+        ]
+      },
+      {
+        "name": "PLAYER::_CHANGE_PLAYER_TO_PED",
+        "hash": "0x0AB768C90340657C",
+        "stub_rva": "0x044FCEA0",
+        "impl_rva": "0x0451BC50",
+        "status": "WORKING_SYNC_SWAP",
+        "return_type": "BOOL",
+        "args": [
+          {"offset": "+0x00", "size": 8, "type": "u8", "name": "playerIndex"},
+          {"offset": "+0x08", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x18", "size": 8, "type": "BOOL", "name": "bKeepTasks"},
+          {"offset": "+0x20", "size": 8, "type": "BOOL", "name": "p3"},
+          {"offset": "+0x28", "size": 8, "type": "BOOL", "name": "p4"}
+        ]
+      },
+      {
+        "name": "PLAYER::_CHANGE_PLAYER_PERSCHAR_ASYNC",
+        "hash": "0xA0A1CFBB9A79C349",
+        "stub_rva": "0x044FCE20",
+        "impl_rva": "0x0451BCD0",
+        "status": "WORKING_ASYNC_SWAP_REQUIRES_SCRTHREAD",
+        "return_type": "u64",
+        "args": [
+          {"offset": "+0x00", "size": 8, "type": "u32", "name": "persCharHash"},
+          {"offset": "+0x08", "size": 8, "type": "BOOL", "name": "p1"},
+          {"offset": "+0x10", "size": 8, "type": "BOOL", "name": "p2"},
+          {"offset": "+0x18", "size": 8, "type": "BOOL", "name": "p3"},
+          {"offset": "+0x20", "size": 8, "type": "u64", "name": "callbackOrHandle"},
+          {"offset": "+0x28", "size": 8, "type": "i32", "name": "scriptResourceId (pass 0, NEVER -1)"}
+        ]
+      },
+      {
+        "name": "PLAYER::_GET_PLAYER_CHARACTER_HASH",
+        "hash": "0x6BB683FC651CCE47",
+        "stub_rva": "0x04500A90",
+        "impl_rva": "0x020F4D80",
+        "return_type": "u32",
+        "args": [{"offset": "+0x00", "size": 8, "type": "u8", "name": "playerIndex"}]
+      },
+      {
+        "name": "PLAYER::_GET_PARTNER_PLAYER_CHARACTER_HASH",
+        "hash": "0xD619914E19AA62DD",
+        "stub_rva": "0x045009E0",
+        "impl_rva": "0x045174B0",
+        "return_type": "u32",
+        "args": []
+      },
+      {
+        "name": "PLAYER::_GET_PARTNER_PED",
+        "hash": "0xDA47D31E9BE29968",
+        "stub_rva": "0x04500980",
+        "impl_rva": "0x020F4DB0",
+        "return_type": "Ped (16B scrGuid)",
+        "args": []
+      },
+      {
+        "name": "PLAYER::GET_PLAYER_PED",
+        "hash": "0x2DFE46C8D8A0DAA1",
+        "stub_rva": "0x045013E0",
+        "return_type": "Ped (16B scrGuid)",
+        "args": [{"offset": "+0x00", "size": 8, "type": "u8", "name": "playerIndex"}]
+      },
+      {
+        "name": "PLAYER::_GET_PLAYER_CHARACTER_SWAP_ACTIVE",
+        "hash": "0xDDDB538E4C474272",
+        "stub_rva": "0x03E86CF0",
+        "impl_rva": "0x03EB0740",
+        "return_type": "BOOL",
+        "args": []
+      },
+      {
+        "name": "PLAYER::_IS_PROTAGONIST_PED_READY_FOR_SWITCH",
+        "hash": "0x317FC19343F91A7B",
+        "stub_rva": "0x04503560",
+        "impl_rva": "0x04515750",
+        "return_type": "BOOL",
+        "args": [{"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"}]
+      },
+      {
+        "name": "PLAYER::_IS_STORY_CHARACTER_UNLOCKED",
+        "hash": "0xCEB79E5C9BB2370A",
+        "stub_rva": "0x04503BE0",
+        "impl_rva": "0x04515460",
+        "return_type": "BOOL",
+        "args": [{"offset": "+0x00", "size": 8, "type": "u32", "name": "persCharHash"}]
+      },
+      {
+        "name": "PLAYER::_IS_IN_USE_STORY_CHARACTER",
+        "hash": "0xBEBA30120A24985E",
+        "stub_rva": "0x04502DA0",
+        "impl_rva": "0x04515B90",
+        "return_type": "BOOL",
+        "args": [{"offset": "+0x00", "size": 8, "type": "u32", "name": "persCharHash"}]
+      }
+    ],
+    "perschar_natives": [
+      {"name": "PERSCHAR::_CREATE_PERSISTENT_CHARACTER", "hash": "0x9A7C26AEB0891C98", "stub_rva": "0x04BC9120", "impl_rva": "0x058F67F0", "layer": "live", "args": ["+0x00 u32 persCharHash"], "return_type": "PersChar (16B scrGuid)"},
+      {"name": "PERSCHAR::_QUERY_PERSCHAR_INDEX_FROM_HASH", "hash": "0xCFF4391AEED220A9", "stub_rva": "0x04BD3B00", "impl_rva": "0x04BE5C70", "layer": "live", "args": ["+0x00 u32 persCharHash"], "return_type": "PersChar (16B scrGuid)"},
+      {"name": "PERSCHAR::_GET_PERSCHAR_INDEX_FROM_PED_INDEX", "hash": "0xC2AFEF69CD5E1C47", "stub_rva": "0x04BCDD80", "impl_rva": "0x006AFCB0", "layer": "live", "args": ["+0x00 Ped (16B scrGuid)"], "return_type": "PersChar (16B scrGuid)"},
+      {"name": "PERSCHAR::_GET_PERSCHAR_PED_INDEX", "hash": "0x9351E011CE38F58E", "stub_rva": "0x04BCE040", "impl_rva": "0x00445590", "layer": "live", "args": ["+0x00 PersChar (16B scrGuid)"], "return_type": "Ped (16B scrGuid)"},
+      {"name": "PERSCHAR::_GET_PERSCHAR_INFO_HASH", "hash": "0xE14D40F7F7B2B95D", "stub_rva": "0x04BCDE10", "impl_rva": "0x02145360", "layer": "live->config", "args": ["+0x00 PersChar (16B scrGuid)"], "return_type": "u32 persCharHash"},
+      {"name": "PERSCHAR::_GET_PERSCHAR_MODEL_NAME", "hash": "0x39FE8C2E5FF208F9", "stub_rva": "0x04BCDF30", "impl_rva": "0x05887170", "layer": "config", "args": ["+0x00 u32 persCharHash"], "return_type": "u64 modelHash (MM3-64)"},
+      {"name": "PERSCHAR::_GET_PERSCHAR_NAME", "hash": "0x45651669594B90BA", "stub_rva": "0x04BCDF80", "impl_rva": "0x05E8F210", "layer": "config", "args": ["+0x00 u32 persCharHash"], "return_type": "u32 nameHash"},
+      {"name": "PERSCHAR::_GET_PERSCHAR_TYPE", "hash": "0x383FE10E9DA2DA5C", "stub_rva": "0x04BCE180", "impl_rva": "0x04BE93F0", "layer": "config", "args": ["+0x00 u32 persCharHash"], "return_type": "u32 type"},
+      {"name": "PERSCHAR::_IS_PERSISTENT_CHARACTER_VALID", "hash": "0x6ECCAA0C7FF20C03", "stub_rva": "0x04BD1F90", "impl_rva": "0x021448C0", "layer": "live", "args": ["+0x00 PersChar (16B scrGuid)"], "return_type": "BOOL"},
+      {"name": "PERSCHAR::_IS_PERSISTENT_CHARACTER_ENTITY_READY", "hash": "0xCD0642905E055F22", "stub_rva": "0x04BD1E70", "impl_rva": "0x04BE6D70", "layer": "config->live", "args": ["+0x00 u32 persCharHash"], "return_type": "BOOL"},
+      {"name": "PERSCHAR::_FORCE_SPAWN_PERSCHAR", "hash": "0x88668B8DF3523C56", "stub_rva": "0x04BCA310", "impl_rva": "0x016C3EC0", "layer": "live", "args": ["+0x00 PersChar (16B scrGuid)"], "return_type": "Ped (16B scrGuid)"},
+      {"name": "PERSCHAR::_FORCE_SPAWN_PERSCHAR_ASYNC", "hash": "0x6938061DC7C7076C", "stub_rva": "0x04BCA2A0", "impl_rva": "0x04BEC250", "layer": "live", "args": ["+0x00 PersChar (16B)", "+0x10 u64 cb", "+0x18 i32 scriptResId"], "return_type": "u64 asyncHandle"},
+      {"name": "PERSCHAR::_SET_PERSCHAR_MODEL", "hash": "0xB5A5A173743AAAFC", "stub_rva": "0x04BDADF0", "impl_rva": "0x04BDFB80", "layer": "config", "args": ["+0x00 u32 persCharHash", "+0x08 u64 modelHash"], "return_type": "void"},
+      {"name": "PERSCHAR::_SET_PERSCHAR_OUTFIT", "hash": "0x12E2F421D207632D", "stub_rva": "0x04BDAE40", "impl_rva": "0x04BDFAD0", "layer": "config", "args": ["+0x00 u32 persCharHash", "+0x08 u32 outfitHash"], "return_type": "void"}
+    ]
+  },
+  "vehicle_mod_system": {
+    "catalog_globals": {
+      "g_ItemDatabaseBase": {"rva": "0x0AB83EC0", "notes": "Base address added to non-zero uint32_t offsets in all CItemCatalogIndex tables"},
+      "g_ModItemCatalog": {"rva": "0x0AB83EB8", "key_offset": "0x20", "key_size": 4, "valid_flag_offset": "0x19", "notes": "CModItemInfo* catalog; +0x10 = CModItemMeta* (slotHash +0x0C, categoryHash +0x18)"},
+      "g_ModKitCatalog": {"rva": "0x0A922F20", "key_offset": "0x20", "key_size": 4, "valid_flag_offset": "0x19", "notes": "CModKitInfo* catalog keyed by modComp+0x2E0; +0x4C groupCount, +0x50 groups**"},
+      "g_ModSlotCatalog": {"rva": "0x093F35B8", "key_offset": "0x20", "key_size": 4, "notes": "Maps slotHash -> bit index 0..0x41F in modComp+0x3D0"},
+      "g_PaintCatalog": {"rva": "0x0A922F70", "key_offset": "0x20", "key_size": 4, "valid_flag_offset": "0x19", "notes": "Paint RGB/finish catalog"},
+      "g_ModelMetadataCatalog": {"rva": "0x0A922F30", "key_offset": "0x20", "key_size": 8, "valid_flag_offset": "0x19", "notes": "64-bit MM3 model metadata catalog"},
+      "g_ModItemChassisCatalog": {"rva": "0x0A922F28", "key_offset": "0x20", "key_size": 4, "valid_flag_offset": "0x19", "notes": "Used by _IS_MOD_ITEM_FOR_CHASSIS_SLOT (0x04AA8370 -> 0x055BD340)"}
+    },
+    "component_functions": {
+      "CVehicleECS_C1E_rva": "0x04E68150",
+      "GlobalECS_G40_rva": "0x04E681D0",
+      "GetCurrentModItemInSlot_rva": "0x01244DC0",
+      "ApplyVehicleModItem_rva": "0x03D1E490",
+      "RemoveVehicleModItem_rva": "0x03D1E200",
+      "FindInstalledModItemBySlot_rva": "0x03D44F40",
+      "FindModItemHashInSlot_rva": "0x03D1ED80",
+      "HasInstalledModItemHash_rva": "0x03D1E9B0",
+      "GetVehicleModFlag_rva": "0x03D45710",
+      "HasActiveSlotHash_rva": "0x00049790",
+      "CModGroup_GetItems_rva": "0x009672D0",
+      "CModGroup_GetSlots_rva": "0x0073B020"
+    },
+    "component_offsets": {
+      "CVehicleModComponent": {
+        "trait_bitset": "0x260",
+        "pending_add_list": "0x288",
+        "pending_remove_list": "0x290",
+        "fitted_mod_kit_hash": "0x2E0",
+        "installed_mod_count": "0x304",
+        "installed_mods_ptr": "0x308",
+        "active_slot_count": "0x324",
+        "active_slots_ptr": "0x328",
+        "occupied_slot_bitset": "0x3D0"
+      },
+      "CModItemInfo": {
+        "meta_ptr": "0x10",
+        "valid_byte": "0x19",
+        "mod_item_hash": "0x20"
+      },
+      "CModItemMeta": {
+        "slot_hash": "0x0C",
+        "category_hash": "0x18"
+      },
+      "CModKitInfo": {
+        "valid_byte": "0x19",
+        "mod_kit_hash": "0x20",
+        "group_count": "0x4C",
+        "groups_ptr": "0x50"
+      },
+      "CModGroupEntry": {
+        "slot_holder_ptr": "0x10",
+        "slot_holder_count_offset": "0x14",
+        "slot_holder_array_offset": "0x18",
+        "item_count": "0x2C",
+        "items_ptr": "0x30"
+      }
+    },
+    "mod_natives": [
+      {"name": "VEHICLE::_ADD_MOD_ITEM_TO_VEHICLE", "hash": "0xF8D9720AB9633C40", "stub_rva": "0x04A7E390", "impl_rva": "0x04ABE000", "return_type": "void", "args": ["+0x00 Vehicle (16B)", "+0x10 u32 modItemHash", "+0x18 BOOL p2"]},
+      {"name": "VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE", "hash": "0xBAF45734DD937C4E", "stub_rva": "0x04A8CF40", "impl_rva": "0x04AA5360", "return_type": "void", "args": ["+0x00 Vehicle (16B)", "+0x10 u32 modItemHash"]},
+      {"name": "VEHICLE::SET_VEHICLE_MOD_KIT", "hash": "0x3A33F4F946FA55EE", "stub_rva": "0x04A93DF0", "impl_rva": "0x04A9CCF0", "return_type": "void", "args": ["+0x00 Vehicle (16B)", "+0x10 i32 kitId (>0 sets, -1 clears, 0 no-op)"]},
+      {"name": "VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE", "hash": "0x5F92584040AFFA8B", "stub_rva": "0x04A82780", "impl_rva": "0x04AB35E0", "return_type": "u32", "args": ["+0x00 Vehicle (16B)", "+0x10 u32 slotHash"]},
+      {"name": "VEHICLE::_IS_MOD_INSTALLED_ON_VEHICLE", "hash": "0x2A3EF9B7C56C783A", "stub_rva": "0x04A89070", "impl_rva": "0x04AA8440", "return_type": "BOOL", "args": ["+0x00 Vehicle (16B)", "+0x10 u32 modItemHash"]},
+      {"name": "VEHICLE::_GET_VEHICLE_MOD_CATEGORY_FROM_ITEM", "hash": "0x40A1B1F0CA052032", "stub_rva": "0x04A86B80", "impl_rva": "0x04AAAE80", "return_type": "u32", "args": ["+0x00 u32 modItemHash"]},
+      {"name": "VEHICLE::_GET_VEHICLE_MOD_ITEM_SLOT", "hash": "0xAC7E989CA0303B7A", "stub_rva": "0x04A86C40", "impl_rva": "0x04AAADF0", "return_type": "u32", "args": ["+0x00 u32 modItemHash"]},
+      {"name": "VEHICLE::_GET_VEHICLE_MOD_FLAG", "hash": "0x49332DB0E89E355E", "stub_rva": "0x04A86BE0", "impl_rva": "0x04AAAE20", "return_type": "BOOL", "args": ["+0x00 Vehicle (16B)", "+0x10 u32 slotOrFlagHash"]},
+      {"name": "VEHICLE::_IS_MOD_ITEM_FOR_CHASSIS_SLOT", "hash": "0x6926DC255AACE5BE", "stub_rva": "0x04A890D0", "impl_rva": "0x04AA8370", "return_type": "BOOL", "args": ["+0x00 u32 modItemHash"]},
+      {"name": "VEHICLE::_PRELOAD_MOD_ITEM_ASSET", "hash": "0x813BB26FB97959B2", "stub_rva": "0x04A8C600", "impl_rva": "0x04AA5870", "return_type": "void", "args": ["+0x00 u32 modItemHash"]},
+      {"name": "VEHICLE::_GET_PURCHASABLE_PAINT_RGB", "hash": "0xCC9674C536710C5C", "stub_rva": "0x04A858D0", "impl_rva": "0x04AADA80", "return_type": "BOOL", "args": ["+0x00 u32 paintHash", "+0x08 i32* r", "+0x10 i32* g", "+0x18 i32* b"]},
+      {"name": "VEHICLE::_GET_MOD_SLOTS_FOR_VEHICLE", "hash": "0x2E5604C482904422", "stub_rva": "0x04A845C0", "impl_rva": "0x04AAFF30", "return_type": "void", "args": ["+0x00 Vehicle (16B)", "+0x10 scrArray** outSlots"]},
+      {"name": "VEHICLE::_GET_MOD_ITEMS_ON_VEHICLE", "hash": "0xA94B764BC661FD57", "stub_rva": "0x04A844F0", "impl_rva": "0x04AB04A0", "return_type": "void", "args": ["+0x00 Vehicle (16B)", "+0x10 scrArray** outItems"]},
+      {"name": "VEHICLE::_GET_MOD_KIT_ITEMS", "hash": "0x16622DEA083F0D14", "stub_rva": "0x04A84550", "impl_rva": "0x04AB00A0", "return_type": "BOOL", "args": ["+0x00 Vehicle (16B)", "+0x10 scrArray** outItems"]},
+      {"name": "VEHICLE::_GET_MOD_ITEMS_IN_SLOT_ON_VEHICLE", "hash": "0xE51D7285C47A12D1", "stub_rva": "0x04A84490", "impl_rva": "0x04AB0620", "return_type": "void", "args": ["+0x00 Vehicle (16B)", "+0x10 u32 slotHash", "+0x18 scrArray** outItems"]},
+      {"name": "VEHICLE::_GET_MOD_ITEMS_FOR_SLOT", "hash": "0x0E0FD900737C79F8", "stub_rva": "0x04A84430", "impl_rva": "0x04AB0790", "return_type": "void", "args": ["+0x00 Vehicle (16B)", "+0x10 u32 slotHash", "+0x18 scrArray* filter", "+0x20 scrArray** outItems"]}
+    ],
+    "binary_verified_mod_slots_and_categories": [
+      {"hash": "0xD418625E", "name": "CHASSIS", "cracked": true, "proof": ["0x03CF08A5", "0x092E1420", "0x01620645", "0x055BD34C"]},
+      {"hash": "0xDAF5042E", "name": "UTILITY", "cracked": true, "proof": ["0x03CF08BC", "0x092E1424", "0x02094815"]},
+      {"hash": "0x232D2B5F", "name": "PROPSET_EXTERIOR", "cracked": true, "proof": ["0x03CF08D3", "0x092E1428", "0x0008FD76"]},
+      {"hash": "0xAC89920D", "name": "PROPSET_INTERIOR", "cracked": true, "proof": ["0x0008FD7D"]},
+      {"hash": "0x9E7C10CF", "name": "INTERIOR_PROPSET", "cracked": true, "proof": ["0x03CF08EA", "0x092E142C", "0x0209484B"]},
+      {"hash": "0x216993EA", "name": "INTERIOR", "cracked": true, "proof": ["0x03CF0901", "0x092E1430", "0x02094866"]},
+      {"hash": "0xD628C6AD", "name": "INTERIOR_ACCESSORIES", "cracked": true, "proof": ["0x03CF0918", "0x092E1434", "0x02094881"]},
+      {"hash": "0xF225A922", "name": "CARGO", "cracked": true, "proof": ["0x03CF092F", "0x092E1438", "0x04ABBAC9"]},
+      {"hash": "0xBC96A7E5", "name": "ROOF", "cracked": true, "proof": ["0x03CF0946", "0x092E143C", "0x04E68104", "0x04EBF63D"]},
+      {"hash": "0xA67FA144", "name": "CONVERTIBLE_ROOF", "cracked": true, "proof": ["0x04E6811D"]},
+      {"hash": "0xCF237743", "name": "BOOST", "cracked": true, "proof": ["nitrous category/slot hash"]},
+      {"hash": "0x8C570222", "name": "TRACKER", "cracked": true, "proof": ["0x01B32B41", "0x02B23422"]},
+      {"hash": "0xFDB508CB", "name": "PAINT1_COLOUR", "cracked": true, "proof": ["0x035E16E2", "0x01620687"]},
+      {"hash": "0x96853611", "name": "PAINT2_COLOUR", "cracked": true, "proof": ["0x01620675"]},
+      {"hash": "0x5A3D8325", "name": "PAINT3_COLOUR", "cracked": true, "proof": ["0x01620680"]},
+      {"hash": "0x32A87BF6", "name": null, "cracked": false, "role": "paint_companion_slot", "proof": ["0x035E17DD"]},
+      {"hash": "0xAD04B881", "name": null, "cracked": false, "role": "upgrade_stat_slot_rsi_0x28", "proof": ["0x0162062F"]},
+      {"hash": "0x8DE64860", "name": null, "cracked": false, "role": "upgrade_stat_slot_rsi_0x2C", "proof": ["0x0162063A"]},
+      {"hash": "0x138DFF3F", "name": null, "cracked": false, "role": "upgrade_stat_slot_rsi_0x30", "proof": ["0x01620618"]},
+      {"hash": "0x6DE8311A", "name": null, "cracked": false, "role": "upgrade_stat_slot_rsi_0x34", "proof": ["0x0162060D"]},
+      {"hash": "0xE68E11F7", "name": null, "cracked": false, "role": "upgrade_stat_slot_rsi_0x38", "proof": ["0x01620602"]},
+      {"hash": "0x2FBB0D9A", "name": null, "cracked": false, "role": "slot_checked_via_0x03D1ED80", "proof": ["0x009F0AE7"]},
+      {"hash": "0xA352D2D2", "name": null, "cracked": false, "role": "slot_checked_via_0x03D1ED80", "proof": ["0x009F0B37"]}
+    ],
+    "binary_verified_mod_parts": [
+      {"hash": "0x587B20F4", "name": "NITROUS_BOOST_BASIC", "slot": "BOOST", "cracked": true, "proof": ["nitrous shop item"]},
+      {"hash": "0x8BC8BE8D", "name": "BASIC_TRACKER", "slot": "TRACKER", "tier": 1, "flag_mask": "0x2000", "cracked": true, "proof": ["0x01B32B58"]},
+      {"hash": "0x3A402C7E", "name": null, "slot": "TRACKER", "tier": 2, "flag_mask": "0x4000", "cracked": false, "proof": ["0x01B32B8A"]},
+      {"hash": "0xBCD8A25F", "name": "ADVANCED_TRACKER", "slot": "TRACKER", "tier": 3, "flag_mask": "0x8000", "cracked": true, "proof": ["0x01B32B63", "0x02B23442"]},
+      {"hash": "0x2147F71C", "name": null, "slot": "TRACKER", "tier": 4, "flag_mask": "0x10000", "cracked": false, "proof": ["0x01B32B74", "0x02B2343B"]},
+      {"hash": "0x6CFDDD3E", "name": "MILITARY_TRACKER", "slot": "TRACKER", "tier": 5, "flag_mask": "0x20000", "cracked": true, "proof": ["0x01B32B7F", "0x02B23434"]},
+      {"hash": "0x90FCAD07", "name": null, "slot": null, "cracked": false, "proof": ["0x02D54764"]}
+    ],
+    "excluded_non_mod_tables": [
+      {"rva_range": "0x092E13C0..0x092E1414", "reason": "Vehicle bone/fragment hashes passed to 0x00E43150 at 0x055C61E0, NOT vehicle mod items"},
+      {"rva_range": "0x0006E7F0 callers", "reason": "Vehicle physics/hierarchy lookups (ENGINE 0x1324C9DA, RUDDER 0x5BD0C3D1 via 0x04DB7B80 -> 0x00252C30), NOT CVehicleModComponent slots"}
+    ]
+  },
+  "ped_model_discovery_and_enumeration": {
+    "binary_verified_ped_models": [
+      {
+        "label": "protagonist_model_a",
+        "name": null,
+        "mm3_lo64": "0x6B13B6B43F959856",
+        "role": "hardcoded_protagonist_or_player_ped_model",
+        "tuning_float_0x0141B2EE": 0.1,
+        "proof": "Predicate 0x00051B90 (60 callers) + 15 inlined [CBaseModelInfo+0x60] checks; paired with joaat32('jason')/joaat32('lucia') at 0x00E8D610 & 0x0150A5E0"
+      },
+      {
+        "label": "protagonist_model_b",
+        "name": null,
+        "mm3_lo64": "0xFBF1DAE41545B75D",
+        "role": "hardcoded_protagonist_or_player_ped_model",
+        "tuning_float_0x0141B2DF": 0.8,
+        "proof": "Predicate 0x00051B90 (60 callers) + 13 inlined [CBaseModelInfo+0x60] checks; paired with joaat32('jason')/joaat32('lucia') at 0x00E8D610 & 0x0150A5E0"
+      },
+      {
+        "label": "player_jason",
+        "name": "player_jason",
+        "mm3_lo64": "0xB7431D4F0C0A634F",
+        "joaat32": "0x072B3FF4",
+        "role": "protagonist_perschar_identifier",
+        "proof": "0x00A28898 (perschar_id 0xC0000003); query runtime model hash via PERSCHAR::_GET_PERSCHAR_MODEL_NAME(0x072B3FF4)"
+      },
+      {
+        "label": "player_lucia",
+        "name": "player_lucia",
+        "mm3_lo64": "0xA6B910D64A400959",
+        "joaat32": "0xD058819F",
+        "role": "protagonist_perschar_identifier",
+        "proof": "0x00A288AA (perschar_id 0xC0000002); query runtime model hash via PERSCHAR::_GET_PERSCHAR_MODEL_NAME(0xD058819F)"
+      },
+      {
+        "label": "a_c_alligator_01",
+        "name": "a_c_alligator_01",
+        "mm3_lo64": "0xE16499EB1B7A6734",
+        "joaat32": "0x8F361781",
+        "role": "wildlife_ped_model",
+        "proof": "0x05B1D3E0 -> 0x01293BE0 (PSO initHashValue 64-bit MM3 default)"
+      },
+      {
+        "label": "a_c_sharktiger",
+        "name": "a_c_sharktiger",
+        "mm3_lo64": "0xD5F0871D393437EF",
+        "joaat32": "0x06C3F072",
+        "role": "wildlife_ped_model",
+        "proof": "0x059C54EC & 0x05DA1A90 -> 0x01293BE0 (PSO initHashValue 32-bit JOAAT default)"
+      }
+    ],
+    "excluded_gtav_leftovers": [
+      {"name": "player_zero", "mm3_lo64": "0xC2EF4E3028B7EF11", "reason": "Legacy audSpeech table only (.rdata:0x0615EE00 -> 0x099FC740)"},
+      {"name": "player_one", "mm3_lo64": "0x0D55AC9A19F4487A", "reason": "Legacy audSpeech table only (.rdata:0x0615EE08 -> 0x099FC748)"},
+      {"name": "player_two", "mm3_lo64": "0x86537EC76F8A2C28", "reason": "Legacy audSpeech table only (.rdata:0x0615EE10 -> 0x099FC750)"},
+      {"name": "player_three", "mm3_lo64": "0xB0B9B0861AB8A109", "reason": "Legacy audSpeech table only (.rdata:0x0615EE18 -> 0x099FC758)"},
+      {"name": "a_m_y_skater_01", "mm3_lo64": "0x4BEC7AD8E68C98D3", "reason": "False positive opcode bytes (77 66 C4 C1) at .text:0x0480758B"}
+    ],
+    "runtime_model_enumeration": {
+      "is_model_a_ped_native_hash": "0x292E82253C0F6216",
+      "is_model_a_ped_stub_rva": "0x044604E0",
+      "is_model_a_ped_impl_rva": "0x020F31C0",
+      "get_base_model_info_from_hash_rva": "0x000BF810",
+      "get_model_info_by_index_rva": "0x04E929D0",
+      "get_max_model_slots_rva": "0x026777A0",
+      "model_info_hash_offset": "0x60",
+      "model_info_type_byte_offset": "0x99",
+      "model_info_type_mask": "0x07",
+      "mi_type_vehicle": 5,
+      "mi_type_ped": 6,
+      "cmodelinfo_globals": {
+        "slot_array_base_rva": "0x076D5C98",
+        "slot_stride_rva": "0x076D5CA0",
+        "max_slots_rva": "0x076D5CA8",
+        "occupied_bitmap_rva": "0x076D5CC0",
+        "hash_buckets_rva": "0x076D5CD0",
+        "hash_bucket_stride": "0x58",
+        "hash_bucket_count_rva": "0x076D5CD4"
+      },
+      "model_metadata_catalog": {
+        "catalog_ptr_rva": "0x0A922F30",
+        "item_database_base_rva": "0x0AB83EC0",
+        "entry_valid_offset": "0x19",
+        "entry_model_hash64_offset": "0x20"
+      }
+    }
+  }
+}

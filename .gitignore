@@ -1,0 +1,31 @@
+# Build trees and compiled runtime outputs
+**/target/
+**/build/
+**/cmake-build-*/
+**/node_modules/
+**/CMakeFiles/
+**/__pycache__/
+*.pdb
+*.obj
+*.ilk
+*.exp
+*.tmp
+*.log
+*.dmp
+*.zip
+*.zip.sha256
+
+# Private state and credentials
+**/.data/
+**/logs/
+.vscode/
+.vs/
+*.key
+*.pem
+*.pfx
+.env
+.env.*
+.cloudflare-*.env
+.vitrainer-install-manifest.json
+.vise-manage-manifest.json
+**/showroom/

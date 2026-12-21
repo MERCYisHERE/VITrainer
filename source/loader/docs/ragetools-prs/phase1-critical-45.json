@@ -1,0 +1,737 @@
+{
+  "schema": "vise.vi-natives-pr-phase.v1",
+  "phase": 1,
+  "slug": "phase1-critical-45",
+  "title": "Phase 1 — Critical Crash Hazards (45 Natives)",
+  "pr_title": "fix(abi): correct 45 critical multi-cell struct return and out-pointer/handle ABI hazards (1.0.2.1)",
+  "game_build": "xboxsx-930 (1.0.2.1)",
+  "binary": {
+    "name": "game_scarlett_master.exe",
+    "image_base": "0x140000000"
+  },
+  "source_schema": "vise.vi-natives-abi-audit.v1",
+  "source_audit": {
+    "shards_audited": 15,
+    "diff_report": "docs/ragetools-diff-report.md",
+    "hash_and_rva_mismatches": 0
+  },
+  "severities": [
+    "critical_crash_hazard"
+  ],
+  "summary": {
+    "total_patches": 45,
+    "by_severity": {
+      "critical_crash_hazard": 45
+    },
+    "by_primary_category": {
+      "multi_cell_struct_return": 28,
+      "out_ptr_or_split_handle_mismatch": 17
+    },
+    "by_category_tag": {
+      "multi_cell_struct_return": 28,
+      "out_ptr_or_split_handle_mismatch": 17,
+      "avx2_byval_struct_param": 1,
+      "noop_or_const_stub": 1,
+      "hard_scalar_or_vector_type_mismatch": 2,
+      "unused_trailing_params": 1,
+      "any_concrete_type_upgrade": 3
+    },
+    "by_namespace": {
+      "ANIMSCRIPT": 2,
+      "ENTITY": 1,
+      "ITEMDATABASE": 4,
+      "MISC": 27,
+      "OBJECT": 1,
+      "PATH": 1,
+      "SCRIPT": 3,
+      "SHAPETEST": 1,
+      "STREAMING": 1,
+      "TASK": 4
+    }
+  },
+  "patches": [
+    {
+      "hash": "0xC2CD1FDE5F355294",
+      "rva": "0x04A846C0",
+      "namespace": "ITEMDATABASE",
+      "name": "_GET_MODEL_PART_OFFSET",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return",
+        "any_concrete_type_upgrade"
+      ],
+      "upstream_sig": "(Any p0, int p1) -> Any",
+      "verified_x64_sig": "u64,i32->struct(24B)",
+      "impl_va": "0x144AAF910",
+      "note": "vi-natives declares 1-cell `Any` return, but x64 writes a 24-byte (3-cell) struct (`xmmword [rax]` + `qword [rax+0x10]`) to [rsi+8] (scripts allocate 3 return cells). Upgrades vi-natives `Any` slot(s) to concrete x64 types: p0 (p0)@+0x0: Any -> u64 (mov rdx, qword ptr [rax])."
+    },
+    {
+      "hash": "0x2A34841C4E7BC6BE",
+      "rva": "0x04A84790",
+      "namespace": "ITEMDATABASE",
+      "name": "_GET_MODIFICATION_ITEM_LIST",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Hash p0) -> Any",
+      "verified_x64_sig": "u32->h",
+      "impl_va": "0x144AAF800",
+      "note": "vi-natives declares 1-cell `Any` return, but x64 writes a 16-byte (2-cell) handle/GUID (`vmovups xmmword [rax], xmm0`) to [rsi+8] (scripts allocate 2 return cells)."
+    },
+    {
+      "hash": "0x5A40EA054C33F259",
+      "rva": "0x03E8DA00",
+      "namespace": "ITEMDATABASE",
+      "name": "_ITEMDATABASE_GET_ITEM_SET_ENTRIES",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Hash p0, Hash p1, int p2) -> Any",
+      "verified_x64_sig": "u32,u32,i32->h",
+      "impl_va": "0x143E9BF10",
+      "note": "vi-natives declares 1-cell `Any` return, but x64 writes a 16-byte (2-cell) handle/GUID (`vmovups xmmword [rax], xmm0`) to [rsi+8] (scripts allocate 2 return cells)."
+    },
+    {
+      "hash": "0xD6970931B37304B3",
+      "rva": "0x03E8DCC0",
+      "namespace": "ITEMDATABASE",
+      "name": "_ITEMDATABASE_GET_ITEM_SUBSET_ENTRIES",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Hash p0, Any* p1, int p2) -> Any",
+      "verified_x64_sig": "u32,u64,i32->h",
+      "impl_va": "0x143E9B7A0",
+      "note": "vi-natives declares 1-cell `Any` return, but x64 writes a 16-byte (2-cell) handle/GUID (`vmovups xmmword [rax], xmm0`) to [rsi+8] (scripts allocate 2 return cells)."
+    },
+    {
+      "hash": "0x01A9E2B2E1441547",
+      "rva": "0x03C08B70",
+      "namespace": "MISC",
+      "name": "_GET_ALL_FACTION_TERRITORIES",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Hash p0) -> Any",
+      "verified_x64_sig": "u32->h",
+      "impl_va": "0x143C32100",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0x204BCBA2DC0FB235",
+      "rva": "0x03C090D0",
+      "namespace": "MISC",
+      "name": "_GET_COMPOUND_ITEM_DATA",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Hash p0, int p1) -> Any",
+      "verified_x64_sig": "u32,i32->h",
+      "impl_va": "0x143C31440",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0x6220A49297974C21",
+      "rva": "0x0445DE40",
+      "namespace": "MISC",
+      "name": "_GET_ESTATE_ENTRY_ENTITIES",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Hash p0) -> Any",
+      "verified_x64_sig": "u32->h",
+      "impl_va": "0x144484CE0",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0x38C1AF6813EE286F",
+      "rva": "0x0445DEA0",
+      "namespace": "MISC",
+      "name": "_GET_ESTATE_GUID",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Hash p0) -> Any",
+      "verified_x64_sig": "u32->h",
+      "impl_va": "0x144484CB0",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0x42941DA5FAB0C91A",
+      "rva": "0x03C0B730",
+      "namespace": "MISC",
+      "name": "_GET_LEVEL_LIST_OF_COMPOUND",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Hash p0) -> Any",
+      "verified_x64_sig": "u32->h",
+      "impl_va": "0x143C2E700",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0x11B15EEA1371A386",
+      "rva": "0x04500800",
+      "namespace": "MISC",
+      "name": "_GET_NUM_LOCATION_TAG_VALUES",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(int p0) -> Any",
+      "verified_x64_sig": "i32->h",
+      "impl_va": "0x144517540",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0x5113626BDE76A7FC",
+      "rva": "0x0445EAE0",
+      "namespace": "MISC",
+      "name": "_GET_REAL_ESTATE_ACTIVATION_HASHES",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Hash estateHash) -> Any",
+      "verified_x64_sig": "u32->xmm16",
+      "impl_va": "0x144483770",
+      "note": "Return (`Any`) writes a full 16B (2-cell) `xmmword` to `[ctx+8]` (overflow risk if caller provides 1-cell return buffer)."
+    },
+    {
+      "hash": "0x7054A6E64AD67658",
+      "rva": "0x0445EB40",
+      "namespace": "MISC",
+      "name": "_GET_REAL_ESTATE_ENTRIES",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Hash p0) -> Any",
+      "verified_x64_sig": "u32->h",
+      "impl_va": "0x144483730",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0xD87F2B4C6BC8E907",
+      "rva": "0x0445EBF0",
+      "namespace": "MISC",
+      "name": "_GET_REAL_ESTATE_LOTS",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Hash p0) -> Any",
+      "verified_x64_sig": "u32->h",
+      "impl_va": "0x1444836F0",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0x7BD20023EF9828A2",
+      "rva": "0x04501A30",
+      "namespace": "MISC",
+      "name": "_GET_ROUTE_NODE_LINK_ENTRY_VALUES",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(int p0, Hash p1, int p2) -> Any",
+      "verified_x64_sig": "i32,u32,i32->h",
+      "impl_va": "0x1445168A0",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0x310E70095B7F69CA",
+      "rva": "0x04501AA0",
+      "namespace": "MISC",
+      "name": "_GET_ROUTE_NODE_LINK_LOOKUP_VALUES",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(int p0, Hash p1) -> Any",
+      "verified_x64_sig": "i32,u32->h",
+      "impl_va": "0x144516850",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0xAFEFEECB03608D2A",
+      "rva": "0x04501B10",
+      "namespace": "MISC",
+      "name": "_GET_ROUTE_NODE_LINK_TARGETS",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(int p0, Hash p1) -> Any",
+      "verified_x64_sig": "i32,u32->h",
+      "impl_va": "0x144516800",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0x4F82B1292711B1BA",
+      "rva": "0x04501B80",
+      "namespace": "MISC",
+      "name": "_GET_ROUTE_NODE_LINK_VALUE_PAIRS",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(int p0, Hash p1) -> Any",
+      "verified_x64_sig": "i32,u32->h",
+      "impl_va": "0x1445167B0",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0xEA6B439C08E995B1",
+      "rva": "0x03C0C970",
+      "namespace": "MISC",
+      "name": "_GET_TARGETS_OF_COMPOUND",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Hash p0) -> Any",
+      "verified_x64_sig": "u32->h",
+      "impl_va": "0x143C2DC60",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0x8F268E053AB28017",
+      "rva": "0x03CD3600",
+      "namespace": "MISC",
+      "name": "_GET_TRACKED_CONTENT_COLLECTION_ITEMS",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Hash p0) -> Any",
+      "verified_x64_sig": "u32->h",
+      "impl_va": "0x143CE17D0",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0xAC82BA573EF4F584",
+      "rva": "0x03C0CA80",
+      "namespace": "MISC",
+      "name": "_GET_UNITS_OF_COMPOUND",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Hash p0) -> Any",
+      "verified_x64_sig": "u32->h",
+      "impl_va": "0x143C2DC00",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0x7E150FA21ADC5E1F",
+      "rva": "0x04D027B0",
+      "namespace": "MISC",
+      "name": "_TRANSFORM_INVERT",
+      "upstream_confidence": "rage.tools exe-behaviour",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Vector3 p0, Entity p1) -> Any",
+      "verified_x64_sig": "v3,h->s32B",
+      "impl_va": "0x144D03300",
+      "note": "Return writes 32B (4 cells) struct to `[ctx+8]` (`struct32B`), whereas vi-natives lists `-> Any` (high buffer-overflow crash risk if caller allocates 1 cell)."
+    },
+    {
+      "hash": "0xD48FDE10275D4C71",
+      "rva": "0x04D02820",
+      "namespace": "MISC",
+      "name": "_TRANSFORM_MULTIPLY",
+      "upstream_confidence": "rage.tools exe-behaviour",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3) -> Any",
+      "verified_x64_sig": "v3,v3,v3,v3->s32B",
+      "impl_va": "0x144D03230",
+      "note": "Return writes 32B (4 cells) struct to `[ctx+8]` (`struct32B`), whereas vi-natives lists `-> Any` (high buffer-overflow crash risk if caller allocates 1 cell)."
+    },
+    {
+      "hash": "0xC6DF776D9053B4A3",
+      "rva": "0x04D02930",
+      "namespace": "MISC",
+      "name": "_TRANSFORM_MULTIPLY_INVERSE",
+      "upstream_confidence": "rage.tools exe-behaviour",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3) -> Any",
+      "verified_x64_sig": "v3,v3,v3,v3->s32B",
+      "impl_va": "0x144D030F0",
+      "note": "Return writes 32B (4 cells) struct to `[ctx+8]` (`struct32B`), whereas vi-natives lists `-> Any` (high buffer-overflow crash risk if caller allocates 1 cell)."
+    },
+    {
+      "hash": "0xB58652BD3DB0AEAE",
+      "rva": "0x04D02A40",
+      "namespace": "MISC",
+      "name": "_TRANSFORM_WITH_SCALE_MULTIPLY",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return",
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Vector3 p0, Any p1, Any p2, Entity p3, Any p4, Any p5, Any p6, Any p7, Entity p8) -> Any",
+      "verified_x64_sig": "s48B,s48B->s48B",
+      "impl_va": "0x144D02F90",
+      "note": "1.0.2.1 stub unpacks by-value struct via AVX2 `vmovups ymm`: +0x0..+0x30 (48B / 6 cells), +0x30..+0x60 (48B / 6 cells). Return writes 48B (6 cells) struct to `[ctx+8]` (`struct48B`), whereas vi-natives lists `-> Any` (high buffer-overflow crash risk if caller allocates 1 cell)."
+    },
+    {
+      "hash": "0xFCE6DF4CC56FA9C8",
+      "rva": "0x04C12850",
+      "namespace": "OBJECT",
+      "name": "_COMPUTE_OBJECT_PATH_POINT",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus-3",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(Entity p0, float p1) -> Any",
+      "verified_x64_sig": "h,f32->struct(80B)",
+      "impl_va": "0x144C224F0",
+      "note": "return writes 80-byte (10-cell) struct via AVX2 vmovups ymm to [rsi+8] (vi-natives declares -> Any; 1-cell caller buffer risks 72B overflow)."
+    },
+    {
+      "hash": "0xA6519DD076800888",
+      "rva": "0x04467310",
+      "namespace": "SCRIPT",
+      "name": "_TAG_GET_OWNED_GROUPS",
+      "upstream_confidence": "rage.tools exe-ghidra-adjudicated",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "() -> Any",
+      "verified_x64_sig": "->xmm16",
+      "impl_va": "0x144473910",
+      "note": "Return (`Any`) writes a full 16B (2-cell) `xmmword` to `[ctx+8]` (overflow risk if caller provides 1-cell return buffer)."
+    },
+    {
+      "hash": "0xA7C8BB82E66EA20D",
+      "rva": "0x04467370",
+      "namespace": "SCRIPT",
+      "name": "_TAG_GET_OWNED_SCOPES",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return",
+        "any_concrete_type_upgrade"
+      ],
+      "upstream_sig": "() -> Any",
+      "verified_x64_sig": "->h",
+      "impl_va": "0x144473750",
+      "note": "Upgrades vi-natives Any slot(s) to concrete x64 types: return: Any -> h (impl 0x144473750 returns 16-byte script-tag scope handle/GUID via vmovups xmmword ptr [rax], xmm0)."
+    },
+    {
+      "hash": "0x30C707A4C482EF90",
+      "rva": "0x044679F0",
+      "namespace": "SCRIPT",
+      "name": "_TAG_GET_TAG_HASHES",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "multi_cell_struct_return"
+      ],
+      "upstream_sig": "(int tag, int scope) -> Any",
+      "verified_x64_sig": "i32,i32->h",
+      "impl_va": "0x144472290",
+      "note": "Return (`Any`) writes a full 16-byte `xmmword` (2 return cells = 16B handle/GUID/struct) via `vmovups xmmword [rcx], xmm0`, not a single 8-byte cell."
+    },
+    {
+      "hash": "0xC42E612F78EF8E8D",
+      "rva": "0x03182A60",
+      "namespace": "ANIMSCRIPT",
+      "name": "_ANIMSCRIPT_SET_VECTOR2_PARAMS",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch"
+      ],
+      "upstream_sig": "(Any* p0, Any* p1, int p2) -> void",
+      "verified_x64_sig": "u64,xmm16->",
+      "impl_va": "0x143182B00",
+      "note": "p1 (`Any* p1` @ +0x8) is loaded as 16-byte `xmmword`, not `Any*`."
+    },
+    {
+      "hash": "0x25AB2756110D7FD8",
+      "rva": "0x03182AB0",
+      "namespace": "ANIMSCRIPT",
+      "name": "_ANIMSCRIPT_SET_VECTOR_PARAMS",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch"
+      ],
+      "upstream_sig": "(Any* p0, Any* p1, int p2) -> void",
+      "verified_x64_sig": "u64,xmm16->",
+      "impl_va": "0x144E58610",
+      "note": "p1 (`Any* p1` @ +0x8) is loaded as 16-byte `xmmword`, not `Any*`."
+    },
+    {
+      "hash": "0x5E9BCB7E49D65BC3",
+      "rva": "0x03C05B30",
+      "namespace": "ENTITY",
+      "name": "ATTACH_ENTITY_TO_ENTITY_PHYSICALLY",
+      "upstream_confidence": "corroborated",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch"
+      ],
+      "upstream_sig": "(Entity p0, int p1) -> void",
+      "verified_x64_sig": "h,u64->",
+      "impl_va": "0x145DAB340",
+      "note": "arg@+0x10: disasm=u64 (mov rdx, qword ptr [rax + 0x10]) vs vn=int p1 (64-bit pointer/handle, NOT 32-bit int)."
+    },
+    {
+      "hash": "0xE217F6D11336F48E",
+      "rva": "0x03CCDAA0",
+      "namespace": "MISC",
+      "name": "_BUILD_DATA_FIELD_ARRAY",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch",
+        "unused_trailing_params",
+        "any_concrete_type_upgrade"
+      ],
+      "upstream_sig": "(Any* p0, Any p1, Any p2, Any p3, int p4) -> Any",
+      "verified_x64_sig": "u64,u64,h,i32->u64",
+      "impl_va": "0x143CEAC10",
+      "note": "p1 (`Any p1` @ +0x8) confirmed as 64-bit `u64` (u64(q64)). p2+p3 (`Any p2, Any p3` @ +0x10..+0x1F) are unpacked as ONE 16-byte `xmmword` (`vmovups xmm*, [rax+0x10]`), not two separate 8-byte scalars. 1.0.2.1 stub never reads p4 (`int p4` @ +0x20) even though scripts pass 5 arg cell(s). Return (`Any`) confirmed as full 64-bit `u64` (`mov qword [rcx], rax`)."
+    },
+    {
+      "hash": "0xB4AE3238384F9D22",
+      "rva": "0x03CD26C0",
+      "namespace": "MISC",
+      "name": "_GET_NEXT_NEWS_ITEM_TO_DELIVER",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch"
+      ],
+      "upstream_sig": "(Any* p0, int p1) -> Hash",
+      "verified_x64_sig": "xmm16->u32",
+      "impl_va": "0x143CE1DD0",
+      "note": "p0 (`Any* p0` @ +0x0) is loaded as 16-byte `xmmword`, not `Any*`."
+    },
+    {
+      "hash": "0xA536E843692D1ABF",
+      "rva": "0x03CD2730",
+      "namespace": "MISC",
+      "name": "_GET_NEXT_SOCIAL_MEDIA_POST_TO_DELIVER",
+      "upstream_confidence": "rage.tools r2-medium",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch"
+      ],
+      "upstream_sig": "(Any* p0, int p1) -> int",
+      "verified_x64_sig": "xmm16->i32",
+      "impl_va": "0x143CE1DC0",
+      "note": "p0 (`Any* p0` @ +0x0) is loaded as 16-byte `xmmword`, not `Any*`."
+    },
+    {
+      "hash": "0x3A5FF20611E0852E",
+      "rva": "0x04C17750",
+      "namespace": "MISC",
+      "name": "_SET_PERSISTENT_HASH_LIST_ACTIVE",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch",
+        "hard_scalar_or_vector_type_mismatch"
+      ],
+      "upstream_sig": "(Hash* p0, int p1, int p2) -> void",
+      "verified_x64_sig": "xmm16,u8->",
+      "impl_va": "0x144C19360",
+      "note": "p0 (`Hash* p0` @ +0x0) is loaded as 16-byte `xmmword`, not `Hash*`. p2 (`int p2` @ +0x10) is loaded as single low byte `u8`, not `int`."
+    },
+    {
+      "hash": "0x95B2FC8B4221753B",
+      "rva": "0x04C177B0",
+      "namespace": "MISC",
+      "name": "_SET_PERSISTENT_HASH_LIST_INACTIVE",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch",
+        "hard_scalar_or_vector_type_mismatch"
+      ],
+      "upstream_sig": "(Hash* p0, int p1, int p2) -> void",
+      "verified_x64_sig": "xmm16,u8->",
+      "impl_va": "0x144C192A0",
+      "note": "p0 (`Hash* p0` @ +0x0) is loaded as 16-byte `xmmword`, not `Hash*`. p2 (`int p2` @ +0x10) is loaded as single low byte `u8`, not `int`."
+    },
+    {
+      "hash": "0x9DBD999782D7B7F1",
+      "rva": "0x03CD9950",
+      "namespace": "MISC",
+      "name": "_UNAPPLY_LOCATION_GROUP",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch",
+        "noop_or_const_stub"
+      ],
+      "upstream_sig": "(Hash p0, Any* p1, int p2) -> int",
+      "verified_x64_sig": "u32,xmm16->i32",
+      "impl_va": "0x143CDB790",
+      "note": "1.0.2.1 handler calls impl `0x143CDB790`, discards its return value, and unconditionally writes hardcoded constant `0` to `[ctx+8]`. p1 (`Any* p1` @ +0x8) is loaded as 16-byte `xmmword`, not `Any*`."
+    },
+    {
+      "hash": "0x2018D503E01EC7B9",
+      "rva": "0x04A96C70",
+      "namespace": "MISC",
+      "name": "_UPDATE_SCRIPT_INSTANCE_POSITION",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch"
+      ],
+      "upstream_sig": "(Any p0, Any p1, Vector3 p2) -> void",
+      "verified_x64_sig": "h,v3->",
+      "impl_va": "0x145B3B7C0",
+      "note": "p0+p1 (`Any p0, Any p1` @ +0x0..+0xF) are unpacked as ONE 16-byte `xmmword` (`vmovups xmm*, [rax+0x0]`), not two separate 8-byte scalars."
+    },
+    {
+      "hash": "0x9F9D0EB5D053DCA5",
+      "rva": "0x0445E470",
+      "namespace": "PATH",
+      "name": "GET_NTH_CLOSEST_VEHICLE_NODE_FAVOUR_DIRECTION",
+      "upstream_confidence": "corroborated",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch"
+      ],
+      "upstream_sig": "(Vector3 p0, Vector3 p1, int p2, int p3, Entity p4, int p5) -> BOOL",
+      "verified_x64_sig": "v3,v3,i32,u64,h,i32->b",
+      "impl_va": "0x1444846B0",
+      "note": "arg@+0x28: disasm=u64 (mov r9, qword ptr [rax + 0x28]) vs vn=int p3 (64-bit pointer/handle, NOT 32-bit int)."
+    },
+    {
+      "hash": "0xCB8BC0376085ADD5",
+      "rva": "0x0445F320",
+      "namespace": "SHAPETEST",
+      "name": "GET_SHAPE_TEST_RESULT_INCLUDING_MATERIAL",
+      "upstream_confidence": "rage.tools model-listed",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch"
+      ],
+      "upstream_sig": "(int p0, Any* p1, Any* p2, Vector3* p3, Entity p4) -> Hash",
+      "verified_x64_sig": "i32,u64,u64,u64,u64,u64->u32",
+      "impl_va": "0x144483120",
+      "note": "vi-natives collapses +0x20..+0x2F into a single 16B `Entity p4` by value; 1.0.2.1 executes `vmovups xmm0, [rax+0x20]; vmovups [rsp+0x20], xmm0` (vectorized outgoing stack pair-copy of TWO 64-bit out-pointers: `Hash* materialHash` @ +0x20 and `Entity* entityHit` @ +0x28)."
+    },
+    {
+      "hash": "0xCA35EE86ED344EC8",
+      "rva": "0x03C067E0",
+      "namespace": "STREAMING",
+      "name": "_CONFIGURE_PREFETCH_FRUSTUM",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch"
+      ],
+      "upstream_sig": "(int p0, int p1) -> void",
+      "verified_x64_sig": "u64,i32->",
+      "impl_va": "0x143C35F10",
+      "note": "arg@+0x0: disasm=u64 (mov rcx, qword ptr [rax]) vs vn=int p0 (64-bit pointer/handle, NOT 32-bit int)."
+    },
+    {
+      "hash": "0x36EB3900A8A0EB2F",
+      "rva": "0x0445CCF0",
+      "namespace": "TASK",
+      "name": "_CLEAR_HANDOFF_OBJECT_FOR_POINT",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch"
+      ],
+      "upstream_sig": "(Any p0, Any p1, Object p2, int p3, BOOL p4) -> BOOL",
+      "verified_x64_sig": "h,h,i32,b->b",
+      "impl_va": "0x144487B80",
+      "note": "p0+p1 (`Any p0, Any p1` @ +0x0..+0xF) form a single 16-byte `ScenarioPoint` script handle (stub loads low qword [rax+0x0] into scenario table lookup; +0x8 is unused handle padding)."
+    },
+    {
+      "hash": "0xAC964F1DA459A66A",
+      "rva": "0x0445E6D0",
+      "namespace": "TASK",
+      "name": "_GET_PED_USING_SCENARIO_POINT",
+      "upstream_confidence": "rage.tools listing-guess",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch"
+      ],
+      "upstream_sig": "(Any p0, int p1) -> Ped",
+      "verified_x64_sig": "h->h",
+      "impl_va": "0x144483F50",
+      "note": "p0+p1 (`Any p0, int p1` @ +0x0..+0xF) form a single 16-byte `ScenarioPoint` script handle (stub loads low qword [rax+0x0] into scenario table lookup; +0x8 is unused handle padding)."
+    },
+    {
+      "hash": "0x5197855056DBAF4A",
+      "rva": "0x0445F260",
+      "namespace": "TASK",
+      "name": "_GET_SCENARIO_TYPE_OF_POINT",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch"
+      ],
+      "upstream_sig": "(Any p0, int p1) -> Hash",
+      "verified_x64_sig": "h->u32",
+      "impl_va": "0x145B55100",
+      "note": "p0+p1 (`Any p0, int p1` @ +0x0..+0xF) form a single 16-byte `ScenarioPoint` script handle (stub loads low qword [rax+0x0] into scenario table lookup; +0x8 is unused handle padding)."
+    },
+    {
+      "hash": "0xD047F9AF7A963C72",
+      "rva": "0x044602F0",
+      "namespace": "TASK",
+      "name": "_IS_SCENARIO_POINT_FLAG_SET",
+      "upstream_confidence": "rage.tools listing-guess",
+      "severity": "critical_crash_hazard",
+      "categories": [
+        "out_ptr_or_split_handle_mismatch"
+      ],
+      "upstream_sig": "(Any p0, int p1, int p2) -> BOOL",
+      "verified_x64_sig": "h,i32->b",
+      "impl_va": "0x1444826A0",
+      "note": "p0+p1 (`Any p0, int p1` @ +0x0..+0xF) form a single 16-byte `ScenarioPoint` script handle (stub loads low qword [rax+0x0] into scenario table lookup; +0x8 is unused handle padding)."
+    }
+  ]
+}

@@ -1,0 +1,2501 @@
+{
+  "schema": "vise.re-deep.zones-pathfind-scripts.v1",
+  "license": "MIT",
+  "build": "1.0.2.1",
+  "binary": {
+    "filename": "game_scarlett_master.exe",
+    "image_base": "0x140000000",
+    "size_of_image": "0x0B06D000",
+    "time_date_stamp": "0x6AF783D4",
+    "tls_section_va": "0x14AF3D000",
+    "tls_section_size": "0x1481",
+    "native_mutex_va": "0x14AAD44E0",
+    "native_lock_rva": "0x00004B40",
+    "native_unlock_rva": "0x04D9DAB0",
+    "script_vm_hook_rva": "0x03DE2550",
+    "total_audited_natives": 118
+  },
+  "zones_and_map_areas": {
+    "summary": {
+      "classic_zone_namespace_count": 0,
+      "verdict": "Classic GTA V ZONE:: namespace (GET_NAME_OF_ZONE, GET_ZONE_AT_COORDS, GET_ZONE_SCUMMINESS, GET_HASH_OF_MAP_AREA_AT_COORDS, GET_ZONE_POPSCHEDULE, SET_ZONE_ENABLED) is 100% REMOVED in GTA VI 1.0.2.1. Replaced by RAGE 9 hash-driven multi-layer zones (MAP::_GET_ALL_ZONES_OF_TYPE_AT_COORD on g_mapZones, MAP::_SET_CURRENT_MAP_ZONE / _RESET_MINIMAP_CURRENT_ZONE on g_minimapMgr+0x490, and MISC::_TRY_GET_LOCATION_ZONE_* on Swiss-table g_locationZoneTable).",
+      "leonida_rdata_plaintext_audit": "Exhaustive scan of stripped retail .rdata (0x05F41000..0x067E1C0C) confirms ZERO hardcoded plain-text Leonida district, city, county, or street names (VICE, KEYS, GELLHORN, GRASSRIVERS, AMBROSIA, KALAGA, LEONIDA). All Leonida zone geometry, JOAAT32 zone hashes, and GXT display keys are loaded dynamically from RPF metadata into g_mapZones (.data:0x0A9EC5A8) and g_locationZoneTable (.data:0x09E24E78).",
+      "removed_gtav_natives": [
+        "ZONE::GET_NAME_OF_ZONE",
+        "ZONE::GET_ZONE_AT_COORDS",
+        "ZONE::GET_ZONE_SCUMMINESS",
+        "ZONE::GET_HASH_OF_MAP_AREA_AT_COORDS",
+        "ZONE::GET_ZONE_POPSCHEDULE",
+        "ZONE::GET_ZONE_FROM_NAME_ID",
+        "ZONE::SET_ZONE_ENABLED",
+        "ZONE::CLEAR_POPSCHEDULE_OVERRIDE_VEHICLE_MODEL",
+        "ZONE::OVERRIDE_POPSCHEDULE_VEHICLE_MODEL"
+      ]
+    },
+    "engine_internals": {
+      "g_mapZones_capacity_va": "0x14A9EC5A0",
+      "g_mapZones_count_va": "0x14A9EC5A4",
+      "g_mapZones_items_ptr_va": "0x14A9EC5A8",
+      "g_mapZones_entry_layout": {
+        "+0x10": "CZoneShapeWrapper* (->+0x10 CVolume* with vtable+0x40 ContainsPoint(const Vector3*))",
+        "+0x18": "CZoneTypeMeta* (->+0x70 u32 m_zoneTypeHash matched by MAP::_GET_ALL_ZONES_OF_TYPE_AT_COORD)",
+        "+0x24": "u32 m_subEntryCount",
+        "+0x28": "CZoneSubEntry** m_subEntries (->+0x70 ->+0x0C/+0x10 ->+0x10/+0x18 u32 zone hashes)"
+      },
+      "g_locationZoneTable_ptr_va": "0x149E24E78",
+      "g_locationZoneInitGuard_va": "0x149E24F10",
+      "g_locationZoneTable_layout": {
+        "structure": "16-slot SIMD Swiss-table (vpcmpeqb + vpmovmskb + tzcnt) keyed by u32 JOAAT32 zone hash",
+        "+0x00/+0x08": "Primary sub-table (group stride 0x390)",
+        "+0x10/+0x18": "Zone metadata sub-table (group stride 0x490 = 0x10 ctrl + 16*0x48 entries; +0x00 u32 zoneHash, +0x10..+0x2F 32B default displayInfo, +0x18 u8 category, +0x19 u8 flags bits 0..5, +0x30 nested variant sub-table group stride 0x290)",
+        "+0x20/+0x28": "Auxiliary sub-table (group stride 0x210)"
+      },
+      "g_minimapMgr_currentZoneHash_offset": "+0x490 (read by 0x00B83FC0; default 0x9099ABE4 = JOAAT32('WORLD'))",
+      "g_minimapMgr_pausemapZoneOverride_offset": "+0x486 (written by MAP::_SET_PAUSEMAP_ZONE_OVERRIDE_ACTIVE @ 0x044EDC40)",
+      "g_locationStatusTable_va": "0x1498F8030",
+      "g_regionBlipColorMap_va": "0x149E24DB8",
+      "g_waterBodyZoneHashTable_rdata_va": "0x1463FA660",
+      "waterBodyZoneLookup_rva": "0x00F79A00"
+    },
+    "binary_verified_zone_hashes": [
+      {
+        "name": "WORLD",
+        "joaat32": "0x9099ABE4",
+        "kind": "minimap_default_zone",
+        "proof": ".text:0x044F1471 cmp dword ptr [rbx], 0x9099ABE4 & 0x044F1484 mov edx, 0x9099ABE4 inside MAP::_RESET_MINIMAP_CURRENT_ZONE"
+      },
+      {
+        "name": "OCEAN",
+        "joaat32": "0x7E8E05BF",
+        "kind": "water_body_zone",
+        "proof": ".rdata:0x063FA660..0x063FA670 (entries 0..4 of 12-entry water-zone lookup table at 0x00F79A00)"
+      },
+      {
+        "name": "RIVER",
+        "joaat32": "0xBA8B3109",
+        "kind": "water_body_zone",
+        "proof": ".rdata:0x063FA674 (entry 5 of water-zone lookup table at 0x00F79A00)"
+      },
+      {
+        "name": "POOL",
+        "joaat32": "0xDA956BAB",
+        "kind": "water_body_zone",
+        "proof": ".rdata:0x063FA678 & 0x063FA688 (entries 6 and 10 of water-zone lookup table at 0x00F79A00)"
+      },
+      {
+        "name": "<uncracked_water_body_7_11>",
+        "joaat32": "0x600D74FE",
+        "kind": "water_body_zone",
+        "proof": ".rdata:0x063FA67C & 0x063FA68C (entries 7 and 11 of water-zone lookup table at 0x00F79A00)"
+      }
+    ],
+    "natives": [
+      {
+        "name": "MAP::_GET_ALL_ZONES_OF_TYPE_AT_COORD",
+        "hash": "0x5741C9BD35C97D02",
+        "stub_rva": "0x04BCA550",
+        "impl_rva": "0x04BEBE60",
+        "status": "live",
+        "cells": 4,
+        "arg_bytes": 32,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10 u32 zoneTypeHash (JOAAT32)",
+          "+0x18 u64* outZoneHashScriptArray"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "Iterates g_mapZones (.data:0x0A9EC5A4 count / 0x0A9EC5A8 items), filters [zone+0x18]->+0x70 == zoneTypeHash, tests containment via [zone+0x10]->+0x10 vtable+0x40, collects up to 0x400 u32 zone hashes, sorts/deduplicates, and writes into script array."
+      },
+      {
+        "name": "MAP::_SET_CURRENT_MAP_ZONE",
+        "hash": "0x439336FF59A81362",
+        "stub_rva": "0x044C2C00",
+        "impl_rva": "0x044EF0A0",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 zoneHash (JOAAT32)"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Reads current zone [g_minimapMgr+0x490] via 0x00B83FC0; if different, updates via 0x01B16200 and notifies g_waypointMgr (0x022E0100)."
+      },
+      {
+        "name": "MAP::_RESET_MINIMAP_CURRENT_ZONE",
+        "hash": "0xA880E58B7A250B3F",
+        "stub_rva": "0x044C2580",
+        "impl_rva": "0x044F1440",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Compares [g_minimapMgr+0x490] against 0x9099ABE4 (JOAAT32('WORLD')); if different, calls 0x01B16200(g_minimapMgr, 0x9099ABE4) and refreshes g_waypointMgr via 0x022E0100."
+      },
+      {
+        "name": "MAP::_SET_PAUSEMAP_ZONE_OVERRIDE_ACTIVE",
+        "hash": "0x93987664031AED3F",
+        "stub_rva": "0x044C38B0",
+        "impl_rva": "0x044EDC40",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 BOOL bActive"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Writes byte [g_minimapMgr + 0x486] = bActive."
+      },
+      {
+        "name": "MAP::MAP_ENABLE_REGION_BLIP",
+        "hash": "0x0F729B8EE9DD1766",
+        "stub_rva": "0x044BC8B0",
+        "impl_rva": "0x044F8520",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 u32 regionHash (JOAAT32)",
+          "+0x08 u32 colorHash (JOAAT32)"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Resolves colorHash via HudColorMgr::GetColorByHash (0x0047E790) on .data:0x09E24DB8 and tail-calls 0x02A7F220 on region blip manager (0x008B80D0)."
+      },
+      {
+        "name": "MAP::_SET_BLIP_STATE_FOR_REGION",
+        "hash": "0xB055034BCD00FCF6",
+        "stub_rva": "0x044C2A20",
+        "impl_rva": "0x01A1B420",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 u32 regionHash (JOAAT32)",
+          "+0x08 BOOL bEnabled"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Calls 0x01A1B450(regionBlipMgr, regionHash, bEnabled)."
+      },
+      {
+        "name": "MAP::_SET_REGION_BLIP_DISABLED",
+        "hash": "0x5B5F6F49EEC1A08B",
+        "stub_rva": "0x044BCFB0",
+        "impl_rva": "0x044F7BB0",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 regionHash (JOAAT32)"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Calls 0x02A7F640(regionBlipMgr, regionHash)."
+      },
+      {
+        "name": "MAP::_BLIP_ADD_FOR_MAP_AREA",
+        "hash": "0xBC36B10812F5D5B8",
+        "stub_rva": "0x044BC150",
+        "impl_rva": "0x05BB8B20",
+        "status": "live",
+        "cells": 4,
+        "arg_bytes": 32,
+        "args": [
+          "+0x00 u32 styleHash (JOAAT32)",
+          "+0x08 u32 areaHash (JOAAT32)",
+          "+0x10 BOOL p2",
+          "+0x18 BOOL p3"
+        ],
+        "return": "i32 blipHandle (4B)",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Resolves map area via 0x04F1F810(areaHash) and creates 4B script resource 0x10 blip at zero offset via 0x05BB8B70."
+      },
+      {
+        "name": "MAP::_BLIP_ADD_FOR_MAP_AREA_AT_COORDS",
+        "hash": "0xD25677C4A0CFEB4F",
+        "stub_rva": "0x044BC0D0",
+        "impl_rva": "0x044F8D40",
+        "status": "live",
+        "cells": 6,
+        "arg_bytes": 48,
+        "args": [
+          "+0x00 u32 styleHash (JOAAT32)",
+          "+0x08 u32 areaHash (JOAAT32)",
+          "+0x10..+0x1F Vector3_packed_16B worldPos",
+          "+0x20 BOOL p3",
+          "+0x28 BOOL p4"
+        ],
+        "return": "i32 blipHandle (4B)",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "Resolves map area (0x04F1F810), subtracts area origin ([area+0x18] vtable+0x20) from worldPos, and calls 0x05BB8B70."
+      },
+      {
+        "name": "MISC::_TRY_GET_LOCATION_ZONE_CATEGORY",
+        "hash": "0xCD925ECB4523357F",
+        "stub_rva": "0x0450A1F0",
+        "impl_rva": "0x0450D930",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 u32 zoneHash (JOAAT32)",
+          "+0x08 u8* outCategory (1B write!)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Probes 16-slot SIMD Swiss-table [g_locationZoneTable+0x18] (.data:0x09E24E78, group stride 0x490, entry stride 0x48) by zoneHash; writes u8 [entry+0x18] to *outCategory."
+      },
+      {
+        "name": "MISC::_TRY_GET_LOCATION_ZONE_DISPLAY_INFO",
+        "hash": "0xBA435D08165B8026",
+        "stub_rva": "0x0450A250",
+        "impl_rva": "0x0450D6E0",
+        "status": "live",
+        "cells": 3,
+        "arg_bytes": 24,
+        "args": [
+          "+0x00 u32 zoneHash (JOAAT32)",
+          "+0x08 u8 subVariantIndex (0=default)",
+          "+0x10 void* outDisplayInfo (32B write via vmovdqu ymm!)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Looks up zoneHash in [g_locationZoneTable+0x18] (group stride 0x490); if subVariantIndex!=0, probes nested sub-table (group stride 0x290). Writes 32 bytes via vmovdqu ymmword ptr [r8], ymm0 (zeroed on miss).",
+        "warning": "buffer_size_32B"
+      },
+      {
+        "name": "MISC::_TRY_GET_LOCATION_ZONE_FLAGS",
+        "hash": "0x0272DACEE5EA99AD",
+        "stub_rva": "0x0450A2B0",
+        "impl_rva": "0x0450D4E0",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 u32 zoneHash (JOAAT32)",
+          "+0x08 u8* outFlags (6 bits: 0x01..0x20)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Looks up zoneHash in [g_locationZoneTable+0x18] (group stride 0x490) and copies bits 0..5 of [entry+0x19] into *outFlags (zeroed on miss)."
+      },
+      {
+        "name": "MISC::_TRY_ADD_LOCATION_STATUS",
+        "hash": "0x3F78690E9BF05522",
+        "stub_rva": "0x03E929C0",
+        "impl_rva": "0x03E94CD0",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 LocationStatusParams* paramsPtr",
+          "+0x08 u32 statusHash (JOAAT32)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Calls 0x02B13E50 and inserts ((u64)statusHash << 32) | locationHash into Swiss-table .data:0x098F8030 via 0x01F903C0."
+      },
+      {
+        "name": "MISC::_TRY_REMOVE_LOCATION_STATUS",
+        "hash": "0x05A39E4AC2EB3F37",
+        "stub_rva": "0x03E92E70",
+        "impl_rva": "0x03E94330",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 u32 locationHash (JOAAT32)",
+          "+0x08 u32 statusHash (0=remove all for location)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Removes (locationHash, statusHash) from Swiss-table .data:0x098F8030 / 0x098F8038 using Murmur3 fmix64."
+      },
+      {
+        "name": "MISC::_IS_TOWN_PHASE_OF_COMPOUND",
+        "hash": "0x8BAF5C1B28EA8D8D",
+        "stub_rva": "0x03C0F260",
+        "impl_rva": "0x03C2B610",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 u32 compoundHash (JOAAT32)",
+          "+0x08 u32 phaseHash (JOAAT32)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Tail-jumps to 0x02AFB0A0."
+      },
+      {
+        "name": "MISC::_SET_TOWN_PHASE_OF_COMPOUND",
+        "hash": "0x77949F0967B23000",
+        "stub_rva": "0x03C16620",
+        "impl_rva": "0x03C23650",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 u32 compoundHash (JOAAT32)",
+          "+0x08 u32 phaseHash (JOAAT32)"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Tail-jumps to 0x02AFB000."
+      },
+      {
+        "name": "POPULATION::_RESET_POPULATION_SUPPRESSION_ZONE",
+        "hash": "0x96291E167A78F88C",
+        "stub_rva": "0x044FCD80",
+        "impl_rva": "0x0451BE00",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Zeroes .data:0x09E25664 and .data:0x09E25668."
+      },
+      {
+        "name": "GRAPHICS::_ADD_VEG_MODIFIER_ZONE",
+        "hash": "0xE17466CC42CCDBD7",
+        "stub_rva": "0x03C05210",
+        "impl_rva": "0x03C37760",
+        "status": "live",
+        "cells": 5,
+        "arg_bytes": 40,
+        "args": [
+          "+0x00 i32 volumeHandle (4B)",
+          "+0x08 u32 modifierType",
+          "+0x10 u32 flags",
+          "+0x18..+0x27 Vector3_packed_16B extraParams"
+        ],
+        "return": "i32 handle (4B)",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "Resolves CVolume via 0x015A98F0 (checks RTTI 0x27ACC35B / 0x9FDE1AC6 / 0xE63A0D71) and registers vegetation modifier zone."
+      },
+      {
+        "name": "LAW::_TRY_ADD_ENTITY_TO_GUARD_ZONE",
+        "hash": "0x9DB8A12CF2B48817",
+        "stub_rva": "0x04BDC6F0",
+        "impl_rva": "0x04BDDCD0",
+        "status": "live",
+        "cells": 3,
+        "arg_bytes": 24,
+        "args": [
+          "+0x00 u32 guardZoneHash (JOAAT32)",
+          "+0x08..+0x17 Entity_16B entity"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Looks up guardZoneHash in hash table [[.data:0x0A9E9058]+0x78] (modulo [+0x80], chain stride +0x199E0) and adds entity."
+      }
+    ]
+  },
+  "pathfinding_and_streets": {
+    "summary": {
+      "namespace": "PATH",
+      "total_natives_in_namespace": 88,
+      "audited_count": 35,
+      "vector_abi_audit": {
+        "packed_16B_default": "All 3D coordinate PATH:: natives take packed 16-byte Vector3 (2 cells) EXCEPT 2D/radius float natives.",
+        "unpacked_f32_exceptions": [
+          "PATH::GET_APPROX_HEIGHT_FOR_POINT (+0x00 f32 x, +0x08 f32 y)",
+          "PATH::GET_APPROX_FLOOR_FOR_POINT (+0x00 f32 x, +0x08 f32 y)",
+          "PATH::ADD_NAVMESH_REQUIRED_REGION (+0x00 f32 x, +0x08 f32 y, +0x10 f32 radius)"
+        ],
+        "packed_2d_cell0_exception": [
+          "PATH::_IS_ROAD_NODE_REGION_LOADED (+0x00 f32 x, +0x04 f32 y packed into single cell 0!)"
+        ],
+        "skipped_cell_traps": [
+          "PATH::GET_RANDOM_VEHICLE_NODE (skips +0x18 and +0x28; 8 cells)",
+          "PATH::_GET_RANDOM_WATER_NODE (skips +0x18 and +0x28; 8 cells)",
+          "PATH::GET_CLOSEST_ROAD (skips +0x10 and +0x18; 9 cells)"
+        ],
+        "alignas16_out_pointer_requirement": [
+          "PATH::GET_VEHICLE_NODE_POSITION (vmovaps @ 0x020F3356)",
+          "PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING (vmovaps @ 0x018102D7)",
+          "PATH::GET_NTH_CLOSEST_VEHICLE_NODE_FAVOUR_DIRECTION (vmovaps @ 0x018102D7)",
+          "PATH::GET_CLOSEST_ROAD (vmovaps @ 0x04485FEF & 0x04485FF8)",
+          "PATH::GET_SPAWN_COORDS_FOR_VEHICLE_NODE (vmovaps @ 0x035EC4D3 & 0x035EC6D5)",
+          "PATH::_GET_POSITION_BY_SIDE_OF_ROAD_USING_HEADING (vmovaps @ 0x01C87C56)"
+        ]
+      },
+      "heading_unit_audit": {
+        "verdict": "CRITICAL MIXED UNITS IN PATH:: \u2014 NOT UNIFORMLY RADIANS!",
+        "radians_output": [
+          "PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING (ComputeNodeHeading 0x0104F8D0: raw atan2f, [-pi, +pi] radians)",
+          "PATH::GET_NTH_CLOSEST_VEHICLE_NODE_FAVOUR_DIRECTION (0x0104F8D0: radians)",
+          "PATH::GET_NTH_CLOSEST_VEHICLE_NODE_ID_WITH_HEADING (0x0104F8D0: radians)"
+        ],
+        "degrees_output": [
+          "PATH::GET_SPAWN_COORDS_FOR_VEHICLE_NODE (0x035EC6E7: atan2f * 57.29578f -> DEGREES!)"
+        ],
+        "mixed_in_out_single_native": [
+          "PATH::_GET_POSITION_BY_SIDE_OF_ROAD_USING_HEADING (INPUT desiredHeading at +0x10 is RADIANS @ 0x01C87F07, OUTPUT *outHeading at +0x20 is DEGREES = atan2f * 57.29578f @ 0x01C87C68!)"
+        ]
+      },
+      "removed_gtav_natives": [
+        "PATHFIND::SET_ROADS_IN_AREA",
+        "PATHFIND::SET_ROADS_IN_ANGLED_AREA",
+        "PATHFIND::SET_ROADS_BACK_TO_ORIGINAL",
+        "PATHFIND::SET_ROADS_BACK_TO_ORIGINAL_IN_ANGLED_AREA",
+        "PATHFIND::GET_CLOSEST_VEHICLE_NODE",
+        "PATHFIND::GET_NTH_CLOSEST_VEHICLE_NODE",
+        "PATHFIND::GET_NTH_CLOSEST_VEHICLE_NODE_WITH_HEADING",
+        "PATHFIND::GET_CLOSEST_MAJOR_VEHICLE_NODE"
+      ]
+    },
+    "engine_internals": {
+      "g_pathFind_ptr_va": "0x14A9E88C0",
+      "g_navmeshMgr_ptr_va": "0x14AB7F678",
+      "pathNodeResolve_rva": "0x01490FD0",
+      "computeNodeHeading_rva": "0x0104F8D0",
+      "findClosestNodeWithHeading_rva": "0x018101B0",
+      "findRandomNode_rva": "0x01B6F800",
+      "speedLimitMsToMph_rva": "0x0127B340 (multiplies by 2.237f @ .rdata:0x06168390)",
+      "CPathFind_layout": {
+        "+0xC30": "CPathRegion* m_regions[4800] (max valid index 0x12BF = 4799)"
+      },
+      "nodeId_encoding": "u32: bits 0..15 = regionIdx (0xFFFF invalid, <= 0x12BF valid), bits 16..31 = nodeIdx inside region (< CPathRegion+0x08)",
+      "CPathRegion_layout": {
+        "+0x00": "CPathNode* m_nodes (stride 0x34 = 52 bytes)",
+        "+0x08": "u16 m_nodeCount",
+        "+0x10": "CPathNodeLink* m_links (stride 0x20 = 32 bytes)",
+        "+0x48": "u16 m_auxNodeCount"
+      },
+      "CPathNode_layout_0x34B": {
+        "+0x00": "Vector3_16B m_position (read via vmovups; copied to outPos via vmovaps)",
+        "+0x0C": "u32 m_flags (bit4=0x10, bit5=0x20, bit26=0x04000000, bits28..30=0x70000000)",
+        "+0x14": "u16 m_regionIdx",
+        "+0x20": "u32 m_streetNameHash (JOAAT32 returned by PATH::GET_STREET_NAME_AT_COORD)",
+        "+0x24": "u16 m_speedLimitFp16 (IEEE-754 binary16 m/s decoded via vcvtph2ps)",
+        "+0x26": "i16 m_firstLinkIdx",
+        "+0x2B": "u8 m_nodeType (5=freeway/highway, 0=special; returned by _GET_VEHICLE_NODE_TYPE)",
+        "+0x2C": "u8 m_linkCount",
+        "+0x2D": "u8 m_density (returned by GET_VEHICLE_NODE_PROPERTIES)",
+        "+0x2E": "u8 m_specialOrSwitchedFlag (sets 0x20 bit in GET_VEHICLE_NODE_PROPERTIES)",
+        "+0x30": "u32 m_roadFlags (bits 0..24 tested by _DOES_ROAD_NODE_HAVE_FLAG)"
+      },
+      "CPathNodeLink_layout_0x20B": {
+        "+0x04": "u32 m_targetNodeId",
+        "+0x08": "f32 m_laneWidth (< 3.0f allows GPS in GET_VEHICLE_NODE_IS_GPS_ALLOWED)",
+        "+0x0C": "f32 m_medianOrRoadWidth",
+        "+0x14": "u8 m_linkFlags (bit2=0x04, bit5=0x20)",
+        "+0x1A": "u8 m_lanesForward",
+        "+0x1B": "u8 m_lanesBackward"
+      }
+    },
+    "natives": [
+      {
+        "name": "PATH::GET_STREET_NAME_AT_COORD",
+        "hash": "0x4B3E1B3FD14BEF8D",
+        "stub_rva": "0x0445D900",
+        "impl_rva": "0x04486500",
+        "status": "live",
+        "cells": 4,
+        "arg_bytes": 32,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10 u32* outStreetHash (4B JOAAT32)",
+          "+0x18 u32* outCrossingRoadHash (4B JOAAT32)"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "Queries up to 10 closest road nodes within 40.0f (0x42200000) via 0x01810670, resolves CPathNode (stride 0x34) in g_pathFind (.data:0x0A9E88C0, regions 0..0x12BF), reads u32 m_streetNameHash at [CPathNode+0x20], writes primary + first distinct crossing hash."
+      },
+      {
+        "name": "PATH::_FIND_CLOSEST_VEHICLE_NODE",
+        "hash": "0x079672557DDCDDD8",
+        "stub_rva": "0x0445D730",
+        "impl_rva": "0x01A2E900",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 FindVehicleNodeParams* paramsPtr (packed struct: +0x00 Vec3 pos, +0x10 f32 radius, +0x18 u64 reqFlags, +0x20 u64 excFlags, +0x28/+0x2C bitmasks)"
+        ],
+        "return": "i32 nodeId (4B)",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B_in_struct",
+        "notes": "Replaces classic GET_CLOSEST_VEHICLE_NODE. Unpacks script struct via 0x01A2E970 and runs CPathFind search (0x0513B940 / 0x0513B900). Returns 4B nodeId (regionIdx | (nodeIdx << 16); low16==0xFFFF invalid)."
+      },
+      {
+        "name": "PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING",
+        "hash": "0x34DBCCABDC3002B3",
+        "stub_rva": "0x0445DBE0",
+        "impl_rva": "0x05E52580",
+        "status": "live",
+        "cells": 5,
+        "arg_bytes": 40,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10 Vector3_packed_16B* outPos (MUST be alignas(16)!)",
+          "+0x18 f32* outHeadingRad (RADIANS!)",
+          "+0x20 i32 nodeFlags"
+        ],
+        "return": "BOOL",
+        "unit": "RADIANS",
+        "vector_abi": "packed_16B",
+        "notes": "Calls 0x018101B0 with flags|0x100. Writes outPos via ALIGNED vmovaps ([rbx], xmm0)! Heading computed by ComputeNodeHeading (0x0104F8D0) via raw atan2f(-dx, dy) in RADIANS [-pi, +pi] (zero 57.2958 scaling). If pos.z <= -200.0f, auto-queries FindGroundZ (0x00FDBA70).",
+        "warning": "align16_out_and_radians"
+      },
+      {
+        "name": "PATH::GET_NTH_CLOSEST_VEHICLE_NODE_FAVOUR_DIRECTION",
+        "hash": "0x9F9D0EB5D053DCA5",
+        "stub_rva": "0x0445E470",
+        "impl_rva": "0x044846B0",
+        "status": "live",
+        "cells": 9,
+        "arg_bytes": 72,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10..+0x1F Vector3_packed_16B desiredPos",
+          "+0x20 i32 nthClosest (1-based)",
+          "+0x28 Vector3_packed_16B* outPos (MUST be alignas(16)!)",
+          "+0x30 f32* outHeadingRad (RADIANS!)",
+          "+0x38 FindVehicleNodeParams* optionalFilterPtr (or 0)",
+          "+0x40 i32 nodeFlags"
+        ],
+        "return": "BOOL",
+        "unit": "RADIANS",
+        "vector_abi": "packed_16B",
+        "notes": "Calls 0x018101B0 with flags|0x300. outPos written via aligned vmovaps; outHeading computed by 0x0104F8D0 in RADIANS.",
+        "warning": "align16_out_and_radians"
+      },
+      {
+        "name": "PATH::GET_NTH_CLOSEST_VEHICLE_NODE_ID_WITH_HEADING",
+        "hash": "0x58088992BEEB1557",
+        "stub_rva": "0x0445E500",
+        "impl_rva": "0x01810130",
+        "status": "live",
+        "cells": 6,
+        "arg_bytes": 48,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10 i32 nthClosest (1-based)",
+          "+0x18 f32* outHeadingRad (RADIANS!)",
+          "+0x20 i32* outNumLanes",
+          "+0x28 i32 nodeFlags"
+        ],
+        "return": "i32 nodeId (4B; -1 on fail)",
+        "unit": "RADIANS",
+        "vector_abi": "packed_16B",
+        "notes": "Calls 0x018101B0 with flags|0x100; returns 4B nodeId and writes heading in RADIANS (0x0104F8D0) and lane count."
+      },
+      {
+        "name": "PATH::GET_SAFE_COORD_FOR_PED",
+        "hash": "0x75BE663549E37178",
+        "stub_rva": "0x04BCE580",
+        "impl_rva": "0x04BE9040",
+        "status": "live",
+        "cells": 5,
+        "arg_bytes": 40,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10 BOOL bOnGround",
+          "+0x18 Vector3_packed_16B* outPos",
+          "+0x20 i32 flags"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "If pos.z <= -200.0f calls FindGroundZ (0x00FDBA70). Searches navmesh within 25.0f (.rdata:0x0615A7F8) via 0x03A912A0."
+      },
+      {
+        "name": "PATH::GET_RANDOM_VEHICLE_NODE",
+        "hash": "0xBF48C5826C1F247B",
+        "stub_rva": "0x0445E9E0",
+        "impl_rva": "0x01B6F7A0",
+        "status": "live",
+        "cells": 8,
+        "arg_bytes": 64,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B centerPos",
+          "+0x10 f32 radius",
+          "+0x18 UNUSED (SKIPPED cell! pass 0)",
+          "+0x20 BOOL bAvoidDeadEnds",
+          "+0x28 UNUSED (SKIPPED cell! pass 0)",
+          "+0x30 Vector3_packed_16B* outPos",
+          "+0x38 i32* outNodeId (4B; 0 on fail)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "CRITICAL SKIPPED-CELL TRAP: Stub 0x0445E9E0 NEVER reads cells +0x18 or +0x28 (legacy minLanes/bAvoidHighways), yet reads outPos at +0x30 and outNodeId at +0x38! Calls CPathFind::FindRandomNode(0x01B6F800, waterOnly=0).",
+        "warning": "skipped_cells_0x18_0x28"
+      },
+      {
+        "name": "PATH::_GET_RANDOM_WATER_NODE",
+        "hash": "0xA0F855F83DB2884B",
+        "stub_rva": "0x0445EA60",
+        "impl_rva": "0x020F3660",
+        "status": "live",
+        "cells": 8,
+        "arg_bytes": 64,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B centerPos",
+          "+0x10 f32 radius",
+          "+0x18 UNUSED (SKIPPED cell! pass 0)",
+          "+0x20 BOOL bAvoidDeadEnds",
+          "+0x28 UNUSED (SKIPPED cell! pass 0)",
+          "+0x30 Vector3_packed_16B* outPos",
+          "+0x38 i32* outNodeId (4B; 0 on fail)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "Identical 8-cell skipped-cell ABI (+0x18 and +0x28 unread). Calls CPathFind::FindRandomNode(0x01B6F800, waterOnly=1).",
+        "warning": "skipped_cells_0x18_0x28"
+      },
+      {
+        "name": "PATH::GET_CLOSEST_ROAD",
+        "hash": "0x5A8F016DECD0AD44",
+        "stub_rva": "0x0445DB60",
+        "impl_rva": "0x04485E80",
+        "status": "live",
+        "cells": 9,
+        "arg_bytes": 72,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10 UNUSED (SKIPPED cell! pass 0)",
+          "+0x18 UNUSED (SKIPPED cell! pass 0)",
+          "+0x20 Vector3_packed_16B* outRoadStart (MUST be alignas(16)!)",
+          "+0x28 Vector3_packed_16B* outRoadEnd (MUST be alignas(16)!)",
+          "+0x30 i32* outLanesA",
+          "+0x38 i32* outLanesB",
+          "+0x40 f32* outWidth"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "CRITICAL SKIPPED-CELL + ALIGNMENT TRAP: Stub 0x0445DB60 skips +0x10 and +0x18, reads out pointers at +0x20..+0x40 (9 cells total), and 0x04485FEF/0x04485FF8 write outRoadStart/outRoadEnd via ALIGNED vmovaps!",
+        "warning": "skipped_cells_0x10_0x18_and_align16"
+      },
+      {
+        "name": "PATH::_FIND_CLOSEST_POINT_ON_ROAD",
+        "hash": "0x3C43E9F6C5800962",
+        "stub_rva": "0x0445D6D0",
+        "impl_rva": "0x04486E30",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 FindRoadPointParams* paramsPtr (packed struct: +0x00 Vec3 pos, +0x10 f32 radius, +0x14/+0x18 flag masks, +0x1C f32 extra)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B_in_struct",
+        "notes": "Unpacks road point search struct and invokes 0x011D4D00 against g_pathFind (.data:0x0A9E88C0)."
+      },
+      {
+        "name": "PATH::GET_POSITION_BY_SIDE_OF_ROAD",
+        "hash": "0x737FF61BE90B904E",
+        "stub_rva": "0x04469310",
+        "impl_rva": "0x01A95C40",
+        "status": "live",
+        "cells": 4,
+        "arg_bytes": 32,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10 i32 p1 (side/direction filter)",
+          "+0x18 Vector3_packed_16B* outPos"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "Calls CPathFind::GetPositionBySideOfRoad (0x01A95C70) on g_pathFind (.data:0x0A9E88C0)."
+      },
+      {
+        "name": "PATH::_GET_POSITION_BY_SIDE_OF_ROAD_USING_HEADING",
+        "hash": "0xDDEDEFC91E014B73",
+        "stub_rva": "0x044692A0",
+        "impl_rva": "0x01C87990",
+        "status": "live",
+        "cells": 5,
+        "arg_bytes": 40,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10 f32 desiredHeadingRad (INPUT = RADIANS!)",
+          "+0x18 Vector3_packed_16B* outPos (MUST be alignas(16)!)",
+          "+0x20 f32* outHeadingDeg (OUTPUT = DEGREES!)"
+        ],
+        "return": "BOOL",
+        "unit": "MIXED: in=RADIANS, out=DEGREES",
+        "vector_abi": "packed_16B",
+        "notes": "CRITICAL MIXED-UNIT ENGINE QUIRK: 0x01C87F07 subtracts desiredHeading directly from raw atan2f (INPUT = RADIANS!), whereas 0x01C87C68 multiplies output atan2f by 57.29578f (.rdata:0x06159C20 -> OUTPUT = DEGREES!). Also writes outPos via aligned vmovaps at 0x01C87C56!",
+        "warning": "mixed_rad_in_deg_out_and_align16"
+      },
+      {
+        "name": "PATH::GET_SPAWN_COORDS_FOR_VEHICLE_NODE",
+        "hash": "0xA4747B395C86E46E",
+        "stub_rva": "0x0445F450",
+        "impl_rva": "0x04483090",
+        "status": "live",
+        "cells": 5,
+        "arg_bytes": 40,
+        "args": [
+          "+0x00 i32 nodeId",
+          "+0x08..+0x17 Vector3_packed_16B towardsPos",
+          "+0x18 Vector3_packed_16B* outSpawnPos (MUST be alignas(16)!)",
+          "+0x20 f32* outHeadingDeg (DEGREES!)"
+        ],
+        "return": "void",
+        "unit": "DEGREES",
+        "vector_abi": "packed_16B",
+        "notes": "Validates nodeId ((nodeId & 0xFFC0) <= 0x12BF && nodeId != 0 && (u16)nodeId != 0xFFFF), calls 0x035EC400. Writes outSpawnPos via aligned vmovaps (0x035EC4D3/0x035EC6D5) and multiplies atan2f by 57.29578f (.rdata:0x06159C20) -> DEGREES!",
+        "warning": "degrees_output_and_align16"
+      },
+      {
+        "name": "PATH::GET_VEHICLE_NODE_POSITION",
+        "hash": "0xDB211E0471728D00",
+        "stub_rva": "0x0445F5C0",
+        "impl_rva": "0x020F3330",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 i32 nodeId",
+          "+0x08 Vector3_packed_16B* outPos (MUST be alignas(16)!)"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "Resolves CPathNode* via 0x01490FD0 and copies 16B [node+0x00] to *outPos using ALIGNED vmovaps xmmword ptr [rsi], xmm0 (0x020F3356)!",
+        "warning": "align16_out"
+      },
+      {
+        "name": "PATH::GET_VEHICLE_NODE_PROPERTIES",
+        "hash": "0x578EFCBCA05A775E",
+        "stub_rva": "0x0445F610",
+        "impl_rva": "0x04482EC0",
+        "status": "live",
+        "cells": 4,
+        "arg_bytes": 32,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10 i32* outDensity (4B)",
+          "+0x18 i32* outFlags (4B)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "Searches radius 9.9f (0x411E6666) via 0x0513B900. Reads density=[CPathNode+0x2D] and packs flags from +0x2B (type==5 -> 0x01, ==0 -> 0x40), +0x0C (bit26 -> 0x04, bit5 -> 0x10, bit4 -> 0x80), and +0x2E (!=0 -> 0x20)."
+      },
+      {
+        "name": "PATH::GET_VEHICLE_NODE_IS_GPS_ALLOWED",
+        "hash": "0xB3A68B1C60FDF6F6",
+        "stub_rva": "0x0445F510",
+        "impl_rva": "0x04483000",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 i32 nodeId"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Iterates CPathNode's outgoing links (stride 0x20 at [region+0x10]) and returns true if any link has float [link+0x08] < 3.0f (.rdata:0x0614F808)."
+      },
+      {
+        "name": "PATH::GET_VEHICLE_NODE_IS_SWITCHED_OFF",
+        "hash": "0x2083D368D7ACC242",
+        "stub_rva": "0x0445F570",
+        "impl_rva": "0x0445F570",
+        "status": "noop_stub",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [
+          "(ignored \u2014 hardcoded no-op stub)"
+        ],
+        "return": "BOOL (always false)",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "HARDCODED NO-OP: Stub writes qword ptr [ctx->result] = 0 without reading ctx->args."
+      },
+      {
+        "name": "PATH::IS_VEHICLE_NODE_ID_VALID",
+        "hash": "0x0B0F4C34A7D65FD5",
+        "stub_rva": "0x04460650",
+        "impl_rva": "0x002FAD60",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 i32 nodeId"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Returns (uint16_t)nodeId != 0xFFFF (cmp cx, -1; setne al)."
+      },
+      {
+        "name": "PATH::_GET_VEHICLE_NODE_TYPE",
+        "hash": "0xFBB64A2F78B3A94C",
+        "stub_rva": "0x0445F680",
+        "impl_rva": "0x01490FA0",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 i32 nodeId",
+          "+0x08 i32* outNodeType (4B)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Resolves CPathNode* via 0x01490FD0 and writes zero-extended u8 [CPathNode + 0x2B] to *outNodeType."
+      },
+      {
+        "name": "PATH::_GET_ROAD_NODE_SPEED_LIMIT",
+        "hash": "0x59394921903842F9",
+        "stub_rva": "0x0445EC50",
+        "impl_rva": "0x04483670",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 i32 nodeId",
+          "+0x08 BOOL bReturnInMph"
+        ],
+        "return": "f32 (m/s or MPH; -1.0f if invalid)",
+        "unit": "m/s (false) or MPH (true: * 2.237f)",
+        "vector_abi": "none",
+        "notes": "Decodes IEEE-754 binary16 half-float at [CPathNode + 0x24] via vcvtph2ps; when bReturnInMph!=0, multiplies by 2.237f (.rdata:0x06168390) via 0x0127B340."
+      },
+      {
+        "name": "PATH::_DOES_ROAD_NODE_HAVE_FLAG",
+        "hash": "0x6A8C223DC7097FB8",
+        "stub_rva": "0x0445D340",
+        "impl_rva": "0x04487200",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 i32 nodeId",
+          "+0x08 i32 flagBitIndex (0..24)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Tests bit flagBitIndex (0..0x18) in u32 [CPathNode + 0x30]."
+      },
+      {
+        "name": "PATH::IS_POINT_ON_ROAD",
+        "hash": "0x03AC94F6EDA40B54",
+        "stub_rva": "0x0445FF20",
+        "impl_rva": "0x05E52410",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B pos"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "2 cells ONLY (classic GTA V 4th Vehicle arg removed!). Calls 0x0014CE10."
+      },
+      {
+        "name": "PATH::_IS_POINT_NEAR_ROAD",
+        "hash": "0xFB33AC25CE400982",
+        "stub_rva": "0x0445FEB0",
+        "impl_rva": "0x04482C00",
+        "status": "live",
+        "cells": 3,
+        "arg_bytes": 24,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10 BOOL p1"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "Calls 0x010695F0(pos, p1, -1.0f, 0.0f)."
+      },
+      {
+        "name": "PATH::_IS_ROAD_NODE_REGION_LOADED",
+        "hash": "0x37E7EAF72A7ECC79",
+        "stub_rva": "0x0445FF80",
+        "impl_rva": "0x05E523F0",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 f32 x (low 32b of cell 0)",
+          "+0x04 f32 y (HIGH 32b of cell 0 \u2014 PACKED 2D!)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "packed_2D_in_cell0",
+        "notes": "CRITICAL ABI TRAP: Reads vmovss xmm0, [rax] AND vmovss xmm1, [rax + 4] (both floats packed in cell 0, NOT +0x00 and +0x08!). Calls 0x0522B360 on g_pathFind (.data:0x0A9E88C0).",
+        "warning": "packed_2d_cell0_trap"
+      },
+      {
+        "name": "PATH::GET_APPROX_HEIGHT_FOR_POINT",
+        "hash": "0x12754704D63DB404",
+        "stub_rva": "0x04BCA620",
+        "impl_rva": "0x04BEBE40",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 f32 x (UNPACKED cell 0!)",
+          "+0x08 f32 y (UNPACKED cell 1!)"
+        ],
+        "return": "f32",
+        "unit": "\u2014",
+        "vector_abi": "unpacked_2_f32",
+        "notes": "UNPACKED 2D FLOATS: Reads [rax] and [rax+8] (2 separate 8-byte cells). Tail-jumps to 0x04F46F40.",
+        "warning": "unpacked_floats"
+      },
+      {
+        "name": "PATH::GET_APPROX_FLOOR_FOR_POINT",
+        "hash": "0xB0D1AE7ACC9AEE5C",
+        "stub_rva": "0x04BCA5B0",
+        "impl_rva": "0x04BEBE50",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 f32 x (UNPACKED cell 0!)",
+          "+0x08 f32 y (UNPACKED cell 1!)"
+        ],
+        "return": "f32",
+        "unit": "\u2014",
+        "vector_abi": "unpacked_2_f32",
+        "notes": "UNPACKED 2D FLOATS: Reads [rax] and [rax+8] (2 separate 8-byte cells). Tail-jumps to 0x04DE4B40.",
+        "warning": "unpacked_floats"
+      },
+      {
+        "name": "PATH::_FIND_CLOSEST_NAVMESH_POINT",
+        "hash": "0x46B2A15AF2D22DCF",
+        "stub_rva": "0x04BC9D40",
+        "impl_rva": "0x04BEC9D0",
+        "status": "live",
+        "cells": 4,
+        "arg_bytes": 32,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10 f32 radius",
+          "+0x18 i32 flags"
+        ],
+        "return": "Vector3_packed_16B",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "Queries navmesh manager (.data:0x0AB7F678) via 0x0150D210 + 0x0522B9D0; returns {0,0,0} on failure."
+      },
+      {
+        "name": "PATH::ADD_NAVMESH_REQUIRED_REGION",
+        "hash": "0x3C5403F730DEC5A0",
+        "stub_rva": "0x04BC63B0",
+        "impl_rva": "0x04BEF800",
+        "status": "live",
+        "cells": 3,
+        "arg_bytes": 24,
+        "args": [
+          "+0x00 f32 x (UNPACKED cell 0!)",
+          "+0x08 f32 y (UNPACKED cell 1!)",
+          "+0x10 f32 radius (UNPACKED cell 2!)"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "unpacked_3_f32",
+        "notes": "UNPACKED FLOATS: Reads [rax], [rax+8], [rax+0x10]. Queries active scrThreadId via 0x04F61E80 and tail-calls 0x017F7550.",
+        "warning": "unpacked_floats"
+      },
+      {
+        "name": "PATH::ARE_ALL_NAVMESH_REGIONS_LOADED",
+        "hash": "0xE6B5C5157BEA26A4",
+        "stub_rva": "0x04BC6A80",
+        "impl_rva": "0x04BEF590",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Tail-jumps to 0x03A918C0."
+      },
+      {
+        "name": "PATH::IS_NAVMESH_LOADED_IN_AREA",
+        "hash": "0xC06F9D5A07EC3819",
+        "stub_rva": "0x04BCFAE0",
+        "impl_rva": "0x04BE80A0",
+        "status": "live",
+        "cells": 4,
+        "arg_bytes": 32,
+        "args": [
+          "+0x00..+0x0F Vector3_packed_16B minPos",
+          "+0x10..+0x1F Vector3_packed_16B maxPos"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "4 cells (2x packed 16B Vector3). Calls 0x03A918D0."
+      },
+      {
+        "name": "PATH::_STOP_ROAD_TRAFFIC_AT_JUNCTION_FOR_TIME",
+        "hash": "0x376812AF05A97A81",
+        "stub_rva": "0x04464EB0",
+        "impl_rva": "0x0447BD40",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 i32 junctionId",
+          "+0x08 i32 durationMs"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Resolves CJunction via 0x01545C40, sets stop flags at +0xC30/+0xC33, duration at +0xC38, startTime=[.data:0x0ABBEF40] at +0xC3C."
+      },
+      {
+        "name": "POPULATION::DISABLE_AMBIENT_ROAD_POPULATION",
+        "hash": "0x577DA37A39233D5C",
+        "stub_rva": "0x044FE260",
+        "impl_rva": "0x0451A520",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 BOOL bDisableVehicles",
+          "+0x08 BOOL bDisablePeds"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Replaces classic road disabling for ambient traffic; passes active scrThreadId (0x04F61E80) + flags to 0x031088C0."
+      },
+      {
+        "name": "POPULATION::ENABLE_AMBIENT_ROAD_POPULATION",
+        "hash": "0x1ADD715E436F420B",
+        "stub_rva": "0x044FE670",
+        "impl_rva": "0x0451A2A0",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Re-enables ambient road population for active scrThreadId via 0x03108C00."
+      },
+      {
+        "name": "POPULATION::_CLEAR_AMBIENT_ROAD_POPULATION",
+        "hash": "0xAA022C2DAAC91D0E",
+        "stub_rva": "0x044FD090",
+        "impl_rva": "0x0451BBA0",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Calls 0x01DC89C0(0x1FFFF, 0x0100000000000000)."
+      },
+      {
+        "name": "VEHICLE::_SET_VEHICLE_ROAD_LINK_FORCED",
+        "hash": "0x29FD7AC33D19D987",
+        "stub_rva": "0x04A94410",
+        "impl_rva": "0x04A9C810",
+        "status": "live",
+        "cells": 6,
+        "arg_bytes": 48,
+        "args": [
+          "+0x00..+0x0F Vehicle_16B vehicle",
+          "+0x10..+0x1F Vector3_packed_16B linkStart",
+          "+0x20..+0x2F Vector3_packed_16B linkEnd"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "packed_16B",
+        "notes": "Resolves CVehicle (0x00D35050) -> AI navigation component (.data:0x0AB56E30 / 0x057604B0), sets flag bit 0x08 at +0x3078 and calls 0x031264B0(+0x1320, linkStart, linkEnd)."
+      }
+    ]
+  },
+  "script_threads_and_vm": {
+    "summary": {
+      "namespaces": {
+        "SCRIPT": 287,
+        "BUILTIN": 5,
+        "SYSTEM": 1
+      },
+      "audited_count": 34,
+      "vise_hook_rva": "0x03DE2550",
+      "vise_hook_caller_rva": "0x03DE204F (via thunk 0x03DE2540)",
+      "two_object_architecture": "RAGE 9 splits script execution into (1) scrVmContext* \u2014 passed in rcx to VISE's hook 0x03DE2550 AND installed into TLS gs:[0x58]->[0]+0x1478 by 0x03DE2048 right before calling 0x03DE2540 \u2014 and (2) GtaThread* stored at [scrVmContext + 0x08] (also indexed globally by threadId in .data:0x098C1840/.data:0x098C1848 and flat array .data:0x09DF7858).",
+      "critical_findings": [
+        "SCRIPT::DOES_SCRIPT_EXIST takes a u32 JOAAT32 hash (NOT string!) and checks loaded scrProgram table .data:0x0AB76980.",
+        "SCRIPT::GET_NAME_OF_SCRIPT_WITH_THIS_ID returns a u32 JOAAT32 hash [GtaThread+0x2B8] (NOT const char*!).",
+        "SCRIPT::IS_THREAD_ACTIVE acquires NO native mutex (lockless!) and takes 2 cells: (i32 threadId, BOOL bIncludeExitingStates).",
+        "SYSTEM::SETTIMERA (0x0DBE8AFEE93E1FA1 @ 0x03DDF310) is MISNAMED UPSTREAM \u2014 it is a managed GC callback/handle setter writing [GtaThread+0x2B0], NOT a timer!",
+        "BUILTIN::START_NEW_SCRIPT_WITH_NAME_HASH takes 3 cells: (u32 scriptHash, void* managedArgsObj_or_NULL, u32 stackSize). Always pass 0 for cell +0x08 from C++ trainers unless constructing a valid GC heap object.",
+        "Classic string-based REQUEST_SCRIPT, HAS_SCRIPT_LOADED, START_NEW_SCRIPT, and GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH are removed."
+      ],
+      "removed_gtav_natives": [
+        "SCRIPT::REQUEST_SCRIPT",
+        "SCRIPT::HAS_SCRIPT_LOADED",
+        "SCRIPT::SET_SCRIPT_AS_NO_LONGER_NEEDED",
+        "SCRIPT::GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH",
+        "SCRIPT::GET_THIS_SCRIPT_NAME",
+        "SCRIPT::TERMINATE_THIS_THREAD",
+        "SYSTEM::START_NEW_SCRIPT",
+        "SYSTEM::START_NEW_SCRIPT_WITH_ARGS",
+        "SYSTEM::START_NEW_SCRIPT_WITH_NAME_HASH_AND_ARGS",
+        "SYSTEM::WAIT",
+        "SYSTEM::TIMERA",
+        "SYSTEM::TIMERB"
+      ]
+    },
+    "tls_slot0_layout": {
+      "base": "slot0 = *(uintptr_t*)__readgsqword(0x58)",
+      "fields": [
+        {
+          "offset": "+0x0B30",
+          "type": "uint64_t[...]",
+          "purpose": "Per-thread VM profiler/call ring buffer linked into .data:0x098C1980 (0x03DE1F91)"
+        },
+        {
+          "offset": "+0x0F34",
+          "type": "uint32_t",
+          "purpose": "Profiler ring counter incremented at 0x03DE251D"
+        },
+        {
+          "offset": "+0x0F38",
+          "type": "uint32_t",
+          "purpose": "Active GtaThread->m_threadId mirrored on VM entry (0x03DE1FD0)"
+        },
+        {
+          "offset": "+0x0F40",
+          "type": "void*",
+          "purpose": "Next pointer in global TLS profiler chain (.data:0x098C1980)"
+        },
+        {
+          "offset": "+0x0F48",
+          "type": "uint8_t",
+          "purpose": "TLS profiler node registered flag (0x03DE1F62 / 0x03DE1F77)"
+        },
+        {
+          "offset": "+0x1270",
+          "type": "void*",
+          "purpose": "VM scratch/frame slot cached into [rsp+0x88] by 0x03DE25F2"
+        },
+        {
+          "offset": "+0x1454",
+          "type": "uint32_t",
+          "purpose": "Title script thread ID (0xFFFFFFFF when off-thread; checked by VISE has_valid_title_thread_tls())"
+        },
+        {
+          "offset": "+0x1458",
+          "type": "int32_t",
+          "purpose": "GC arena index selecting lock [.data:0x0ABC3B80 + idx*8 + 0xB8] + 0x88 (0x03DDF69E)"
+        },
+        {
+          "offset": "+0x1470",
+          "type": "void*",
+          "purpose": "GC thread-local handle state cached into [rsp+0x90] by 0x03DE25EB and read by 0x03DDF6D8"
+        },
+        {
+          "offset": "+0x1478",
+          "type": "scrVmContext*",
+          "purpose": "Active scrVmContext* \u2014 IDENTICAL to rcx passed into VISE hook 0x03DE2550 (installed at 0x03DE2048, restored at 0x03DE2054). [+0x08] -> GtaThread*; vtable+0x20() -> scrProgram*."
+        }
+      ]
+    },
+    "scrVmContext_layout": {
+      "description": "Object passed in rcx to scrThread_interp (0x03DE2550) and stored in tls[0]+0x1478",
+      "fields": [
+        {
+          "offset": "+0x00",
+          "type": "void**",
+          "name": "vtable",
+          "proof": "0x04BEC3BF: call qword ptr [vtable + 0x20] returns active scrProgram* (whose +0x144/+0x148 is module range table)"
+        },
+        {
+          "offset": "+0x08",
+          "type": "GtaThread*",
+          "name": "m_pOwnerThread",
+          "proof": "0x04F61F1D (GetCurrentThreadId_raw) & 0x02098CF2 (_START_NEW_SCRIPT_WITH_DELEGATE)"
+        },
+        {
+          "offset": "+0x10",
+          "type": "uint8_t",
+          "name": "m_vmState",
+          "proof": "0x03DE256C cmp byte [rcx+0x10], 1 (1=RUNNING); 0x03DE206B cmp byte [rsi+0x10], 2 (2=RETURNED/YIELDED)"
+        },
+        {
+          "offset": "+0x18",
+          "type": "void*",
+          "name": "m_vmField18",
+          "proof": "Read in VM dispatch @ 0x03DE2732"
+        },
+        {
+          "offset": "+0x20",
+          "type": "void*",
+          "name": "m_vmField20",
+          "proof": "Read in VM dispatch @ 0x03DE2736"
+        },
+        {
+          "offset": "+0x48",
+          "type": "scrCodeFrame*",
+          "name": "m_pCurrentFrame",
+          "proof": "0x03DE2576 ([+0x00]=pc, [+0x08]=frameMeta/scrProgram, [+0x10]=locals/constPool); frame stride = 0x38 (0x03DE1FE9)"
+        },
+        {
+          "offset": "+0x50",
+          "type": "scrCodeFrame*",
+          "name": "m_pSavedFrameAnchor",
+          "proof": "Saved/restored around 0x03DE204F at 0x03DE202A..0x03DE205B"
+        },
+        {
+          "offset": "+0x58",
+          "type": "scrCodeFrame*",
+          "name": "m_pFrameStackEnd",
+          "proof": "Overflow check at 0x03DE1FED (int3 trap on frame overflow)"
+        },
+        {
+          "offset": "+0x60",
+          "type": "uint32_t",
+          "name": "m_callDepth",
+          "proof": "Incremented at 0x03DE1FE2 before pushing frame"
+        },
+        {
+          "offset": "+0x90",
+          "type": "uint64_t*",
+          "name": "m_sp",
+          "proof": "8-byte script value stack pointer (0x03DE25D0 / 0x03DE2010 / 0x03DE205F)"
+        }
+      ]
+    },
+    "GtaThread_layout": {
+      "description": "High-level script thread object at [scrVmContext + 0x08], also returned by GetThreadById (0x04F61F30)",
+      "fields": [
+        {
+          "offset": "+0x00",
+          "type": "void**",
+          "name": "vtable",
+          "proof": "+0x30 (telemetry unique ID hook @ 0x0199400D), +0x50 Terminate() (0x03DE0FAC), +0x58 IsValid() default 0x00004870 (0x04F61EC1 / 0x01907562)"
+        },
+        {
+          "offset": "+0x248",
+          "type": "uint32_t",
+          "name": "m_typeCacheCapacity",
+          "proof": "0x03DDFC7F & 0x01D7B3B0"
+        },
+        {
+          "offset": "+0x250",
+          "type": "void*",
+          "name": "m_typeCacheBuckets",
+          "proof": "16-byte open-addressed type cache (0x03DDFC91)"
+        },
+        {
+          "offset": "+0x270",
+          "type": "void*",
+          "name": "m_pTypeMetadata",
+          "proof": "Fallback lookup in 0x03DDFD21"
+        },
+        {
+          "offset": "+0x2B0",
+          "type": "uint32_t",
+          "name": "m_gcCallbackHandleA",
+          "proof": "Updated by misnamed SYSTEM::SETTIMERA (0x03DDF64F)"
+        },
+        {
+          "offset": "+0x2B4",
+          "type": "uint32_t",
+          "name": "m_stateCallbackGcHandle",
+          "proof": "Updated by BUILTIN::_SET_THIS_SCRIPT_STATE_CALLBACK (0x03DDF95F)"
+        },
+        {
+          "offset": "+0x2B8",
+          "type": "uint32_t",
+          "name": "m_scriptNameHash",
+          "proof": "JOAAT32 script name hash read by GET_HASH_OF_THIS_SCRIPT_NAME (0x020F36D9), GET_NAME_OF_SCRIPT_WITH_THIS_ID (0x05E52572), and _START_NEW_SCRIPT_WITH_DELEGATE (0x02098CF6)"
+        },
+        {
+          "offset": "+0x344",
+          "type": "uint8_t",
+          "name": "m_threadState",
+          "proof": "0..3=active/running, 4/5/6=paused/exiting/inactive (filtered by IS_THREAD_ACTIVE(id,false) & iterator @ 0x01CD35F0), 7=DEAD/TERMINATED (always rejected)"
+        },
+        {
+          "offset": "+0x348",
+          "type": "uint32_t",
+          "name": "m_threadId",
+          "proof": "Unique non-zero thread ID read by 0x04F61F21, 0x04F61ED8, 0x054BFEE6, 0x01CD3611, 0x03DE1F37"
+        },
+        {
+          "offset": "+0x34C",
+          "type": "int32_t",
+          "name": "m_priority",
+          "proof": "Written by BUILTIN::SET_THIS_THREAD_PRIORITY (0x01564B60), triggers resort flag .data:0x098C1851=1"
+        },
+        {
+          "offset": "+0x378",
+          "type": "CGameScriptHandler*",
+          "name": "m_pScriptHandler",
+          "proof": "Returned by GetCurrentScriptHandler (0x00A54DAE); vtable+0xA8 removes script resources (0x0446C26C)"
+        },
+        {
+          "offset": "+0x39D",
+          "type": "uint8_t",
+          "name": "m_bExitFlagSubState",
+          "proof": "Cleared to 0 by SCRIPT::_REQUEST_THREAD_EXIT (0x04481643)"
+        },
+        {
+          "offset": "+0x3A8",
+          "type": "uint32_t",
+          "name": "m_exitRequestState",
+          "proof": "0=none, 1=BG exit flag (BG_IS_EXITFLAG_SET @ 0x04C0E6C9), 3=exit requested (_REQUEST_THREAD_EXIT @ 0x04481639), !=0 checked by IS_THREAD_EXIT_REQUESTED (0x04F61E69)"
+        },
+        {
+          "offset": "+0x3B3",
+          "type": "uint8_t",
+          "name": "m_scriptPriorityByte",
+          "proof": "Written by SCRIPT::_SET_SCRIPT_THREAD_PRIORITY (0x01907590)"
+        },
+        {
+          "offset": "+0x410",
+          "type": "scrGuid (16B)",
+          "name": "m_threadGuid",
+          "proof": "Read via vmovups by SCRIPT::_GET_SCRIPT_THREAD_GUID (0x020F33D0)"
+        },
+        {
+          "offset": "+0x4B8",
+          "type": "scrThreadEventQueue",
+          "name": "m_eventQueue",
+          "proof": "Queried by SCRIPT::GET_EVENT_DATA (0x009D4299)"
+        }
+      ]
+    },
+    "engine_globals": {
+      "g_scriptThreadHashTable_cap_va": "0x1498C1840",
+      "g_scriptThreadHashTable_buckets_va": "0x1498C1848 (16B slots {u32 threadId, GtaThread*}, Murmur3 fmix32)",
+      "g_scriptThreadPriorityDirty_va": "0x1498C1851",
+      "g_scriptThreadHashTable_mutex_va": "0x1498C1878",
+      "g_scriptThreadArray_ptr_va": "0x149DF7858",
+      "g_scriptThreadArray_count_va": "0x149DF7860 (u16)",
+      "g_scriptThreadIteratorIdx_va": "0x147BC3520 (u32)",
+      "g_loadedScrPrograms_ptr_va": "0x14AB76980 (sorted 16B entries {u32 hash, scrProgram*})",
+      "g_loadedScrPrograms_count_va": "0x14AB76988 (u16)",
+      "g_scriptStreamStore_nodes_va": "0x149DD7C48 (12B nodes {u32 hash, u32 streamIdx, i32 next})",
+      "g_scriptStreamStore_buckets_va": "0x149DD7C58",
+      "g_scriptStreamStore_bucketCount_va": "0x149DD7C60",
+      "g_scriptStreamResourceType": "0x18",
+      "g_startNewScriptFnPtr_va": "0x146C32278",
+      "g_scriptGcHeapBase_va": "0x14ABCE178 (range 0x200000 = 2MB nursery/heap check)",
+      "g_scriptGcCardBase_va": "0x14ABCE1E8 (16MB card-checked span)",
+      "g_scriptGcCardTable_va": "0x14ABCE1F8 (512B card granularity: shr rcx, 9; mov byte [tbl+rcx], 1)",
+      "g_scriptGcArenaTable_va": "0x14ABC3B80",
+      "g_globalBlockAccessMask_va": "0x147BD1C98",
+      "g_noLoadingScreen_va": "0x149DF78A8",
+      "g_bgScriptMgr_ptr_va": "0x14AAE3B18"
+    },
+    "natives": [
+      {
+        "name": "SCRIPT::DOES_SCRIPT_EXIST",
+        "hash": "0xA30F4C78C1697E9D",
+        "stub_rva": "0x04468C10",
+        "impl_rva": "0x0446D4C0",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 scriptNameHash (JOAAT32 \u2014 NOT string!)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "BREAKING CHANGE: Takes u32 JOAAT32 hash (NOT const char*!). Binary-searches loaded scrProgram table .data:0x0AB76980 (count u16 @ .data:0x0AB76988, stride 16B) and verifies (byte[0x00698610([prog+0x294]) + 0xF2] & 4) == 0.",
+        "warning": "hash_not_string"
+      },
+      {
+        "name": "SCRIPT::DOES_SCRIPT_WITH_NAME_HASH_EXIST",
+        "hash": "0x609D7D7B5CB1768B",
+        "stub_rva": "0x04468C70",
+        "impl_rva": "0x0446D460",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 scriptNameHash (JOAAT32)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Hashes scriptNameHash into streaming script store (.data:0x09DD7C58 buckets, 0x09DD7C60 count, 0x09DD7C48 12B nodes) and checks (streamIdx & 0x3FFFFF) != 0x3FFFFF."
+      },
+      {
+        "name": "SCRIPT::HAS_SCRIPT_WITH_NAME_HASH_LOADED",
+        "hash": "0xBB37C9E0E033A2A5",
+        "stub_rva": "0x04469840",
+        "impl_rva": "0x0446C920",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 scriptNameHash (JOAAT32)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Binary-searches loaded scrProgram table .data:0x0AB76980 and validates program readiness via 0x01D6E4E0(prog, -1, 1) (checks [prog+0x168]!=0 and sub-module state [mod+0xF8]==1)."
+      },
+      {
+        "name": "SCRIPT::_REQUEST_SCRIPT_WITH_NAME_HASH_ASYNC",
+        "hash": "0xC1D326E309B1F532",
+        "stub_rva": "0x04461230",
+        "impl_rva": "0x04481650",
+        "status": "live",
+        "cells": 3,
+        "arg_bytes": 24,
+        "args": [
+          "+0x00 u32 scriptNameHash (JOAAT32)",
+          "+0x08 u64 callbackOrHandle (pass 0 if unused)",
+          "+0x10 i32 scriptResourceId"
+        ],
+        "return": "u64 asyncRequestHandle",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Replaces classic REQUEST_SCRIPT / REQUEST_SCRIPT_WITH_NAME_HASH. Looks up streamIdx in .data:0x09DD7C48, registers script resource type 0x18 on GtaThread->m_pScriptHandler (+0x378 via 0x00A54D90), and returns 8B async handle."
+      },
+      {
+        "name": "SCRIPT::SET_SCRIPT_WITH_NAME_HASH_AS_NO_LONGER_NEEDED",
+        "hash": "0x9837C9E1AF8DC5EA",
+        "stub_rva": "0x04469BB0",
+        "impl_rva": "0x0446C1E0",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 scriptNameHash (JOAAT32)"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Looks up streamIdx in .data:0x09DD7C48, finds script resource type 0x18 via 0x0548F2D0, decrements refcount [res+0x3C], and removes via GtaScriptHandler vtable+0xA8 when zero."
+      },
+      {
+        "name": "SCRIPT::GET_ID_OF_THIS_THREAD",
+        "hash": "0x9410969FAAADA3CB",
+        "stub_rva": "0x04468FF0",
+        "impl_rva": "0x011712A0",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "i32 threadId (4B)",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Calls 0x04F61E80 -> 0x04F61F00: reads tls[0]+0x1478 (scrVmContext*) -> [+0x08] (GtaThread*) -> [+0x348] (u32 m_threadId), validating [GtaThread+0x344] != 7."
+      },
+      {
+        "name": "SCRIPT::IS_THREAD_ACTIVE",
+        "hash": "0x27059BE8B91651C9",
+        "stub_rva": "0x04469A40",
+        "impl_rva": "0x020F2E30",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 i32 threadId",
+          "+0x08 BOOL bIncludeExitingOrPausedStates (NEW 2nd arg!)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "LOCKLESS STUB (does NOT acquire 0x14AAD44E0!). Expands to 2 cells: resolves GtaThread* via 0x04F61F30; returns false if NULL or [GtaThread+0x344]==7; when arg1==0 also returns false for states 4, 5, 6.",
+        "warning": "new_second_arg_and_lockless"
+      },
+      {
+        "name": "SCRIPT::TERMINATE_THREAD",
+        "hash": "0xBF15E5AD7812AD51",
+        "stub_rva": "0x04468B10",
+        "impl_rva": "0x0446D5C0",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 i32 threadId"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Calls 0x03DE0EF0: acquires thread-table lock .data:0x098C1878, hashes threadId (Murmur3 fmix32) into .data:0x098C1840/.data:0x098C1848, and invokes GtaThread->vtable+0x50 (Terminate)."
+      },
+      {
+        "name": "SCRIPT::IS_THREAD_EXIT_REQUESTED",
+        "hash": "0x1CF8044161B109EA",
+        "stub_rva": "0x04460600",
+        "impl_rva": "0x04F61E50",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Returns dword [activeGtaThread + 0x3A8] != 0."
+      },
+      {
+        "name": "SCRIPT::_REQUEST_THREAD_EXIT",
+        "hash": "0xA8529B93821B9BCE",
+        "stub_rva": "0x04461290",
+        "impl_rva": "0x044815E0",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 i32 threadId"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Sets dword [GtaThread + 0x3A8] = 3 and clears byte [GtaThread + 0x39D] = 0 when thread is alive (state != 7) and exit state is 0 or 3."
+      },
+      {
+        "name": "SCRIPT::GET_HASH_OF_THIS_SCRIPT_NAME",
+        "hash": "0xA3D9B69F43D36D80",
+        "stub_rva": "0x0445E0B0",
+        "impl_rva": "0x020F36C0",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "u32 scriptNameHash (JOAAT32)",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Reads dword [activeGtaThread + 0x2B8]."
+      },
+      {
+        "name": "SCRIPT::GET_NAME_OF_SCRIPT_WITH_THIS_ID",
+        "hash": "0xCA4D7C2F8DB34762",
+        "stub_rva": "0x0445E410",
+        "impl_rva": "0x05E52510",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 i32 threadId"
+        ],
+        "return": "u32 scriptNameHash (JOAAT32 \u2014 NOT const char*!)",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "BREAKING CHANGE: Returns u32 JOAAT32 hash [GtaThread + 0x2B8] (or 0 if inactive/state 4..7), NOT a C string!",
+        "warning": "returns_u32_hash_not_string"
+      },
+      {
+        "name": "SCRIPT::SCRIPT_THREAD_ITERATOR_RESET",
+        "hash": "0x232797B2C6C7D147",
+        "stub_rva": "0x04461FA0",
+        "impl_rva": "0x058856B0",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Sets global iterator index dword [.data:0x07BC3520] = 0 (0x058856C0)."
+      },
+      {
+        "name": "SCRIPT::SCRIPT_THREAD_ITERATOR_GET_NEXT_THREAD_ID",
+        "hash": "0x817C8283C31C04E9",
+        "stub_rva": "0x04461F50",
+        "impl_rva": "0x05A286E0",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "i32 threadId (4B; 0 when exhausted)",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Iterates flat GtaThread* array .data:0x09DF7858 (count u16 @ .data:0x09DF7860) via index .data:0x07BC3520, skipping NULL / threadId==0 / states 4,5,6; returns [GtaThread+0x348]."
+      },
+      {
+        "name": "SCRIPT::_GET_SCRIPT_THREAD_GUID",
+        "hash": "0x6FBAC3921B05138F",
+        "stub_rva": "0x0445F2C0",
+        "impl_rva": "0x020F3370",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 i32 threadId"
+        ],
+        "return": "scrGuid (16B)",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Copies 16-byte thread GUID from [GtaThread + 0x410] via vmovups (zeroed if thread inactive / states 4..7)."
+      },
+      {
+        "name": "SCRIPT::_SET_SCRIPT_THREAD_PRIORITY",
+        "hash": "0x8CABC09D884F1D98",
+        "stub_rva": "0x04BDB690",
+        "impl_rva": "0x01907520",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 i32 threadId",
+          "+0x08 u8 priorityByte"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Calls GtaThread->vtable+0x58 (IsValid) then writes byte [GtaThread + 0x3B3] = priorityByte (0x01907590)."
+      },
+      {
+        "name": "SCRIPT::SET_GLOBAL_BLOCK_CAN_BE_ACCESSED",
+        "hash": "0x052867662CC3A791",
+        "stub_rva": "0x03C153F0",
+        "impl_rva": "0x059A0E20",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 blockBitmask"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "ORs blockBitmask into global bitmask dword [.data:0x07BD1C98] (0x01C9D4C0) and notifies listener [.data:0x0AB7F658] vtable+0x08 when changed."
+      },
+      {
+        "name": "SCRIPT::SET_NO_LOADING_SCREEN",
+        "hash": "0x55FC706AA347CEA9",
+        "stub_rva": "0x04460930",
+        "impl_rva": "0x044821B0",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 BOOL bNoLoadingScreen"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Writes byte [.data:0x09DF78A8] = bNoLoadingScreen."
+      },
+      {
+        "name": "SCRIPT::SHUTDOWN_LOADING_SCREEN",
+        "hash": "0x7779252003E86281",
+        "stub_rva": "0x04462B40",
+        "impl_rva": "0x05A36890",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Tail-jumps to 0x01CD70A0."
+      },
+      {
+        "name": "SCRIPT::_FIND_SCRIPT_HANDLER",
+        "hash": "0xCF43114C7FD28FEB",
+        "stub_rva": "0x044FEBB0",
+        "impl_rva": "0x01456410",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 u32 handlerHash",
+          "+0x08 void* outPtr"
+        ],
+        "return": "i32 handle",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Requires script GC heap [.data:0x0ABCE178] != NULL; calls 0x01456480."
+      },
+      {
+        "name": "SCRIPT::_FIND_SCRIPT_HANDLER_THREAD",
+        "hash": "0x8EF2A9CC2B86553B",
+        "stub_rva": "0x044FEA80",
+        "impl_rva": "0x01232B50",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 handlerHash"
+        ],
+        "return": "i32 threadId (4B)",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Calls 0x05505AE0(&handlerHash) to locate owning thread ID."
+      },
+      {
+        "name": "SCRIPT::_FIND_SCRIPT_HANDLER_THREADS",
+        "hash": "0xDC6C6D4CFDF3DA2C",
+        "stub_rva": "0x044FEA20",
+        "impl_rva": "0x016B7710",
+        "status": "live",
+        "cells": 5,
+        "arg_bytes": 40,
+        "args": [
+          "+0x00 u32 p0",
+          "+0x08 u32 p1",
+          "+0x10..+0x1F scrGuid_or_Vec3 p2",
+          "+0x20 u64* outArray"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Tail-calls 0x016B7720."
+      },
+      {
+        "name": "SCRIPT::GET_EVENT_DATA",
+        "hash": "0xB43C52820BB931FC",
+        "stub_rva": "0x029CC370",
+        "impl_rva": "0x009D4270",
+        "status": "live",
+        "cells": 4,
+        "arg_bytes": 32,
+        "args": [
+          "+0x00 i32 eventGroup",
+          "+0x08 i32 eventIndex",
+          "+0x10 void* outStructPtr",
+          "+0x18 i32 outStructSizeQwords"
+        ],
+        "return": "i32 result",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Reads active GtaThread's embedded event queue at [activeGtaThread + 0x4B8] via 0x009D42C0."
+      },
+      {
+        "name": "SCRIPT::_GET_SCRIPT_TYPE_FROM_ID",
+        "hash": "0x030D885829952274",
+        "stub_rva": "0x03DDF0F0",
+        "impl_rva": "0x03DDFC50",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u64 typeId"
+        ],
+        "return": "u64 typeDescriptorPtr",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Probes per-thread type cache [GtaThread+0x248]/[+0x250] (16B entries), falling back to 0x00C275F0([GtaThread+0x270], typeId)."
+      },
+      {
+        "name": "BUILTIN::START_NEW_SCRIPT_WITH_NAME_HASH",
+        "hash": "0x5ACCC56D14E3983C",
+        "stub_rva": "0x03DDF420",
+        "impl_rva": "0x03DDF4F0",
+        "status": "live",
+        "cells": 3,
+        "arg_bytes": 24,
+        "args": [
+          "+0x00 u32 scriptNameHash (JOAAT32)",
+          "+0x08 void* optionalManagedArgsObj (pass 0 for none!)",
+          "+0x10 u32 stackSize"
+        ],
+        "return": "u32 threadId (4B)",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "3 cells (arg1 at +0x08 is a managed RAGE 9 GC struct/object pointer guarded by GC write-barrier .data:0x0ABCE178/.data:0x0ABCE1E8/.data:0x0ABCE1F8; pass 0 for no args!). Dispatches via function pointer [.data:0x06C32278].",
+        "warning": "managed_arg_object_at_0x08"
+      },
+      {
+        "name": "BUILTIN::_START_NEW_SCRIPT_WITH_DELEGATE",
+        "hash": "0x5B66B36A0DF963D0",
+        "stub_rva": "0x03DDF3C0",
+        "impl_rva": "0x02098C60",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 void* managedDelegateObj (GC-guarded)",
+          "+0x08 void* optionalManagedArg"
+        ],
+        "return": "u32 threadId (4B)",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Reads current script hash directly via gs:[0x58]->[0]+0x1478->[+0x08]->[+0x2B8] (0x02098CDC..0x02098CF6) and spawns delegate thread via [.data:0x06C32278].",
+        "warning": "managed_gc_objects"
+      },
+      {
+        "name": "BUILTIN::SET_THIS_THREAD_PRIORITY",
+        "hash": "0x0D120D5EBD49A211",
+        "stub_rva": "0x03DDF2C0",
+        "impl_rva": "0x01564B30",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 i32 priority"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Writes dword [activeGtaThread + 0x34C] = priority and sets dirty-sort flag byte [.data:0x098C1851] = 1 (0x01564B60)."
+      },
+      {
+        "name": "BUILTIN::_SET_THIS_SCRIPT_STATE_CALLBACK",
+        "hash": "0xE45695FB6E92CCDA",
+        "stub_rva": "0x03DDF210",
+        "impl_rva": "0x03DDF920",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 void* managedCallbackObj (GC-guarded)"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Updates GC handle slot dword [activeGtaThread + 0x2B4] using per-arena lock [.data:0x0ABC3B80 + tls[0x1458]*8 + 0xB8] + 0x88 and tls[0x1470].",
+        "warning": "managed_gc_object"
+      },
+      {
+        "name": "BUILTIN::_GET_TYPE_HANDLE",
+        "hash": "0xED16F67F17EC96DA",
+        "stub_rva": "0x03DDF140",
+        "impl_rva": "0x03DDFC30",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 void* managedObjectPtr (GC-guarded)"
+        ],
+        "return": "u64 typeHandle",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Reads tagged header [obj+0x10] (if low2bits==1 uses sentinel .data:0x0ABC4750, else obj&~7) and returns [+0x10].",
+        "warning": "managed_gc_object"
+      },
+      {
+        "name": "SYSTEM::SETTIMERA",
+        "hash": "0x0DBE8AFEE93E1FA1",
+        "stub_rva": "0x03DDF310",
+        "impl_rva": "0x03DDF610",
+        "status": "misnamed_upstream",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 void* managedObjectOrCallbackPtr (GC-guarded \u2014 NOT int timer!)"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "CRITICAL UPSTREAM MISNAMING: NOT SETTIMERA! Structurally identical to BUILTIN::_SET_THIS_SCRIPT_STATE_CALLBACK, updating GC handle slot dword [activeGtaThread + 0x2B0] with full GC write-barrier (.data:0x0ABCE178) and arena lock (.data:0x0ABC3B80). Passing an integer crashes or corrupts GC state!",
+        "warning": "misnamed_upstream_crash_trap"
+      },
+      {
+        "name": "SCRIPT::BG_GET_SCRIPT_ID_FROM_NAME_HASH",
+        "hash": "0xFBC5DA887D632DD1",
+        "stub_rva": "0x04BF24A0",
+        "impl_rva": "0x04C0E6E0",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 bgScriptNameHash (JOAAT32)"
+        ],
+        "return": "i32 bgScriptId",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Tail-calls 0x02F5AAC0(g_bgScriptMgr [.data:0x0AAE3B18], hash)."
+      },
+      {
+        "name": "SCRIPT::BG_IS_EXITFLAG_SET",
+        "hash": "0x39CE54E0DDC713C1",
+        "stub_rva": "0x04BF2500",
+        "impl_rva": "0x04C0E6B0",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Returns dword [activeGtaThread + 0x3A8] == 1."
+      },
+      {
+        "name": "SCRIPT::BG_START_CONTEXT_HASH",
+        "hash": "0xB233F62AD14982A9",
+        "stub_rva": "0x04BF25D0",
+        "impl_rva": "0x04C0E660",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 contextHash (JOAAT32)"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Tail-calls 0x02F59860(g_bgScriptMgr [.data:0x0AAE3B18], contextHash)."
+      },
+      {
+        "name": "SCRIPT::BG_END_CONTEXT_HASH",
+        "hash": "0xBE7D321792EBCE8B",
+        "stub_rva": "0x04BF23F0",
+        "impl_rva": "0x04C0E740",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 contextHash (JOAAT32)"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Tail-calls 0x02F5AA30(g_bgScriptMgr [.data:0x0AAE3B18], contextHash)."
+      }
+    ]
+  },
+  "cutscenes_audio_telemetry": {
+    "summary": {
+      "cutscene_verdict": "Classic GTA V CUTSCENE:: namespace is 100% removed and replaced by RAGE 9 ANIMSCENE:: (9 natives) backed by g_animSceneMgr (.data:0x0A9ECAC8), g_animSceneScriptBridge (.data:0x0A9ECAE0), and g_activeCutsceneId (.data:0x08002EDC).",
+      "audio_verdict": "Audio globals are split cleanly across g_audioMixMgr (.data:0x0AB5CE10), g_audioRadioMgr (.data:0x0AB5CDF8, +0x1000 override flag), g_scriptedSpeechMgr (.data:0x0AB739C0), and g_audioNorthController (.data:0x0AAEC160 + 0x210 + slot*0x1D0). AUDIO::SET_AMBIENT_ZONE_STATE takes u32 JOAAT32 hash (NOT string). AUDIO::_IS_AUDIO_MIX_SCENE_ACTIVE is MISNAMED UPSTREAM and actually queries g_bgScriptMgr (.data:0x0AAE3B18).",
+      "telemetry_verdict": "MISC::_TELEMETRY_* natives are LIVE in retail 1.0.2.1 (not stripped/no-op'd), maintaining CTelemetryMgr (.data:0x09E24D98), custom event builder pool (.data:0x098C0E68 / 0x098C0E70 / 0x098B2C50), and bitflag words (.data:0x076CFB50 & 0x076CFB5C)."
+    },
+    "engine_globals": {
+      "cutscene_animscene": {
+        "g_animSceneMgr_ptr_va": "0x14A9ECAC8 (+0x0C activeCount, +0x28 maxCapacity)",
+        "g_animSceneScriptBridge_ptr_va": "0x14A9ECAE0 (checked by 0x01D7B380)",
+        "g_activeCutsceneId_va": "0x148002EDC (read by 0x04DA3590 inside ANIMSCENE::_IS_CUTSCENE_PLAYING)"
+      },
+      "audio": {
+        "g_audioMixMgr_ptr_va": "0x14AB5CE10 (used by _START_AUDIO_SCENE_BY_HASH / _STOP_AUDIO_SCENE_BY_HASH)",
+        "g_audioRadioMgr_ptr_va": "0x14AB5CDF8 (+0x1000 u8 m_bScriptedCarRadioOverrideActive)",
+        "g_scriptedSpeechMgr_ptr_va": "0x14AB739C0 (used by _IS_ANY_SCRIPTED_CONVERSATION_*)",
+        "g_audioNorthController_va": "0x14AAEC160 (+0x210 + slot*0x1D0; used by SET_AMBIENT_ZONE_STATE, _SET_SCRIPT_AUDIO_MODE, _SET_AMBIENT_POLICE_REPORTS_DISABLED)"
+      },
+      "telemetry": {
+        "g_telemetryMgr_ptr_va": "0x149E24D98 (+0x128 CTelemetryContext; +0x170 u32 m_gameMode; +0x1C0 u32 m_scriptFlags; +0x1C8 u32 m_chapterHash)",
+        "g_telemetryNextEventHandle_va": "0x1498C0E68 (monotonic u32 counter)",
+        "g_telemetryEventMutex_va": "0x1498C0E70",
+        "g_telemetryEventPoolMeta_va": "0x1498B2C50 / 0x1498B2C54",
+        "g_telemetryFlagsA_va": "0x1476CFB50 (ORed with 0x8, 0x400, 0x1000 by 0x0263A050)",
+        "g_telemetryFlagsB_va": "0x1476CFB5C (ORed with 0x1, 0x2, 0x4, 0x8, 0x10 by 0x0263A070)"
+      }
+    },
+    "natives": [
+      {
+        "name": "ANIMSCENE::_IS_CUTSCENE_PLAYING",
+        "hash": "0x5729033625EDA6F2",
+        "stub_rva": "0x04BF56C0",
+        "impl_rva": "0x01D7B350",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Checks g_animSceneScriptBridge (.data:0x0A9ECAE0 via 0x01D7B380), reads g_activeCutsceneId (.data:0x08002EDC via 0x04DA3590), resolves via 0x000050A0, and tests non-zero at 0x04DA3560."
+      },
+      {
+        "name": "ANIMSCENE::CREATE_ANIM_SCENE",
+        "hash": "0x6E60C14FB1196778",
+        "stub_rva": "0x04BF3120",
+        "impl_rva": "0x04C0D080",
+        "status": "live",
+        "cells": 5,
+        "arg_bytes": 40,
+        "args": [
+          "+0x00 u32 animSceneHash (JOAAT32)",
+          "+0x08 u64 p1 (flags/playbackList)",
+          "+0x10 u32 p2",
+          "+0x18 BOOL bHoldLastFrame",
+          "+0x20 BOOL bLooped"
+        ],
+        "return": "u64 managedAnimSceneHandle (8B)",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Replaces GTA V CUTSCENE::REQUEST_CUTSCENE/START_CUTSCENE. Returns 8B managed handle (0x04C0D090)."
+      },
+      {
+        "name": "ANIMSCENE::_CAN_CREATE_ANIM_SCENE",
+        "hash": "0xEE566962A01B2640",
+        "stub_rva": "0x04BF2660",
+        "impl_rva": "0x04C0E630",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 animSceneHash (JOAAT32)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Checks [g_animSceneMgr+0x0C] < [g_animSceneMgr+0x28] (.data:0x0A9ECAC8) and tail-jumps to 0x031473E0."
+      },
+      {
+        "name": "ANIMSCENE::IS_ENTITY_PLAYING_ANIM_SCENE",
+        "hash": "0x44F20B4EC549384F",
+        "stub_rva": "0x03C0E450",
+        "impl_rva": "0x0162C1A0",
+        "status": "live",
+        "cells": 5,
+        "arg_bytes": 40,
+        "args": [
+          "+0x00..+0x0F Entity_16B entity",
+          "+0x10 u32 p1",
+          "+0x18..+0x27 scrGuid_or_Vec3 p2"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Resolves CPhysical via 0x00350170 and queries 0x0162C200."
+      },
+      {
+        "name": "ANIMSCENE::TAKE_OWNERSHIP_OF_ANIM_SCENE",
+        "hash": "0x873F10C9063A3585",
+        "stub_rva": "0x04BF9C50",
+        "impl_rva": "0x04BFD420",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 animSceneId"
+        ],
+        "return": "u64 managedAnimSceneObj (GC-guarded)",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Checks 0x01D7B380, resolves scene via 0x03158DB0, takes ownership (0x03164640), wraps into GC object via 0x04BFD530."
+      },
+      {
+        "name": "ANIMSCENE::_FIND_SCENE_FOR_ENTITY",
+        "hash": "0x9537FF710F2109A1",
+        "stub_rva": "0x04BF3A70",
+        "impl_rva": "0x04C0BB50",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00..+0x0F Entity_16B entity"
+        ],
+        "return": "u64 managedAnimSceneObj (GC-guarded; 0 if none)",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Finds owning scene ID via 0x03162EB0 and wraps into GC object via 0x04BFD530."
+      },
+      {
+        "name": "ANIMSCENE::_IS_ANIM_SCENE_REGISTERED",
+        "hash": "0x900CAA52D9109732",
+        "stub_rva": "0x04BF52F0",
+        "impl_rva": "0x04C07980",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 animSceneNameHash (JOAAT32)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Checks 0x01D7B380 and tail-calls 0x03158F80."
+      },
+      {
+        "name": "ANIMSCENE::_REGISTER_ANIM_SCENE_BY_NAME",
+        "hash": "0x5856A33AB305C4EB",
+        "stub_rva": "0x04BF79F0",
+        "impl_rva": "0x04C04AD0",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 u32 animSceneNameHash (JOAAT32)",
+          "+0x08 void* managedNameScrString (GC-guarded!)"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "GC write-barrier on cell +0x08 (.data:0x0ABCE178), extracts string header via [obj+0x10] -> 0x00198500, registers via 0x03158970.",
+        "warning": "managed_gc_string_trap"
+      },
+      {
+        "name": "ANIMSCENE::_SET_BREAKOUT_ARCHETYPE",
+        "hash": "0x9AA2150E664D5D1C",
+        "stub_rva": "0x04BD5D90",
+        "impl_rva": "0x04BE3900",
+        "status": "live",
+        "cells": 3,
+        "arg_bytes": 24,
+        "args": [
+          "+0x00..+0x0F Ped_16B ped",
+          "+0x10 u32 archetypeHash (JOAAT32)"
+        ],
+        "return": "i32 result",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Resolves CPed (entity+0x30==3) -> ECS component 0x04F12500 -> 0x00E408B0 -> 0x016D5290."
+      },
+      {
+        "name": "AUDIO::SET_AMBIENT_ZONE_STATE",
+        "hash": "0xAFF7A1B9425F81A6",
+        "stub_rva": "0x04BF83D0",
+        "impl_rva": "0x04C03FF0",
+        "status": "live",
+        "cells": 3,
+        "arg_bytes": 24,
+        "args": [
+          "+0x00 u32 ambientZoneHash (JOAAT32 \u2014 NOT string!)",
+          "+0x08 BOOL bEnabled",
+          "+0x10 BOOL bForceUpdate"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Takes u32 JOAAT32 ambientZoneHash (NOT string!). Operates on g_audioNorthController (.data:0x0AAEC160 + 0x210 + slot*0x1D0) via 0x04861E40.",
+        "warning": "hash_not_string"
+      },
+      {
+        "name": "AUDIO::_START_AUDIO_SCENE_BY_HASH",
+        "hash": "0x3A047146DD236909",
+        "stub_rva": "0x04BFABE0",
+        "impl_rva": "0x04BFACD0",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 u32 sceneHash (JOAAT32)",
+          "+0x08 BOOL bFlag"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Calls 0x015819B0(g_audioMixMgr [.data:0x0AB5CE10], sceneHash, bFlag, 0)."
+      },
+      {
+        "name": "AUDIO::_STOP_AUDIO_SCENE_BY_HASH",
+        "hash": "0xB73045758BE4BD10",
+        "stub_rva": "0x04BFAB90",
+        "impl_rva": "0x04BFACF0",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 sceneHash (JOAAT32)"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Calls 0x0314DB20(g_audioMixMgr [.data:0x0AB5CE10], sceneHash)."
+      },
+      {
+        "name": "AUDIO::_IS_AUDIO_MIX_SCENE_ACTIVE",
+        "hash": "0xBF3948AADF480964",
+        "stub_rva": "0x04BF5600",
+        "impl_rva": "0x04C078A0",
+        "status": "misnamed_upstream",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 contextHash (JOAAT32)"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "MISNAMED UPSTREAM: Calls 0x02F5AB40 on g_bgScriptMgr (.data:0x0AAE3B18 \u2014 identical singleton to SCRIPT::BG_*), scanning [mgr+0x38 + i*8]->+0x18 == contextHash across [mgr+0x138] active BG script contexts! Effectively SCRIPT::BG_IS_CONTEXT_HASH_ACTIVE.",
+        "warning": "misnamed_upstream"
+      },
+      {
+        "name": "AUDIO::_SET_SCRIPT_AUDIO_MODE",
+        "hash": "0x9AAB62BB8D2F5ADE",
+        "stub_rva": "0x04BF9330",
+        "impl_rva": "0x04C02CF0",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 modeHash"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Resolves audio slot in g_audioNorthController (.data:0x0AAEC160) via 0x01977150/0x01977120 and calls 0x04865370 -> 0x0246CAA0."
+      },
+      {
+        "name": "AUDIO::_IS_ANY_SCRIPTED_CONVERSATION_ONGOING",
+        "hash": "0xF9B42C6F01A39E88",
+        "stub_rva": "0x04BF53A0",
+        "impl_rva": "0x04C07940",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 BOOL bCurrentThreadOnly"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Queries g_scriptedSpeechMgr (.data:0x0AB739C0) via 0x02AA6C70, passing active scrThreadId when arg0!=0."
+      },
+      {
+        "name": "AUDIO::_IS_ANY_SCRIPTED_CONVERSATION_PLAYING",
+        "hash": "0x6BB86CE0A5ECA795",
+        "stub_rva": "0x04BF5460",
+        "impl_rva": "0x04C078E0",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 BOOL bCurrentThreadOnly"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Queries g_scriptedSpeechMgr (.data:0x0AB739C0) via 0x02AA6D00, passing active scrThreadId when arg0!=0."
+      },
+      {
+        "name": "AUDIO::_QUEUE_LAW_REPORT_VEHICLE_ON_STREET",
+        "hash": "0x45C3A922203A309E",
+        "stub_rva": "0x04BF78C0",
+        "impl_rva": "0x04C04F30",
+        "status": "live",
+        "cells": 5,
+        "arg_bytes": 40,
+        "args": [
+          "+0x00..+0x0F Vehicle_16B vehicle",
+          "+0x10..+0x1F Ped_16B suspectPed",
+          "+0x20 u32 crimeOrReportHash"
+        ],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Resolves CPed (0x0526E340) + CVehicle (0x00D35050), builds vehicle dispatch description (0x0037E810) and queues street police scanner report."
+      },
+      {
+        "name": "AUDIO::_SET_AMBIENT_POLICE_REPORTS_DISABLED",
+        "hash": "0x1AED1E50F066E3A8",
+        "stub_rva": "0x04BF8310",
+        "impl_rva": "0x04C04130",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Resolves audio slot in g_audioNorthController (.data:0x0AAEC160) and calls 0x04865380."
+      },
+      {
+        "name": "AUDIO::_IS_SCRIPTED_CAR_RADIO_OVERRIDE_ACTIVE",
+        "hash": "0x621221D12B11A7C3",
+        "stub_rva": "0x04BF6800",
+        "impl_rva": "0x04C06450",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "BOOL",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Reads byte [[.data:0x0AB5CDF8] + 0x1000] (g_audioRadioMgr->m_bScriptedCarRadioOverrideActive) at 0x0451E3C0."
+      },
+      {
+        "name": "MISC::_TELEMETRY_EVENT_CREATE",
+        "hash": "0x4B199C58F61C802A",
+        "stub_rva": "0x044CAB40",
+        "impl_rva": "0x01AABA70",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 eventTypeHash (JOAAT32)"
+        ],
+        "return": "u32 eventHandle (4B)",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "LIVE IN RETAIL 1.0.2.1! Acquires mutex .data:0x098C0E70, increments monotonic handle counter .data:0x098C0E68, allocates custom telemetry event in pool (.data:0x098B2C50 / 0x098B2C54)."
+      },
+      {
+        "name": "MISC::_TELEMETRY_EVENT_SEND",
+        "hash": "0x629D2BBBEED19861",
+        "stub_rva": "0x044CABF0",
+        "impl_rva": "0x05B83CC0",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 u32 eventHandle",
+          "+0x08 BOOL bKeepAlive"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Finalizes/enqueues event via 0x01D96570 + 0x01D965D0, auto-deleting via 0x05B83D10 when bKeepAlive==0."
+      },
+      {
+        "name": "MISC::_TELEMETRY_EVENT_DELETE",
+        "hash": "0x92F2DD116F2B61B8",
+        "stub_rva": "0x044CABA0",
+        "impl_rva": "0x0194CF40",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 eventHandle"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Destroys telemetry event handle via 0x0194CF50."
+      },
+      {
+        "name": "MISC::_TELEMETRY_SET_GAME_MODE",
+        "hash": "0x823DB679CC044A99",
+        "stub_rva": "0x044CAF20",
+        "impl_rva": "0x0591B8D0",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 gameModeHash"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Writes dword [g_telemetryMgr + 0x170] (context+0x48 at .data:0x09E24D98) via 0x01C2F310 -> 0x0263C9F0."
+      },
+      {
+        "name": "MISC::_TELEMETRY_SET_CHAPTER",
+        "hash": "0xB925DED879B99E58",
+        "stub_rva": "0x044CAED0",
+        "impl_rva": "0x044D4740",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 chapterHash"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Writes dword [g_telemetryMgr + 0x1C8] (context+0xA0 at .data:0x09E24D98) via 0x05A4CFC0 -> 0x01CEDAF0."
+      },
+      {
+        "name": "MISC::_TELEMETRY_CHAPTER_COMPLETE",
+        "hash": "0x5CA901F4BD03036E",
+        "stub_rva": "0x044CAA50",
+        "impl_rva": "0x044D4890",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 chapterHash"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Tail-calls 0x02632F70(chapterHash)."
+      },
+      {
+        "name": "MISC::_TELEMETRY_CONTEXT_GET_SCRIPT_FLAGS",
+        "hash": "0x2538D1A96F333EA8",
+        "stub_rva": "0x044CAAA0",
+        "impl_rva": "0x014EAB50",
+        "status": "live",
+        "cells": 0,
+        "arg_bytes": 0,
+        "args": [],
+        "return": "i32 scriptFlags",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Reads dword [g_telemetryMgr + 0x1C0] (.data:0x09E24D98) at 0x014EAB6C."
+      },
+      {
+        "name": "MISC::_TELEMETRY_SET_SCRIPT_FLAGS",
+        "hash": "0xF307B174AC56920D",
+        "stub_rva": "0x044CAF70",
+        "impl_rva": "0x01564B80",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 u32 scriptFlags"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Writes dword [g_telemetryMgr + 0x1C0] (context+0x98 at .data:0x09E24D98) via 0x01564B90 -> 0x01564BB0."
+      },
+      {
+        "name": "MISC::_TELEMETRY_FLAG_SET",
+        "hash": "0xD6AF14D882D375C4",
+        "stub_rva": "0x044CADE0",
+        "impl_rva": "0x044D4780",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 u32 flagIdHash (switch over 9 hardcoded hashes)",
+          "+0x08 BOOL bSet"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Dispatches 9 hardcoded flag hashes to OR bits into .data:0x076CFB50 (0x0263A050: bits 0x8, 0x400, 0x1000), .data:0x076CFB5C (0x0263A070: bits 0x1, 0x2, 0x4, 0x8, 0x10), or 0x0263A060."
+      },
+      {
+        "name": "MISC::_TELEMETRY_FAST_TRAVEL",
+        "hash": "0x316D9E331851B805",
+        "stub_rva": "0x044CAD90",
+        "impl_rva": "0x044D4850",
+        "status": "live",
+        "cells": 2,
+        "arg_bytes": 16,
+        "args": [
+          "+0x00 UNUSED (SKIPPED cell!)",
+          "+0x08 u32 fastTravelDestHash"
+        ],
+        "return": "void",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "SKIPPED CELL +0x00: Stub reads only dword [args + 8] and forwards to 0x01BAF210(0, 0, hash, 0, 0).",
+        "warning": "skipped_cell_0x00"
+      },
+      {
+        "name": "MISC::_TELEMETRY_CREATE_UNIQUE_ID",
+        "hash": "0x7BF16C28C4E2235D",
+        "stub_rva": "0x044CAAF0",
+        "impl_rva": "0x01993FD0",
+        "status": "live",
+        "cells": 1,
+        "arg_bytes": 8,
+        "args": [
+          "+0x00 i32 threadId (0 = none)"
+        ],
+        "return": "u64 uniqueId",
+        "unit": "\u2014",
+        "vector_abi": "none",
+        "notes": "Resolves GtaThread* (0x04F61F30), invokes GtaThread->vtable+0x30 when alive (state!=7), and tail-calls 0x01994040."
+      }
+    ]
+  }
+}

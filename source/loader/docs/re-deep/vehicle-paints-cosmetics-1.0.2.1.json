@@ -1,0 +1,501 @@
+{
+  "schema": "vise.re_deep.vehicle_paints_cosmetics.v1",
+  "build": "1.0.2.1",
+  "platform": "xbox-series-scarlett",
+  "binary": "game_scarlett_master.exe",
+  "image_base": "0x140000000",
+  "size_of_image": "0x0B06D000",
+  "coff_timestamp": "0x6AF783D4",
+  "license": "MIT",
+  "summary": {
+    "vehicle_natives_total": 699,
+    "cosmetic_natives_audited": 86,
+    "classic_gtav_cosmetic_natives_removed": 58,
+    "critical_anomalies_found": 7,
+    "paint_catalog_xrefs": 23,
+    "mod_component_traits_discovered": 126,
+    "light_group_hashes_extracted": 21,
+    "par_enum_tables_extracted": 6
+  },
+  "critical_findings": [
+    {
+      "id": "GET_VEHICLE_ENVEFF_SCALE_IS_ENGINE_RPM",
+      "native": "VEHICLE::GET_VEHICLE_ENVEFF_SCALE",
+      "hash": "0xC69FD0AC27EBDCDC",
+      "stub_rva": "0x04A86640",
+      "impl_rva": "0x04AABE50",
+      "severity": "breaking_misname",
+      "proof": "Resolves CVehicleECS_C12 (0x050572A0 powertrain), invokes 0x0506CCF0 averaging lambda 0x02E237D0 (float[engine+0x34] * 9.5492965855f = 60/(2*pi), rad/s to RPM) across C12+0xEC engine entries (stride 0x120 at C12+0xF0); returns -1.0f on failure. Does NOT read rust/enveff."
+    },
+    {
+      "id": "SET_VEHICLE_ALL_LIGHTS_ON_IS_HAZARDS",
+      "native": "VEHICLE::_SET_VEHICLE_ALL_LIGHTS_ON",
+      "hash": "0x330984446DA4D737",
+      "stub_rva": "0x04A91C00",
+      "impl_rva": "0x05BB29F0",
+      "core_rva": "0x05BB2A30",
+      "severity": "breaking_behavior",
+      "proof": "0x05BB2A30 calls SetLightGroupState (0x0006BE10) exclusively on light-group hashes 0xE91D4563 (.rdata:0x06700B84) and 0xF9C8D7FC (.rdata:0x066CEA30) -- the exact left and right indicator hashes used by SET_VEHICLE_INDICATOR_LIGHTS (0x04A9D340). It toggles hazard lights, not headlights/interior/all lights."
+    },
+    {
+      "id": "GET_VEHICLE_WINDOW_TINT_IS_BOOLEAN_PRESENCE",
+      "native": "VEHICLE::_GET_VEHICLE_WINDOW_TINT",
+      "hash": "0x7B4F18B61EF608EC",
+      "stub_rva": "0x04A87500",
+      "impl_rva": "0x04AAA4C0",
+      "severity": "breaking_behavior",
+      "proof": "0x04AAA4C0 builds filter 0x032EA310 (traitId=0x86, typeHash=0xF67067EF) and calls 0x00758FC0 against CVehicleModComponent (GlobalECS_G40). Returns 1 if any window-tint mod trait is present, else -1. Does NOT return GTA V 0..6 tint index."
+    },
+    {
+      "id": "IS_VEHICLE_WHEEL_DESTROYED_TAKES_OUT_PTR",
+      "native": "VEHICLE::IS_VEHICLE_WHEEL_DESTROYED",
+      "hash": "0xD1B461FC37233075",
+      "stub_rva": "0x04A8AB60",
+      "impl_rva": "0x011CF470",
+      "core_rva": "0x011CF4C0",
+      "severity": "crash_trap",
+      "proof": "+0x10 is i32* outReason (unconditionally written via mov dword ptr [rsi], 0 at 0x011CF4B0 and 0x011CF4F8), NOT a wheel index! Passing 0 dereferences NULL and crashes. Checks GlobalECS_G3F (+0xF74/+0xF7C) and CVehicleECS_C27 (+0x2C4)."
+    },
+    {
+      "id": "SET_TYRE_PRESET_MODEL_RESTRICTED",
+      "native": "VEHICLE::_SET_TYRE_PRESET",
+      "hash": "0x26C8AB6462ED073B",
+      "stub_rva": "0x04A91850",
+      "impl_rva": "0x04A9F860",
+      "core_rva": "0x03D6D9B0",
+      "severity": "breaking_behavior",
+      "proof": "0x04A9F860 compares CVehicleModelInfo+0x60 (MM3-64) against 0x0088A1133A093AAD, 0xEFB66E4C27A507ED (.rdata:0x066CEA10 LUT) and 0xFDA9BEA1D416F987 (.rdata:0x066CEA20 LUT). No-op for all other models unless presetIdx == -1 (clears C32+0x154 = 0)."
+    },
+    {
+      "id": "SET_VEHICLE_SPECIAL_LIGHTS_IS_SIREN_MODE_4",
+      "native": "VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS",
+      "hash": "0x1B9107B9A2DDFF65",
+      "stub_rva": "0x04A94780",
+      "impl_rva": "0x05A26520",
+      "core_rva": "0x01CD18D0",
+      "severity": "clarification",
+      "proof": "0x01CD18D0 -> 0x019B8030 -> 0x019B8100 (same core as _SET_EMERGENCY_VEHICLE_SIREN_STATE) with dl=4, r8d=toggle, r9b=1. Controls emergency/special siren light mode, not neon/underbody lights."
+    },
+    {
+      "id": "GET_PURCHASABLE_PAINT_RGB_TAKES_MOD_ITEM_HASH",
+      "native": "VEHICLE::_GET_PURCHASABLE_PAINT_RGB",
+      "hash": "0xCC9674C536710C5C",
+      "stub_rva": "0x04A858D0",
+      "impl_rva": "0x04AADA80",
+      "severity": "abi_clarification",
+      "proof": "0x04AADA80 first looks up arg0 in g_ModItemCatalog (0x0AB83EB8), extracts trait 0x03 (0xC679DB7E via 0x016207C0 -> 0x04E682E0), reads paintHash via 0x01620840 (primary, +0x14) or 0x032E9D70 (secondary, +0x18), THEN looks up paintHash in g_PaintCatalog (0x0A922F70) and unpacks *(u32*)(paintMeta+0x14) into *r, *g, *b."
+    }
+  ],
+  "catalogs_and_globals": [
+    {"rva": "0x0AB83EC0", "name": "g_ItemDatabaseBase", "type": "uintptr_t", "role": "Base added to every non-zero u32 offset in CItemCatalogIndex arrays"},
+    {"rva": "0x0AB83EB8", "name": "g_ModItemCatalog", "type": "CItemCatalogIndex*", "key": "u32 modItemHash (+0x20)", "role": "All shop/mod items (paints, liveries, wheels, window tints, plates, spoilers, nitrous)"},
+    {"rva": "0x0A922F20", "name": "g_ModKitCatalog", "type": "CItemCatalogIndex*", "key": "u32 modKitHash (+0x20)", "role": "Per-vehicle mod kits keyed by CVehicleModComponent+0x2E0 (groups at +0x4C/+0x50)"},
+    {"rva": "0x0A922F18", "name": "g_VehiclePresetCatalog", "type": "CItemCatalogIndex*", "key": "u32 presetHash (+0x20)", "role": "Vehicle cosmetic/build presets applied by _APPLY_VEHICLE_PRESET_BY_HASH (0x03815BE0)"},
+    {"rva": "0x0A922F28", "name": "g_ModItemChassisCatalog", "type": "CItemCatalogIndex*", "key": "u32 modItemHash (+0x20)", "role": "Chassis/record metadata used by _IS_MOD_ITEM_FOR_CHASSIS_SLOT & _IS_VEHICLE_RECORD_ITEM_FOR_KEY"},
+    {"rva": "0x0A922F30", "name": "g_ModelMetadataCatalog", "type": "CItemCatalogIndex*", "key": "u64 modelHash (+0x20)", "role": "Vehicle/ped model metadata keyed by 64-bit MurmurHash3"},
+    {"rva": "0x0A922F38", "name": "g_ManufacturerCatalog", "type": "CItemCatalogIndex*", "key": "u32 makeHash (+0x20)", "role": "Vehicle manufacturer text/logo metadata"},
+    {"rva": "0x0A922F48", "name": "g_ModelSlotCatalog", "type": "CItemCatalogIndex*", "key": "u32 key (+0x20)", "role": "Model slot items queried by _GET_VEHICLE_MODEL_SLOT_ITEMS"},
+    {"rva": "0x0A922F70", "name": "g_PaintCatalog", "type": "CItemCatalogIndex*", "key": "u32 paintHash (+0x20)", "catalog_type_hash": "0x1CD5DECE", "entry_size": "0x98", "entry_vtable": "0x063E25D0", "fallback_hash": "0x9872324C", "fallback_name": "red", "role": "Master vehicle paint color catalog (23 binary xrefs)"},
+    {"rva": "0x093F35B8", "name": "g_ModSlotCatalog", "type": "CItemCatalogIndex*", "key": "u32 slotHash (+0x20)", "role": "Maps slotHash to bit index 0..0x41F in CVehicleModComponent+0x3D0"},
+    {"rva": "0x0908F828", "name": "g_LicensePlateFormatCatalog", "type": "CItemCatalogIndex*", "key": "u32 formatHash (+0x20)", "role": "License plate random generation format patterns (max 8 chars, used in 0x014F3C90)"},
+    {"rva": "0x08FE1148", "name": "g_VehicleShaderCatalog_Layer2", "type": "CItemCatalogIndex*", "key": "u16 index (shader+0x200)", "role": "Secondary paint/pearlescent layer catalog indexed in 0x037766A0"},
+    {"rva": "0x08FE1150", "name": "g_VehicleShaderCatalog_Layer3", "type": "CItemCatalogIndex*", "key": "u16 index (shader+0x400)", "role": "Clearcoat/finish layer catalog indexed in 0x037766A0"},
+    {"rva": "0x08FE1158", "name": "g_VehicleShaderCatalog_Coat", "type": "CItemCatalogIndex*", "key": "u32 hash (+0x20)", "role": "Coat/material catalog resolved in 0x032E5F40"},
+    {"rva": "0x08FE1180", "name": "g_VehicleShaderCatalog_Layer4", "type": "CItemCatalogIndex*", "key": "u16 index (shader+0x600)", "role": "Material layer catalog indexed in 0x037766A0"},
+    {"rva": "0x08FE1190", "name": "g_VehicleShaderCatalog_Layer5", "type": "CItemCatalogIndex*", "key": "u16 index (shader+0x800)", "role": "Secondary material/weathering catalog indexed in 0x037766A0"},
+    {"rva": "0x0763B510", "name": "g_LightGroupTable_Cap", "type": "u32", "role": "Swiss-table capacity for lightGroupHash -> bitIndex (0..63), queried by 0x0006BEE0"},
+    {"rva": "0x0763B514", "name": "g_LightGroupTable_Count", "type": "u32", "role": "Number of registered vehicle light-group hashes (written by 0x024E8480)"},
+    {"rva": "0x0763B518", "name": "g_LightGroupTable_Buckets", "type": "void*", "role": "Swiss-table buckets mapping lightGroupHash -> bitIndex"},
+    {"rva": "0x0763B528", "name": "g_LightGroupHashesByBitIdx", "type": "u32*", "role": "Flat reverse array hashes[0..count-1] mapping bitIndex -> lightGroupHash"},
+    {"rva": "0x0AAD44E0", "name": "g_VehicleScriptLock", "type": "void*", "role": "Synchronization lock acquired by all VEHICLE:: stubs (0x00004B40 / 0x04D9DAB0)"}
+  ],
+  "structs": {
+    "CItemCatalogIndex": {
+      "offsets": {
+        "0x10": "u32 capacity",
+        "0x14": "u32 count",
+        "0x18": "u32* offsets (entry = offsets[i] ? (g_ItemDatabaseBase + offsets[i]) : nullptr)",
+        "0x20": "u8 bSorted (1 = binary search eligible)",
+        "0x21": "u8 bDirty (0 = binary search active, 1 = linear scan)"
+      }
+    },
+    "CPaintEntry": {
+      "size": "0x98",
+      "vtable": "0x063E25D0",
+      "ctor_rva": "0x01D8E0E0",
+      "alloc_and_insert_rva": "0x032DABC0",
+      "offsets": {
+        "0x00": "void* vtable (0x063E25D0)",
+        "0x08": "u16 baseIndex (init 0xFFFF in 0x04F153E0)",
+        "0x10": "CPaintMeta* meta",
+        "0x18": "u32 flags (init 0x100; byte +0x19 == 1 indicates valid loaded entry)",
+        "0x20": "u32 paintHash (catalog lookup key, copied from meta+0x08)",
+        "0x2C": "u32 cachedRGBA (read at 0x0377B973, default 0xFF000000)",
+        "0x60": "u64 shaderParam0 (read at 0x037769DD)",
+        "0x68": "u64 shaderTable[layer*3 + sub] (read via 0x055BDCB0)"
+      }
+    },
+    "CPaintMeta": {
+      "offsets": {
+        "0x08": "u32 paintHash",
+        "0x0C": "i32 staticPaletteIndex (if >= 0, 0x035E1E50 indexes .rdata:0x064716D8; if < 0, uses +0x14)",
+        "0x14": "u32 packedRGBA (R = val & 0xFF, G = (val >> 8) & 0xFF, B = (val >> 16) & 0xFF; read by _GET_PURCHASABLE_PAINT_RGB at 0x04AADD5A)"
+      }
+    },
+    "CPlateData": {
+      "getter_rva": "0x0037D880",
+      "getter_note": "Called with *(void**)(CVehicleECS_C16 + 0x08); returns *(shaderInst) + 0x148",
+      "set_text_rva": "0x038A34C0",
+      "set_text_sig": "int CPlateData::SetPlateText(CPlateData* this, const char* asciiText, int startIdx, int maxLen)",
+      "get_text_rva": "0x012941F0",
+      "get_text_tls_buf": "gs:[0x58]->[0] + 0xA2A (8-char decoded ASCII + NUL)",
+      "apply_shader_rva": "0x03D3B2B0",
+      "generate_random_rva": "0x014F3860",
+      "profanity_check_rva": "0x038A3620",
+      "max_chars": 8,
+      "offsets": {
+        "0x80": "u8 glyphIndices[8] (font-encoded glyph IDs, NOT raw ASCII)",
+        "0x88": "CLicensePlateFont* font (meta = *(void**)(font+0x10): +0x54 digitBase, +0x55 letterBase, +0x56 spaceGlyph, +0x57 symbolBase, +0x58 symbolCount)",
+        "0x90": "atString customPlateOverride (cleared by 0x038A34B0 -> 0x0047EB00)"
+      }
+    },
+    "CVehicleModComponent": {
+      "getters": ["CVehicleECS_C1E (0x04E68150)", "GlobalECS_G40 (0x04E681D0)"],
+      "offsets": {
+        "0x260": "CBitset installedTraitBitmask (tested by 0x04E683B0 for traitId e.g. 0x03 paint, 0x48 plateText, 0x49 plate, 0x86 windowTint)",
+        "0x288": "CPendingModList* pendingAddQueue",
+        "0x290": "CPendingModList* pendingRemoveQueue",
+        "0x2E0": "u32 fittedModKitHash (key into g_ModKitCatalog 0x0A922F20)",
+        "0x304": "u32 installedModCount",
+        "0x308": "CModItemInfo** installedMods",
+        "0x324": "u32 activeSlotCount",
+        "0x328": "CActiveSlotEntry* activeSlots (stride 0x0C, +0x00 u32 slotHash)",
+        "0x3D0": "u32[34] occupiedSlotBitset (bits 0..0x41F via g_ModSlotCatalog 0x093F35B8)",
+        "0x46C": "u32 plateBoneCount (used by GET_VEHICLE_PLATE_TYPE 0x04AAA835)",
+        "0x470": "u32* plateBoneHashes (checked via 0x032EB7C0)",
+        "0x4E9": "u8 bInactiveDuringPlayback",
+        "0x508": "char[8] cachedPlateText (8 bytes mirrored from 0x012941F0 at 0x03D458E0)",
+        "0x510": "u8 plateDirtyFlags (bit 0 set at 0x03D45937)"
+      }
+    },
+    "CVehicleECS_C16": {
+      "getter_rva": "0x04EC8C40",
+      "role": "Vehicle Visuals, Dirt, Mud & Plate Shader Bridge",
+      "offsets": {
+        "0x08": "void* taggedShaderOwner (masked & ~0xF in 0x0037D880 and 0x03D3B2B0)",
+        "0x42": "u8 dirtStateFlag",
+        "0xA4": "f32 exteriorDirtLevel ([0.0f..1.0f], GET/SET_VEHICLE_DIRT_LEVEL)",
+        "0xAC": "f32 interiorDirtLevel ([0.0f..1.0f], _GET/_SET_INTERIOR_DIRT_LEVEL)",
+        "0xBC": "f32 mudLevel ([0.0f..1.0f], _GET_MUD_LEVEL / _SET_MUD_LEVEL_FOR_VEHICLE)"
+      }
+    },
+    "CVehicleECS_C1C": {
+      "getter_rva": "0x04E9DBE0",
+      "role": "Vehicle Lights, Headlights, Indicators & Sirens",
+      "offsets": {
+        "0x20": "u64 lightGroupStateBits (indexed 0..63 by 0x04EC39F0 via 0x0006BEE0)",
+        "0x28": "u64 lightGroupFlagBits (indexed 0..63 by 0x010DBDA0 via 0x0006BEE0)",
+        "0x60": "u8 sirenStateByte",
+        "0x61": "u8 lightControlFlags (bit 1 = hasOverriddenLights, bit 3 = headlightsDisabled)",
+        "0x63": "u8 lightOperateFlags (bit 6 = canOperateLights)",
+        "0x6C": "u32 activeLightOverrideCount",
+        "0x70": "void* activeLightOverrides"
+      }
+    },
+    "CVehicleECS_C32": {
+      "getter_rva": "0x0515D910",
+      "role": "Vehicle Wheels & Tyres",
+      "offsets": {
+        "0x10": "u32 wheelFlags (bit 5 = 0x20 tyresCannotBurst/bulletproof, bit 10 = 0x400 wheelsCannotBreak)",
+        "0x94": "i32 wheelCount (_GET_VEHICLE_WHEEL_COUNT)",
+        "0x98": "CWheel** wheels (CWheel+0xBDC bulletproof, +0x1190 damage)",
+        "0x154": "u32 tyrePresetHash (_SET_TYRE_PRESET via 0x03D6D9B0 -> 0x058E5350)"
+      }
+    }
+  },
+  "verified_mod_item_traits": [
+    {"trait_id": 3, "hex": "0x03", "type_hash": "0xC679DB7E", "ctor_rva": "0x016207C0", "role": "Paint component (primary paintHash +0x14 via 0x01620840, secondary +0x18 via 0x032E9D70)"},
+    {"trait_id": 10, "hex": "0x0A", "type_hash": "0x3479040D", "ctor_rva": "0x05292F10", "role": "Plate attachment/bone component (checked by GET_VEHICLE_PLATE_TYPE 0x04AAA821)"},
+    {"trait_id": 72, "hex": "0x48", "type_hash": "0xEE1C7E33", "ctor_rva": "0x05509850", "role": "Custom license plate text mod component (removed by _RESET_VEHICLE_NUMBER_PLATE_TEXT 0x03D4590E)"},
+    {"trait_id": 73, "hex": "0x49", "type_hash": "0xB967E648", "ctor_rva": "0x00CFE9C0", "role": "License plate item component (queried by GET_VEHICLE_PLATE_TYPE 0x04AAA800)"},
+    {"trait_id": 134, "hex": "0x86", "type_hash": "0xF67067EF", "ctor_rva": "0x032EA310", "role": "Window tint component (queried by _GET_VEHICLE_WINDOW_TINT 0x04AAA50E)"}
+  ],
+  "verified_paint_slots": [
+    {"hash": "0xFDB508CB", "name": "PAINT1_COLOUR", "proof": "0x035E16E2 -> 0x03D44F40; 0x01620687 -> 0x04E682E0"},
+    {"hash": "0x96853611", "name": "PAINT2_COLOUR", "proof": "0x01620675 -> 0x04E682E0"},
+    {"hash": "0x5A3D8325", "name": "PAINT3_COLOUR", "proof": "0x01620680 -> 0x04E682E0"},
+    {"hash": "0x32A87BF6", "name": null, "role": "Secondary/accent/pearlescent paint slot paired with PAINT1_COLOUR", "proof": "0x035E17DD -> 0x03D44F40 -> 0x035E1E50"}
+  ],
+  "verified_light_group_hashes": [
+    {"hash": "0xC6A2C4F2", "rdata_rva": "0x06700B88", "role": "Headlights / low beams", "proof": "SET_VEHICLE_LIGHTS (0x058E0240), _SET_HEADLIGHT_STATE_OF_VEHICLE (0x04EC4230), 0x04C86100, 0x04EC17D0"},
+    {"hash": "0xE3A0BAC9", "rdata_rva": "0x06700B8C", "role": "Fullbeam / high beams", "proof": "SET_VEHICLE_FULLBEAM (0x04A9D660), _SET_HEADLIGHT_STATE_OF_VEHICLE (0x04EC4230), 0x04C86100, 0x04EC17D0"},
+    {"hash": "0x3EDD8F5C", "rdata_rva": "0x066CEA34", "role": "Headlight auxiliary / DRL / parking lights", "proof": "SET_VEHICLE_LIGHTS (0x058E0240), _SET_HEADLIGHT_STATE_OF_VEHICLE (0x04EC4230), 0x04EC17D0"},
+    {"hash": "0xBD3F844B", "rdata_rva": "0x06700B78", "role": "Interior cabin light", "proof": "SET_VEHICLE_INTERIORLIGHT (0x04A9D2E0), 0x04C86100"},
+    {"hash": "0x6D5BC0DC", "rdata_rva": "0x06700B7C", "role": "Brake lights", "proof": "SET_VEHICLE_BRAKE_LIGHTS (0x05A17C00), 0x04C86100, 0x04EC17D0"},
+    {"hash": "0xE91D4563", "rdata_rva": "0x06700B84", "role": "Left turn indicator (turnSignal != 0)", "proof": "SET_VEHICLE_INDICATOR_LIGHTS (0x04A9D340), _SET_VEHICLE_ALL_LIGHTS_ON (0x05BB2A30), 0x04C86100, 0x04EC17D0"},
+    {"hash": "0xF9C8D7FC", "rdata_rva": "0x066CEA30", "role": "Right turn indicator (turnSignal == 0)", "proof": "SET_VEHICLE_INDICATOR_LIGHTS (0x04A9D340), _SET_VEHICLE_ALL_LIGHTS_ON (0x05BB2A30), 0x04EC17D0"},
+    {"hash": "0x5D24F2B3", "rdata_rva": "0x066CEA00", "role": "Taxi roof light", "proof": "SET_TAXI_LIGHTS (0x04A9FC50), 0x04EC17D0"},
+    {"hash": "0x45497C0D", "rdata_rva": "0x06700B80", "role": "Vehicle light group (0x04C86100)", "proof": "0x04C86100"},
+    {"hash": "0x82C20DEF", "rdata_rva": "0x06544B94", "role": "Headlight state group A", "proof": "_SET_HEADLIGHT_STATE_OF_VEHICLE (0x04EC4230)"},
+    {"hash": "0x964DEABD", "rdata_rva": "0x06544BA0", "role": "Headlight state group B", "proof": "_SET_HEADLIGHT_STATE_OF_VEHICLE (0x04EC4230)"},
+    {"hash": "0x557DF5F6", "rdata_rva": "0x06544B88", "role": "Vehicle light group", "proof": "0x04EC17D0"},
+    {"hash": "0x6AD8E078", "rdata_rva": "0x06544B90", "role": "Vehicle light group", "proof": "0x04EC17D0"},
+    {"hash": "0xC933E605", "rdata_rva": "0x06544B98", "role": "Vehicle light group", "proof": "0x04EC17D0"},
+    {"hash": "0x9A7EC23C", "rdata_rva": "0x06544B9C", "role": "Vehicle light group", "proof": "0x04EC17D0"},
+    {"hash": "0x7D431096", "rdata_rva": "0x06546290", "role": "Vehicle light group", "proof": "0x04EC17D0"},
+    {"hash": "0x46772250", "rdata_rva": "0x06546294", "role": "Vehicle light group", "proof": "0x04EC17D0"},
+    {"hash": "0x2A4E5201", "rdata_rva": "0x06546298", "role": "Vehicle light group", "proof": "0x04EC17D0"},
+    {"hash": "0xA9C5BA9E", "rdata_rva": "0x0654629C", "role": "Vehicle light group", "proof": "0x04EC17D0"},
+    {"hash": "0xE8752627", "rdata_rva": "0x065462A0", "role": "Vehicle light group", "proof": "0x04EC17D0"},
+    {"hash": "0x3C4FC2DA", "rdata_rva": "0x065462A4", "role": "Vehicle light group", "proof": "0x04EC17D0"}
+  ],
+  "tyre_preset_tables": {
+    "models_group_1": ["0x0088A1133A093AAD", "0xEFB66E4C27A507ED"],
+    "group_1_rdata_rva": "0x066CEA10",
+    "group_1_hashes": ["0xBF1B9506", "0x3576EA88", "0x926A3969", "0x00000000"],
+    "models_group_2": ["0xFDA9BEA1D416F987"],
+    "group_2_rdata_rva": "0x066CEA20",
+    "group_2_hashes": ["0x80619C76", "0x4617DF09", "0x00000000", "0x7499C93F"]
+  },
+  "par_enum_tables": {
+    "eModKitType": {
+      "data_rva": "0x06BB6E68",
+      "rdata_rva": "0x065030A0",
+      "name_hash": "0xE665CA48",
+      "entries": [
+        {"value": 0, "hash": "0x12D1B7A3", "name": "MKT_STANDARD"},
+        {"value": 1, "hash": "0xD716A57D", "name": "MKT_SPORT"},
+        {"value": 2, "hash": "0x8E336D48", "name": "MKT_SUV"},
+        {"value": 3, "hash": "0x8A14EE21", "name": "MKT_SPECIAL"}
+      ]
+    },
+    "eVehicleColorType": {
+      "data_rva": "0x06BB7A40",
+      "rdata_rva": "0x06503A50",
+      "name_hash": "0x92DA87D7",
+      "entries": [
+        {"value": 0, "hash": "0xE43B0848", "name": "VCT_METALLIC"},
+        {"value": 1, "hash": "0xA09F868E", "name": "VCT_CLASSIC"},
+        {"value": 2, "hash": "0x4A7E849C", "name": "VCT_PEARLESCENT"},
+        {"value": 3, "hash": "0xE67405F3", "name": "VCT_MATTE"},
+        {"value": 4, "hash": "0x22DEF261", "name": "VCT_METALS"},
+        {"value": 5, "hash": "0x28D7C1D8", "name": "VCT_CHROME"},
+        {"value": 6, "hash": "0x88F86030", "name": "VCT_NONE"},
+        {"value": 7, "hash": "0xBB94B895", "name": "VCT_MAX"}
+      ]
+    },
+    "eVehiclePlateType": {
+      "data_rva": "0x06BB79E0",
+      "rdata_rva": "0x06503590",
+      "name_hash": "0xACAF8D56",
+      "entries": [
+        {"value": 0, "hash": "0x33F43B66", "name": "VPT_FRONT_AND_BACK_PLATES"},
+        {"value": 1, "hash": "0x3B13B1A3", "name": "VPT_FRONT_PLATES"},
+        {"value": 2, "hash": "0x47CCA31A", "name": "VPT_BACK_PLATES"},
+        {"value": 3, "hash": "0xC4C43467", "name": "VPT_NONE"}
+      ]
+    },
+    "eVehicleWheelType": {
+      "data_rva": "0x06BB79C0",
+      "rdata_rva": "0x06503510",
+      "name_hash": "0x6ABCD159",
+      "entries": [
+        {"value": 0, "hash": "0x9F022550", "name": "VWT_SPORT"},
+        {"value": 1, "hash": "0xBA2D6E6D", "name": "VWT_MUSCLE"},
+        {"value": 2, "hash": "0x9A3F2B21", "name": "VWT_LOWRIDER"},
+        {"value": 3, "hash": "0x1354EF63", "name": "VWT_SUV"},
+        {"value": 4, "hash": "0x3E5EE69D", "name": "VWT_OFFROAD"},
+        {"value": 5, "hash": "0x75FBA410", "name": "VWT_TUNER"},
+        {"value": 6, "hash": "0xEB8074C8", "name": "VWT_BIKE"},
+        {"value": 7, "hash": "0x1DB4D39F", "name": "VWT_HIEND"},
+        {"value": 8, "hash": "0x2BAAB8C2", "name": null}
+      ]
+    },
+    "eVehicleModCameraPos": {
+      "data_rva": "0x06BB7A00",
+      "rdata_rva": "0x06503830",
+      "name_hash": "0xCB7CEFF9",
+      "entries": [
+        {"value": 0, "hash": "0x64A2B72E", "name": "VMCP_DEFAULT"},
+        {"value": 1, "hash": "0xB2EA68C6", "name": "VMCP_FRONT"},
+        {"value": 2, "hash": "0x44732E48", "name": "VMCP_FRONT_LEFT"},
+        {"value": 3, "hash": "0x7AA3DFBA", "name": "VMCP_FRONT_RIGHT"},
+        {"value": 4, "hash": "0x5CC0CD59", "name": "VMCP_REAR"},
+        {"value": 5, "hash": "0x6D1ED59C", "name": "VMCP_REAR_LEFT"},
+        {"value": 6, "hash": "0x1B4A4D1D", "name": "VMCP_REAR_RIGHT"},
+        {"value": 7, "hash": "0x61245226", "name": "VMCP_LEFT"},
+        {"value": 8, "hash": "0xAB9C5F36", "name": "VMCP_RIGHT"},
+        {"value": 9, "hash": "0xBE5268AE", "name": "VMCP_TOP"},
+        {"value": 10, "hash": "0xA522663A", "name": "VMCP_BOTTOM"}
+      ]
+    },
+    "eVehicleModType": {
+      "data_rva": "0x06BB7A20",
+      "rdata_rva": "0x065038C0",
+      "name_hash": "0x8CE79DF3",
+      "count": 32,
+      "entries": [
+        {"value": 0, "hash": "0x3E90C7A3", "name": "VMT_SPOILER"},
+        {"value": 1, "hash": "0xD64193C6", "name": "VMT_BUMPER_F"},
+        {"value": 2, "hash": "0x7AFB5D3B", "name": "VMT_BUMPER_R"},
+        {"value": 3, "hash": "0x16ADAD17", "name": "VMT_SKIRT"},
+        {"value": 4, "hash": "0x245C773D", "name": "VMT_EXHAUST"},
+        {"value": 5, "hash": "0x87A8977F", "name": "VMT_CHASSIS"},
+        {"value": 6, "hash": "0x787E89FE", "name": "VMT_GRILL"},
+        {"value": 7, "hash": "0x45031A1F", "name": "VMT_BONNET"},
+        {"value": 8, "hash": "0xD2C1A7C5", "name": "VMT_WING_L"},
+        {"value": 9, "hash": "0x8A831749", "name": "VMT_WING_R"},
+        {"value": 10, "hash": "0x3629AFBD", "name": "VMT_ROOF"},
+        {"value": 11, "hash": "0x09360C58", "name": "VMT_ENGINE"},
+        {"value": 12, "hash": "0x8C52D14B", "name": "VMT_BRAKES"},
+        {"value": 13, "hash": "0x95046981", "name": "VMT_GEARBOX"},
+        {"value": 14, "hash": "0x06018EC6", "name": "VMT_HORN"},
+        {"value": 15, "hash": "0xC6BFCE76", "name": "VMT_SUSPENSION"},
+        {"value": 16, "hash": "0x79126FDE", "name": "VMT_ARMOUR"},
+        {"value": 17, "hash": "0x1527D8EA", "name": null},
+        {"value": 18, "hash": "0x468261FA", "name": null},
+        {"value": 19, "hash": "0x58CE3B00", "name": null},
+        {"value": 20, "hash": "0x41A96A23", "name": null},
+        {"value": 21, "hash": "0x92E39D44", "name": null},
+        {"value": 22, "hash": "0x76551AF0", "name": null},
+        {"value": 23, "hash": "0xC36A407C", "name": "VMT_NITROUS"},
+        {"value": 24, "hash": "0x8B24DE10", "name": "VMT_TURBO"},
+        {"value": 25, "hash": "0x63E0F1FC", "name": "VMT_SUBWOOFER"},
+        {"value": 26, "hash": "0xEC8B6940", "name": "VMT_TYRE_SMOKE"},
+        {"value": 27, "hash": "0xE9A12813", "name": "VMT_HYDRAULICS"},
+        {"value": 28, "hash": "0x9E5750C4", "name": "VMT_XENON_LIGHTS"},
+        {"value": 29, "hash": "0x5B639A2C", "name": null},
+        {"value": 30, "hash": "0xFC0963DF", "name": "VMT_WHEELS"},
+        {"value": 31, "hash": "0x72701F3D", "name": "VMT_WHEELS_REAR_OR_HYDRAULICS"}
+      ]
+    }
+  },
+  "removed_classic_gtav_natives": [
+    "SET_VEHICLE_COLOURS", "GET_VEHICLE_COLOURS",
+    "SET_VEHICLE_CUSTOM_PRIMARY_COLOUR", "GET_VEHICLE_CUSTOM_PRIMARY_COLOUR",
+    "CLEAR_VEHICLE_CUSTOM_PRIMARY_COLOUR", "GET_IS_VEHICLE_PRIMARY_COLOUR_CUSTOM",
+    "SET_VEHICLE_CUSTOM_SECONDARY_COLOUR", "GET_VEHICLE_CUSTOM_SECONDARY_COLOUR",
+    "CLEAR_VEHICLE_CUSTOM_SECONDARY_COLOUR", "GET_IS_VEHICLE_SECONDARY_COLOUR_CUSTOM",
+    "SET_VEHICLE_EXTRA_COLOURS", "GET_VEHICLE_EXTRA_COLOURS",
+    "SET_VEHICLE_EXTRA_COLOUR_5", "SET_VEHICLE_EXTRA_COLOUR_6",
+    "SET_VEHICLE_COLOUR_COMBINATION", "GET_VEHICLE_COLOUR_COMBINATION",
+    "GET_NUMBER_OF_VEHICLE_COLOURS",
+    "SET_VEHICLE_MOD_COLOR_1", "SET_VEHICLE_MOD_COLOR_2",
+    "GET_VEHICLE_MOD_COLOR_1", "GET_VEHICLE_MOD_COLOR_2",
+    "SET_VEHICLE_TYRE_SMOKE_COLOR", "GET_VEHICLE_TYRE_SMOKE_COLOR",
+    "SET_VEHICLE_WINDOW_TINT", "GET_VEHICLE_WINDOW_TINT", "GET_NUM_VEHICLE_WINDOW_TINTS",
+    "SET_VEHICLE_LIVERY", "GET_VEHICLE_LIVERY", "GET_VEHICLE_LIVERY_COUNT",
+    "SET_VEHICLE_LIVERY2", "GET_VEHICLE_LIVERY2",
+    "SET_VEHICLE_NUMBER_PLATE_TEXT", "GET_VEHICLE_NUMBER_PLATE_TEXT",
+    "SET_VEHICLE_NUMBER_PLATE_TEXT_INDEX", "GET_VEHICLE_NUMBER_PLATE_TEXT_INDEX",
+    "GET_NUMBER_OF_VEHICLE_NUMBER_PLATES",
+    "SET_VEHICLE_WHEEL_TYPE", "GET_VEHICLE_WHEEL_TYPE",
+    "SET_VEHICLE_NEON_ENABLED", "GET_VEHICLE_NEON_ENABLED",
+    "SET_VEHICLE_NEON_COLOUR", "GET_VEHICLE_NEON_COLOUR",
+    "SET_VEHICLE_XENON_LIGHT_COLOR_INDEX", "GET_VEHICLE_XENON_LIGHT_COLOR_INDEX",
+    "SET_VEHICLE_HEADLIGHTS_COLOUR", "GET_VEHICLE_HEADLIGHTS_COLOUR",
+    "SET_VEHICLE_MOD", "GET_VEHICLE_MOD", "GET_NUM_VEHICLE_MODS",
+    "TOGGLE_VEHICLE_MOD", "IS_TOGGLE_MOD_ON",
+    "GET_VEHICLE_MOD_KIT", "GET_NUM_MOD_KITS",
+    "SET_VEHICLE_EXTRA", "DOES_EXTRA_EXIST",
+    "SET_VEHICLE_ENVEFF_SCALE", "SET_VEHICLE_LIGHT_MULTIPLIER", "SET_VEHICLE_TAXI_LIGHTS"
+  ],
+  "natives": {
+    "paints_mods_and_presets": [
+      {"name": "VEHICLE::_GET_PURCHASABLE_PAINT_RGB", "hash": "0xCC9674C536710C5C", "stub_rva": "0x04A858D0", "impl_rva": "0x04AADA80", "args": "+0x00 u32 modItemHash, +0x08 i32* r, +0x10 i32* g, +0x18 i32* b", "ret": "BOOL", "status": "ACTIVE"},
+      {"name": "VEHICLE::_ADD_MOD_ITEM_TO_VEHICLE", "hash": "0xF8D9720AB9633C40", "stub_rva": "0x04A7E390", "impl_rva": "0x04ABE000", "core_rva": "0x03D1E490", "args": "+0x00 Vehicle (16B), +0x10 u32 modItemHash, +0x18 BOOL p2 (0)", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE", "hash": "0xBAF45734DD937C4E", "stub_rva": "0x04A8CF40", "impl_rva": "0x04AA5360", "core_rva": "0x03D1E200", "args": "+0x00 Vehicle (16B), +0x10 u32 modItemHash", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::SET_VEHICLE_MOD_KIT", "hash": "0x3A33F4F946FA55EE", "stub_rva": "0x04A93DF0", "impl_rva": "0x04A9CCF0", "args": "+0x00 Vehicle (16B), +0x10 i32 kitId (>0 sets, -1 clears, 0 no-op)", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH", "hash": "0x6641A3E95C5A9BCF", "stub_rva": "0x04A7E950", "impl_rva": "0x04ABD8E0", "core_rva": "0x03815BE0", "args": "+0x00 Vehicle (16B), +0x10 u32 presetHash", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_POSSIBLE_PRESETS_FOR_VEHICLE", "hash": "0xC16C62D9131B10A7", "stub_rva": "0x04A85620", "impl_rva": "0x04AAC8C0", "args": "+0x00 Vehicle (16B), +0x10 scrArray** outPresets", "ret": "void", "status": "ACTIVE (alias of _GET_SHOP_VEHICLE_PRESETS)"},
+      {"name": "VEHICLE::_GET_SHOP_VEHICLE_PRESETS", "hash": "0xF8E8A410C61F68B1", "stub_rva": "0x04A85D60", "impl_rva": "0x04AAC8C0", "args": "+0x00 Vehicle (16B), +0x10 scrArray** outPresets", "ret": "void", "status": "ACTIVE (exact binary alias of 0x04AAC8C0)"},
+      {"name": "VEHICLE::_GET_POSSIBLE_PRESETS_FOR_VEHICLE_ITEM", "hash": "0x5E7295BC62A9C0D7", "stub_rva": "0x04A855D0", "impl_rva": "0x04AAE220", "args": "+0x00 u32 vehicleItemHash, +0x08 scrArray* p1, +0x10 scrArray** out", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_VEHICLE_PRESET_MAKE_ITEM", "hash": "0xB5F440FBEDEBC47E", "stub_rva": "0x04A870F0", "impl_rva": "0x04AAA790", "core_rva": "0x03817E20", "args": "+0x00 u32 presetHash", "ret": "u32 makeItemHash", "status": "ACTIVE"},
+      {"name": "VEHICLE::_IS_VEHICLE_PRESET_ITEM_FOR_KEY", "hash": "0x68495DFA15517D68", "stub_rva": "0x04A8A4E0", "impl_rva": "0x04AA7270", "args": "+0x00 u32 presetHash, +0x08 u32 keyHash", "ret": "BOOL", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE", "hash": "0x5F92584040AFFA8B", "stub_rva": "0x04A82780", "impl_rva": "0x04AB35E0", "core_rva": "0x01244DC0", "args": "+0x00 Vehicle (16B), +0x10 u32 slotHash", "ret": "u32 modItemHash", "status": "ACTIVE"},
+      {"name": "VEHICLE::_IS_MOD_INSTALLED_ON_VEHICLE", "hash": "0x2A3EF9B7C56C783A", "stub_rva": "0x04A89070", "impl_rva": "0x04AA8440", "core_rva": "0x03817CB0", "args": "+0x00 Vehicle (16B), +0x10 u32 modItemHash", "ret": "BOOL", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_VEHICLE_MOD_CATEGORY_FROM_ITEM", "hash": "0x40A1B1F0CA052032", "stub_rva": "0x04A86B80", "impl_rva": "0x04AAAE80", "args": "+0x00 u32 modItemHash", "ret": "u32 categoryHash", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_VEHICLE_MOD_ITEM_SLOT", "hash": "0xAC7E989CA0303B7A", "stub_rva": "0x04A86C40", "impl_rva": "0x04AAADF0", "core_rva": "0x03817BC0", "args": "+0x00 u32 modItemHash", "ret": "u32 slotHash", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_VEHICLE_MOD_FLAG", "hash": "0x49332DB0E89E355E", "stub_rva": "0x04A86BE0", "impl_rva": "0x04AAAE20", "core_rva": "0x03D45710", "args": "+0x00 Vehicle (16B), +0x10 u32 slotHash", "ret": "BOOL", "status": "ACTIVE"},
+      {"name": "VEHICLE::_PRELOAD_MOD_ITEM_ASSET", "hash": "0x813BB26FB97959B2", "stub_rva": "0x04A8C600", "impl_rva": "0x04AA5870", "args": "+0x00 u32 modItemHash", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_MOD_SLOTS_FOR_VEHICLE", "hash": "0x2E5604C482904422", "stub_rva": "0x04A845C0", "impl_rva": "0x04AAFF30", "core_rva": "0x03816DB0", "args": "+0x00 Vehicle (16B), +0x10 scrArray** outSlots", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_MOD_ITEMS_ON_VEHICLE", "hash": "0xA94B764BC661FD57", "stub_rva": "0x04A844F0", "impl_rva": "0x04AB04A0", "args": "+0x00 Vehicle (16B), +0x10 scrArray** outItems", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_MOD_KIT_ITEMS", "hash": "0x16622DEA083F0D14", "stub_rva": "0x04A84550", "impl_rva": "0x04AB00A0", "args": "+0x00 Vehicle (16B), +0x10 scrArray** outItems", "ret": "BOOL", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_MOD_ITEMS_IN_SLOT_ON_VEHICLE", "hash": "0xE51D7285C47A12D1", "stub_rva": "0x04A84490", "impl_rva": "0x04AB0620", "args": "+0x00 Vehicle (16B), +0x10 u32 slotHash, +0x18 scrArray** outItems", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_MOD_ITEMS_FOR_SLOT", "hash": "0x0E0FD900737C79F8", "stub_rva": "0x04A84430", "impl_rva": "0x04AB0790", "args": "+0x00 Vehicle (16B), +0x10 u32 slotHash, +0x18 scrArray* filter, +0x20 scrArray** outItems", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_MOD_ITEM_LINKED_ITEMS", "hash": "0x59D18972BBE09530", "stub_rva": "0x04A843D0", "impl_rva": "0x04AB0A20", "args": "+0x00 u32 modItemHash, +0x08 scrArray** outLinked", "ret": "BOOL", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_VEHICLE_CHILD_MOD_ITEMS", "hash": "0xA10B60B3B7652E54", "stub_rva": "0x04A86220", "impl_rva": "0x04AAC270", "args": "+0x00 u32 modItemHash, +0x08 scrArray** outChildren", "ret": "BOOL", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_DEPENDENT_PARTS_FOR_VEHICLE_MOD_ITEM", "hash": "0xD41444646B7800A2", "stub_rva": "0x04BF3E50", "impl_rva": "0x04C08A50", "args": "+0x00 Vehicle (16B), +0x10 u32 modItemHash, +0x18 scrArray** out0, +0x20 scrArray** out1", "ret": "BOOL", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_SHOP_TYPES_FOR_MOD_ITEM", "hash": "0xEDF4BCCE7422ED10", "stub_rva": "0x04A85CC0", "impl_rva": "0x04AACC20", "args": "+0x00 u32 modItemHash, +0x08 scrArray** outShopTypes", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_VEHICLE_MODEL_SLOT_ITEMS", "hash": "0xC08ADF8833F50C7F", "stub_rva": "0x04A86D50", "impl_rva": "0x04AAAB00", "args": "+0x00 u32 keyHash, +0x08 u32 slotHash, +0x10 scrArray** outItems", "ret": "BOOL", "status": "ACTIVE"}
+    ],
+    "plates_and_window_tint": [
+      {"name": "VEHICLE::GET_VEHICLE_PLATE_TYPE", "hash": "0x326D86CE4371B078", "stub_rva": "0x04A87090", "impl_rva": "0x04AAA7A0", "args": "+0x00 Vehicle (16B)", "ret": "i32 (0=FRONT_AND_BACK, 2=BACK, 3=NONE)", "status": "ACTIVE"},
+      {"name": "VEHICLE::_RESET_VEHICLE_NUMBER_PLATE_TEXT", "hash": "0x627BE048D91DF1C7", "stub_rva": "0x04A8D8A0", "impl_rva": "0x04AA4AB0", "core_rva": "0x03D45840", "args": "+0x00 Vehicle (16B)", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_VEHICLE_WINDOW_TINT", "hash": "0x7B4F18B61EF608EC", "stub_rva": "0x04A87500", "impl_rva": "0x04AAA4C0", "args": "+0x00 Vehicle (16B)", "ret": "i32 (1 if trait 0x86 present, else -1)", "status": "ACTIVE (BREAKING: boolean presence only)"}
+    ],
+    "dirt_mud_and_surface": [
+      {"name": "VEHICLE::GET_VEHICLE_DIRT_LEVEL", "hash": "0x08DEC77710F86AAA", "stub_rva": "0x04A863A0", "impl_rva": "0x04AAC0E0", "args": "+0x00 Vehicle (16B)", "ret": "f32 [0..1]", "status": "ACTIVE (reads C16+0xA4)"},
+      {"name": "VEHICLE::SET_VEHICLE_DIRT_LEVEL", "hash": "0x116EA2F58A73CB9F", "stub_rva": "0x04A92AA0", "impl_rva": "0x05E8B700", "core_rva": "0x00967B90", "args": "+0x00 Vehicle (16B), +0x10 f32 dirt [0..1]", "ret": "void", "status": "ACTIVE (rejects >1.0f)"},
+      {"name": "VEHICLE::_RESET_ALL_VEHICLE_DIRT", "hash": "0x64F3F1110638A77E", "stub_rva": "0x04A8D7A0", "impl_rva": "0x04AA4B50", "args": "+0x00 Vehicle (16B)", "ret": "void", "status": "ACTIVE (clears exterior, interior, mud, decals)"},
+      {"name": "VEHICLE::_GET_MUD_LEVEL", "hash": "0x0A701377E82B5CF3", "stub_rva": "0x04A849E0", "impl_rva": "0x04AAEEA0", "args": "+0x00 Vehicle (16B)", "ret": "f32 [0..1]", "status": "ACTIVE (reads C16+0xBC)"},
+      {"name": "VEHICLE::_SET_MUD_LEVEL_FOR_VEHICLE", "hash": "0x9B34CD75B2EA1B68", "stub_rva": "0x04A906D0", "impl_rva": "0x04AA1020", "core_rva": "0x0506FEA0", "args": "+0x00 Vehicle (16B), +0x10 f32 mud [0..1]", "ret": "void", "status": "ACTIVE (rejects >1.0f)"},
+      {"name": "VEHICLE::_GET_INTERIOR_DIRT_LEVEL", "hash": "0x5F025CB9FDEB6D7D", "stub_rva": "0x04A83710", "impl_rva": "0x04AB1F00", "args": "+0x00 Vehicle (16B)", "ret": "f32 [0..1]", "status": "ACTIVE (reads C16+0xAC)"},
+      {"name": "VEHICLE::_SET_INTERIOR_DIRT_LEVEL", "hash": "0x5575CDEB38C8B5A0", "stub_rva": "0x04A90070", "impl_rva": "0x04AA1930", "core_rva": "0x00967B90", "args": "+0x00 Vehicle (16B), +0x10 f32 level [0..1]", "ret": "void", "status": "ACTIVE (rejects >1.0f)"},
+      {"name": "VEHICLE::_SET_INTERIOR_DIRT_COLOUR", "hash": "0xF572D40E6E37C972", "stub_rva": "0x04A90010", "impl_rva": "0x04AA19C0", "core_rva": "0x050B6BD0", "args": "+0x00 Vehicle (16B), +0x10 i32 r [0..255], +0x18 i32 g [0..255], +0x20 i32 b [0..255]", "ret": "void", "status": "ACTIVE (writes normalized f32[3] at shader+0x154..0x15C)"},
+      {"name": "VEHICLE::_TRIGGER_LOCALIZED_DIRT_AT_COORD", "hash": "0xB9B374CC2F030170", "stub_rva": "0x04A96390", "impl_rva": "0x04A99720", "core_rva": "0x03D3B440", "args": "+0x00 Vehicle (16B), +0x10 Vec3 pos, +0x20 f32 amount, +0x28 BOOL p3", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::GET_VEHICLE_ENVEFF_SCALE", "hash": "0xC69FD0AC27EBDCDC", "stub_rva": "0x04A86640", "impl_rva": "0x04AABE50", "core_rva": "0x0506CCF0", "args": "+0x00 Vehicle (16B)", "ret": "f32 (avg engine RPM, -1.0f invalid)", "status": "MISNAMED (actually powertrain RPM on C12, NOT enveff!)"}
+    ],
+    "lights_headlights_and_indicators": [
+      {"name": "VEHICLE::SET_VEHICLE_LIGHTS", "hash": "0x6AD351829D60F5F1", "stub_rva": "0x04A93C10", "impl_rva": "0x058E01F0", "core_rva": "0x058E0240", "args": "+0x00 Vehicle (16B), +0x10 i32 mode (1=off, 2=on; >=3 rejected)", "ret": "void", "status": "ACTIVE (BREAKING: only 1 & 2 work)"},
+      {"name": "VEHICLE::SET_VEHICLE_FULLBEAM", "hash": "0x9408EC238C9C66B2", "stub_rva": "0x04A93480", "impl_rva": "0x04A9D610", "core_rva": "0x04A9D660", "args": "+0x00 Vehicle (16B), +0x10 BOOL on", "ret": "void", "status": "ACTIVE (group 0xE3A0BAC9)"},
+      {"name": "VEHICLE::SET_VEHICLE_INTERIORLIGHT", "hash": "0x0A0EB658A09199B2", "stub_rva": "0x04A939D0", "impl_rva": "0x04A9D290", "core_rva": "0x04A9D2E0", "args": "+0x00 Vehicle (16B), +0x10 BOOL on", "ret": "void", "status": "ACTIVE (group 0xBD3F844B)"},
+      {"name": "VEHICLE::_SHIFT_VEHICLE_INTERIOR_LIGHT_INTENSITY", "hash": "0xAB0EAE71BC5183FC", "stub_rva": "0x04A95500", "impl_rva": "0x04A9AF90", "core_rva": "0x01208100", "args": "+0x00 Vehicle (16B), +0x10 f32 intensity", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::SET_VEHICLE_INDICATOR_LIGHTS", "hash": "0x1561A233A564614A", "stub_rva": "0x04A938A0", "impl_rva": "0x04A9D340", "core_rva": "0x0006BE10", "args": "+0x00 Vehicle (16B), +0x10 i32 turnSignal (0=right 0xF9C8D7FC, !=0=left 0xE91D4563), +0x18 BOOL on", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::_SET_VEHICLE_ALL_LIGHTS_ON", "hash": "0x330984446DA4D737", "stub_rva": "0x04A91C00", "impl_rva": "0x05BB29F0", "core_rva": "0x05BB2A30", "args": "+0x00 Vehicle (16B), +0x10 BOOL on", "ret": "void", "status": "ACTIVE (HAZARD LIGHTS: toggles both 0xE91D4563 + 0xF9C8D7FC)"},
+      {"name": "VEHICLE::SET_VEHICLE_BRAKE_LIGHTS", "hash": "0x50DA6AD7E0691AF6", "stub_rva": "0x04A92030", "impl_rva": "0x05A17BC0", "core_rva": "0x05A17C00", "args": "+0x00 Vehicle (16B), +0x10 BOOL on", "ret": "void", "status": "ACTIVE (group 0x6D5BC0DC)"},
+      {"name": "VEHICLE::SET_TAXI_LIGHTS", "hash": "0x79C3A6DD968D5E7B", "stub_rva": "0x04A91550", "impl_rva": "0x04A9FC50", "core_rva": "0x0006BE10", "args": "+0x00 Vehicle (16B), +0x10 BOOL on", "ret": "void", "status": "ACTIVE (group 0x5D24F2B3)"},
+      {"name": "VEHICLE::SET_VEHICLE_SEARCHLIGHT", "hash": "0x656F4E4D7BF52DB0", "stub_rva": "0x04A944E0", "impl_rva": "0x04A9C690", "core_rva": "0x043C0670", "args": "+0x00 Vehicle (16B), +0x10 BOOL on, +0x18 BOOL canBeUsedByAI, +0x20 BOOL p3", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::IS_VEHICLE_SEARCHLIGHT_ON", "hash": "0x75184D8663916D1F", "stub_rva": "0x04A8A6C0", "impl_rva": "0x04AA6F20", "args": "+0x00 Vehicle (16B)", "ret": "BOOL", "status": "ACTIVE"},
+      {"name": "VEHICLE::_DOES_VEHICLE_HAVE_A_SEARCHLIGHT", "hash": "0xE92BFD6718D9FDC2", "stub_rva": "0x04A80D50", "impl_rva": "0x04AB68C0", "args": "+0x00 Vehicle (16B)", "ret": "BOOL", "status": "ACTIVE"},
+      {"name": "VEHICLE::SET_VEHICLE_HEADLIGHT_SHADOWS", "hash": "0x88638E3B8C6873BA", "stub_rva": "0x04A93780", "impl_rva": "0x0591B980", "core_rva": "0x0591B9D0", "args": "+0x00 Vehicle (16B), +0x10 BOOL enable", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::SET_VEHICLE_HAS_UNBREAKABLE_LIGHTS", "hash": "0xFD75FA0D36FC7AA1", "stub_rva": "0x04A93720", "impl_rva": "0x04A9D490", "core_rva": "0x01B2C4A0", "args": "+0x00 Vehicle (16B), +0x10 BOOL unbreakable", "ret": "void", "status": "ACTIVE (G15+0x10 bit 21)"},
+      {"name": "VEHICLE::_GET_HEADLIGHT_STATE", "hash": "0x869C1F4818C690F1", "stub_rva": "0x04A83380", "impl_rva": "0x04AB2360", "core_rva": "0x04EC3E20", "args": "+0x00 Vehicle (16B)", "ret": "i32 (0..7)", "status": "ACTIVE"},
+      {"name": "VEHICLE::_SET_HEADLIGHT_STATE_OF_VEHICLE", "hash": "0x4F5D183C846CFE99", "stub_rva": "0x04A8FB40", "impl_rva": "0x05E8B870", "core_rva": "0x04EC4230", "args": "+0x00 Vehicle (16B), +0x10 i32 state, +0x18 i32 subMode, +0x20 i32 flags", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::_GET_LIGHTS_FLAG", "hash": "0x4D649D5A69C1BD17", "stub_rva": "0x04A83F10", "impl_rva": "0x04AB1520", "core_rva": "0x010DBDA0", "args": "+0x00 Vehicle (16B), +0x10 u32 lightGroupHash", "ret": "BOOL", "status": "ACTIVE (tests bit in C1C+0x28)"},
+      {"name": "VEHICLE::_GET_LIGHTS_STATE", "hash": "0x67AB7A0838693A63", "stub_rva": "0x04A83F70", "impl_rva": "0x04AB14C0", "core_rva": "0x0006BD00", "args": "+0x00 Vehicle (16B), +0x10 u32 lightGroupHash", "ret": "BOOL", "status": "ACTIVE (tests bit in C1C+0x20)"},
+      {"name": "VEHICLE::_SET_LIGHTS_STATE", "hash": "0x322DBCF7D628E999", "stub_rva": "0x04A90310", "impl_rva": "0x04AA1640", "core_rva": "0x04AA1570", "args": "+0x00 Vehicle (16B), +0x10 u32 lightGroupHash, +0x18 BOOL on, +0x20 i32 mode (0..2), +0x28 i32 p4", "ret": "void", "status": "ACTIVE (generic light-group setter!)"},
+      {"name": "VEHICLE::_SET_LIGHTS_TO_CONTROL_INPUT_STATE", "hash": "0xE4DD7ADCA161102B", "stub_rva": "0x04A90380", "impl_rva": "0x04AA1500", "core_rva": "0x04AA1570", "args": "+0x00 Vehicle (16B), +0x10 u32 lightGroupHash, +0x18 BOOL on, +0x20 i32 mode (0..2), +0x28 i32 p4", "ret": "void", "status": "ACTIVE (clears override back to control state)"},
+      {"name": "VEHICLE::_SET_VEHICLE_CAN_OPERATE_LIGHTS", "hash": "0x1AE2DB228675D0A9", "stub_rva": "0x04A924B0", "impl_rva": "0x04A9E8A0", "args": "+0x00 Vehicle (16B), +0x10 BOOL canOperate", "ret": "void", "status": "ACTIVE (C1C+0x63 bit 6)"},
+      {"name": "VEHICLE::_SET_VEHICLE_HAS_OVERRIDDEN_LIGHTS", "hash": "0xF407B85AD006F6F0", "stub_rva": "0x04A93660", "impl_rva": "0x04A9D4E0", "args": "+0x00 Vehicle (16B)", "ret": "void", "status": "ACTIVE (sets C1C+0x61 |= 2)"},
+      {"name": "VEHICLE::_SET_VEHICLE_HEADLIGHTS_DISABLED", "hash": "0x815106AA134B48C1", "stub_rva": "0x04A937E0", "impl_rva": "0x04A9D440", "args": "+0x00 Vehicle (16B), +0x10 BOOL disabled", "ret": "void", "status": "ACTIVE (C1C+0x61 bit 3)"},
+      {"name": "VEHICLE::_SET_VEHICLE_LIGHTS_FORCED_OFF", "hash": "0xD5CB7CBD91099B78", "stub_rva": "0x04A93BB0", "impl_rva": "0x04A9CEF0", "core_rva": "0x04EC4230", "args": "+0x00 Vehicle (16B), +0x10 BOOL forcedOff", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS", "hash": "0x1B9107B9A2DDFF65", "stub_rva": "0x04A94780", "impl_rva": "0x05A26520", "core_rva": "0x019B8030", "args": "+0x00 Vehicle (16B), +0x10 BOOL on", "ret": "void", "status": "ACTIVE (emergency siren mode 4, NOT neon)"},
+      {"name": "VEHICLE::GET_IS_LEFT_VEHICLE_HEADLIGHT_DAMAGED", "hash": "0x91C3DD274DB23C2B", "stub_rva": "0x04A838A0", "impl_rva": "0x04AB1AE0", "args": "+0x00 Vehicle (16B)", "ret": "BOOL", "status": "ACTIVE"},
+      {"name": "VEHICLE::GET_IS_RIGHT_VEHICLE_HEADLIGHT_DAMAGED", "hash": "0xBC956B2BF73179A5", "stub_rva": "0x04A83900", "impl_rva": "0x04AB1950", "args": "+0x00 Vehicle (16B)", "ret": "BOOL", "status": "ACTIVE"}
+    ],
+    "wheels_tyres_and_roof": [
+      {"name": "VEHICLE::_SET_TYRE_PRESET", "hash": "0x26C8AB6462ED073B", "stub_rva": "0x04A91850", "impl_rva": "0x04A9F860", "core_rva": "0x03D6D9B0", "args": "+0x00 Vehicle (16B), +0x10 i32 presetIdx (-1 clears; 0..3 for 3 hardcoded models only)", "ret": "void", "status": "ACTIVE (model-restricted)"},
+      {"name": "VEHICLE::_GET_VEHICLE_WHEEL_COUNT", "hash": "0x3FFEBA819F9FD60A", "stub_rva": "0x04A87440", "impl_rva": "0x04AAA590", "args": "+0x00 Vehicle (16B)", "ret": "i32", "status": "ACTIVE (C32+0x94)"},
+      {"name": "VEHICLE::RESET_VEHICLE_WHEELS", "hash": "0x2D591A002FDD2F1D", "stub_rva": "0x04A8D960", "impl_rva": "0x04AA4A00", "core_rva": "0x001A7390", "args": "+0x00 Vehicle (16B), +0x10 BOOL p1", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::SET_VEHICLE_CAN_DEFORM_WHEELS", "hash": "0x62DC67671EB57C32", "stub_rva": "0x04A92330", "impl_rva": "0x04A9EA90", "core_rva": "0x01B2C4A0", "args": "+0x00 Vehicle (16B), +0x10 BOOL canDeform", "ret": "void", "status": "ACTIVE (G15+0x10 bit 3)"},
+      {"name": "VEHICLE::SET_VEHICLE_WHEELS_CAN_BREAK", "hash": "0xFD8A04887C6EC83B", "stub_rva": "0x04A94F50", "impl_rva": "0x04A9B680", "args": "+0x00 Vehicle (16B), +0x10 BOOL canBreak", "ret": "void", "status": "ACTIVE (C32+0x10 bit 10)"},
+      {"name": "VEHICLE::_GET_VEHICLE_WHEELS_CAN_BREAK", "hash": "0xB2A7B40FB307E3DD", "stub_rva": "0x04A874A0", "impl_rva": "0x04AAA540", "args": "+0x00 Vehicle (16B)", "ret": "BOOL", "status": "ACTIVE (inverted C32+0x10 bit 10)"},
+      {"name": "VEHICLE::SET_VEHICLE_WHEELS_CAN_BREAK_OFF_WHEN_BLOW_UP", "hash": "0x8654434E3B9D386C", "stub_rva": "0x04A94EF0", "impl_rva": "0x04A9B710", "core_rva": "0x01B2C4A0", "args": "+0x00 Vehicle (16B), +0x10 BOOL canBreakOff", "ret": "void", "status": "ACTIVE (G15+0x10 bit 2)"},
+      {"name": "VEHICLE::_GET_WHEELS_SHIELDED", "hash": "0x5B532239C068DB3A", "stub_rva": "0x04A87D20", "impl_rva": "0x04AA98E0", "args": "+0x00 Vehicle (16B)", "ret": "BOOL", "status": "ACTIVE (CVehicleECS_C01)"},
+      {"name": "VEHICLE::GET_VEHICLE_TYRES_CAN_BURST", "hash": "0x04A118052839F2CC", "stub_rva": "0x04A872B0", "impl_rva": "0x04AAA6F0", "args": "+0x00 Vehicle (16B)", "ret": "BOOL", "status": "ACTIVE (inverted C32+0x10 bit 5)"},
+      {"name": "VEHICLE::SET_VEHICLE_TYRES_CAN_BURST", "hash": "0xCAEF901A142F5B16", "stub_rva": "0x04A94D40", "impl_rva": "0x04A9BB90", "args": "+0x00 Vehicle (16B), +0x10 BOOL canBurst", "ret": "void", "status": "ACTIVE (C32+0x10 bit 5)"},
+      {"name": "VEHICLE::SET_VEHICLE_TYRE_BURST", "hash": "0x7EBEF0D1E7E88C8D", "stub_rva": "0x04A94C70", "impl_rva": "0x04A9BDF0", "args": "+0x00 Vehicle (16B), +0x10 i32 tyreIdx (0..7), +0x18 BOOL onRim, +0x20 f32 damage", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::SET_VEHICLE_TYRE_FIXED", "hash": "0xE96DF8FD94B93678", "stub_rva": "0x04A94CE0", "impl_rva": "0x04A9BD80", "args": "+0x00 Vehicle (16B), +0x10 i32 tyreIdx (0..7)", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::_SET_VEHICLE_TYRE_BULLETPROOF", "hash": "0x066BB7701A1F08A3", "stub_rva": "0x04A94C10", "impl_rva": "0x04A9BEF0", "args": "+0x00 Vehicle (16B), +0x10 i32 tyreIdx (0..7), +0x18 BOOL bulletproof", "ret": "void", "status": "ACTIVE (CWheel+0xBDC)"},
+      {"name": "VEHICLE::IS_VEHICLE_TYRE_BURST", "hash": "0x0522993D57192214", "stub_rva": "0x04A8AAF0", "impl_rva": "0x04AA6B90", "args": "+0x00 Vehicle (16B), +0x10 i32 tyreIdx (0..7), +0x18 BOOL completely", "ret": "BOOL", "status": "ACTIVE"},
+      {"name": "VEHICLE::_IS_VEHICLE_ANY_TYRE_BURST", "hash": "0xF6EEA69D3C3FC26A", "stub_rva": "0x04A89CD0", "impl_rva": "0x04AA7BB0", "args": "+0x00 Vehicle (16B)", "ret": "BOOL", "status": "ACTIVE"},
+      {"name": "VEHICLE::IS_VEHICLE_WHEEL_DESTROYED", "hash": "0xD1B461FC37233075", "stub_rva": "0x04A8AB60", "impl_rva": "0x011CF470", "core_rva": "0x011CF4C0", "args": "+0x00 Vehicle (16B), +0x10 i32* outReason (NON-NULL PTR!)", "ret": "BOOL", "status": "CRASH TRAP (out pointer, NOT wheel index!)"},
+      {"name": "VEHICLE::DOES_VEHICLE_HAVE_ROOF", "hash": "0x1D786AA96BCE2FAF", "stub_rva": "0x04A80F50", "impl_rva": "0x0213D490", "core_rva": "0x04E68080", "args": "+0x00 Vehicle (16B)", "ret": "BOOL", "status": "ACTIVE (checks ROOF/CONVERTIBLE_ROOF slots)"},
+      {"name": "VEHICLE::IS_VEHICLE_A_CONVERTIBLE", "hash": "0x4393C2F18484220C", "stub_rva": "0x04A89C00", "impl_rva": "0x0213BB30", "core_rva": "0x04E68080", "args": "+0x00 Vehicle (16B), +0x10 BOOL p1", "ret": "BOOL", "status": "ACTIVE"},
+      {"name": "VEHICLE::GET_CONVERTIBLE_ROOF_STATE", "hash": "0xB0FD0B996326BA85", "stub_rva": "0x04A82590", "impl_rva": "0x04AB3730", "core_rva": "0x04EBF770", "args": "+0x00 Vehicle (16B)", "ret": "i32 (0=raised, 1=lowering, 2=lowered, 3=raising)", "status": "ACTIVE"},
+      {"name": "VEHICLE::LOWER_CONVERTIBLE_ROOF", "hash": "0x2B04D92D74EB602D", "stub_rva": "0x04A8BAF0", "impl_rva": "0x05AD67A0", "core_rva": "0x05AD67F0", "args": "+0x00 Vehicle (16B), +0x10 BOOL instantly", "ret": "void", "status": "ACTIVE"},
+      {"name": "VEHICLE::RAISE_CONVERTIBLE_ROOF", "hash": "0x7B979FB614C5499E", "stub_rva": "0x04A8C8C0", "impl_rva": "0x04AA5680", "core_rva": "0x04AA56D0", "args": "+0x00 Vehicle (16B), +0x10 BOOL instantly", "ret": "void", "status": "ACTIVE"}
+    ]
+  }
+}

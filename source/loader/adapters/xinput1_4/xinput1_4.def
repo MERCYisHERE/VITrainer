@@ -1,0 +1,26 @@
+LIBRARY xinput1_4
+EXPORTS
+    XInputGetState=vise_proxy_XInputGetState @2
+    XInputSetState=vise_proxy_XInputSetState @3
+    XInputGetCapabilities=vise_proxy_XInputGetCapabilities @4
+    XInputEnable=vise_proxy_XInputEnable @5
+    XInputGetBatteryInformation=vise_proxy_XInputGetBatteryInformation @7
+    XInputGetKeystroke=vise_proxy_XInputGetKeystroke @8
+    XInputGetAudioDeviceIds=vise_proxy_XInputGetAudioDeviceIds @10
+    XInputGetStateEx=vise_proxy_XInputGetStateEx @100 NONAME
+    XInputWaitForGuideButton=vise_proxy_XInputWaitForGuideButton @101 NONAME
+    XInputCancelGuideButtonWait=vise_proxy_XInputCancelGuideButtonWait @102 NONAME
+    XInputPowerOffController=vise_proxy_XInputPowerOffController @103 NONAME
+    XInputGetBaseBusInformation=vise_proxy_XInputGetBaseBusInformation @104 NONAME
+    XInputGetCapabilitiesEx=vise_proxy_XInputGetCapabilitiesEx @108 NONAME
+    vise_xinput_proxy_marker=vise_proxy_marker
+    vise_xinput_get_chain_state=vise_proxy_get_chain_state
+    vise_xinput_set_suppress_mask=vise_proxy_set_suppress_mask
+    vise_xinput_get_suppress_mask=vise_proxy_get_suppress_mask
+    vise_xinput_get_raw_state=vise_proxy_get_raw_state
+    vise_xinput_set_virtual_pad=vise_proxy_set_virtual_pad
+    vise_xinput_has_physical_pad=vise_proxy_has_physical_pad
+    vise_xinput_set_virtual_pad_mode=vise_proxy_set_virtual_pad_mode
+    vise_xinput_get_virtual_pad_mode=vise_proxy_get_virtual_pad_mode
+    vise_xinput_set_compat_suppress_mask=vise_proxy_set_compat_suppress_mask
+    vise_xinput_get_compat_state=vise_proxy_get_compat_state

@@ -1,0 +1,4217 @@
+{
+  "schema": "vise.discovered_unnamed_natives.v1",
+  "pass": 2,
+  "build": "1.0.2.1",
+  "binary": "game_scarlett_master.exe",
+  "generated_by": "scripts/discover-unnamed-natives-pass2.py",
+  "summary": {
+    "total_binary_natives": 6829,
+    "target_namespaces": [
+      "INVENTORY",
+      "LAW",
+      "MAP",
+      "INTERIOR",
+      "PERSCHAR",
+      "POPULATION",
+      "STATS",
+      "CLOCK",
+      "SCRIPT",
+      "PATH",
+      "ITEMDATABASE",
+      "NETWORK",
+      "COLLECTABLE",
+      "VOLUME",
+      "EVENT",
+      "DATAFILE",
+      "FIRE",
+      "SHAPETEST",
+      "MOBILE",
+      "PAD",
+      "ANIMSCRIPT",
+      "ANIMSCENE",
+      "UIEVENTS",
+      "UIAPPS",
+      "DATABINDING",
+      "UILOG",
+      "TXD",
+      "DECORATOR",
+      "AITRANSPORT",
+      "PROPSET",
+      "UNLOCK",
+      "SOCIALCLUB",
+      "DEBUG",
+      "BUILTIN",
+      "ATTRIBUTE",
+      "SYSTEM"
+    ],
+    "target_unnamed_scanned": 964,
+    "discovered_total": 110,
+    "high_confidence": 86,
+    "medium_confidence": 24,
+    "ecs_component_getters_mapped": 494,
+    "proof_channel_hits": {
+      "VTABLE_MATCH": 23,
+      "EXCLUSIVE_CALLEE": 81,
+      "JOAAT32_CONST": 19,
+      "BINARY_STRING": 3,
+      "ECS_COMPONENT_ID": 2,
+      "ECS_FIELD_MATCH": 2
+    },
+    "by_namespace": {
+      "INVENTORY": {
+        "target_unnamed": 43,
+        "discovered_total": 12,
+        "high": 11,
+        "medium": 1
+      },
+      "LAW": {
+        "target_unnamed": 108,
+        "discovered_total": 11,
+        "high": 7,
+        "medium": 4
+      },
+      "MAP": {
+        "target_unnamed": 41,
+        "discovered_total": 7,
+        "high": 7,
+        "medium": 0
+      },
+      "INTERIOR": {
+        "target_unnamed": 6,
+        "discovered_total": 0,
+        "high": 0,
+        "medium": 0
+      },
+      "PERSCHAR": {
+        "target_unnamed": 64,
+        "discovered_total": 12,
+        "high": 10,
+        "medium": 2
+      },
+      "POPULATION": {
+        "target_unnamed": 67,
+        "discovered_total": 4,
+        "high": 1,
+        "medium": 3
+      },
+      "STATS": {
+        "target_unnamed": 88,
+        "discovered_total": 3,
+        "high": 2,
+        "medium": 1
+      },
+      "CLOCK": {
+        "target_unnamed": 16,
+        "discovered_total": 3,
+        "high": 0,
+        "medium": 3
+      },
+      "SCRIPT": {
+        "target_unnamed": 205,
+        "discovered_total": 19,
+        "high": 16,
+        "medium": 3
+      },
+      "PATH": {
+        "target_unnamed": 40,
+        "discovered_total": 8,
+        "high": 7,
+        "medium": 1
+      },
+      "ITEMDATABASE": {
+        "target_unnamed": 36,
+        "discovered_total": 5,
+        "high": 2,
+        "medium": 3
+      },
+      "NETWORK": {
+        "target_unnamed": 42,
+        "discovered_total": 2,
+        "high": 2,
+        "medium": 0
+      },
+      "COLLECTABLE": {
+        "target_unnamed": 27,
+        "discovered_total": 1,
+        "high": 1,
+        "medium": 0
+      },
+      "VOLUME": {
+        "target_unnamed": 17,
+        "discovered_total": 2,
+        "high": 1,
+        "medium": 1
+      },
+      "EVENT": {
+        "target_unnamed": 17,
+        "discovered_total": 0,
+        "high": 0,
+        "medium": 0
+      },
+      "DATAFILE": {
+        "target_unnamed": 12,
+        "discovered_total": 0,
+        "high": 0,
+        "medium": 0
+      },
+      "FIRE": {
+        "target_unnamed": 1,
+        "discovered_total": 0,
+        "high": 0,
+        "medium": 0
+      },
+      "SHAPETEST": {
+        "target_unnamed": 3,
+        "discovered_total": 2,
+        "high": 2,
+        "medium": 0
+      },
+      "MOBILE": {
+        "target_unnamed": 24,
+        "discovered_total": 3,
+        "high": 2,
+        "medium": 1
+      },
+      "PAD": {
+        "target_unnamed": 11,
+        "discovered_total": 0,
+        "high": 0,
+        "medium": 0
+      },
+      "ANIMSCRIPT": {
+        "target_unnamed": 19,
+        "discovered_total": 1,
+        "high": 1,
+        "medium": 0
+      },
+      "ANIMSCENE": {
+        "target_unnamed": 4,
+        "discovered_total": 3,
+        "high": 3,
+        "medium": 0
+      },
+      "UIEVENTS": {
+        "target_unnamed": 13,
+        "discovered_total": 1,
+        "high": 1,
+        "medium": 0
+      },
+      "UIAPPS": {
+        "target_unnamed": 7,
+        "discovered_total": 0,
+        "high": 0,
+        "medium": 0
+      },
+      "DATABINDING": {
+        "target_unnamed": 6,
+        "discovered_total": 1,
+        "high": 1,
+        "medium": 0
+      },
+      "UILOG": {
+        "target_unnamed": 4,
+        "discovered_total": 0,
+        "high": 0,
+        "medium": 0
+      },
+      "TXD": {
+        "target_unnamed": 6,
+        "discovered_total": 2,
+        "high": 2,
+        "medium": 0
+      },
+      "DECORATOR": {
+        "target_unnamed": 5,
+        "discovered_total": 2,
+        "high": 2,
+        "medium": 0
+      },
+      "AITRANSPORT": {
+        "target_unnamed": 4,
+        "discovered_total": 0,
+        "high": 0,
+        "medium": 0
+      },
+      "PROPSET": {
+        "target_unnamed": 2,
+        "discovered_total": 2,
+        "high": 1,
+        "medium": 1
+      },
+      "UNLOCK": {
+        "target_unnamed": 2,
+        "discovered_total": 0,
+        "high": 0,
+        "medium": 0
+      },
+      "SOCIALCLUB": {
+        "target_unnamed": 11,
+        "discovered_total": 4,
+        "high": 4,
+        "medium": 0
+      },
+      "DEBUG": {
+        "target_unnamed": 9,
+        "discovered_total": 0,
+        "high": 0,
+        "medium": 0
+      },
+      "BUILTIN": {
+        "target_unnamed": 2,
+        "discovered_total": 0,
+        "high": 0,
+        "medium": 0
+      },
+      "ATTRIBUTE": {
+        "target_unnamed": 1,
+        "discovered_total": 0,
+        "high": 0,
+        "medium": 0
+      },
+      "SYSTEM": {
+        "target_unnamed": 1,
+        "discovered_total": 0,
+        "high": 0,
+        "medium": 0
+      }
+    }
+  },
+  "ecs_component_catalog": {
+    "CObjectECS_C01": [
+      "ENTITY::FORCE_ENTITY_AI_AND_ANIMATION_UPDATE"
+    ],
+    "CObjectECS_C03": [
+      "ENTITY::SET_ENTITY_COLLISION"
+    ],
+    "CObjectECS_C05": [
+      "OBJECT::_CLEAR_EXTRA_OBJECT_FLAG",
+      "OBJECT::_GET_DOOR_ENTITY_FLAG",
+      "OBJECT::_RESET_DOOR_ENTITY_FLAG",
+      "OBJECT::_SET_DOOR_RATIO_TOWARDS_POSITION"
+    ],
+    "CObjectECS_C06": [
+      "OBJECT::ONLY_CLEAN_UP_OBJECT_WHEN_OUT_OF_RANGE",
+      "OBJECT::_INIT_OBJECT_PHYSICS",
+      "OBJECT::_SET_OBJECT_FLAGS_WITH_EXPIRY",
+      "WEAPON::GET_WEAPON_OBJECT_FROM_PED"
+    ],
+    "CObjectECS_C09": [
+      "OBJECT::_GET_OBJECT_ITEM_TYPE_HASH"
+    ],
+    "CObjectECS_C0A": [
+      "ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY",
+      "OBJECT::PLACE_OBJECT_ON_GROUND_PROPERLY",
+      "OBJECT::SET_ACTIVATE_OBJECT_PHYSICS_AS_SOON_AS_IT_IS_UNFROZEN",
+      "OBJECT::SET_OBJECT_TAKES_DAMAGE_FROM_COLLIDING_WITH_BUILDINGS"
+    ],
+    "CObjectECS_C0B": [
+      "ENTITY::_FORCE_SHATTER_ENTITY",
+      "ENTITY::_SET_CARRIABLE_PICKUP_LIGHT",
+      "ENTITY::_SET_ENTITY_INTERACTION_DETACH_MODE",
+      "GRAPHICS::BLOCK_PICKUP_PLACEMENT_LIGHT"
+    ],
+    "CObjectECS_C0D": [
+      "ENTITY::_SET_CARRIABLE_PICKUP_LIGHT",
+      "MISC::IS_PROJECTILE_TYPE_IN_AREA",
+      "MISC::IS_PROJECTILE_TYPE_WITHIN_DISTANCE",
+      "MISC::_IS_PROJECTILE_TYPE_IN_SCRIPT_AREA"
+    ],
+    "CObjectECS_C0F": [
+      "WEAPON::GET_WEAPON_OBJECT_FROM_PED"
+    ],
+    "CObjectECS_C13": [
+      "PHYSICS::_ROPE_IS_BROKEN",
+      "PHYSICS::_ROPE_RELEASE_ATTACHMENT_BY_KEY",
+      "PHYSICS::_ROPE_SET_ENTITY_ATTACHMENTS_ENABLED",
+      "VEHICLE::DETACH_ENTITY_FROM_CARGOBOB"
+    ],
+    "CObjectECS_C18": [
+      "ENTITY::FORCE_ENTITY_AI_AND_ANIMATION_UPDATE",
+      "ENTITY::GET_ENTITY_ANIM_CURRENT_TIME",
+      "ENTITY::IS_ENTITY_PLAYING_ANIM",
+      "ENTITY::STOP_ENTITY_ANIM"
+    ],
+    "CObjectECS_C1A": [
+      "OBJECT::_COMPUTE_OBJECT_PATH_POINT"
+    ],
+    "CObjectECS_C1D": [
+      "ENTITY::_SET_CARRIABLE_PICKUP_LIGHT",
+      "OBJECT::SET_CUTSCENES_WEAPON_FLASHLIGHT_ON_THIS_FRAME",
+      "TASK::_SET_FISHING_BAIT",
+      "WEAPON::IS_PED_ARMED"
+    ],
+    "CPedECS_C02": [
+      "PED::_GET_ACTIVE_PED_BEHAVIOUR_HASH",
+      "PED::_GET_IS_PED_IN_DISPUTE_WITH_PED",
+      "PED::_GET_PED_INTERACTION_PERSONALITY",
+      "PED::_GET_TIME_SINCE_PED_LAST_NOTICED"
+    ],
+    "CPedECS_C03": [
+      "MAP::BLIP_ADD_FOR_ENTITY",
+      "PED::_SET_PED_BLEEDOUT_TIME"
+    ],
+    "CPedECS_C05": [
+      "ENTITY::_GET_IS_BIRD",
+      "FLOCK::GET_ANIMAL_TUNING_BOOL_PARAM",
+      "FLOCK::SET_ANIMAL_TUNING_FLOAT_PARAM",
+      "FLOCK::_ALLOW_ANIMAL_WILD_BEHAVIOUR"
+    ],
+    "CPedECS_C06": [
+      "ANIMSCENE::_SET_BREAKOUT_ARCHETYPE",
+      "PED::CLEAR_RAGDOLL_BLOCKING_FLAGS",
+      "PED::FORCE_PED_AI_AND_ANIMATION_UPDATE",
+      "PED::FORCE_PED_MOTION_STATE"
+    ],
+    "CPedECS_C07": [
+      "PED::IS_META_PED_USING_COMPONENT",
+      "PED::IS_PED_READY_TO_RENDER",
+      "PED::_GET_ITEMSLOT_KIT_FOR_PED",
+      "PED::_SET_MESH_WETNESS_LOCKED"
+    ],
+    "CPedECS_C08": [
+      "ATTRIBUTE::GET_ATTRIBUTE_RANK",
+      "ENTITY::SET_ENTITY_HEALTH",
+      "PED::_RESET_PED_STAMINA",
+      "PLAYER::_SET_PLAYER_HEALTH_BOOST_ACTIVE"
+    ],
+    "CPedECS_C09": [
+      "AUDIO::ADD_ENTITY_TO_AUDIO_MIX_GROUP",
+      "AUDIO::PLAY_PAIN",
+      "AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE"
+    ],
+    "CPedECS_C0B": [
+      "GRAPHICS::BEGIN_TAKE_HIGH_QUALITY_PHOTO",
+      "PED::CAN_PED_SEE_PED_CACHED",
+      "PED::GET_PED_NEARBY_PEDS",
+      "PED::GET_PED_NEARBY_VEHICLES"
+    ],
+    "CPedECS_C0C": [
+      "PED::FORCE_PED_TO_OPEN_PARACHUTE",
+      "PED::GET_PED_BLACKBOARD_SCRIPT_BOOL",
+      "PED::GET_PED_BLACKBOARD_SCRIPT_FLOAT",
+      "PED::GET_PED_BLACKBOARD_SCRIPT_INT"
+    ],
+    "CPedECS_C0E": [
+      "PED::SET_ENABLE_HANDCUFFS",
+      "PED::_ADD_BUDDY_AREA",
+      "PED::_BUDDY_ADD_PED",
+      "PED::_BUDDY_CLEAR_PEDS"
+    ],
+    "CPedECS_C0F": [
+      "LAW::_SET_MISSION_ENTITY_BEHAVIOUR",
+      "PED::GET_COMBAT_FLOAT",
+      "PED::GET_PED_ACCURACY",
+      "PED::SET_COMBAT_FLOAT"
+    ],
+    "CPedECS_C12": [
+      "ANIMSCRIPT::_ANIMSCRIPT_IS_PED_MALE",
+      "ENTITY::DELETE_ENTITY",
+      "ENTITY::SET_ENTITY_HEALTH",
+      "ENTITY::_DELETE_CARRIABLE"
+    ],
+    "CPedECS_C14": [
+      "PED::GET_PED_BONE_COORDS"
+    ],
+    "CPedECS_C19": [
+      "PED::_ALLOW_PED_UNDERWATER_WEAPON_USE",
+      "TASK::_HAS_SOCIAL_INTERACTION_OPTION",
+      "WEAPON::GET_CURRENT_PED_WEAPON",
+      "WEAPON::GET_CURRENT_PED_WEAPON_ENTITY_INDEX"
+    ],
+    "CPedECS_C1A": [
+      "ENTITY::IS_ENTITY_DEAD",
+      "EVENT::SET_DECISION_MAKER",
+      "EVENT::SET_DECISION_MAKER_TO_DEFAULT",
+      "EVENT::_EVENT_FLUSH_ALL_EVENT_TRACKERS"
+    ],
+    "CPedECS_C1B": [
+      "PED::CLEAR_FACIAL_IDLE_ANIM_OVERRIDE",
+      "PED::PLAY_FACIAL_ANIM"
+    ],
+    "CPedECS_C20": [
+      "PED::GET_PED_MONEY",
+      "PED::GET_PED_TO_PLAYER_WEAPON_DAMAGE_MODIFIER",
+      "PED::IS_PED_RELOADING",
+      "PED::IS_PED_USING_ACTION_MODE"
+    ],
+    "CPedECS_C21": [
+      "PED::SET_PED_CAN_PLAY_GESTURE_ANIMS",
+      "PED::_PED_APPLY_SPEECH_GESTURES",
+      "PED::_RESET_PED_GESTURE_ANIMS"
+    ],
+    "CPedECS_C22": [
+      "PED::CLEAR_PED_ENV_DIRT",
+      "PED::CLEAR_PED_WETNESS",
+      "PED::SET_PED_SWEAT",
+      "PED::SET_PED_WETNESS_HEIGHT"
+    ],
+    "CPedECS_C23": [
+      "PED::GET_CLOSEST_PED",
+      "PED::GET_PED_GROUP_INDEX",
+      "PED::IS_PED_GROUP_MEMBER",
+      "PED::IS_PED_IN_GROUP"
+    ],
+    "CPedECS_C24": [
+      "ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY",
+      "PED::_GET_PED_KILLER"
+    ],
+    "CPedECS_C25": [
+      "AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE",
+      "AUDIO::_SET_SPEECH_DISABLED_FOR_PED",
+      "ENTITY::_CREATE_TRACK_TRAIL_FOR_ENTITY",
+      "PED::FORCE_PED_AI_AND_ANIMATION_UPDATE"
+    ],
+    "CPedECS_C26": [
+      "INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED",
+      "INVENTORY::_INVENTORY_USE_MISSION_INVENTORY",
+      "MOBILE::_CREATE_MOBILE_PHONE_FOR_PED_WITH_PARAMS",
+      "PED::SET_PED_COMBAT_ATTRIBUTES"
+    ],
+    "CPedECS_C29": [
+      "TASK::TASK_CLEAR_LOOK_AT"
+    ],
+    "CPedECS_C2A": [
+      "PED::CLEAR_PED_TARGET_ACTION_DISABLE_FLAG",
+      "PED::SET_PED_TARGET_ACTION_DISABLE_FLAG",
+      "PED::_CLEAR_PED_MELEE_RESPONSE_FLAG",
+      "PED::_CLEAR_PED_MELEE_STATE"
+    ],
+    "CPedECS_C2B": [
+      "ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY",
+      "PED::SET_PED_USING_ACTION_MODE",
+      "PED::TIME_SINCE_PED_LAST_SHOT",
+      "PED::_GET_HAS_PED_RECEIVED_EVENT"
+    ],
+    "CPedECS_C2C": [
+      "ENTITY::SET_ENTITY_HEADING",
+      "MOBILE::_CAN_PED_USE_PHONE_CAMERA",
+      "PED::FORCE_PED_MOTION_STATE",
+      "PED::GET_PED_CURRENT_MOVE_BLEND_RATIO"
+    ],
+    "CPedECS_C2D": [
+      "PED::_HOW_DRUNK_IS_PED",
+      "PED::_IS_PED_EFFECTIVELY_DRUNK",
+      "PED::_SET_PED_DRUNKNESS"
+    ],
+    "CPedECS_C2E": [
+      "PED::GET_JACK_TARGET",
+      "PED::GET_VEHICLE_PED_IS_USING",
+      "PED::_ADD_PED_STAY_OUT_VOLUME",
+      "PED::_CLEAR_PED_PATH_PROFILE_OVERRIDE"
+    ],
+    "CPedECS_C2F": [
+      "PED::_REMOVE_MEMBER_FROM_AI_GROUPS"
+    ],
+    "CPedECS_C30": [
+      "ENTITY::DELETE_ENTITY",
+      "ENTITY::_DELETE_ENTITY_DEFERRED",
+      "INVENTORY::_APPLY_INVENTORY_ITEM_TO_PED",
+      "PED::DELETE_PED"
+    ],
+    "CPedECS_C32": [
+      "ENTITY::IS_ENTITY_IN_AIR",
+      "ENTITY::IS_ENTITY_IN_WATER",
+      "ENTITY::IS_ENTITY_TOUCHING_ENTITY",
+      "ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY"
+    ],
+    "CPedECS_C33": [
+      "CAMERA::_REGISTER_HEADSHOT_EXECUTE_SLOWCAM_PED",
+      "ENTITY::SET_ENTITY_HEALTH",
+      "HUD::_UI_PROMPT_ALLOW_PROMPT_TYPE",
+      "MISC::_IS_SCRIPT_AREA_EVENT_TRIGGER_ACTIVE"
+    ],
+    "CPedECS_C34": [
+      "PED::_BLOCK_PED_CLEANUP_FOR_TIME",
+      "PED::_SET_REMOVE_PED_NETWORKED"
+    ],
+    "CPedECS_C36": [
+      "PED::CLEAR_PED_BLOOD_DAMAGE",
+      "PED::CLEAR_PED_BLOOD_DAMAGE_BY_ZONE",
+      "PED::CLEAR_PED_DAMAGE_DECAL_BY_ZONE",
+      "PED::_CLEAR_PED_OVERLAY_DAMAGE_BY_ZONE"
+    ],
+    "CPedECS_C38": [
+      "ENTITY::APPLY_FORCE_TO_ENTITY",
+      "ENTITY::IS_ENTITY_IN_AIR",
+      "ENTITY::SET_ENTITY_HEADING",
+      "FLOCK::SET_ANIMAL_TUNING_BOOL_PARAM"
+    ],
+    "CPedECS_C39": [
+      "PED::_RESET_PED_SCENARIO_EXIT_BLEND",
+      "PED::_SET_PED_SCENARIO_EXIT_BLEND",
+      "SCRIPT::_TRIGGER_ROBBERY_SITE_PED_REACTION"
+    ],
+    "CPedECS_C3B": [
+      "LAW::_IS_REGISTERED_WITH_LAW_INCIDENT",
+      "PED::_GET_PED_ROLE",
+      "PED::_GET_PED_SEARCH_STATE",
+      "PED::_SET_PED_ROLE"
+    ],
+    "CPedECS_C3C": [
+      "ENTITY::DETACH_ENTITY",
+      "ENTITY::PLACE_ENTITY_ON_GROUND_PROPERLY",
+      "PED::GET_CLOSEST_PED",
+      "PED::IS_PED_USING_ANY_SCENARIO"
+    ],
+    "CPedECS_C3D": [
+      "PED::_GET_PED_REGISTER_PROP"
+    ],
+    "CPedECS_C40": [
+      "ENTITY::SET_ENTITY_CAN_BE_TARGETED_WITHOUT_LOS",
+      "GRAPHICS::_ADD_BLOOD_POOLS_FOR_PED",
+      "MISC::CLEAR_AREA_OF_PEDS",
+      "PED::CLEAR_RAGDOLL_BLOCKING_FLAGS"
+    ],
+    "CPedECS_C41": [
+      "PLAYER::IS_SPECIAL_ABILITY_ACTIVE",
+      "PLAYER::IS_SPECIAL_ABILITY_ENABLED",
+      "PLAYER::_MODIFY_INFINITE_TRAIL_VISION",
+      "PLAYER::_OVERRIDE_SPECIAL_FOCUS_PRESET_FOR_PED"
+    ],
+    "CPedECS_C43": [
+      "PED::_CLEAR_SPORTS_PED_STATE",
+      "PED::_SET_AI_PED_TASK_MODE",
+      "PED::_SET_SPORTS_PED_DATA",
+      "PED::_SET_SPORTS_PED_ENABLED"
+    ],
+    "CPedECS_C44": [
+      "PED::CHANGE_PED_STAMINA",
+      "PED::_GET_PED_MAX_STAMINA",
+      "PED::_GET_PED_STAMINA",
+      "PED::_GET_PED_UNDERWATER_BREATH_REMAINING"
+    ],
+    "CPedECS_C45": [
+      "PED::CAN_PED_IN_COMBAT_SEE_TARGET",
+      "PED::REGISTER_TARGET",
+      "PED::_REGISTER_HATED_TARGETS_IN_AREA",
+      "PED::_REMOVE_TARGET"
+    ],
+    "CPedECS_C46": [
+      "AITRANSPORT::IS_PED_ENTERING_TRANSPORT",
+      "AITRANSPORT::TASK_EXIT_TRANSPORT",
+      "AITRANSPORT::_IS_PED_ON_TRANSPORT_ENTITY",
+      "ANIMSCENE::IS_ENTITY_PLAYING_ANIM_SCENE"
+    ],
+    "CPedECS_C47": [
+      "AITRANSPORT::IS_PED_ENTERING_TRANSPORT",
+      "AITRANSPORT::IS_PED_EXITING_TRANSPORT",
+      "AITRANSPORT::SET_PED_OFF_TRANSPORT_SEAT",
+      "AITRANSPORT::_CLEAR_ALL_SEAT_PREFERENCE_SLOTS"
+    ],
+    "CPedECS_C48": [
+      "TASK::IS_PED_PLAYING_BASE_CLIP_IN_SCENARIO"
+    ],
+    "CPedECS_C49": [
+      "GRAPHICS::_ADD_BLOOD_POOLS_FOR_PED",
+      "PED::CLEAR_PED_WETNESS",
+      "PED::_SET_PED_RAGDOLL_ON_COLLISION",
+      "PED::_START_PED_WETNESS_EFFECT"
+    ],
+    "CPedECS_C4A": [
+      "LAW::GET_WANTED_SCORE",
+      "LAW::NUM_CRIMES_SUPPRESSED",
+      "LAW::REPORT_CRIME",
+      "LAW::SUPPRESS_CRIME_THIS_FRAME"
+    ],
+    "CPedECS_C4B": [
+      "PED::APPLY_DAMAGE_TO_PED",
+      "PED::SET_PED_COMBAT_ATTRIBUTES",
+      "PED::_ALLOW_PED_UNDERWATER_WEAPON_USE",
+      "PED::_SHOOT_TRIGGER_AT_COORDS"
+    ],
+    "CPedECS_C4C": [
+      "LAW::_GET_WITNESS_INFO_FOR_PED"
+    ],
+    "CVehicleECS_C01": [
+      "ENTITY::IS_ENTITY_DEAD",
+      "ENTITY::IS_ENTITY_IN_WATER",
+      "ENTITY::SET_ENTITY_SHOULD_FREEZE_WAITING_ON_COLLISION",
+      "PLAYER::IS_PLAYER_DEAD"
+    ],
+    "CVehicleECS_C02": [
+      "ENTITY::FREEZE_ENTITY_POSITION",
+      "VEHICLE::GET_TRAIN_CARRIAGE",
+      "VEHICLE::SET_MISSION_TRAIN_AS_NO_LONGER_NEEDED",
+      "VEHICLE::SET_TRAIN_CRUISE_SPEED"
+    ],
+    "CVehicleECS_C03": [
+      "VEHICLE::SET_TRAIN_SPEED"
+    ],
+    "CVehicleECS_C05": [
+      "VEHICLE::TRIGGER_TRAIN_WHISTLE"
+    ],
+    "CVehicleECS_C06": [
+      "TASK::TASK_HELI_CHASE",
+      "VEHICLE::LOWER_CONVERTIBLE_ROOF",
+      "VEHICLE::RAISE_CONVERTIBLE_ROOF",
+      "VEHICLE::SET_DISABLE_SUPERDUMMY"
+    ],
+    "CVehicleECS_C08": [
+      "ENTITY::FORCE_ENTITY_AI_AND_ANIMATION_UPDATE",
+      "VEHICLE::GET_CONVERTIBLE_ROOF_STATE"
+    ],
+    "CVehicleECS_C09": [
+      "AUDIO::DOES_PLAYER_VEH_HAVE_RADIO",
+      "AUDIO::ENABLE_STALL_WARNING_SOUNDS",
+      "AUDIO::SET_HORN_ENABLED",
+      "AUDIO::SET_SIREN_WITH_NO_DRIVER"
+    ],
+    "CVehicleECS_C0A": [
+      "VEHICLE::SET_BOAT_DISABLE_AVOIDANCE",
+      "VEHICLE::_RACE_CLEAR_GLOBAL_RUBBER_BANDING",
+      "VEHICLE::_RACE_SET_GLOBAL_RUBBER_BANDING"
+    ],
+    "CVehicleECS_C0C": [
+      "VEHICLE::IS_VEHICLE_IN_BURNOUT",
+      "VEHICLE::IS_VEHICLE_STOPPED",
+      "VEHICLE::LOWER_CONVERTIBLE_ROOF",
+      "VEHICLE::RAISE_CONVERTIBLE_ROOF"
+    ],
+    "CVehicleECS_C0D": [
+      "VEHICLE::DELETE_VEHICLE",
+      "VEHICLE::IS_VEHICLE_A_CONVERTIBLE",
+      "VEHICLE::_CAN_ATTACH_HOOK_TO_VEHICLE",
+      "VEHICLE::_CLEAR_AI_VEHICLE_FLAG"
+    ],
+    "CVehicleECS_C0E": [
+      "VEHICLE::SET_VEHICLE_PROVIDES_COVER"
+    ],
+    "CVehicleECS_C0F": [
+      "INTERIOR::CLEAR_ROOM_FOR_ENTITY",
+      "INTERIOR::FORCE_ROOM_FOR_ENTITY",
+      "VEHICLE::GET_VEHICLE_DOOR_ANGLE_RATIO",
+      "VEHICLE::GET_VEHICLE_INDIVIDUAL_DOOR_LOCK_STATUS"
+    ],
+    "CVehicleECS_C10": [
+      "VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED",
+      "VEHICLE::_GET_NUM_AVAILABLE_VEHICLE_GEARS",
+      "VEHICLE::_OVERRIDE_VEHICLE_MAX_SPEED"
+    ],
+    "CVehicleECS_C11": [
+      "TASK::GET_VEHICLE_WAYPOINT_TARGET_POINT",
+      "VEHICLE::SET_VEHICLE_IS_RACING",
+      "VEHICLE::_CLEAR_AI_VEHICLE_FLAG",
+      "VEHICLE::_CLEAR_ALLOW_VEHICLE_FLAG"
+    ],
+    "CVehicleECS_C12": [
+      "ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY",
+      "VEHICLE::GET_IS_VEHICLE_ENGINE_RUNNING",
+      "VEHICLE::GET_VEHICLE_ENVEFF_SCALE",
+      "VEHICLE::IS_NITROUS_ACTIVE"
+    ],
+    "CVehicleECS_C13": [
+      "VEHICLE::SET_VEHICLE_DISABLE_HEIGHT_MAP_AVOIDANCE",
+      "VEHICLE::_ENABLE_VEHICLE_DIRECT_CONTROL",
+      "VEHICLE::_SET_HELI_AVOIDANCE_ENABLED"
+    ],
+    "CVehicleECS_C14": [
+      "VEHICLE::SET_PLANE_TURBULENCE_MULTIPLIER"
+    ],
+    "CVehicleECS_C15": [
+      "ENTITY::SET_ENTITY_HEADING",
+      "VEHICLE::ATTACH_CONTAINER_TO_HANDLER_FRAME_WHEN_LINED_UP",
+      "VEHICLE::SET_FORKLIFT_FORK_HEIGHT",
+      "VEHICLE::_ENABLE_VEHICLE_GADGET_FLAG"
+    ],
+    "CVehicleECS_C16": [
+      "VEHICLE::GET_VEHICLE_DIRT_LEVEL",
+      "VEHICLE::REQUEST_VEHICLE_HIGH_DETAIL_MODEL",
+      "VEHICLE::SET_VEHICLE_DIRT_LEVEL",
+      "VEHICLE::SET_VEHICLE_LOD_MULTIPLIER"
+    ],
+    "CVehicleECS_C17": [
+      "VEHICLE::ARE_PLANE_CONTROL_PANELS_INTACT",
+      "VEHICLE::ARE_WINGS_OF_PLANE_INTACT",
+      "VEHICLE::IS_BOAT_ANCHORED",
+      "VEHICLE::SET_BOAT_ANCHOR"
+    ],
+    "CVehicleECS_C1A": [
+      "VEHICLE::CONTROL_LANDING_GEAR",
+      "VEHICLE::GET_LANDING_GEAR_STATE",
+      "VEHICLE::_IS_LANDING_GEAR_INTACT"
+    ],
+    "CVehicleECS_C1B": [
+      "VEHICLE::SET_BIKE_EASY_TO_LAND"
+    ],
+    "CVehicleECS_C1C": [
+      "VEHICLE::IS_VEHICLE_SIREN_AUDIO_ON",
+      "VEHICLE::IS_VEHICLE_SIREN_ON",
+      "VEHICLE::SET_TAXI_LIGHTS",
+      "VEHICLE::SET_VEHICLE_FULLBEAM"
+    ],
+    "CVehicleECS_C1D": [
+      "TASK::GET_SCRIPT_TASK_STATUS",
+      "TASK::VEHICLE_WAYPOINT_PLAYBACK_OVERRIDE_SPEED",
+      "TASK::_GET_VEHICLE_SCRIPT_TASK_STATUS",
+      "VEHICLE::SET_VEHICLE_DOORS_LOCKED"
+    ],
+    "CVehicleECS_C1E": [
+      "VEHICLE::GET_VEHICLE_BODY_HEALTH",
+      "VEHICLE::GET_VEHICLE_PLATE_TYPE",
+      "VEHICLE::IS_VEHICLE_A_CONVERTIBLE",
+      "VEHICLE::LOWER_CONVERTIBLE_ROOF"
+    ],
+    "CVehicleECS_C1F": [
+      "VEHICLE::SET_TRAILER_LEGS_RAISED"
+    ],
+    "CVehicleECS_C20": [
+      "PROPSET::_DELETE_PROP_SET"
+    ],
+    "CVehicleECS_C22": [
+      "AITRANSPORT::_GET_PED_IN_TRANSPORT_SEAT",
+      "AITRANSPORT::_IS_TRANSPORT_SEAT_OCCUPIED"
+    ],
+    "CVehicleECS_C23": [
+      "TASK::_IS_DRIVE_TASK_FINISHED"
+    ],
+    "CVehicleECS_C25": [
+      "ENTITY::SET_ENTITY_ROTATION",
+      "ENTITY::_SET_ENTITY_ROTATION_PARALLEL_TO_LINE",
+      "VEHICLE::SET_VEHICLE_FORWARD_SPEED"
+    ],
+    "CVehicleECS_C27": [
+      "VEHICLE::ARE_PLANE_PROPELLERS_INTACT",
+      "VEHICLE::IS_HELI_PART_BROKEN",
+      "VEHICLE::SET_VEHICLE_ENGINE_ON"
+    ],
+    "CVehicleECS_C28": [
+      "PROPSET::_GET_NUM_VEHICLE_PROP_SETS",
+      "PROPSET::_GET_VEHICLE_PROP_SET"
+    ],
+    "CVehicleECS_C29": [
+      "AUDIO::_SET_RADIO_EMITTER_FLAGS_FOR_VEHICLE"
+    ],
+    "CVehicleECS_C2A": [
+      "VEHICLE::IS_BOAT_ANCHORED",
+      "VEHICLE::SET_BOAT_ANCHOR",
+      "VEHICLE::SET_BOAT_REMAINS_ANCHORED_WHILE_PLAYER_IS_DRIVER",
+      "VEHICLE::_REQUEST_BOAT_MOTION_RESET"
+    ],
+    "CVehicleECS_C2C": [
+      "ENTITY::FORCE_ENTITY_AI_AND_ANIMATION_UPDATE",
+      "ENTITY::GET_ENTITY_ANIM_CURRENT_TIME",
+      "ENTITY::IS_ENTITY_PLAYING_ANIM",
+      "ENTITY::STOP_ENTITY_ANIM"
+    ],
+    "CVehicleECS_C2D": [
+      "VEHICLE::ATTACH_VEHICLE_TO_TRAILER",
+      "VEHICLE::CREATE_PICK_UP_ROPE_FOR_CARGOBOB",
+      "VEHICLE::DETACH_ENTITY_FROM_CARGOBOB",
+      "VEHICLE::DETACH_VEHICLE_FROM_TRAILER"
+    ],
+    "CVehicleECS_C2E": [
+      "VEHICLE::_OVERRIDE_VEHICLE_PETROL_TANK_HEALTH"
+    ],
+    "CVehicleECS_C30": [
+      "VEHICLE::IS_BOAT_ANCHORED",
+      "VEHICLE::SET_BOAT_ANCHOR",
+      "VEHICLE::SET_BOAT_IGNORE_LAND_PROBES",
+      "VEHICLE::SET_BOAT_LOW_LOD_ANCHOR_DISTANCE"
+    ],
+    "CVehicleECS_C31": [
+      "VEHICLE::SET_VEHICLE_SHOOT_AT_TARGET",
+      "VEHICLE::SET_VEHICLE_TURRET_SPEED_THIS_FRAME",
+      "WEAPON::GET_CURRENT_PED_VEHICLE_WEAPON"
+    ],
+    "CVehicleECS_C32": [
+      "ENTITY::IS_ENTITY_TOUCHING_ENTITY",
+      "FIRE::IS_ENTITY_ON_FIRE",
+      "VEHICLE::GET_VEHICLE_ESTIMATED_MAX_SPEED",
+      "VEHICLE::GET_VEHICLE_TYRES_CAN_BURST"
+    ]
+  },
+  "discoveries": [
+    {
+      "hash": "0x9537FF710F2109A1",
+      "rva": "0x04BF3A70",
+      "impl_rva": "0x04C0BB50",
+      "namespace": "ANIMSCENE",
+      "pass": 2,
+      "original_handlers_name": "_0x9537FF710F2109A1",
+      "prior_vi_name": "ANIMSCENE::_FIND_SCENE_FOR_ENTITY",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "ANIMSCENE::_FIND_SCENE_FOR_ENTITY",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH",
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 2,
+      "return_cells": 1,
+      "abi_sig": "h->u64",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x04BFD530",
+        "0x04C0BB50"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "ANIMSCENE::CREATE_ANIM_SCENE"
+      ],
+      "notes": "Shared .rdata vtable 0x066E54F0 (fan-in=3) with ANIMSCENE::CREATE_ANIM_SCENE | Exclusive terminal callee 0x04BFD530 (fan-in=3, sz=460B) shared with ANIMSCENE::CREATE_ANIM_SCENE"
+    },
+    {
+      "hash": "0x5856A33AB305C4EB",
+      "rva": "0x04BF79F0",
+      "impl_rva": "0x04C04AD0",
+      "namespace": "ANIMSCENE",
+      "pass": 2,
+      "original_handlers_name": "_0x5856A33AB305C4EB",
+      "prior_vi_name": "ANIMSCENE::_REGISTER_ANIM_SCENE_BY_NAME",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "ANIMSCENE::_REGISTER_ANIM_SCENE_BY_NAME",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 2,
+      "return_cells": 0,
+      "abi_sig": "i32,u64->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x03158F80",
+        "0x04C04AD0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "ANIMSCENE::_IS_ANIM_SCENE_REGISTERED"
+      ],
+      "notes": "Exclusive shared callee 0x03158F80 (fan-in=2, sz=411B) shared with ANIMSCENE::_IS_ANIM_SCENE_REGISTERED"
+    },
+    {
+      "hash": "0x873F10C9063A3585",
+      "rva": "0x04BF9C50",
+      "impl_rva": "0x04BFD420",
+      "namespace": "ANIMSCENE",
+      "pass": 2,
+      "original_handlers_name": "_0x873F10C9063A3585",
+      "prior_vi_name": "ANIMSCENE::TAKE_OWNERSHIP_OF_ANIM_SCENE",
+      "prior_vi_confidence": "rage.tools exe-behaviour+list-signature-differs",
+      "proposed_name": "ANIMSCENE::TAKE_OWNERSHIP_OF_ANIM_SCENE",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH",
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 1,
+      "abi_sig": "i32->u64",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01D7B380",
+        "0x03164770",
+        "0x04BFD420",
+        "0x04BFD530"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "ANIMSCENE::CREATE_ANIM_SCENE"
+      ],
+      "notes": "Shared .rdata vtable 0x063CDD30 (fan-in=4) with ANIMSCENE::CREATE_ANIM_SCENE | Exclusive terminal callee 0x03164770 (fan-in=2, sz=458B) shared with ANIMSCENE::CREATE_ANIM_SCENE"
+    },
+    {
+      "hash": "0x433592D1FAC6828F",
+      "rva": "0x03182750",
+      "impl_rva": "0x04F950E0",
+      "namespace": "ANIMSCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0x433592D1FAC6828F",
+      "prior_vi_name": "ANIMSCRIPT::_ANIMSCRIPT_APPLY_ENTITY_ANIM_PARAM",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "ANIMSCRIPT::_ANIMSCRIPT_APPLY_ENTITY_ANIM_PARAM",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 7,
+      "return_cells": 1,
+      "abi_sig": "u32,u64,_,u64,_,_,u64->b",
+      "evidence_strings": [
+        "JOAAT(0x79EE6EB6)=\"setOrientation\""
+      ],
+      "callee_rvas": [
+        "0x04F950E0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d0@0x04F950E0:0x79EE6EB6=\"setOrientation\""
+    },
+    {
+      "hash": "0xE0770B51E335258D",
+      "rva": "0x03CCF8C0",
+      "impl_rva": "0x03CE9B40",
+      "namespace": "CLOCK",
+      "pass": 2,
+      "original_handlers_name": "_0xE0770B51E335258D",
+      "prior_vi_name": "CLOCK::_CONVERT_TIME_TO_DAY_FRACTION",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "CLOCK::_CONVERT_TIME_TO_DAY_FRACTION",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "i32,i32,i32->f32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x03CE9B40",
+        "0x04EBB7C0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "CLOCK::ADVANCE_CLOCK_TIME_TO"
+      ],
+      "notes": "Exclusive shared callee 0x04EBB7C0 (fan-in=3, sz=66B) shared with CLOCK::ADVANCE_CLOCK_TIME_TO"
+    },
+    {
+      "hash": "0xCE7502732F028AF2",
+      "rva": "0x03CD7640",
+      "impl_rva": "0x05DAD320",
+      "namespace": "CLOCK",
+      "pass": 2,
+      "original_handlers_name": "_0xCE7502732F028AF2",
+      "prior_vi_name": "CLOCK::_SET_HOURS_IN_SECONDS",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "CLOCK::_SET_HOURS_IN_SECONDS",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 2,
+      "return_cells": 0,
+      "abi_sig": "u64,i32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x04EBB720",
+        "0x05DAD320"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "CLOCK::_SET_SECONDS_OF_SECONDS_SINCE_BASE_YEAR"
+      ],
+      "notes": "Exclusive shared callee 0x04EBB720 (fan-in=4, sz=69B) shared with CLOCK::_SET_SECONDS_OF_SECONDS_SINCE_BASE_YEAR"
+    },
+    {
+      "hash": "0xB973BE8AF0D5B150",
+      "rva": "0x03CD77D0",
+      "impl_rva": "0x05DAD2C0",
+      "namespace": "CLOCK",
+      "pass": 2,
+      "original_handlers_name": "_0xB973BE8AF0D5B150",
+      "prior_vi_name": "CLOCK::_SET_MINUTES_OF_SECONDS_SINCE_BASE_YEAR",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "CLOCK::_SET_MINUTES_OF_SECONDS_SINCE_BASE_YEAR",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 2,
+      "return_cells": 0,
+      "abi_sig": "u64,i32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x04EBB720",
+        "0x05DAD2C0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "CLOCK::_SET_SECONDS_OF_SECONDS_SINCE_BASE_YEAR"
+      ],
+      "notes": "Exclusive shared callee 0x04EBB720 (fan-in=4, sz=69B) shared with CLOCK::_SET_SECONDS_OF_SECONDS_SINCE_BASE_YEAR"
+    },
+    {
+      "hash": "0xCE80C3D0540CAD29",
+      "rva": "0x03CCEC80",
+      "impl_rva": "0x03CEA170",
+      "namespace": "COLLECTABLE",
+      "pass": 2,
+      "original_handlers_name": "_0xCE80C3D0540CAD29",
+      "prior_vi_name": "COLLECTABLE::_COLLECTABLE_CATEGORY_HAS_ITEM",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "COLLECTABLE::_COLLECTABLE_CATEGORY_HAS_ITEM",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 2,
+      "return_cells": 1,
+      "abi_sig": "i32,i32->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01228130",
+        "0x03CEA170"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "COLLECTABLE::_COLLECTABLE_CATEGORY_GET_NUM_COLLECTED"
+      ],
+      "notes": "Exclusive terminal callee 0x01228130 (fan-in=2, sz=272B) shared with COLLECTABLE::_COLLECTABLE_CATEGORY_GET_NUM_COLLECTED"
+    },
+    {
+      "hash": "0x7147EE9826BD19E9",
+      "rva": "0x044BBDB0",
+      "impl_rva": "0x044F93B0",
+      "namespace": "DATABINDING",
+      "pass": 2,
+      "original_handlers_name": "_0x7147EE9826BD19E9",
+      "prior_vi_name": "DATABINDING::DATABINDING_ADD_DATA_BOOL_FROM_PATH",
+      "prior_vi_confidence": "rage.tools model-verified-medium",
+      "proposed_name": "DATABINDING::DATABINDING_ADD_DATA_BOOL_FROM_PATH",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "u64,i32,b->u32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x044F9330",
+        "0x044F93B0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "DATABINDING::_DATABINDING_ADD_DATA_CONTAINER_FROM_PATH_BY_HASH"
+      ],
+      "notes": "Exclusive shared callee 0x044F9330 (fan-in=2, sz=106B) shared with DATABINDING::_DATABINDING_ADD_DATA_CONTAINER_FROM_PATH_BY_HASH"
+    },
+    {
+      "hash": "0xC7E1919B2766AE15",
+      "rva": "0x03CDA290",
+      "impl_rva": "0x03CDACE0",
+      "namespace": "DECORATOR",
+      "pass": 2,
+      "original_handlers_name": "_0xC7E1919B2766AE15",
+      "prior_vi_name": "DECORATOR::DECOR_SET_PLAYER_INDEX",
+      "prior_vi_confidence": "rage.tools layout",
+      "proposed_name": "DECORATOR::DECOR_SET_PLAYER_INDEX",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH"
+      ],
+      "arg_cells": 4,
+      "return_cells": 1,
+      "abi_sig": "h,i32,u64->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x03CDACE0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "DECORATOR::DECOR_SET_STRING"
+      ],
+      "notes": "Shared .rdata vtable 0x06208500 (fan-in=2) with DECORATOR::DECOR_SET_STRING"
+    },
+    {
+      "hash": "0xD7B73299BFA908E6",
+      "rva": "0x03CDA7D0",
+      "impl_rva": "0x03CDA840",
+      "namespace": "DECORATOR",
+      "pass": 2,
+      "original_handlers_name": "_0xD7B73299BFA908E6",
+      "prior_vi_name": "DECORATOR::_DOES_DECOR_STRING_MATCH",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "DECORATOR::_DOES_DECOR_STRING_MATCH",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 4,
+      "return_cells": 1,
+      "abi_sig": "h,i32,i32->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x0267EA20",
+        "0x03CDA840"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "DECORATOR::_DECOR_GET_STRING"
+      ],
+      "notes": "Exclusive terminal callee 0x0267EA20 (fan-in=2, sz=51B) shared with DECORATOR::_DECOR_GET_STRING"
+    },
+    {
+      "hash": "0xF67692D39CA33C5A",
+      "rva": "0x03E82E60",
+      "impl_rva": "0x03EB8870",
+      "namespace": "INVENTORY",
+      "pass": 2,
+      "original_handlers_name": "_0xF67692D39CA33C5A",
+      "prior_vi_name": "INVENTORY::_CHECK_MISSION_INVENTORY_ACTIVE",
+      "prior_vi_confidence": "rage.tools estimate low",
+      "proposed_name": "INVENTORY::_CHECK_MISSION_INVENTORY_ACTIVE",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 1,
+      "abi_sig": "b->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x02EDC960",
+        "0x03EB8870"
+      ],
+      "ecs_components": [
+        "CPedECS_C26"
+      ],
+      "field_accesses": [],
+      "matched_anchors": [
+        "INVENTORY::_INVENTORY_USE_MISSION_INVENTORY"
+      ],
+      "notes": "Exclusive shared callee 0x02EDC960 (fan-in=2, sz=207B) shared with INVENTORY::_INVENTORY_USE_MISSION_INVENTORY"
+    },
+    {
+      "hash": "0x33A0BCDC3D828DE9",
+      "rva": "0x03E899A0",
+      "impl_rva": "0x03EADBD0",
+      "namespace": "INVENTORY",
+      "pass": 2,
+      "original_handlers_name": "_0x33A0BCDC3D828DE9",
+      "prior_vi_name": "INVENTORY::_INVENTORY_COMMIT_ITEMS",
+      "prior_vi_confidence": "rage.tools estimate low",
+      "proposed_name": "INVENTORY::_INVENTORY_COMMIT_ITEMS",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH",
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 2,
+      "return_cells": 1,
+      "abi_sig": "i32,u64->i32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x02ED1550",
+        "0x02ED1FC0",
+        "0x03EADBD0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "INVENTORY::_INVENTORY_COMMIT_ITEM_REQUEST",
+        "INVENTORY::_INVENTORY_COMMIT_ITEM_CHANGE"
+      ],
+      "notes": "Shared .rdata vtable 0x062FEB60 (fan-in=3) with INVENTORY::_INVENTORY_COMMIT_ITEM_REQUEST | Exclusive terminal callee 0x02ED1FC0 (fan-in=3, sz=797B) shared with INVENTORY::_INVENTORY_COMMIT_ITEM_CHANGE, INVENTORY::_INVENTORY_COMMIT_ITEM_REQUEST"
+    },
+    {
+      "hash": "0x3478D513180FEE2F",
+      "rva": "0x03E89A60",
+      "impl_rva": "0x03EAC0E0",
+      "namespace": "INVENTORY",
+      "pass": 2,
+      "original_handlers_name": "_0x3478D513180FEE2F",
+      "prior_vi_name": "INVENTORY::INVENTORY_COMPARE_GUIDS",
+      "prior_vi_confidence": "rage.tools context+layout",
+      "proposed_name": "INVENTORY::INVENTORY_COMPARE_GUIDS",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "BINARY_STRING",
+        "JOAAT32_CONST",
+        "VTABLE_MATCH"
+      ],
+      "arg_cells": 2,
+      "return_cells": 1,
+      "abi_sig": "i32,u64->i32",
+      "evidence_strings": [
+        "UNNAMED_CHARACTER",
+        "JOAAT(0x43B7248B)=\"Awards\""
+      ],
+      "callee_rvas": [
+        "0x03EAC0E0",
+        "0x03EAD630",
+        "0x03EAD870"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "INVENTORY::_INVENTORY_COMMIT_ITEM_REQUEST"
+      ],
+      "notes": "Binary strings: d1@0x03EAD870:\"UNNAMED_CHARACTER\" | Cracked JOAAT32: d1@0x03EAD630:0x43B7248B=\"Awards\" | Shared .rdata vtable 0x062FEB60 (fan-in=3) with INVENTORY::_INVENTORY_COMMIT_ITEM_REQUEST"
+    },
+    {
+      "hash": "0x1D700EA3D8997483",
+      "rva": "0x03E8A020",
+      "impl_rva": "0x03EA84F0",
+      "namespace": "INVENTORY",
+      "pass": 2,
+      "original_handlers_name": "_0x1D700EA3D8997483",
+      "prior_vi_name": "INVENTORY::_INVENTORY_GET_CHARACTER_INVENTORY_ID",
+      "prior_vi_confidence": "rage.tools iter2-medium",
+      "proposed_name": "INVENTORY::_INVENTORY_GET_CHARACTER_INVENTORY_ID",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 1,
+      "abi_sig": "i32->i32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x001036C0",
+        "0x03EA84F0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "INVENTORY::_INVENTORY_GET_MISSION_INVENTORY_ID"
+      ],
+      "notes": "Exclusive terminal callee 0x001036C0 (fan-in=3, sz=121B) shared with INVENTORY::_INVENTORY_GET_MISSION_INVENTORY_ID"
+    },
+    {
+      "hash": "0xE31904351FEC1B2A",
+      "rva": "0x03E8A510",
+      "impl_rva": "0x03EA7E60",
+      "namespace": "INVENTORY",
+      "pass": 2,
+      "original_handlers_name": "_0xE31904351FEC1B2A",
+      "prior_vi_name": "INVENTORY::_INVENTORY_GET_INVENTORY_OF_CHARACTER",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "INVENTORY::_INVENTORY_GET_INVENTORY_OF_CHARACTER",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 1,
+      "abi_sig": "u32->i32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x00DE04A0",
+        "0x03EA7E60"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "INVENTORY::_INVENTORY_GET_MISSION_INVENTORY_OF_CHARACTER"
+      ],
+      "notes": "Exclusive terminal callee 0x00DE04A0 (fan-in=2, sz=55B) shared with INVENTORY::_INVENTORY_GET_MISSION_INVENTORY_OF_CHARACTER"
+    },
+    {
+      "hash": "0x5D62B2105F6B4819",
+      "rva": "0x03E8AB80",
+      "impl_rva": "0x014F6BD0",
+      "namespace": "INVENTORY",
+      "pass": 2,
+      "original_handlers_name": "_0x5D62B2105F6B4819",
+      "prior_vi_name": "INVENTORY::INVENTORY_IS_PLAYER_INVENTORY_MIRRORING_TRANSACTIONS",
+      "prior_vi_confidence": "rage.tools exe-behaviour+list-medium",
+      "proposed_name": "INVENTORY::INVENTORY_IS_PLAYER_INVENTORY_MIRRORING_TRANSACTIONS",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 0,
+      "return_cells": 1,
+      "abi_sig": "->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x001036C0",
+        "0x014F6BD0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "INVENTORY::_INVENTORY_GET_MISSION_INVENTORY_ID"
+      ],
+      "notes": "Exclusive shared callee 0x001036C0 (fan-in=3, sz=121B) shared with INVENTORY::_INVENTORY_GET_MISSION_INVENTORY_ID"
+    },
+    {
+      "hash": "0x6B17F62D4AAF7658",
+      "rva": "0x03E8AFA0",
+      "impl_rva": "0x03EA6630",
+      "namespace": "INVENTORY",
+      "pass": 2,
+      "original_handlers_name": "_0x6B17F62D4AAF7658",
+      "prior_vi_name": "INVENTORY::_INVENTORY_MOVE_INVENTORY_ITEM",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "INVENTORY::_INVENTORY_MOVE_INVENTORY_ITEM",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH"
+      ],
+      "arg_cells": 2,
+      "return_cells": 1,
+      "abi_sig": "i32,u64->i32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x03EA6630"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "INVENTORY::_INVENTORY_SWAP_INVENTORY_ITEM",
+        "INVENTORY::_INVENTORY_VALIDATE_ITEM_LIST"
+      ],
+      "notes": "Shared .rdata vtable 0x066246A0 (fan-in=6) with INVENTORY::_INVENTORY_SWAP_INVENTORY_ITEM, INVENTORY::_INVENTORY_VALIDATE_ITEM_LIST"
+    },
+    {
+      "hash": "0xB48FBC6D23CF4507",
+      "rva": "0x03E8B290",
+      "impl_rva": "0x03EA5FD0",
+      "namespace": "INVENTORY",
+      "pass": 2,
+      "original_handlers_name": "_0xB48FBC6D23CF4507",
+      "prior_vi_name": "INVENTORY::_INVENTORY_SET_TRANSACTION_INFO",
+      "prior_vi_confidence": "rage.tools iter2-medium",
+      "proposed_name": "INVENTORY::_INVENTORY_SET_TRANSACTION_INFO",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "i32,i32,u64->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x00C38280",
+        "0x03EA5FD0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "INVENTORY::_INVENTORY_SET_ITEM_CHANGED_CALLBACK"
+      ],
+      "notes": "Exclusive terminal callee 0x00C38280 (fan-in=2, sz=149B) shared with INVENTORY::_INVENTORY_SET_ITEM_CHANGED_CALLBACK"
+    },
+    {
+      "hash": "0x7145869C1D7EF209",
+      "rva": "0x03E8B650",
+      "impl_rva": "0x03EA55F0",
+      "namespace": "INVENTORY",
+      "pass": 2,
+      "original_handlers_name": "_0x7145869C1D7EF209",
+      "prior_vi_name": "INVENTORY::_INVENTORY_TRANSFER_ITEM",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "INVENTORY::_INVENTORY_TRANSFER_ITEM",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH"
+      ],
+      "arg_cells": 7,
+      "return_cells": 1,
+      "abi_sig": "i32,i32,u64,u64,u64,i32,u64->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x03EA55F0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "INVENTORY::_INVENTORY_USE_STACKABLE_ITEM",
+        "INVENTORY::_INVENTORY_VALIDATE_ITEM_LIST"
+      ],
+      "notes": "Shared .rdata vtable 0x066E4B30 (fan-in=7) with INVENTORY::_INVENTORY_USE_STACKABLE_ITEM, INVENTORY::_INVENTORY_VALIDATE_ITEM_LIST"
+    },
+    {
+      "hash": "0x516AB3462C14431D",
+      "rva": "0x03E8B6D0",
+      "impl_rva": "0x03EA5120",
+      "namespace": "INVENTORY",
+      "pass": 2,
+      "original_handlers_name": "_0x516AB3462C14431D",
+      "prior_vi_name": "INVENTORY::_INVENTORY_TRY_GET_ITEMS_BY_PATHSET_DEEP",
+      "prior_vi_confidence": "rage.tools iter2-medium",
+      "proposed_name": "INVENTORY::_INVENTORY_TRY_GET_ITEMS_BY_PATHSET_DEEP",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 4,
+      "return_cells": 1,
+      "abi_sig": "i32,i32,u32,u64->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x020A0AD0",
+        "0x03EA5120"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "INVENTORY::_INVENTORY_TRY_GET_ITEMS_BY_PATHSET"
+      ],
+      "notes": "Exclusive shared callee 0x020A0AD0 (fan-in=2, sz=503B) shared with INVENTORY::_INVENTORY_TRY_GET_ITEMS_BY_PATHSET"
+    },
+    {
+      "hash": "0xC64DB284D4D105EB",
+      "rva": "0x03E8E650",
+      "impl_rva": "0x03E9A530",
+      "namespace": "INVENTORY",
+      "pass": 2,
+      "original_handlers_name": "_0xC64DB284D4D105EB",
+      "prior_vi_name": "INVENTORY::_MIRRORED_INVENTORY_HAS_PENDING_TRANSACTION",
+      "prior_vi_confidence": "rage.tools estimate low",
+      "proposed_name": "INVENTORY::_MIRRORED_INVENTORY_HAS_PENDING_TRANSACTION",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 1,
+      "abi_sig": "i32->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x03E9A530",
+        "0x03E9A570"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "INVENTORY::_INVENTORY_LOOKUP_ITEMS_ASYNC"
+      ],
+      "notes": "Exclusive shared callee 0x03E9A570 (fan-in=2, sz=85B) shared with INVENTORY::_INVENTORY_LOOKUP_ITEMS_ASYNC"
+    },
+    {
+      "hash": "0x462AB879AFF3BBB1",
+      "rva": "0x04A8C000",
+      "impl_rva": "0x04AA5F50",
+      "namespace": "INVENTORY",
+      "pass": 2,
+      "original_handlers_name": "_0x462AB879AFF3BBB1",
+      "prior_vi_name": "INVENTORY::_REMOVE_INVENTORY_ITEMS_BY_GUID",
+      "prior_vi_confidence": "rage.tools iter1-medium",
+      "proposed_name": "INVENTORY::_REMOVE_INVENTORY_ITEMS_BY_GUID",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH"
+      ],
+      "arg_cells": 2,
+      "return_cells": 1,
+      "abi_sig": "i32,u64->i32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x04AA5F50"
+      ],
+      "ecs_components": [
+        "CPedECS_C0E"
+      ],
+      "field_accesses": [],
+      "matched_anchors": [
+        "INVENTORY::_INVENTORY_SWAP_INVENTORY_ITEM",
+        "INVENTORY::_INVENTORY_VALIDATE_ITEM_LIST"
+      ],
+      "notes": "Shared .rdata vtable 0x066246A0 (fan-in=6) with INVENTORY::_INVENTORY_SWAP_INVENTORY_ITEM, INVENTORY::_INVENTORY_VALIDATE_ITEM_LIST"
+    },
+    {
+      "hash": "0x0307BB72CAD44418",
+      "rva": "0x03E8CB50",
+      "impl_rva": "0x03E9EE30",
+      "namespace": "ITEMDATABASE",
+      "pass": 2,
+      "original_handlers_name": "_0x0307BB72CAD44418",
+      "prior_vi_name": "ITEMDATABASE::ITEMDATABASE_FILLOUT_ACQUIRE_COST",
+      "prior_vi_confidence": "rage.tools exe-behaviour+list-medium",
+      "proposed_name": "ITEMDATABASE::ITEMDATABASE_FILLOUT_ACQUIRE_COST",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "i32,u64,i32->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01899E20",
+        "0x03E9EE30"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "ITEMDATABASE::_ITEMDATABASE_FILLOUT_BUY_AWARD_ACQUIRE_COSTS"
+      ],
+      "notes": "Exclusive shared callee 0x01899E20 (fan-in=4, sz=115B) shared with ITEMDATABASE::_ITEMDATABASE_FILLOUT_BUY_AWARD_ACQUIRE_COSTS"
+    },
+    {
+      "hash": "0x3ACEE1955E2D7A53",
+      "rva": "0x03E8CD30",
+      "impl_rva": "0x05DC3640",
+      "namespace": "ITEMDATABASE",
+      "pass": 2,
+      "original_handlers_name": "_0x3ACEE1955E2D7A53",
+      "prior_vi_name": "ITEMDATABASE::_ITEMDATABASE_FILLOUT_BUY_AWARD_PRICE_MODIFIERS",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "ITEMDATABASE::_ITEMDATABASE_FILLOUT_BUY_AWARD_PRICE_MODIFIERS",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "u32,u64,i32->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x019A2FD0",
+        "0x057CFE00",
+        "0x05DC3640"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "ITEMDATABASE::_ITEMDATABASE_GET_AWARD_PRICE_MODIFIERS",
+        "ITEMDATABASE::_ITEMDATABASE_GET_ITEM_PRICE_MODIFIERS"
+      ],
+      "notes": "Exclusive terminal callee 0x057CFE00 (fan-in=4, sz=156B) shared with ITEMDATABASE::_ITEMDATABASE_GET_AWARD_PRICE_MODIFIERS, ITEMDATABASE::_ITEMDATABASE_GET_ITEM_PRICE_MODIFIERS"
+    },
+    {
+      "hash": "0xCD3C022E858E82B5",
+      "rva": "0x03E8D3A0",
+      "impl_rva": "0x03E9D090",
+      "namespace": "ITEMDATABASE",
+      "pass": 2,
+      "original_handlers_name": "_0xCD3C022E858E82B5",
+      "prior_vi_name": "ITEMDATABASE::_ITEMDATABASE_GET_BUNDLE_INFO",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "ITEMDATABASE::_ITEMDATABASE_GET_BUNDLE_INFO",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "i32,u64,i32->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x033397F0",
+        "0x03E9D090"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "ITEMDATABASE::_ITEMDATABASE_IS_BUNDLE_VALID"
+      ],
+      "notes": "Exclusive shared callee 0x033397F0 (fan-in=4, sz=99B) shared with ITEMDATABASE::_ITEMDATABASE_IS_BUNDLE_VALID"
+    },
+    {
+      "hash": "0xA3D6688E35566E81",
+      "rva": "0x03E8D400",
+      "impl_rva": "0x03E9C4F0",
+      "namespace": "ITEMDATABASE",
+      "pass": 2,
+      "original_handlers_name": "_0xA3D6688E35566E81",
+      "prior_vi_name": "ITEMDATABASE::_ITEMDATABASE_GET_BUNDLE_ITEM_DATA",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "ITEMDATABASE::_ITEMDATABASE_GET_BUNDLE_ITEM_DATA",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 4,
+      "return_cells": 1,
+      "abi_sig": "u32,i32,u64,i32->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x033397F0",
+        "0x03E9C4F0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "ITEMDATABASE::_ITEMDATABASE_IS_BUNDLE_VALID"
+      ],
+      "notes": "Exclusive shared callee 0x033397F0 (fan-in=4, sz=99B) shared with ITEMDATABASE::_ITEMDATABASE_IS_BUNDLE_VALID"
+    },
+    {
+      "hash": "0x0EDEAC7A7A8ED961",
+      "rva": "0x03E8DD90",
+      "impl_rva": "0x03E9B4C0",
+      "namespace": "ITEMDATABASE",
+      "pass": 2,
+      "original_handlers_name": "_0x0EDEAC7A7A8ED961",
+      "prior_vi_name": "ITEMDATABASE::_ITEMDATABASE_GET_ITEM_TINT_INDEX",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "ITEMDATABASE::_ITEMDATABASE_GET_ITEM_TINT_INDEX",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "BINARY_STRING",
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 2,
+      "return_cells": 1,
+      "abi_sig": "i32,i32->i32",
+      "evidence_strings": [
+        "http://example.com/"
+      ],
+      "callee_rvas": [
+        "0x03E9B4C0",
+        "0x052D3CD0",
+        "0x052D3D60"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "ITEMDATABASE::_ITEMDATABASE_GET_ITEM_COMPATIBLE_SLOTS",
+        "ITEMDATABASE::_ITEMDATABASE_GET_ITEM_FITS_SLOTS"
+      ],
+      "notes": "Binary strings: d2@0x052D3D60:\"http://example.com/\" | Exclusive shared callee 0x052D3CD0 (fan-in=3, sz=138B) shared with ITEMDATABASE::_ITEMDATABASE_GET_ITEM_COMPATIBLE_SLOTS, ITEMDATABASE::_ITEMDATABASE_GET_ITEM_FITS_SLOTS"
+    },
+    {
+      "hash": "0xBB220F6518A9D70E",
+      "rva": "0x03C15210",
+      "impl_rva": "0x03C250A0",
+      "namespace": "LAW",
+      "pass": 2,
+      "original_handlers_name": "_0xBB220F6518A9D70E",
+      "prior_vi_name": "LAW::_SET_FACTION_STANDING_FOR_ENTITY",
+      "prior_vi_confidence": "rage.tools iter2-medium",
+      "proposed_name": "LAW::_SET_FACTION_STANDING_FOR_ENTITY",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 10,
+      "return_cells": 0,
+      "abi_sig": "h,u32,h,u32,b,b,f32,b->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x010344A0",
+        "0x02AF4580",
+        "0x03C250A0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "LAW::_REPORT_PED_CRIME_WITH_ID"
+      ],
+      "notes": "Exclusive shared callee 0x02AF4580 (fan-in=2, sz=2173B) shared with LAW::_REPORT_PED_CRIME_WITH_ID"
+    },
+    {
+      "hash": "0xC6C58556C9D87144",
+      "rva": "0x03C15350",
+      "impl_rva": "0x02AFC330",
+      "namespace": "LAW",
+      "pass": 2,
+      "original_handlers_name": "_0xC6C58556C9D87144",
+      "prior_vi_name": "LAW::_SET_FOUND_FACTION",
+      "prior_vi_confidence": "rage.tools iter2-medium",
+      "proposed_name": "LAW::_SET_FOUND_FACTION",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH",
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 0,
+      "abi_sig": "u32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x0270B4D0",
+        "0x02AFC330"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "LAW::_SET_FOUND_FACTION_TIME_CLEARED"
+      ],
+      "notes": "Shared .rdata vtable 0x06258650 (fan-in=3) with LAW::_SET_FOUND_FACTION_TIME_CLEARED | Exclusive shared callee 0x0270B4D0 (fan-in=3, sz=77B) shared with LAW::_SET_FOUND_FACTION_TIME_CLEARED"
+    },
+    {
+      "hash": "0x5637C66490F80792",
+      "rva": "0x03C1ACD0",
+      "impl_rva": "0x02082660",
+      "namespace": "LAW",
+      "pass": 2,
+      "original_handlers_name": "_0x5637C66490F80792",
+      "prior_vi_name": "LAW::_GET_PED_CRIMES_AT_POSITION_BY_FACTION_TYPE",
+      "prior_vi_confidence": "rage.tools iter2-medium",
+      "proposed_name": "LAW::_GET_PED_CRIMES_AT_POSITION_BY_FACTION_TYPE",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 6,
+      "return_cells": 1,
+      "abi_sig": "h,i32,h,u64->i32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x002EB220",
+        "0x02082660"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "LAW::_IS_WANTED_BY_FACTION_TYPE"
+      ],
+      "notes": "Exclusive shared callee 0x002EB220 (fan-in=3, sz=101B) shared with LAW::_IS_WANTED_BY_FACTION_TYPE"
+    },
+    {
+      "hash": "0x6FA1A1E83DD2C8BE",
+      "rva": "0x03C1AE40",
+      "impl_rva": "0x01DCCDE0",
+      "namespace": "LAW",
+      "pass": 2,
+      "original_handlers_name": "_0x6FA1A1E83DD2C8BE",
+      "prior_vi_name": "LAW::_GET_PED_CRIMES_BY_FACTION_TYPE",
+      "prior_vi_confidence": "rage.tools iter2-medium",
+      "proposed_name": "LAW::_GET_PED_CRIMES_BY_FACTION_TYPE",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 6,
+      "return_cells": 1,
+      "abi_sig": "h,i32,h,u64->i32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x002EB220",
+        "0x01DCCDE0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "LAW::_IS_WANTED_BY_FACTION_TYPE"
+      ],
+      "notes": "Exclusive shared callee 0x002EB220 (fan-in=3, sz=101B) shared with LAW::_IS_WANTED_BY_FACTION_TYPE"
+    },
+    {
+      "hash": "0x4E6568CC610F8304",
+      "rva": "0x03E83800",
+      "impl_rva": "0x03EB8160",
+      "namespace": "LAW",
+      "pass": 2,
+      "original_handlers_name": "_0x4E6568CC610F8304",
+      "prior_vi_name": "LAW::_CREATE_INCIDENT_WITH_PED",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "LAW::_CREATE_INCIDENT_WITH_PED",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH"
+      ],
+      "arg_cells": 4,
+      "return_cells": 1,
+      "abi_sig": "h,i32,i32->i32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x03EB8160"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "LAW::_CREATE_INCIDENT_FOR_ENTITY_FIRE"
+      ],
+      "notes": "Shared .rdata vtable 0x0655D240 (fan-in=5) with LAW::_CREATE_INCIDENT_FOR_ENTITY_FIRE"
+    },
+    {
+      "hash": "0x308436E3C5EA8917",
+      "rva": "0x03E84870",
+      "impl_rva": "0x03EB3760",
+      "namespace": "LAW",
+      "pass": 2,
+      "original_handlers_name": "_0x308436E3C5EA8917",
+      "prior_vi_name": "LAW::_FORGET_PED_MEMORY_OF_ENTITY",
+      "prior_vi_confidence": "rage.tools iter2-medium",
+      "proposed_name": "LAW::_FORGET_PED_MEMORY_OF_ENTITY",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "ECS_COMPONENT_ID"
+      ],
+      "arg_cells": 4,
+      "return_cells": 0,
+      "abi_sig": "h,h->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x03EB3760"
+      ],
+      "ecs_components": [
+        "CPedECS_C4C"
+      ],
+      "field_accesses": [],
+      "matched_anchors": [
+        "LAW::_GET_WITNESS_INFO_FOR_PED"
+      ],
+      "notes": "Rare ECS component CPedECS_C4C (fan-in=6) shared with LAW::_GET_WITNESS_INFO_FOR_PED"
+    },
+    {
+      "hash": "0x920EFDFEADD08B9C",
+      "rva": "0x03E84950",
+      "impl_rva": "0x03EB36C0",
+      "namespace": "LAW",
+      "pass": 2,
+      "original_handlers_name": "_0x920EFDFEADD08B9C",
+      "prior_vi_name": "LAW::_GET_ALL_LAW_WITNESSES_OF_PED",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "LAW::_GET_ALL_LAW_WITNESSES_OF_PED",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 0,
+      "abi_sig": "h,i32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x012FEE50",
+        "0x03EB36C0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "LAW::_GET_DISPATCHED_LAW_PEDS_FOR_PED"
+      ],
+      "notes": "Exclusive terminal callee 0x012FEE50 (fan-in=3, sz=79B) shared with LAW::_GET_DISPATCHED_LAW_PEDS_FOR_PED"
+    },
+    {
+      "hash": "0x59419E5A4F5129FB",
+      "rva": "0x03E860C0",
+      "impl_rva": "0x056F4350",
+      "namespace": "LAW",
+      "pass": 2,
+      "original_handlers_name": "_0x59419E5A4F5129FB",
+      "prior_vi_name": "LAW::_GET_JURISDICTION_AT_COORDS",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "LAW::_GET_JURISDICTION_AT_COORDS",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH"
+      ],
+      "arg_cells": 2,
+      "return_cells": 1,
+      "abi_sig": "v3->u32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x056F4350"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "LAW::_CREATE_INCIDENT_FOR_ENTITY_FIRE"
+      ],
+      "notes": "Shared .rdata vtable 0x0655D240 (fan-in=5) with LAW::_CREATE_INCIDENT_FOR_ENTITY_FIRE"
+    },
+    {
+      "hash": "0x8B9AAE89F3C6D24C",
+      "rva": "0x03E86580",
+      "impl_rva": "0x012FED90",
+      "namespace": "LAW",
+      "pass": 2,
+      "original_handlers_name": "_0x8B9AAE89F3C6D24C",
+      "prior_vi_name": "LAW::_GET_LAW_PEDS_IN_SPHERE",
+      "prior_vi_confidence": "rage.tools estimate low",
+      "proposed_name": "LAW::_GET_LAW_PEDS_IN_SPHERE",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 4,
+      "return_cells": 0,
+      "abi_sig": "v3,f32,i32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x012FED90",
+        "0x012FEE50"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "LAW::_GET_DISPATCHED_LAW_PEDS_FOR_PED"
+      ],
+      "notes": "Exclusive terminal callee 0x012FEE50 (fan-in=3, sz=79B) shared with LAW::_GET_DISPATCHED_LAW_PEDS_FOR_PED"
+    },
+    {
+      "hash": "0x920A74A242761CEA",
+      "rva": "0x03E88390",
+      "impl_rva": "0x00BF1BA0",
+      "namespace": "LAW",
+      "pass": 2,
+      "original_handlers_name": "_0x920A74A242761CEA",
+      "prior_vi_name": "LAW::_GET_WANTED_INCIDENT_TYPE_SEARCH_RADIUS",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "LAW::_GET_WANTED_INCIDENT_TYPE_SEARCH_RADIUS",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 4,
+      "return_cells": 1,
+      "abi_sig": "i32,b,b,b->f32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x00BF1BA0",
+        "0x00F4BCE0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PLAYER::GET_WANTED_LEVEL_THRESHOLD"
+      ],
+      "notes": "Exclusive shared callee 0x00F4BCE0 (fan-in=2, sz=252B) shared with PLAYER::GET_WANTED_LEVEL_THRESHOLD"
+    },
+    {
+      "hash": "0x9D19D207FE70CF28",
+      "rva": "0x03E8E5D0",
+      "impl_rva": "0x03E9A600",
+      "namespace": "LAW",
+      "pass": 2,
+      "original_handlers_name": "_0x9D19D207FE70CF28",
+      "prior_vi_name": "LAW::_MAKE_PED_REPORT_CRIME",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "LAW::_MAKE_PED_REPORT_CRIME",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH",
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "h,u64->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x03E9A600",
+        "0x05BB2D70"
+      ],
+      "ecs_components": [
+        "CPedECS_C4C"
+      ],
+      "field_accesses": [],
+      "matched_anchors": [
+        "LAW::REPORT_CRIME"
+      ],
+      "notes": "Shared .rdata vtable 0x063B72E0 (fan-in=3) with LAW::REPORT_CRIME | Exclusive shared callee 0x05BB2D70 (fan-in=2, sz=1067B) shared with LAW::REPORT_CRIME"
+    },
+    {
+      "hash": "0xA1A61CD4B04C12D2",
+      "rva": "0x03E86B30",
+      "impl_rva": "0x03EB0AC0",
+      "namespace": "MAP",
+      "pass": 2,
+      "original_handlers_name": "_0xA1A61CD4B04C12D2",
+      "prior_vi_name": "MAP::_GET_OR_CREATE_BLIP_FOR_LOCATION",
+      "prior_vi_confidence": "rage.tools iter2-medium",
+      "proposed_name": "MAP::_GET_OR_CREATE_BLIP_FOR_LOCATION",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH"
+      ],
+      "arg_cells": 1,
+      "return_cells": 1,
+      "abi_sig": "u32->i32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x03EB0AC0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "MAP::BLIP_ADD_MODIFIER"
+      ],
+      "notes": "Shared .rdata vtable 0x06316100 (fan-in=2) with MAP::BLIP_ADD_MODIFIER"
+    },
+    {
+      "hash": "0xD25677C4A0CFEB4F",
+      "rva": "0x044BC0D0",
+      "impl_rva": "0x044F8D40",
+      "namespace": "MAP",
+      "pass": 2,
+      "original_handlers_name": "_0xD25677C4A0CFEB4F",
+      "prior_vi_name": "MAP::_BLIP_ADD_FOR_MAP_AREA_AT_COORDS",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "MAP::_BLIP_ADD_FOR_MAP_AREA_AT_COORDS",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST",
+        "VTABLE_MATCH"
+      ],
+      "arg_cells": 6,
+      "return_cells": 1,
+      "abi_sig": "i32,i32,v3,b,b->i32",
+      "evidence_strings": [
+        "JOAAT(0x38DA06A2)=\"SPHERE\""
+      ],
+      "callee_rvas": [
+        "0x044F8D40",
+        "0x05BB8B70"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "MAP::BLIP_ADD_FOR_COORDS",
+        "MAP::BLIP_ADD_FOR_ENTITY"
+      ],
+      "notes": "Cracked JOAAT32: d1@0x05BB8B70:0x38DA06A2=\"SPHERE\" | Shared .rdata vtable 0x06309B20 (fan-in=8) with MAP::BLIP_ADD_FOR_COORDS, MAP::BLIP_ADD_FOR_ENTITY"
+    },
+    {
+      "hash": "0xBC36B10812F5D5B8",
+      "rva": "0x044BC150",
+      "impl_rva": "0x05BB8B20",
+      "namespace": "MAP",
+      "pass": 2,
+      "original_handlers_name": "_0xBC36B10812F5D5B8",
+      "prior_vi_name": "MAP::_BLIP_ADD_FOR_MAP_AREA",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "MAP::_BLIP_ADD_FOR_MAP_AREA",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST",
+        "VTABLE_MATCH"
+      ],
+      "arg_cells": 4,
+      "return_cells": 1,
+      "abi_sig": "u32,i32,b,b->i32",
+      "evidence_strings": [
+        "JOAAT(0x38DA06A2)=\"SPHERE\""
+      ],
+      "callee_rvas": [
+        "0x05BB8B20",
+        "0x05BB8B70"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "MAP::BLIP_ADD_FOR_COORDS",
+        "MAP::BLIP_ADD_FOR_ENTITY"
+      ],
+      "notes": "Cracked JOAAT32: d1@0x05BB8B70:0x38DA06A2=\"SPHERE\" | Shared .rdata vtable 0x06309B20 (fan-in=8) with MAP::BLIP_ADD_FOR_COORDS, MAP::BLIP_ADD_FOR_ENTITY"
+    },
+    {
+      "hash": "0xDDBB343E2839E45E",
+      "rva": "0x044BC690",
+      "impl_rva": "0x020F47F0",
+      "namespace": "MAP",
+      "pass": 2,
+      "original_handlers_name": "_0xDDBB343E2839E45E",
+      "prior_vi_name": "MAP::_BLIP_SET_TEXT_BY_HASH",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "MAP::_BLIP_SET_TEXT_BY_HASH",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH",
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 2,
+      "return_cells": 0,
+      "abi_sig": "i32,u32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x00C1B770",
+        "0x020F47F0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "MAP::SET_BLIP_NAME_TO_PLAYER_NAME",
+        "MAP::SET_BLIP_SPRITE"
+      ],
+      "notes": "Shared .rdata vtable 0x063162A0 (fan-in=5) with MAP::SET_BLIP_NAME_TO_PLAYER_NAME, MAP::SET_BLIP_SPRITE | Exclusive shared callee 0x00C1B770 (fan-in=4, sz=220B) shared with MAP::SET_BLIP_NAME_TO_PLAYER_NAME"
+    },
+    {
+      "hash": "0x6D506409F43F5177",
+      "rva": "0x044BC6E0",
+      "impl_rva": "0x044F85E0",
+      "namespace": "MAP",
+      "pass": 2,
+      "original_handlers_name": "_0x6D506409F43F5177",
+      "prior_vi_name": "MAP::_BLIP_SET_TEXT",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "MAP::_BLIP_SET_TEXT",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH",
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 2,
+      "return_cells": 0,
+      "abi_sig": "i32,u64->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x00C1B770",
+        "0x0375E010",
+        "0x044F85E0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "MAP::SET_BLIP_NAME_TO_PLAYER_NAME",
+        "MAP::SET_BLIP_SPRITE"
+      ],
+      "notes": "Shared .rdata vtable 0x063162A0 (fan-in=5) with MAP::SET_BLIP_NAME_TO_PLAYER_NAME, MAP::SET_BLIP_SPRITE | Exclusive shared callee 0x0375E010 (fan-in=3, sz=86B) shared with MAP::SET_BLIP_NAME_TO_PLAYER_NAME"
+    },
+    {
+      "hash": "0xA880E58B7A250B3F",
+      "rva": "0x044C2580",
+      "impl_rva": "0x044F1440",
+      "namespace": "MAP",
+      "pass": 2,
+      "original_handlers_name": "_0xA880E58B7A250B3F",
+      "prior_vi_name": "MAP::_RESET_MINIMAP_CURRENT_ZONE",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "MAP::_RESET_MINIMAP_CURRENT_ZONE",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH",
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 0,
+      "return_cells": 0,
+      "abi_sig": "->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01B16200",
+        "0x022E0100",
+        "0x044F1440"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "MAP::_SET_CURRENT_MAP_ZONE",
+        "MAP::BLIP_ADD_FOR_COORDS"
+      ],
+      "notes": "Shared .rdata vtable 0x066E0090 (fan-in=8) with MAP::_SET_CURRENT_MAP_ZONE, MAP::BLIP_ADD_FOR_COORDS | Exclusive terminal callee 0x022E0100 (fan-in=2, sz=69B) shared with MAP::_SET_CURRENT_MAP_ZONE"
+    },
+    {
+      "hash": "0x2DC925CBECF754D5",
+      "rva": "0x044C2920",
+      "impl_rva": "0x044EF280",
+      "namespace": "MAP",
+      "pass": 2,
+      "original_handlers_name": "_0x2DC925CBECF754D5",
+      "prior_vi_name": "MAP::_SET_BLIP_NAME_TO_PED_NAME",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "MAP::_SET_BLIP_NAME_TO_PED_NAME",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH",
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 0,
+      "abi_sig": "i32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x00C1B770",
+        "0x0375E010",
+        "0x044EF280"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "MAP::SET_BLIP_NAME_TO_PLAYER_NAME",
+        "MAP::SET_BLIP_SPRITE"
+      ],
+      "notes": "Shared .rdata vtable 0x063162A0 (fan-in=5) with MAP::SET_BLIP_NAME_TO_PLAYER_NAME, MAP::SET_BLIP_SPRITE | Exclusive shared callee 0x0375E010 (fan-in=3, sz=86B) shared with MAP::SET_BLIP_NAME_TO_PLAYER_NAME"
+    },
+    {
+      "hash": "0x6F1311684178A291",
+      "rva": "0x04C12590",
+      "impl_rva": "0x018D5A00",
+      "namespace": "MOBILE",
+      "pass": 2,
+      "original_handlers_name": "_0x6F1311684178A291",
+      "prior_vi_name": "MOBILE::_CAN_PED_ENTER_MOBILE_PHONE_STATE",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "MOBILE::_CAN_PED_ENTER_MOBILE_PHONE_STATE",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 4,
+      "return_cells": 1,
+      "abi_sig": "h,i32,b->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x018D5A00",
+        "0x018D5A50"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "MOBILE::_CREATE_MOBILE_PHONE_FOR_PED_WITH_PARAMS"
+      ],
+      "notes": "Exclusive terminal callee 0x018D5A50 (fan-in=2, sz=444B) shared with MOBILE::_CREATE_MOBILE_PHONE_FOR_PED_WITH_PARAMS"
+    },
+    {
+      "hash": "0x90BBF18029130F9D",
+      "rva": "0x04C12E30",
+      "impl_rva": "0x04C1A2F0",
+      "namespace": "MOBILE",
+      "pass": 2,
+      "original_handlers_name": "_0x90BBF18029130F9D",
+      "prior_vi_name": "MOBILE::_DESTROY_MOBILE_PHONE_FOR_PED",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "MOBILE::_DESTROY_MOBILE_PHONE_FOR_PED",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 4,
+      "return_cells": 0,
+      "abi_sig": "h,b,b->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x00D92EB0",
+        "0x00D93A80",
+        "0x04C1A2F0",
+        "0x052DD5F0"
+      ],
+      "ecs_components": [
+        "CPedECS_C25",
+        "CPedECS_C26",
+        "CPedECS_C46"
+      ],
+      "field_accesses": [],
+      "matched_anchors": [
+        "MOBILE::_CREATE_MOBILE_PHONE_FOR_PED_WITH_PARAMS"
+      ],
+      "notes": "Exclusive shared callee 0x00D93A80 (fan-in=3, sz=465B) shared with MOBILE::_CREATE_MOBILE_PHONE_FOR_PED_WITH_PARAMS"
+    },
+    {
+      "hash": "0xC0E4642E65478112",
+      "rva": "0x04C16E80",
+      "impl_rva": "0x04C1A250",
+      "namespace": "MOBILE",
+      "pass": 2,
+      "original_handlers_name": "_0xC0E4642E65478112",
+      "prior_vi_name": "MOBILE::_SET_MOBILE_PHONE_STATE_FOR_PED",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "MOBILE::_SET_MOBILE_PHONE_STATE_FOR_PED",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 0,
+      "abi_sig": "h,i32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x00D92EB0",
+        "0x00D93A80",
+        "0x04C1A250",
+        "0x052DD5F0"
+      ],
+      "ecs_components": [
+        "CPedECS_C26",
+        "CPedECS_C25"
+      ],
+      "field_accesses": [],
+      "matched_anchors": [
+        "MOBILE::_CREATE_MOBILE_PHONE_FOR_PED_WITH_PARAMS"
+      ],
+      "notes": "Exclusive terminal callee 0x00D93A80 (fan-in=3, sz=465B) shared with MOBILE::_CREATE_MOBILE_PHONE_FOR_PED_WITH_PARAMS"
+    },
+    {
+      "hash": "0xC40F157BEC0A6D03",
+      "rva": "0x04C15660",
+      "impl_rva": "0x04C1D8C0",
+      "namespace": "NETWORK",
+      "pass": 2,
+      "original_handlers_name": "_0xC40F157BEC0A6D03",
+      "prior_vi_name": "NETWORK::_NETWORK_SPAWN_CONFIG_ADD_VOLUME_WITH_WEIGHT",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "NETWORK::_NETWORK_SPAWN_CONFIG_ADD_VOLUME_WITH_WEIGHT",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH",
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 5,
+      "return_cells": 0,
+      "abi_sig": "i32,b,f32,i32,i32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x03243190",
+        "0x04C1D8C0",
+        "0x05AAD680"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "NETWORK::_NETWORK_SPAWN_CONFIG_SET_LIMIT_VOLUME",
+        "NETWORK::_NETWORK_SPAWN_CONFIG_CLEAR_LIMIT_VOLUME"
+      ],
+      "notes": "Shared .rdata vtable 0x063DBFA8 (fan-in=3) with NETWORK::_NETWORK_SPAWN_CONFIG_SET_LIMIT_VOLUME | Exclusive shared callee 0x05AAD680 (fan-in=2, sz=57B) shared with NETWORK::_NETWORK_SPAWN_CONFIG_CLEAR_LIMIT_VOLUME"
+    },
+    {
+      "hash": "0xE0ACE4E7BFA22104",
+      "rva": "0x04C156D0",
+      "impl_rva": "0x04C1D830",
+      "namespace": "NETWORK",
+      "pass": 2,
+      "original_handlers_name": "_0xE0ACE4E7BFA22104",
+      "prior_vi_name": "NETWORK::_NETWORK_SPAWN_CONFIG_ADD_VOLUME",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "NETWORK::_NETWORK_SPAWN_CONFIG_ADD_VOLUME",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH",
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 4,
+      "return_cells": 0,
+      "abi_sig": "i32,b,i32,i32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x03243190",
+        "0x04C1D830"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "NETWORK::_NETWORK_SPAWN_CONFIG_SET_LIMIT_VOLUME"
+      ],
+      "notes": "Shared .rdata vtable 0x063DBFA8 (fan-in=3) with NETWORK::_NETWORK_SPAWN_CONFIG_SET_LIMIT_VOLUME | Exclusive shared callee 0x03243190 (fan-in=3, sz=95B) shared with NETWORK::_NETWORK_SPAWN_CONFIG_SET_LIMIT_VOLUME"
+    },
+    {
+      "hash": "0x4099BB3CF947ADCE",
+      "rva": "0x03C17180",
+      "impl_rva": "0x03C22860",
+      "namespace": "PATH",
+      "pass": 2,
+      "original_handlers_name": "_0x4099BB3CF947ADCE",
+      "prior_vi_name": "PATH::_START_SCRIPTED_GPS_ROUTE",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "PATH::_START_SCRIPTED_GPS_ROUTE",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 0,
+      "abi_sig": "u64->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x02A7CFF0",
+        "0x03C22860"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PATH::_INIT_SCRIPTED_GPS_ROUTE_PARAMS",
+        "PATH::_INIT_SCRIPTED_GPS_ROUTE_SETTINGS"
+      ],
+      "notes": "Exclusive shared callee 0x02A7CFF0 (fan-in=3, sz=111B) shared with PATH::_INIT_SCRIPTED_GPS_ROUTE_PARAMS, PATH::_INIT_SCRIPTED_GPS_ROUTE_SETTINGS"
+    },
+    {
+      "hash": "0x6A8C223DC7097FB8",
+      "rva": "0x0445D340",
+      "impl_rva": "0x04487200",
+      "namespace": "PATH",
+      "pass": 2,
+      "original_handlers_name": "_0x6A8C223DC7097FB8",
+      "prior_vi_name": "PATH::_DOES_ROAD_NODE_HAVE_FLAG",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "PATH::_DOES_ROAD_NODE_HAVE_FLAG",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 2,
+      "return_cells": 1,
+      "abi_sig": "i32,i32->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01490FE0",
+        "0x04487200"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PATH::GET_VEHICLE_NODE_POSITION"
+      ],
+      "notes": "Exclusive terminal callee 0x01490FE0 (fan-in=4, sz=79B) shared with PATH::GET_VEHICLE_NODE_POSITION"
+    },
+    {
+      "hash": "0x079672557DDCDDD8",
+      "rva": "0x0445D730",
+      "impl_rva": "0x01A2E900",
+      "namespace": "PATH",
+      "pass": 2,
+      "original_handlers_name": "_0x079672557DDCDDD8",
+      "prior_vi_name": "PATH::_FIND_CLOSEST_VEHICLE_NODE",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "PATH::_FIND_CLOSEST_VEHICLE_NODE",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 1,
+      "abi_sig": "u64->i32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x00BBED00",
+        "0x01A2E900",
+        "0x01A2E970",
+        "0x0513B900"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PATH::GET_NTH_CLOSEST_VEHICLE_NODE_FAVOUR_DIRECTION"
+      ],
+      "notes": "Exclusive shared callee 0x01A2E970 (fan-in=2, sz=1035B) shared with PATH::GET_NTH_CLOSEST_VEHICLE_NODE_FAVOUR_DIRECTION"
+    },
+    {
+      "hash": "0xA0F855F83DB2884B",
+      "rva": "0x0445EA60",
+      "impl_rva": "0x020F3660",
+      "namespace": "PATH",
+      "pass": 2,
+      "original_handlers_name": "_0xA0F855F83DB2884B",
+      "prior_vi_name": "PATH::_GET_RANDOM_WATER_NODE",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "PATH::_GET_RANDOM_WATER_NODE",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 8,
+      "return_cells": 1,
+      "abi_sig": "v3,f32,u64,b,u64,u64,u64->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01B6F800",
+        "0x020F3660"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PATH::GET_RANDOM_VEHICLE_NODE"
+      ],
+      "notes": "Exclusive terminal callee 0x01B6F800 (fan-in=2, sz=923B) shared with PATH::GET_RANDOM_VEHICLE_NODE"
+    },
+    {
+      "hash": "0xB3A68B1C60FDF6F6",
+      "rva": "0x0445F510",
+      "impl_rva": "0x04483000",
+      "namespace": "PATH",
+      "pass": 2,
+      "original_handlers_name": "_0xB3A68B1C60FDF6F6",
+      "prior_vi_name": "PATH::GET_VEHICLE_NODE_IS_GPS_ALLOWED",
+      "prior_vi_confidence": "rage.tools model-verified-medium",
+      "proposed_name": "PATH::GET_VEHICLE_NODE_IS_GPS_ALLOWED",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 1,
+      "abi_sig": "i32->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01490FE0",
+        "0x04483000"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PATH::GET_VEHICLE_NODE_POSITION"
+      ],
+      "notes": "Exclusive terminal callee 0x01490FE0 (fan-in=4, sz=79B) shared with PATH::GET_VEHICLE_NODE_POSITION"
+    },
+    {
+      "hash": "0xFBB64A2F78B3A94C",
+      "rva": "0x0445F680",
+      "impl_rva": "0x01490FA0",
+      "namespace": "PATH",
+      "pass": 2,
+      "original_handlers_name": "_0xFBB64A2F78B3A94C",
+      "prior_vi_name": "PATH::_GET_VEHICLE_NODE_TYPE",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "PATH::_GET_VEHICLE_NODE_TYPE",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 2,
+      "return_cells": 1,
+      "abi_sig": "i32,u64->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01490FA0",
+        "0x01490FE0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PATH::GET_VEHICLE_NODE_POSITION"
+      ],
+      "notes": "Exclusive terminal callee 0x01490FE0 (fan-in=4, sz=79B) shared with PATH::GET_VEHICLE_NODE_POSITION"
+    },
+    {
+      "hash": "0xC192853F65E4A3DC",
+      "rva": "0x04462CE0",
+      "impl_rva": "0x0447E680",
+      "namespace": "PATH",
+      "pass": 2,
+      "original_handlers_name": "_0xC192853F65E4A3DC",
+      "prior_vi_name": "PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "PATH::_SIMULATED_ROUTE_GET_COORD_AND_DIRECTION",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 4,
+      "return_cells": 0,
+      "abi_sig": "i32,f32,u64,u64->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x0447E450",
+        "0x0447E680"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PATH::SIMULATED_ROUTE_IS_LOADED"
+      ],
+      "notes": "Exclusive terminal callee 0x0447E450 (fan-in=3, sz=428B) shared with PATH::SIMULATED_ROUTE_IS_LOADED"
+    },
+    {
+      "hash": "0x6111FBB121476EE9",
+      "rva": "0x04462D40",
+      "impl_rva": "0x0447E600",
+      "namespace": "PATH",
+      "pass": 2,
+      "original_handlers_name": "_0x6111FBB121476EE9",
+      "prior_vi_name": "PATH::SIMULATED_ROUTE_GET_ETA",
+      "prior_vi_confidence": "rage.tools layout+scripthook-vi",
+      "proposed_name": "PATH::SIMULATED_ROUTE_GET_ETA",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 1,
+      "abi_sig": "i32->f32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x0447E450",
+        "0x0447E600"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PATH::SIMULATED_ROUTE_IS_LOADED"
+      ],
+      "notes": "Exclusive terminal callee 0x0447E450 (fan-in=3, sz=428B) shared with PATH::SIMULATED_ROUTE_IS_LOADED"
+    },
+    {
+      "hash": "0x1C1C58030AAA1665",
+      "rva": "0x03E83FA0",
+      "impl_rva": "0x027C9B70",
+      "namespace": "PERSCHAR",
+      "pass": 2,
+      "original_handlers_name": "_0x1C1C58030AAA1665",
+      "prior_vi_name": "PERSCHAR::_EVOLVE_PERSCHAR_DIRT_LEVELS",
+      "prior_vi_confidence": "verified-medium",
+      "proposed_name": "PERSCHAR::_EVOLVE_PERSCHAR_DIRT_LEVELS",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "u32,i32,i32->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x027C2FB0",
+        "0x027C8FD0",
+        "0x027C9B70",
+        "0x027C9D90"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PERSCHAR::_DECREASE_PERSCHAR_DIRT_LEVELS"
+      ],
+      "notes": "Exclusive terminal callee 0x027C9D90 (fan-in=2, sz=748B) shared with PERSCHAR::_DECREASE_PERSCHAR_DIRT_LEVELS"
+    },
+    {
+      "hash": "0x33D253FD995F1CE2",
+      "rva": "0x04507090",
+      "impl_rva": "0x02851E60",
+      "namespace": "PERSCHAR",
+      "pass": 2,
+      "original_handlers_name": "_0x33D253FD995F1CE2",
+      "prior_vi_name": "PERSCHAR::_SET_PERSCHAR_RELATIONSHIP_SCORE",
+      "prior_vi_confidence": "rage.tools estimate low",
+      "proposed_name": "PERSCHAR::_SET_PERSCHAR_RELATIONSHIP_SCORE",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "BINARY_STRING"
+      ],
+      "arg_cells": 2,
+      "return_cells": 0,
+      "abi_sig": "u32,i32->",
+      "evidence_strings": [
+        "Jason",
+        "Lucia"
+      ],
+      "callee_rvas": [
+        "0x02851E60"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Binary strings: d0@0x02851E60:\"Jason\", d0@0x02851E60:\"Lucia\""
+    },
+    {
+      "hash": "0xCFA7227120B4BF6D",
+      "rva": "0x04BC7490",
+      "impl_rva": "0x02145D90",
+      "namespace": "PERSCHAR",
+      "pass": 2,
+      "original_handlers_name": "_0xCFA7227120B4BF6D",
+      "prior_vi_name": "PERSCHAR::_CAN_PERSCHAR_OWNERSHIP_BE_CLAIMED",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "PERSCHAR::_CAN_PERSCHAR_OWNERSHIP_BE_CLAIMED",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "h,u8->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01310390",
+        "0x02145D90"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PERSCHAR::_ALLOW_PERSCHAR_AMBIENT_CONTROL"
+      ],
+      "notes": "Exclusive terminal callee 0x01310390 (fan-in=4, sz=139B) shared with PERSCHAR::_ALLOW_PERSCHAR_AMBIENT_CONTROL"
+    },
+    {
+      "hash": "0x9AD9ECF1F2C77EED",
+      "rva": "0x04BC98A0",
+      "impl_rva": "0x01310340",
+      "namespace": "PERSCHAR",
+      "pass": 2,
+      "original_handlers_name": "_0x9AD9ECF1F2C77EED",
+      "prior_vi_name": "PERSCHAR::_DOES_THREAD_OWN_PERSCHAR",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "PERSCHAR::_DOES_THREAD_OWN_PERSCHAR",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 4,
+      "return_cells": 1,
+      "abi_sig": "h,i32,u8->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01310340",
+        "0x01310390"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PERSCHAR::_ALLOW_PERSCHAR_AMBIENT_CONTROL"
+      ],
+      "notes": "Exclusive terminal callee 0x01310390 (fan-in=4, sz=139B) shared with PERSCHAR::_ALLOW_PERSCHAR_AMBIENT_CONTROL"
+    },
+    {
+      "hash": "0xC50B713D7C403882",
+      "rva": "0x04BCB870",
+      "impl_rva": "0x01310390",
+      "namespace": "PERSCHAR",
+      "pass": 2,
+      "original_handlers_name": "_0xC50B713D7C403882",
+      "prior_vi_name": "PERSCHAR::_GET_OWNING_THREAD_OF_PERSCHAR",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "PERSCHAR::_GET_OWNING_THREAD_OF_PERSCHAR",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 4,
+      "return_cells": 1,
+      "abi_sig": "h,u64,u64->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x00BEA090",
+        "0x01310390"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PERSCHAR::_DELETE_PERSCHAR"
+      ],
+      "notes": "Exclusive shared callee 0x00BEA090 (fan-in=4, sz=93B) shared with PERSCHAR::_DELETE_PERSCHAR"
+    },
+    {
+      "hash": "0x42C4796C12979D28",
+      "rva": "0x04BD2BE0",
+      "impl_rva": "0x04BE6780",
+      "namespace": "PERSCHAR",
+      "pass": 2,
+      "original_handlers_name": "_0x42C4796C12979D28",
+      "prior_vi_name": "PERSCHAR::_PAUSE_PERSCHAR_SPAWN",
+      "prior_vi_confidence": "rage.tools iter2-medium",
+      "proposed_name": "PERSCHAR::_PAUSE_PERSCHAR_SPAWN",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 0,
+      "abi_sig": "u32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x016C3FE0",
+        "0x04BE6780"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PERSCHAR::_ALLOW_PERSCHAR_SPAWN"
+      ],
+      "notes": "Exclusive terminal callee 0x016C3FE0 (fan-in=2, sz=133B) shared with PERSCHAR::_ALLOW_PERSCHAR_SPAWN"
+    },
+    {
+      "hash": "0x5B6ECB8753541626",
+      "rva": "0x04BD2C30",
+      "impl_rva": "0x04BE6750",
+      "namespace": "PERSCHAR",
+      "pass": 2,
+      "original_handlers_name": "_0x5B6ECB8753541626",
+      "prior_vi_name": "PERSCHAR::_PAUSE_PERSCHAR_STREAMING",
+      "prior_vi_confidence": "rage.tools r1-medium",
+      "proposed_name": "PERSCHAR::_PAUSE_PERSCHAR_STREAMING",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 0,
+      "abi_sig": "u32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x0285B9C0",
+        "0x04BE6750"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PERSCHAR::_ALLOW_PERSCHAR_STREAMING"
+      ],
+      "notes": "Exclusive terminal callee 0x0285B9C0 (fan-in=2, sz=79B) shared with PERSCHAR::_ALLOW_PERSCHAR_STREAMING"
+    },
+    {
+      "hash": "0xCFF4391AEED220A9",
+      "rva": "0x04BD3B00",
+      "impl_rva": "0x04BE5C70",
+      "namespace": "PERSCHAR",
+      "pass": 2,
+      "original_handlers_name": "_0xCFF4391AEED220A9",
+      "prior_vi_name": "PERSCHAR::_QUERY_PERSCHAR_INDEX_FROM_HASH",
+      "prior_vi_confidence": "verified-medium",
+      "proposed_name": "PERSCHAR::_QUERY_PERSCHAR_INDEX_FROM_HASH",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 2,
+      "abi_sig": "u32->h",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x00BEA090",
+        "0x04BE5C70"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PERSCHAR::_DELETE_PERSCHAR"
+      ],
+      "notes": "Exclusive shared callee 0x00BEA090 (fan-in=4, sz=93B) shared with PERSCHAR::_DELETE_PERSCHAR"
+    },
+    {
+      "hash": "0x56F4844DF08DFD65",
+      "rva": "0x04BD3D00",
+      "impl_rva": "0x05750B40",
+      "namespace": "PERSCHAR",
+      "pass": 2,
+      "original_handlers_name": "_0x56F4844DF08DFD65",
+      "prior_vi_name": "PERSCHAR::_RELEASE_PERSCHAR_OWNERSHIP",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "PERSCHAR::_RELEASE_PERSCHAR_OWNERSHIP",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH",
+        "EXCLUSIVE_CALLEE",
+        "ECS_FIELD_MATCH"
+      ],
+      "arg_cells": 6,
+      "return_cells": 1,
+      "abi_sig": "h,i32,u8,i32,u8->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x00BEA090",
+        "0x01310470",
+        "0x05750B40"
+      ],
+      "ecs_components": [],
+      "field_accesses": [
+        "GLB_0aad3cd0->+0x20->+0x5c2 [BIT mask=0x20]"
+      ],
+      "matched_anchors": [
+        "PERSCHAR::_DELETE_PERSCHAR"
+      ],
+      "notes": "Shared .rdata vtable 0x06255580 (fan-in=2) with PERSCHAR::_DELETE_PERSCHAR | Exclusive shared callee 0x01310470 (fan-in=2, sz=196B) shared with PERSCHAR::_DELETE_PERSCHAR | Exact ECS/bitmask match (R/R) on GLB_0aad3cd0->+0x20->+0x5c2 [BIT mask=0x20] with PERSCHAR::_DELETE_PERSCHAR"
+    },
+    {
+      "hash": "0x0AAD7B58C8BA092A",
+      "rva": "0x04BD5280",
+      "impl_rva": "0x01110F60",
+      "namespace": "PERSCHAR",
+      "pass": 2,
+      "original_handlers_name": "_0x0AAD7B58C8BA092A",
+      "prior_vi_name": "PERSCHAR::_RESET_PERSCHAR_FOR_RESPAWN",
+      "prior_vi_confidence": "rage.tools iter1-medium",
+      "proposed_name": "PERSCHAR::_RESET_PERSCHAR_FOR_RESPAWN",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 0,
+      "abi_sig": "u32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01110F60",
+        "0x02857BC0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PERSCHAR::_RESET_PERSCHAR_POOL"
+      ],
+      "notes": "Exclusive shared callee 0x02857BC0 (fan-in=2, sz=73B) shared with PERSCHAR::_RESET_PERSCHAR_POOL"
+    },
+    {
+      "hash": "0xF390851D9963DA7B",
+      "rva": "0x04BDB0A0",
+      "impl_rva": "0x04BDF9C0",
+      "namespace": "PERSCHAR",
+      "pass": 2,
+      "original_handlers_name": "_0xF390851D9963DA7B",
+      "prior_vi_name": "PERSCHAR::_SET_PERSCHAR_VEHICLE",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "PERSCHAR::_SET_PERSCHAR_VEHICLE",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 4,
+      "return_cells": 0,
+      "abi_sig": "h,h->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x016FDD70",
+        "0x04BDF9C0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PERSCHAR::_FREE_PERSCHAR_VEHICLE"
+      ],
+      "notes": "Exclusive terminal callee 0x016FDD70 (fan-in=2, sz=727B) shared with PERSCHAR::_FREE_PERSCHAR_VEHICLE"
+    },
+    {
+      "hash": "0x57C323B6CFB9608F",
+      "rva": "0x04BDC750",
+      "impl_rva": "0x04BDDBD0",
+      "namespace": "PERSCHAR",
+      "pass": 2,
+      "original_handlers_name": "_0x57C323B6CFB9608F",
+      "prior_vi_name": "PERSCHAR::_TRY_TO_CLAIM_PERSCHAR_OWNERSHIP",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "PERSCHAR::_TRY_TO_CLAIM_PERSCHAR_OWNERSHIP",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE",
+        "ECS_FIELD_MATCH"
+      ],
+      "arg_cells": 4,
+      "return_cells": 1,
+      "abi_sig": "h,i32,u8->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01310390",
+        "0x04BDDBD0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [
+        "GLB_0aad3cd0->+0x20->+0x5c2 [BIT mask=0x20]"
+      ],
+      "matched_anchors": [
+        "PERSCHAR::_ALLOW_PERSCHAR_AMBIENT_CONTROL",
+        "PERSCHAR::_DELETE_PERSCHAR"
+      ],
+      "notes": "Exclusive shared callee 0x01310390 (fan-in=4, sz=139B) shared with PERSCHAR::_ALLOW_PERSCHAR_AMBIENT_CONTROL | Exact ECS/bitmask match (R/R) on GLB_0aad3cd0->+0x20->+0x5c2 [BIT mask=0x20] with PERSCHAR::_DELETE_PERSCHAR"
+    },
+    {
+      "hash": "0x041DB127F268CA75",
+      "rva": "0x044FBC70",
+      "impl_rva": "0x01C29100",
+      "namespace": "POPULATION",
+      "pass": 2,
+      "original_handlers_name": "_0x041DB127F268CA75",
+      "prior_vi_name": "POPULATION::ADD_AMBIENT_SPAWN_RESTRICTION",
+      "prior_vi_confidence": "rage.tools model-verified-medium",
+      "proposed_name": "POPULATION::ADD_AMBIENT_SPAWN_RESTRICTION",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 7,
+      "return_cells": 0,
+      "abi_sig": "i32,u32,i32,i32,i32,i32,i32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x00AED770",
+        "0x01742BA0",
+        "0x01742D90",
+        "0x01C29100"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "POPULATION::_ADD_AMBIENT_VOLUME_AVOIDANCE_RESTRICTION"
+      ],
+      "notes": "Exclusive shared callee 0x00AED770 (fan-in=2, sz=91B) shared with POPULATION::_ADD_AMBIENT_VOLUME_AVOIDANCE_RESTRICTION"
+    },
+    {
+      "hash": "0x57CE93EFA49B9295",
+      "rva": "0x04501590",
+      "impl_rva": "0x05E53E70",
+      "namespace": "POPULATION",
+      "pass": 2,
+      "original_handlers_name": "_0x57CE93EFA49B9295",
+      "prior_vi_name": "POPULATION::_GET_POPULATION_SET_MODEL_AT_INDEX",
+      "prior_vi_confidence": "rage.tools iter2-medium",
+      "proposed_name": "POPULATION::_GET_POPULATION_SET_MODEL_AT_INDEX",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 2,
+      "return_cells": 1,
+      "abi_sig": "u32,i32->i32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x0581F030",
+        "0x05E53E70"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "POPULATION::GET_PED_MODEL_NAME_IN_POPULATION_SET",
+        "POPULATION::GET_NUM_MODELS_IN_POPULATION_SET"
+      ],
+      "notes": "Exclusive shared callee 0x0581F030 (fan-in=3, sz=52B) shared with POPULATION::GET_PED_MODEL_NAME_IN_POPULATION_SET, POPULATION::GET_NUM_MODELS_IN_POPULATION_SET"
+    },
+    {
+      "hash": "0x9CDD08BFDE9ED873",
+      "rva": "0x04505590",
+      "impl_rva": "0x04513280",
+      "namespace": "POPULATION",
+      "pass": 2,
+      "original_handlers_name": "_0x9CDD08BFDE9ED873",
+      "prior_vi_name": "POPULATION::_REMOVE_AMBIENT_PEDS_IN_VOLUME",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "POPULATION::_REMOVE_AMBIENT_PEDS_IN_VOLUME",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 6,
+      "return_cells": 0,
+      "abi_sig": "u32,i32,i32,i32,i32,i32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01742BA0",
+        "0x01742D90",
+        "0x04513280"
+      ],
+      "ecs_components": [
+        "CPedECS_C12"
+      ],
+      "field_accesses": [],
+      "matched_anchors": [
+        "POPULATION::_ADD_AMBIENT_VOLUME_AVOIDANCE_RESTRICTION"
+      ],
+      "notes": "Exclusive shared callee 0x01742D90 (fan-in=4, sz=487B) shared with POPULATION::_ADD_AMBIENT_VOLUME_AVOIDANCE_RESTRICTION"
+    },
+    {
+      "hash": "0xFF04DAC2F12D72B5",
+      "rva": "0x04505FB0",
+      "impl_rva": "0x04512AB0",
+      "namespace": "POPULATION",
+      "pass": 2,
+      "original_handlers_name": "_0xFF04DAC2F12D72B5",
+      "prior_vi_name": "POPULATION::_SET_AMBIENT_PED_FILTER",
+      "prior_vi_confidence": "rage.tools estimate low",
+      "proposed_name": "POPULATION::_SET_AMBIENT_PED_FILTER",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 6,
+      "return_cells": 0,
+      "abi_sig": "i32,i32,i32,u32,u32,u32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01742BA0",
+        "0x01742D90",
+        "0x04512AB0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "POPULATION::_ADD_AMBIENT_VOLUME_AVOIDANCE_RESTRICTION"
+      ],
+      "notes": "Exclusive shared callee 0x01742D90 (fan-in=4, sz=487B) shared with POPULATION::_ADD_AMBIENT_VOLUME_AVOIDANCE_RESTRICTION"
+    },
+    {
+      "hash": "0xBEC8F63383D6598D",
+      "rva": "0x044FC910",
+      "impl_rva": "0x0451C130",
+      "namespace": "PROPSET",
+      "pass": 2,
+      "original_handlers_name": "_0xBEC8F63383D6598D",
+      "prior_vi_name": "PROPSET::_ARE_VEHICLE_PROP_SETS_LOADED",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "PROPSET::_ARE_VEHICLE_PROP_SETS_LOADED",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "ECS_COMPONENT_ID"
+      ],
+      "arg_cells": 2,
+      "return_cells": 1,
+      "abi_sig": "h->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x0451C130"
+      ],
+      "ecs_components": [
+        "CVehicleECS_C28"
+      ],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PROPSET::_GET_NUM_VEHICLE_PROP_SETS",
+        "PROPSET::_GET_VEHICLE_PROP_SET"
+      ],
+      "notes": "Rare ECS component CVehicleECS_C28 (fan-in=5) shared with PROPSET::_GET_NUM_VEHICLE_PROP_SETS, PROPSET::_GET_VEHICLE_PROP_SET"
+    },
+    {
+      "hash": "0x91076E7ED67819C1",
+      "rva": "0x04503FC0",
+      "impl_rva": "0x04515000",
+      "namespace": "PROPSET",
+      "pass": 2,
+      "original_handlers_name": "_0x91076E7ED67819C1",
+      "prior_vi_name": "PROPSET::_MODIFY_OBJECTS_IN_PROP_SET",
+      "prior_vi_confidence": "rage.tools estimate low",
+      "proposed_name": "PROPSET::_MODIFY_OBJECTS_IN_PROP_SET",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 0,
+      "abi_sig": "i32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x04515000",
+        "0x04F37D70"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "PROPSET::_GET_VEHICLE_PROP_SET"
+      ],
+      "notes": "Exclusive shared callee 0x04F37D70 (fan-in=2, sz=193B) shared with PROPSET::_GET_VEHICLE_PROP_SET"
+    },
+    {
+      "hash": "0xB10C245BE06C34AA",
+      "rva": "0x03CD9F60",
+      "impl_rva": "0x03CDB070",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0xB10C245BE06C34AA",
+      "prior_vi_name": "SCRIPT::_WORLD_STATE_IS_VALID",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SCRIPT::_WORLD_STATE_IS_VALID",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 1,
+      "abi_sig": "u32->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x02F6E360",
+        "0x03CDB070"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "SCRIPT::_WORLD_STATE_IS_ACTIVE"
+      ],
+      "notes": "Exclusive terminal callee 0x02F6E360 (fan-in=2, sz=49B) shared with SCRIPT::_WORLD_STATE_IS_ACTIVE"
+    },
+    {
+      "hash": "0xF65641B2394B19A1",
+      "rva": "0x04465B40",
+      "impl_rva": "0x01CBF390",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0xF65641B2394B19A1",
+      "prior_vi_name": "SCRIPT::_TAG_ACTIVATE_SCOPE_WITH_FILTER",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SCRIPT::_TAG_ACTIVATE_SCOPE_WITH_FILTER",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 6,
+      "return_cells": 0,
+      "abi_sig": "i32,u64,u64,u64,u64,u64->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01CBF390",
+        "0x01CBF5E0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "SCRIPT::_TAG_CLEANUP_SCOPE_ENTITIES_WITH_FILTER",
+        "SCRIPT::_TAG_CLEANUP_SCOPE_REQUEST_WITH_FILTER"
+      ],
+      "notes": "Exclusive shared callee 0x01CBF5E0 (fan-in=4, sz=333B) shared with SCRIPT::_TAG_CLEANUP_SCOPE_ENTITIES_WITH_FILTER, SCRIPT::_TAG_CLEANUP_SCOPE_REQUEST_WITH_FILTER"
+    },
+    {
+      "hash": "0xB8EC41AD9BE24AB8",
+      "rva": "0x04465F00",
+      "impl_rva": "0x04478CA0",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0xB8EC41AD9BE24AB8",
+      "prior_vi_name": "SCRIPT::_TAG_CLEANUP_SCOPE_LIST_WITH_FILTER",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SCRIPT::_TAG_CLEANUP_SCOPE_LIST_WITH_FILTER",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 7,
+      "return_cells": 0,
+      "abi_sig": "u32,i32,u64,u64,u64,u64,u64->",
+      "evidence_strings": [
+        "JOAAT(0xDD245B9C)=\"VEHICLE\""
+      ],
+      "callee_rvas": [
+        "0x01E68090",
+        "0x04478CA0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d1@0x01E68090:0xDD245B9C=\"VEHICLE\""
+    },
+    {
+      "hash": "0x61E8027667A9FFC6",
+      "rva": "0x04465F80",
+      "impl_rva": "0x05C4CA00",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0x61E8027667A9FFC6",
+      "prior_vi_name": "SCRIPT::_TAG_CLEANUP_SCOPE_LIST",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "SCRIPT::_TAG_CLEANUP_SCOPE_LIST",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 3,
+      "return_cells": 0,
+      "abi_sig": "u32,u32,u64->",
+      "evidence_strings": [
+        "JOAAT(0xDD245B9C)=\"VEHICLE\""
+      ],
+      "callee_rvas": [
+        "0x01E68090",
+        "0x05C4CA00"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d1@0x01E68090:0xDD245B9C=\"VEHICLE\""
+    },
+    {
+      "hash": "0xDC8F68C62E75DBC2",
+      "rva": "0x04466100",
+      "impl_rva": "0x04478240",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0xDC8F68C62E75DBC2",
+      "prior_vi_name": "SCRIPT::_TAG_CLEANUP_SCOPE_STREAMING_WITH_FILTER",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SCRIPT::_TAG_CLEANUP_SCOPE_STREAMING_WITH_FILTER",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 5,
+      "return_cells": 0,
+      "abi_sig": "i32,u64,u64,u64,u64->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01CBF5E0",
+        "0x04478240"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "SCRIPT::_TAG_CLEANUP_SCOPE_ENTITIES_WITH_FILTER",
+        "SCRIPT::_TAG_CLEANUP_SCOPE_REQUEST_WITH_FILTER"
+      ],
+      "notes": "Exclusive shared callee 0x01CBF5E0 (fan-in=4, sz=333B) shared with SCRIPT::_TAG_CLEANUP_SCOPE_ENTITIES_WITH_FILTER, SCRIPT::_TAG_CLEANUP_SCOPE_REQUEST_WITH_FILTER"
+    },
+    {
+      "hash": "0x61DE3301D84733A6",
+      "rva": "0x044664F0",
+      "impl_rva": "0x04477300",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0x61DE3301D84733A6",
+      "prior_vi_name": "SCRIPT::_TAG_GET_ANY_IN_LIST_WITH_FILTER",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SCRIPT::_TAG_GET_ANY_IN_LIST_WITH_FILTER",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 6,
+      "return_cells": 1,
+      "abi_sig": "u32,u32,u64,u64,u64,u64->i32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x02A1D810",
+        "0x04477300"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "SCRIPT::_TAG_GET_ENTRIES_OF_LIST_IN_SCOPE_WITH_LABEL"
+      ],
+      "notes": "Exclusive terminal callee 0x02A1D810 (fan-in=3, sz=777B) shared with SCRIPT::_TAG_GET_ENTRIES_OF_LIST_IN_SCOPE_WITH_LABEL"
+    },
+    {
+      "hash": "0xBCC17A4FCD6A1581",
+      "rva": "0x044665C0",
+      "impl_rva": "0x044770F0",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0xBCC17A4FCD6A1581",
+      "prior_vi_name": "SCRIPT::_TAG_GET_COUNT_OF_PEDS_IN_LIST",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SCRIPT::_TAG_GET_COUNT_OF_PEDS_IN_LIST",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "u32,i32,b->i32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x04471150",
+        "0x044770F0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "SCRIPT::_TAG_GET_IF_ANY_PED_IN_LIST_ALIVE"
+      ],
+      "notes": "Exclusive terminal callee 0x04471150 (fan-in=4, sz=542B) shared with SCRIPT::_TAG_GET_IF_ANY_PED_IN_LIST_ALIVE"
+    },
+    {
+      "hash": "0xC7B5F53167C01BB2",
+      "rva": "0x04466620",
+      "impl_rva": "0x04476ED0",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0xC7B5F53167C01BB2",
+      "prior_vi_name": "SCRIPT::_TAG_GET_EACH_PED_IN_LIST_ALIVE",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SCRIPT::_TAG_GET_EACH_PED_IN_LIST_ALIVE",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "u32,i32,b->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x04471150",
+        "0x04476ED0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "SCRIPT::_TAG_GET_IF_ANY_PED_IN_LIST_ALIVE"
+      ],
+      "notes": "Exclusive terminal callee 0x04471150 (fan-in=4, sz=542B) shared with SCRIPT::_TAG_GET_IF_ANY_PED_IN_LIST_ALIVE"
+    },
+    {
+      "hash": "0xE24247AF5B247C26",
+      "rva": "0x044667B0",
+      "impl_rva": "0x044764E0",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0xE24247AF5B247C26",
+      "prior_vi_name": "SCRIPT::_TAG_GET_HASHES_OF_LIST_IN_SCOPE_WITH_FILTER",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SCRIPT::_TAG_GET_HASHES_OF_LIST_IN_SCOPE_WITH_FILTER",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 6,
+      "return_cells": 1,
+      "abi_sig": "u32,i32,u64,u64,u64,u64->u64",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x02A1D810",
+        "0x044764E0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "SCRIPT::_TAG_GET_ENTRIES_OF_LIST_IN_SCOPE_WITH_LABEL"
+      ],
+      "notes": "Exclusive shared callee 0x02A1D810 (fan-in=3, sz=777B) shared with SCRIPT::_TAG_GET_ENTRIES_OF_LIST_IN_SCOPE_WITH_LABEL"
+    },
+    {
+      "hash": "0x0EECA5B3CCE76195",
+      "rva": "0x044668E0",
+      "impl_rva": "0x044760F0",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0x0EECA5B3CCE76195",
+      "prior_vi_name": "SCRIPT::_TAG_GET_HURT_OR_DEAD_PED_COUNT_IN_LIST",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SCRIPT::_TAG_GET_HURT_OR_DEAD_PED_COUNT_IN_LIST",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "u32,i32,b->i32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x04471150",
+        "0x044760F0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "SCRIPT::_TAG_GET_IF_ANY_PED_IN_LIST_ALIVE"
+      ],
+      "notes": "Exclusive terminal callee 0x04471150 (fan-in=4, sz=542B) shared with SCRIPT::_TAG_GET_IF_ANY_PED_IN_LIST_ALIVE"
+    },
+    {
+      "hash": "0x50309267421BFAA2",
+      "rva": "0x044671D0",
+      "impl_rva": "0x04473EE0",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0x50309267421BFAA2",
+      "prior_vi_name": "SCRIPT::_TAG_GET_OR_ADD_VEHICLE",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SCRIPT::_TAG_GET_OR_ADD_VEHICLE",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "u32,u32,i32->b",
+      "evidence_strings": [
+        "JOAAT(0xDD245B9C)=\"VEHICLE\""
+      ],
+      "callee_rvas": [
+        "0x02A06000",
+        "0x04473EE0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d1@0x02A06000:0xDD245B9C=\"VEHICLE\""
+    },
+    {
+      "hash": "0x530F84B8F3334ACC",
+      "rva": "0x04467AC0",
+      "impl_rva": "0x01AC0B80",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0x530F84B8F3334ACC",
+      "prior_vi_name": "SCRIPT::_TAG_GET_TRANSFORM",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SCRIPT::_TAG_GET_TRANSFORM",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 4,
+      "return_cells": 1,
+      "abi_sig": "i32,i32,u64,u64->b",
+      "evidence_strings": [
+        "JOAAT(0xDD245B9C)=\"VEHICLE\""
+      ],
+      "callee_rvas": [
+        "0x01AC0B80",
+        "0x01AC0D90"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d1@0x01AC0D90:0xDD245B9C=\"VEHICLE\""
+    },
+    {
+      "hash": "0x562C7EF61621054C",
+      "rva": "0x04467F80",
+      "impl_rva": "0x04471150",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0x562C7EF61621054C",
+      "prior_vi_name": "SCRIPT::_TAG_IS_VALID",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "SCRIPT::_TAG_IS_VALID",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "u32,i32,b->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x04471150",
+        "0x04471370"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "SCRIPT::_TAG_GET_INCAPACITATED_PED_COUNT_IN_LIST"
+      ],
+      "notes": "Exclusive terminal callee 0x04471370 (fan-in=2, sz=95B) shared with SCRIPT::_TAG_GET_INCAPACITATED_PED_COUNT_IN_LIST"
+    },
+    {
+      "hash": "0x926D3FF8C25A2A61",
+      "rva": "0x04468160",
+      "impl_rva": "0x04470890",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0x926D3FF8C25A2A61",
+      "prior_vi_name": "SCRIPT::_TAG_REGISTER_VEHICLE",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SCRIPT::_TAG_REGISTER_VEHICLE",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "u32,h->b",
+      "evidence_strings": [
+        "JOAAT(0xDD245B9C)=\"VEHICLE\""
+      ],
+      "callee_rvas": [
+        "0x02A0EBB0",
+        "0x04470890"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d1@0x02A0EBB0:0xDD245B9C=\"VEHICLE\""
+    },
+    {
+      "hash": "0x4709248C3D8E6098",
+      "rva": "0x04468270",
+      "impl_rva": "0x04470530",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0x4709248C3D8E6098",
+      "prior_vi_name": "SCRIPT::_TAG_RELEASE",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SCRIPT::_TAG_RELEASE",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 1,
+      "return_cells": 0,
+      "abi_sig": "u32->",
+      "evidence_strings": [
+        "JOAAT(0xDD245B9C)=\"VEHICLE\""
+      ],
+      "callee_rvas": [
+        "0x0299A460",
+        "0x04470530"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d2@0x0299A460:0xDD245B9C=\"VEHICLE\""
+    },
+    {
+      "hash": "0x425D8DB2F85D0FDD",
+      "rva": "0x04468620",
+      "impl_rva": "0x0446EDD0",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0x425D8DB2F85D0FDD",
+      "prior_vi_name": "SCRIPT::_TAG_TRY_GET_TRANSFORM",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "SCRIPT::_TAG_TRY_GET_TRANSFORM",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 4,
+      "return_cells": 1,
+      "abi_sig": "u32,u32,u64,u64->b",
+      "evidence_strings": [
+        "JOAAT(0xDD245B9C)=\"VEHICLE\""
+      ],
+      "callee_rvas": [
+        "0x01AC0D90",
+        "0x0446EDD0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d1@0x01AC0D90:0xDD245B9C=\"VEHICLE\""
+    },
+    {
+      "hash": "0xB3B3ABAD40F11A62",
+      "rva": "0x04468850",
+      "impl_rva": "0x0446D830",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0xB3B3ABAD40F11A62",
+      "prior_vi_name": "SCRIPT::_TAG_UPDATE_SCOPE",
+      "prior_vi_confidence": "rage.tools estimate low",
+      "proposed_name": "SCRIPT::_TAG_UPDATE_SCOPE",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 3,
+      "return_cells": 0,
+      "abi_sig": "u32,u32,u64->",
+      "evidence_strings": [
+        "JOAAT(0xDD245B9C)=\"VEHICLE\""
+      ],
+      "callee_rvas": [
+        "0x02999C10",
+        "0x0446D830"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d2@0x02999C10:0xDD245B9C=\"VEHICLE\""
+    },
+    {
+      "hash": "0xCE1480EC0FB9D9B8",
+      "rva": "0x04469150",
+      "impl_rva": "0x0446CFA0",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0xCE1480EC0FB9D9B8",
+      "prior_vi_name": "SCRIPT::_GET_NAMED_ROBBERY_SITE_LOCATION",
+      "prior_vi_confidence": "rage.tools estimate low",
+      "proposed_name": "SCRIPT::_GET_NAMED_ROBBERY_SITE_LOCATION",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 5,
+      "return_cells": 1,
+      "abi_sig": "u32,u32,u32,b,u64->b",
+      "evidence_strings": [
+        "JOAAT(0x9C783318)=\"open\""
+      ],
+      "callee_rvas": [
+        "0x0446CFA0",
+        "0x0528FF20"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d1@0x0528FF20:0x9C783318=\"open\""
+    },
+    {
+      "hash": "0xDE5C317E1F242342",
+      "rva": "0x0446A6E0",
+      "impl_rva": "0x0446AB40",
+      "namespace": "SCRIPT",
+      "pass": 2,
+      "original_handlers_name": "_0xDE5C317E1F242342",
+      "prior_vi_name": "SCRIPT::_TRIGGER_ROBBERY_ITEM_EVENT_WITH_ENTITY",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SCRIPT::_TRIGGER_ROBBERY_ITEM_EVENT_WITH_ENTITY",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 8,
+      "return_cells": 0,
+      "abi_sig": "u32,i32,i32,h,h,u32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x017AC740",
+        "0x0446AB40"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "SCRIPT::_SET_PED_ROBBERY_ITEM_TASK"
+      ],
+      "notes": "Exclusive terminal callee 0x017AC740 (fan-in=4, sz=135B) shared with SCRIPT::_SET_PED_ROBBERY_ITEM_TASK"
+    },
+    {
+      "hash": "0xCB8BC0376085ADD5",
+      "rva": "0x0445F320",
+      "impl_rva": "0x04483120",
+      "namespace": "SHAPETEST",
+      "pass": 2,
+      "original_handlers_name": "_0xCB8BC0376085ADD5",
+      "prior_vi_name": "SHAPETEST::GET_SHAPE_TEST_RESULT_INCLUDING_MATERIAL",
+      "prior_vi_confidence": "rage.tools model-listed",
+      "proposed_name": "SHAPETEST::GET_SHAPE_TEST_RESULT_INCLUDING_MATERIAL",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 6,
+      "return_cells": 1,
+      "abi_sig": "i32,u64,u64,u64,u64,u64->u32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01ABA2A0",
+        "0x04483120"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "SHAPETEST::GET_SHAPE_TEST_RESULT"
+      ],
+      "notes": "Exclusive shared callee 0x01ABA2A0 (fan-in=2, sz=116B) shared with SHAPETEST::GET_SHAPE_TEST_RESULT"
+    },
+    {
+      "hash": "0x50842C300C43409C",
+      "rva": "0x04463000",
+      "impl_rva": "0x05E51960",
+      "namespace": "SHAPETEST",
+      "pass": 2,
+      "original_handlers_name": "_0x50842C300C43409C",
+      "prior_vi_name": "SHAPETEST::_START_SHAPE_TEST_BOX_EXCLUDING_ENTITIES",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SHAPETEST::_START_SHAPE_TEST_BOX_EXCLUDING_ENTITIES",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "VTABLE_MATCH",
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 10,
+      "return_cells": 1,
+      "abi_sig": "v3,v3,v3,u64,i32,i32,i32->i32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x002A9B90",
+        "0x052B36E0",
+        "0x05E51960"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "SHAPETEST::START_SHAPE_TEST_BOX"
+      ],
+      "notes": "Shared .rdata vtable 0x06209118 (fan-in=6) with SHAPETEST::START_SHAPE_TEST_BOX | Exclusive shared callee 0x002A9B90 (fan-in=2, sz=186B) shared with SHAPETEST::START_SHAPE_TEST_BOX"
+    },
+    {
+      "hash": "0x3A790A69AA5B1055",
+      "rva": "0x04C16500",
+      "impl_rva": "0x04C1C620",
+      "namespace": "SOCIALCLUB",
+      "pass": 2,
+      "original_handlers_name": "_0x3A790A69AA5B1055",
+      "prior_vi_name": "SOCIALCLUB::_SC_INBOX_ADD_CATEGORY_HASHES_TO_LIST",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "SOCIALCLUB::_SC_INBOX_ADD_CATEGORY_HASHES_TO_LIST",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 2,
+      "return_cells": 0,
+      "abi_sig": "u32,u64->",
+      "evidence_strings": [
+        "JOAAT(0xE7C56E9C)=\"Misc\""
+      ],
+      "callee_rvas": [
+        "0x04C1C620"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d0@0x04C1C620:0xE7C56E9C=\"Misc\""
+    },
+    {
+      "hash": "0x30B517F0D9A361B2",
+      "rva": "0x04C16550",
+      "impl_rva": "0x04C1C4E0",
+      "namespace": "SOCIALCLUB",
+      "pass": 2,
+      "original_handlers_name": "_0x30B517F0D9A361B2",
+      "prior_vi_name": "SOCIALCLUB::_SC_INBOX_CAN_CLAIM_REWARD",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "SOCIALCLUB::_SC_INBOX_CAN_CLAIM_REWARD",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 3,
+      "return_cells": 1,
+      "abi_sig": "h,b->b",
+      "evidence_strings": [
+        "JOAAT(0x68155C83)=\"mode\"",
+        "JOAAT(0xA2976DEC)=\"Current\""
+      ],
+      "callee_rvas": [
+        "0x02930070",
+        "0x04C1C4E0",
+        "0x05C07AA0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d2@0x05C07AA0:0x68155C83=\"mode\", d2@0x02930070:0xA2976DEC=\"Current\""
+    },
+    {
+      "hash": "0x5A8349804CB73DEB",
+      "rva": "0x04C16950",
+      "impl_rva": "0x04C1BF00",
+      "namespace": "SOCIALCLUB",
+      "pass": 2,
+      "original_handlers_name": "_0x5A8349804CB73DEB",
+      "prior_vi_name": "SOCIALCLUB::_SC_INBOX_RETRIEVE_MESSAGE_AT_INDEX",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "SOCIALCLUB::_SC_INBOX_RETRIEVE_MESSAGE_AT_INDEX",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 4,
+      "return_cells": 1,
+      "abi_sig": "i32,i32,u64,b->b",
+      "evidence_strings": [
+        "JOAAT(0x72AAD81D)=\"Title\"",
+        "JOAAT(0x134A257D)=\"button\""
+      ],
+      "callee_rvas": [
+        "0x04C1BF00",
+        "0x04C1BF80"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d1@0x04C1BF80:0x72AAD81D=\"Title\", d1@0x04C1BF80:0x134A257D=\"button\""
+    },
+    {
+      "hash": "0x424FA48F4E6D5D82",
+      "rva": "0x04C169C0",
+      "impl_rva": "0x04C1A6D0",
+      "namespace": "SOCIALCLUB",
+      "pass": 2,
+      "original_handlers_name": "_0x424FA48F4E6D5D82",
+      "prior_vi_name": "SOCIALCLUB::_SC_INBOX_RETRIEVE_MESSAGE_ITEMS",
+      "prior_vi_confidence": "rage.tools exe-ghidra-medium",
+      "proposed_name": "SOCIALCLUB::_SC_INBOX_RETRIEVE_MESSAGE_ITEMS",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 4,
+      "return_cells": 0,
+      "abi_sig": "i32,h,u64->",
+      "evidence_strings": [
+        "JOAAT(0x72AAD81D)=\"Title\"",
+        "JOAAT(0x134A257D)=\"button\""
+      ],
+      "callee_rvas": [
+        "0x04C1A6D0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d0@0x04C1A6D0:0x72AAD81D=\"Title\", d0@0x04C1A6D0:0x134A257D=\"button\""
+    },
+    {
+      "hash": "0xFF8B3ED722711A96",
+      "rva": "0x03CCDDE0",
+      "impl_rva": "0x01D25120",
+      "namespace": "STATS",
+      "pass": 2,
+      "original_handlers_name": "_0xFF8B3ED722711A96",
+      "prior_vi_name": "STATS::CHAL_ADD_GOAL_PROGRESS_INT_BY_SCORE_ID",
+      "prior_vi_confidence": "rage.tools exe-behaviour+list-medium",
+      "proposed_name": "STATS::CHAL_ADD_GOAL_PROGRESS_INT_BY_SCORE_ID",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 2,
+      "return_cells": 0,
+      "abi_sig": "i32,i32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01D25120",
+        "0x05458010"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "STATS::CHAL_ADD_GOAL_PROGRESS_FLOAT_BY_SCORE_ID"
+      ],
+      "notes": "Exclusive terminal callee 0x05458010 (fan-in=2, sz=297B) shared with STATS::CHAL_ADD_GOAL_PROGRESS_FLOAT_BY_SCORE_ID"
+    },
+    {
+      "hash": "0xFE12A1B36E5B0A71",
+      "rva": "0x04464060",
+      "impl_rva": "0x0447C690",
+      "namespace": "STATS",
+      "pass": 2,
+      "original_handlers_name": "_0xFE12A1B36E5B0A71",
+      "prior_vi_name": "STATS::_STAT_ID_SET_GREATER_INT",
+      "prior_vi_confidence": "rage.tools iter1-medium",
+      "proposed_name": "STATS::_STAT_ID_SET_GREATER_INT",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 2,
+      "return_cells": 0,
+      "abi_sig": "u64,u32->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x00CA36D0",
+        "0x0447C690"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "STATS::_STAT_ID_INCREMENT_INT",
+        "STATS::_STAT_ID_INCREMENT_FLOAT"
+      ],
+      "notes": "Exclusive shared callee 0x00CA36D0 (fan-in=4, sz=108B) shared with STATS::_STAT_ID_INCREMENT_INT, STATS::_STAT_ID_INCREMENT_FLOAT"
+    },
+    {
+      "hash": "0x201C89D2F95C87FB",
+      "rva": "0x04464D10",
+      "impl_rva": "0x0447BE50",
+      "namespace": "STATS",
+      "pass": 2,
+      "original_handlers_name": "_0x201C89D2F95C87FB",
+      "prior_vi_name": "STATS::_STATSTRACKER_LOG_VEHICLE_ITEMS",
+      "prior_vi_confidence": "rage.tools estimate low",
+      "proposed_name": "STATS::_STATSTRACKER_LOG_VEHICLE_ITEMS",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 1,
+      "return_cells": 0,
+      "abi_sig": "u64->",
+      "evidence_strings": [
+        "JOAAT(0x43B7248B)=\"Awards\""
+      ],
+      "callee_rvas": [
+        "0x0332FDD0",
+        "0x0447BE50"
+      ],
+      "ecs_components": [
+        "CVehicleECS_C0D",
+        "CVehicleECS_C1E"
+      ],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d2@0x0332FDD0:0x43B7248B=\"Awards\""
+    },
+    {
+      "hash": "0xD1ACB47F05307118",
+      "rva": "0x044BDCA0",
+      "impl_rva": "0x044F7000",
+      "namespace": "TXD",
+      "pass": 2,
+      "original_handlers_name": "_0xD1ACB47F05307118",
+      "prior_vi_name": "TXD::_DOES_TEXTURE_DICT_EXIST",
+      "prior_vi_confidence": "rage.tools iter2-medium",
+      "proposed_name": "TXD::_DOES_TEXTURE_DICT_EXIST",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 1,
+      "abi_sig": "u64->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x044F7000",
+        "0x04F66960"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "TXD::_REQUEST_TEXTURE_DICTS_ASYNC"
+      ],
+      "notes": "Exclusive terminal callee 0x04F66960 (fan-in=2, sz=72B) shared with TXD::_REQUEST_TEXTURE_DICTS_ASYNC"
+    },
+    {
+      "hash": "0x6321D48241F15CF0",
+      "rva": "0x04C17B10",
+      "impl_rva": "0x04C189F0",
+      "namespace": "TXD",
+      "pass": 2,
+      "original_handlers_name": "_0x6321D48241F15CF0",
+      "prior_vi_name": "TXD::_TEXTURE_REQUEST_ASYNC",
+      "prior_vi_confidence": "rage.tools estimate low",
+      "proposed_name": "TXD::_TEXTURE_REQUEST_ASYNC",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "JOAAT32_CONST"
+      ],
+      "arg_cells": 4,
+      "return_cells": 1,
+      "abi_sig": "i32,i32,u64,i32->u64",
+      "evidence_strings": [
+        "JOAAT(0x24FBBFB7)=\"GTAPLUS\""
+      ],
+      "callee_rvas": [
+        "0x040EC130",
+        "0x04C189F0"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [],
+      "notes": "Cracked JOAAT32: d2@0x040EC130:0x24FBBFB7=\"GTAPLUS\""
+    },
+    {
+      "hash": "0xE8F92156D811AA3F",
+      "rva": "0x044CC860",
+      "impl_rva": "0x05A74BB0",
+      "namespace": "UIEVENTS",
+      "pass": 2,
+      "original_handlers_name": "_0xE8F92156D811AA3F",
+      "prior_vi_name": "UIEVENTS::_EVENTS_UI_NOTIFY_ARRAY_CLEARED",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "UIEVENTS::_EVENTS_UI_NOTIFY_ARRAY_CLEARED",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 0,
+      "abi_sig": "u64->",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x05A74BB0",
+        "0x05A74C00"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "UIEVENTS::_EVENTS_UI_NOTIFY_ARRAY_CLEARED_BY_HASH"
+      ],
+      "notes": "Exclusive terminal callee 0x05A74C00 (fan-in=2, sz=142B) shared with UIEVENTS::_EVENTS_UI_NOTIFY_ARRAY_CLEARED_BY_HASH"
+    },
+    {
+      "hash": "0x5E4F8A54789BD137",
+      "rva": "0x04A81200",
+      "impl_rva": "0x04AB6670",
+      "namespace": "VOLUME",
+      "pass": 2,
+      "original_handlers_name": "_0x5E4F8A54789BD137",
+      "prior_vi_name": "VOLUME::_DOES_VOLUME_WITH_ARGS_EXIST",
+      "prior_vi_confidence": "rage.tools exe-behaviour-medium",
+      "proposed_name": "VOLUME::_DOES_VOLUME_WITH_ARGS_EXIST",
+      "verification_status": "binary_confirmed",
+      "confidence": "MEDIUM",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 2,
+      "return_cells": 1,
+      "abi_sig": "u64,b->b",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x01D5B2D0",
+        "0x04AB6670"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "VOLUME::_TRY_ACQUIRE_VOLUME_LOCK"
+      ],
+      "notes": "Exclusive shared callee 0x01D5B2D0 (fan-in=3, sz=579B) shared with VOLUME::_TRY_ACQUIRE_VOLUME_LOCK"
+    },
+    {
+      "hash": "0xABC5EDE96572F653",
+      "rva": "0x04A8D6F0",
+      "impl_rva": "0x01907F60",
+      "namespace": "VOLUME",
+      "pass": 2,
+      "original_handlers_name": "_0xABC5EDE96572F653",
+      "prior_vi_name": "VOLUME::REQUEST_VOLUME_LOCK_WITH_ARGS",
+      "prior_vi_confidence": "rage.tools context+layout",
+      "proposed_name": "VOLUME::REQUEST_VOLUME_LOCK_WITH_ARGS",
+      "verification_status": "binary_confirmed",
+      "confidence": "HIGH",
+      "proof_channels": [
+        "EXCLUSIVE_CALLEE"
+      ],
+      "arg_cells": 1,
+      "return_cells": 1,
+      "abi_sig": "u64->u32",
+      "evidence_strings": [],
+      "callee_rvas": [
+        "0x00E1F5F0",
+        "0x01907F60"
+      ],
+      "ecs_components": [],
+      "field_accesses": [],
+      "matched_anchors": [
+        "VOLUME::GET_VOLUME_LOCK_REQUEST_STATUS"
+      ],
+      "notes": "Exclusive shared callee 0x00E1F5F0 (fan-in=2, sz=57B) shared with VOLUME::GET_VOLUME_LOCK_REQUEST_STATUS"
+    }
+  ]
+}

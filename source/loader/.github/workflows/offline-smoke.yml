@@ -1,0 +1,174 @@
+name: Windows offline smoke
+
+on:
+  push:
+    branches: [main, offline-smoke-host]
+  pull_request:
+    branches: [main, offline-smoke-host]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    # The Release build alone takes about 7 minutes; with the tests and installer checks a
+    # passing run needs close to 10, so a slightly slow runner was cancelled mid-test.
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Debug, Release]
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVISE_BUILD_HOSTS=ON -DVISE_BUILD_PLUGINS=ON -DVISE_BUILD_LUAU_TESTS=ON -DVISE_BUILD_LUAU_PLUGIN=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+      - name: Build
+        run: cmake --build build --config ${{ matrix.config }} --parallel 4
+      - name: Test
+        run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure --no-tests=error
+      - name: Test Windows CLI installs and recovery
+        if: matrix.config == 'Release'
+        run: python scripts/test-vise-manage.py
+      - name: Test Install-VISE.cmd upgrade and uninstall
+        if: matrix.config == 'Release'
+        run: python scripts/test-install-vise-cmd.py
+      - name: Package and verify offline Luau
+        if: matrix.config == 'Release'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          cpack --config build/CPackConfig.cmake -C Release -B build/dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $packages = @(Get-ChildItem -LiteralPath 'build/dist' -Filter 'VISE-Offline-Luau-*-windows-x64.zip' -File)
+          if ($packages.Count -ne 1) { throw 'Expected one Windows x64 offline Luau ZIP' }
+          ./scripts/verify-offline-luau-package.ps1 -Archive $packages[0].FullName -BuiltPlugin build/plugins/luau/Release/vise-luau.asi -BuiltDemo build/hosts/offline-demo/Release/vise-offline-demo.exe -BuiltSdkHost build/hosts/offline-demo/Release/vise-sdk-host.exe -BuiltModTest build/hosts/mod-test/Release/vise-mod-test.exe
+          ./scripts/smoke-offline-mod-test.ps1 -Archive $packages[0].FullName -ExtractionParent build/dist
+          ./scripts/smoke-offline-luau-demo.ps1 -Archive $packages[0].FullName -ExtractionParent build/dist -VerifyStaticRuntime
+          ./scripts/smoke-offline-sdk-consumer.ps1 -Archive $packages[0].FullName -ExtractionParent (Split-Path -Parent $env:GITHUB_WORKSPACE)
+          ./scripts/smoke-offline-luau-starter.ps1 -Archive $packages[0].FullName -ExtractionParent build/dist
+
+  linux-x64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - name: Configure
+        shell: bash
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DVISE_BUILD_HOSTS=ON -DVISE_BUILD_PLUGINS=ON -DVISE_BUILD_ADAPTERS=ON -DVISE_BUILD_LUAU_PLUGIN=ON -DVISE_BUILD_LUAU_TESTS=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+      - name: Build
+        shell: bash
+        run: cmake --build build --parallel 4
+      - name: Verify libvise_core.so
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f build/adapters/linux_preload/libvise_core.so
+          file_info="$(file build/adapters/linux_preload/libvise_core.so)"
+          echo "$file_info"
+          echo "$file_info" | grep -q "ELF 64-bit LSB shared object, x86-64"
+          nm -D --defined-only build/adapters/linux_preload/libvise_core.so | grep -qw vise_core_bootstrap_utf8
+          nm -D --defined-only build/adapters/linux_preload/libvise_core.so | grep -qw vise_core_bootstrap
+          nm -D --defined-only build/adapters/linux_preload/libvise_core.so | grep -qw vise_core_shutdown
+          nm -D --defined-only build/adapters/linux_preload/libvise_core.so | grep -qw vise_core_get_status
+      - name: Verify libvise-luau.so
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f build/plugins/luau/libvise-luau.so
+          file_info="$(file build/plugins/luau/libvise-luau.so)"
+          echo "$file_info"
+          echo "$file_info" | grep -q "ELF 64-bit LSB shared object, x86-64"
+          nm -D --defined-only build/plugins/luau/libvise-luau.so | grep -qw vise_plugin_init
+          nm -D --defined-only build/plugins/luau/libvise-luau.so | grep -qw vise_plugin_shutdown
+          nm -D --defined-only build/plugins/luau/libvise-luau.so | grep -qw vise_luau_queue_source
+          nm -D --defined-only build/plugins/luau/libvise-luau.so | grep -qw vise_luau_watch_directory
+          nm -D --defined-only build/plugins/luau/libvise-luau.so | grep -qw vise_luau_set_ui_bridge
+          nm -D --defined-only build/plugins/luau/libvise-luau.so | grep -qw vise_luau_dispatch_ui
+      - name: Test
+        shell: bash
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+      - name: Verify Python tooling and Luau scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/sync-vi-natives.py --check
+          python3 scripts/export-vi-natives-patch.py --check
+          python3 scripts/test-vise-manage.py
+          python3 scripts/test-validate-luau.py
+          python3 scripts/test-luau-prof.py
+          python3 scripts/test-ui-kit-swf-icons.py
+          python3 scripts/validate-luau-scripts.py scripts/ --strict --check
+          python3 scripts/check-repo-integrity.py
+          python3 scripts/test-repo-integrity.py
+          python3 scripts/generate-ragetools-prs.py --check
+          python3 scripts/test-generate-ragetools-prs.py
+          python3 scripts/promote-discovered-natives.py --check
+          python3 scripts/test-profile-diff.py
+          python3 scripts/test-stream-prop.py
+          python3 scripts/test-luau-stubs.py
+          python3 scripts/sync-luau-stubs.py --check
+          python3 scripts/build-docs-site.py --check
+          node --check site/app.js
+          bash -n scripts/package-linux-bundle.sh scripts/create-vise-mod.sh scripts/vise-manage.sh scripts/Install-VISE.sh
+      - name: Package and verify Linux runner bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./scripts/package-linux-bundle.sh --build-dir build --out-dir build/dist
+          shopt -s nullglob
+          archives=(build/dist/VISE-Linux-Runner-Bundle-*-linux-x64.tar.gz)
+          if [ "${#archives[@]}" -ne 1 ]; then
+            echo "Expected one Linux x64 runner bundle tarball, found ${#archives[@]}" >&2
+            exit 1
+          fi
+          archive="${archives[0]}"
+          tar -tzf "$archive"
+          verify_dir="$(mktemp -d)"
+          trap 'rm -rf "$verify_dir"' EXIT
+          tar -xzf "$archive" -C "$verify_dir"
+          bundle_root="$(find "$verify_dir" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          test -d "$bundle_root"
+          test -f "$bundle_root/Install-VISE.sh"
+          test -x "$bundle_root/Install-VISE.sh"
+          test -f "$bundle_root/libvise_core.so"
+          test -f "$bundle_root/vise-bundle.json"
+          test -f "$bundle_root/plugins/libvise-luau.so"
+          test -f "$bundle_root/plugins/.disabled/hello.so"
+          test -f "$bundle_root/profiles/1.0.2.1.json"
+          test -f "$bundle_root/profiles/natives.1.0.2.1.json"
+          test -f "$bundle_root/scripts/lib/vise_helpers.luau"
+          test -f "$bundle_root/vise.ini"
+          test -f "$bundle_root/tools/vise-manage.py"
+          test -f "$bundle_root/tools/vise-manage.sh"
+          test -f "$bundle_root/tools/vise-manage.ps1"
+          test -f "$bundle_root/README.md"
+          test -f "$bundle_root/LICENSE"
+          test -f "$bundle_root/SHA256SUMS.txt"
+          example_scripts=("$bundle_root/scripts/examples/"*.luau)
+          test "${#example_scripts[@]}" -gt 0
+          (cd "$bundle_root" && sha256sum -c SHA256SUMS.txt)
+          runner="$verify_dir/test-runner"
+          python3 "$bundle_root/tools/vise-manage.py" install --target "$runner" --bundle "$archive" --platform linux
+          test -x "$runner/libvise_core.so"
+          for asset in game_ui_quadrants.png game_ui_demo/{icon.png,wallpaper.png,wallpaper_blurred.png,click.wav}; do
+            cmp "scripts/examples/$asset" "$runner/scripts/examples/$asset"
+          done
+          cmp "$runner/scripts/lib/ui_kit_atlas.png" "$bundle_root/scripts/lib/ui_kit_atlas.png"
+          cmp "$runner/scripts/examples/ui_kit_examples/banner.png" "$bundle_root/scripts/examples/ui_kit_examples/banner.png"
+          pengvin_runner="$verify_dir/PengVIn"
+          mkdir -p "$pengvin_runner/bin"
+          printf 'stub' > "$pengvin_runner/bin/pengvin"
+          "$bundle_root/Install-VISE.sh" --install "$pengvin_runner"
+          test -x "$pengvin_runner/bin/libvise_core.so"
+          "$bundle_root/Install-VISE.sh" --doctor "$pengvin_runner"
+          "$bundle_root/Install-VISE.sh" --uninstall "$pengvin_runner"
+          test ! -e "$pengvin_runner/bin/libvise_core.so"

@@ -1,0 +1,72 @@
+# Build trees
+build/
+out/
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+Testing/
+compile_commands.json
+CTestTestfile.cmake
+cmake_install.cmake
+Makefile
+install_manifest.txt
+
+# MSVC / Visual Studio
+.vs/
+*.vcxproj.user
+*.suo
+*.sdf
+*.opensdf
+*.VC.db
+*.VC.opendb
+*.aps
+*.ncb
+ipch/
+*.obj
+*.pch
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.dll
+*.exe
+*.asi
+*.idb
+*.ipdb
+*.iobj
+*.tlog
+*.recipe
+*.res
+*.obj.d
+*.sarif
+
+# Compiled leftovers
+*.o
+*.a
+*.so
+*.dylib
+
+# IDEs / editors
+.idea/
+.vscode/
+*.code-workspace
+*.swp
+*~
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Logs and junk
+logs/
+*.log
+*.tmp
+*.temp
+Thumbs.db
+.DS_Store
+
+# Test-oracle output of scripts/make-ui-kit-atlas.py --swf holds the game's
+# glyphs: never committed, wherever --out points.
+ui_kit_atlas_game.png
+ui_kit_font_game.luau

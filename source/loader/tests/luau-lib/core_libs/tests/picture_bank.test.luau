@@ -1,0 +1,46 @@
+--!strict
+local T = require("vise_test")
+
+T.test("registers buffer and string pictures and reuses a live key", function()
+    local bytes = buffer.create(512 * 1024 * 4)
+    local key, err = vise.gameui.picture_rgba("chart", 512, 1024, bytes)
+    assert(type(key) == "string", err)
+    for _ = 1, 60 do
+        T.equal(vise.gameui.picture_rgba("chart", 1, 1, "\0\127\255\255"), key)
+    end
+    T.equal(vise.gameui.picture_release(key), true)
+    T.equal(vise.gameui.picture_release(key), false)
+    T.equal(vise.gameui.picture_release(0), false)
+    T.equal(vise.gameui.picture_rgba("chart", 1, 1, buffer.create(4)), key)
+    T.equal(vise.gameui.picture_release(key), true)
+end)
+
+T.test("rejects malformed RGBA uploads with a reason", function()
+    local function rejects(name: string, width: number, height: number, pixels: buffer | string)
+        local key, err = vise.gameui.picture_rgba(name, width, height, pixels)
+        T.equal(key, false)
+        assert(type(err) == "string" and #err > 0)
+    end
+    rejects("", 1, 1, buffer.create(4))
+    rejects("bad\0name", 1, 1, buffer.create(4))
+    rejects("chart", 1.5, 1, buffer.create(4))
+    rejects("chart", 1, 4097, buffer.create(4))
+    rejects("chart", 0 / 0, 1, buffer.create(4))
+    rejects("chart", 4294967296, 4294967296, "")
+    rejects("chart", 1, 1, "\0\0\0")
+end)
+
+T.test("resolves and fakes both bank names with a u32 sync flag", function()
+    local function check(name: "VISE::_GET_BANK_BALANCE" | "VISE::_LX_BANK")
+        assert(vise.native.resolve(name))
+        T.equal(vise.native.call(name, "u32->i64", 0), 0)
+        T.fake(name, "i64", 315)
+        T.equal(vise.native.call(name, "u32->i64", 1), 315)
+        local calls = T.calls(name, "u32")
+        T.equal(#calls, 2)
+        T.equal(calls[1][1], 0)
+        T.equal(calls[2][1], 1)
+    end
+    check("VISE::_GET_BANK_BALANCE")
+    check("VISE::_LX_BANK")
+end)

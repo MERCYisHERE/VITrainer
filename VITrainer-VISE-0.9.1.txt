@@ -1,0 +1,9 @@
+VITrainer 2.4.44 with the VISE 0.9.1 runtime
+
+Install or update using Install-VITrainer.cmd. The canonical vise-menu.asi contains the VITrainer menu. The menu still opens with F4.
+
+BBC Mods > VI Emotes starts off. Enabling it restores the original wheel shortcuts and shows the settings and emote lists in BBC Mods.
+BBC Mods > Car Trunk Wardrobe stores its setting in mods.ini.
+
+This bundle targets game build 1.0.2.1. For Larp More Better 0.6.2, select the Larp folder or its bin folder in the installer.
+PandaMart is a separate runner mod. This bundle provides its VISE compatibility DLLs and does not install PandaMart.

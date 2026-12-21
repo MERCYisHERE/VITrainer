@@ -1,0 +1,1842 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="vice-dusk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VISE — GTA VI 1.0.2.1 Modding &amp; Reverse-Engineering Hub</title>
+  <meta name="description" content="Open-source MIT-licensed C11, C++20 (ABI 1.6), ViceHook 0.9.1/ScriptHook-VI compat, and Luau modding framework &amp; GTA VI 1.0.2.1 RE Hub: native function hooks, pause-menu callbacks, cooperative fibers, 2D HUD draw API, host events, ui_kit, vise.perf, 6,829 binary-verified natives, 991 deep-disassembled natives across 17 RE datasets, 329 base vehicles (402 trainer presets), 117 weapons, and 227 ECS components.">
+  <meta name="theme-color" content="#211f2c">
+  <meta property="og:title" content="VISE — GTA VI 1.0.2.1 Modding &amp; Reverse-Engineering Hub">
+  <meta property="og:description" content="C++20 ABI 1.6 (hooks, pause_menu, fibers, 2D HUD, events, keyboard, menu_ext), ViceHook 0.9.1 &amp; ScriptHook-VI compat, Luau ui_kit/game_ui/perf/canvases, plus 6,829 verified GTA VI 1.0.2.1 natives, 991 deep-audited natives, 329 base vehicles (402 trainer presets), 117 weapons, and 227 ECS components.">
+  <meta property="og:image" content="assets/banner.jpg">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23131416'/%3E%3Cpath d='M14 16h10l8 24 8-24h10L36 50h-8L14 16z' fill='%23f08a4b'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/outfit/outfit-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/oswald/oswald-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="in-menu">
+  <a class="skip-link" href="#natives">Skip to Native Database</a>
+  <header class="topbar" hidden>
+    <a class="menu-return" href="#overview">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg> Menu
+    </a>
+    <nav class="nav-links" aria-label="Primary navigation">
+      <button type="button" class="key" data-cycle="-1" aria-label="Previous section" aria-keyshortcuts="q">Q</button>
+      <a href="#quickstart">Quick Start</a>
+      <a href="#natives">Reference</a>
+      <a href="#framework">Framework</a>
+      <a href="#showcase">Showcase</a>
+      <a href="#credits">Credits</a>
+      <button type="button" class="key" data-cycle="1" aria-label="Next section" aria-keyshortcuts="e">E</button>
+    </nav>
+    <time id="hud-clock" aria-label="Local time"></time>
+  </header>
+
+  <main id="top">
+    <section class="pause-menu" id="overview" aria-labelledby="project-title">
+      <div class="pause-panel">
+        <svg class="wordmark" viewBox="0 0 260 84" role="img" aria-label="VISE">
+          <path d="M3 3h26l13 31L55 3h26L42 80zM87 3h21v77H87zM185 3h70v19h-46v10h37v18h-37v11h46v19h-70z"/>
+          <path d="M175 9C164 2 154 1 144 2 127 3 117 13 117 27c0 15 11 20 24 24 8 2 12 4 12 7 0 4-4 5-9 5-7 0-15-3-21-8l-9 16c10 7 20 11 31 11 18 0 31-9 31-26 0-14-10-19-24-24-9-3-12-4-12-7s3-5 8-5c6 0 12 2 18 6z"/>
+        </svg>
+        <nav class="pause-list" aria-label="Main menu">
+          <a href="#quickstart" class="selected">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4c4-1 7-1 10 1 3-2 6-2 10-1v16q-5-2-10 1-5-3-10-1zM12 5v16"/></svg>
+            Quick Start
+          </a>
+          <a href="#natives">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg>
+            Native Database
+          </a>
+          <a href="#framework">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 6-6 6 6 6m10-12 6 6-6 6M14 3l-4 18"/></svg>
+            Framework &amp; SDK
+          </a>
+          <a href="#assets">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15M15 6v15"/></svg>
+            Assets &amp; Map
+          </a>
+          <a href="#ecs">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>
+            ECS Explorer
+          </a>
+          <a href="#world-systems">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>
+            World &amp; Systems
+          </a>
+          <a href="#showcase">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg>
+            Showcase
+          </a>
+          <a href="#credits">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 5 0 0 1 14 0v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 5v1"/></svg>
+            Credits
+          </a>
+        </nav>
+      </div>
+      <div class="project-info">
+        <div class="build">GTA VI &nbsp;1.0.2.1</div>
+        <h1 id="project-title">VI Script Extender</h1>
+        <nav class="project-links" aria-label="Project links">
+          <a href="https://github.com/letilav0/VISE/releases/latest" target="_blank" rel="noopener noreferrer">Download <span id="release-version">v0.9.1</span></a>
+          <a href="https://github.com/letilav0/VISE" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+          <a href="https://fluxer.gg/qVj9nZUv" target="_blank" rel="noopener noreferrer">Join Fluxer</a>
+        </nav>
+      </div>
+    </section>
+
+    <nav class="reference-nav" hidden aria-label="Game reference">
+      <div class="container">
+        <a href="#natives">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg>
+          Native database <span id="stat-total">6,829</span>
+        </a>
+        <a href="#assets">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3zM9 3v15M15 6v15"/></svg>
+          Assets &amp; map
+        </a>
+        <a href="#ecs">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></svg>
+          ECS explorer
+        </a>
+        <a href="#world-systems">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>
+          World &amp; systems
+        </a>
+        <button id="copy-filter-link" class="copy-link" type="button" title="Copy a link to this native search">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19"/></svg>
+          <span>Copy link</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Modding Framework, ABI 1.6 & Compatibility Reference -->
+    <section hidden class="section framework-section" id="framework">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>Framework &amp; SDK</h2>
+            <p class="section-desc">Choose a module to view its API, code sample and documentation.</p>
+          </div>
+          <div class="section-header-actions fw-header-links">
+            <a class="btn btn-ghost btn-sm" href="https://github.com/letilav0/VISE/blob/main/docs/abi.md" target="_blank" rel="noopener noreferrer">C ABI docs</a>
+            <a class="btn btn-ghost btn-sm" href="https://github.com/letilav0/VISE/blob/main/docs/compat-layer.md" target="_blank" rel="noopener noreferrer">Compat layer</a>
+            <a class="btn btn-ghost btn-sm" href="https://github.com/letilav0/VISE/blob/main/examples/README.md" target="_blank" rel="noopener noreferrer">Examples <span id="fw-examples-count">8</span></a>
+          </div>
+        </div>
+
+        <div class="fw-shell">
+          <div class="fw-toolbar">
+            <div class="search-wrap fw-search-wrap">
+              <span class="search-icon" aria-hidden="true">&#8981;</span>
+              <label class="sr-only" for="fw-search">Search VISE framework APIs, C ABI 1.6 primitives, ViceHook/SHVI compat, or Luau libraries</label>
+              <input
+                id="fw-search"
+                class="search-input"
+                type="search"
+                placeholder="Search APIs, headers and Luau libraries"
+                autocomplete="off"
+                spellcheck="false"
+              >
+              <button id="fw-clear-search" class="clear-btn hidden" type="button" aria-label="Clear framework search">&times;</button>
+            </div>
+
+            <div class="filter-pills fw-pills" id="fw-pills" role="group" aria-label="Filter framework reference by category">
+              <button class="filter-pill active" data-fw-cat="all" type="button" aria-pressed="true">
+                All APIs <span class="pill-count" data-fw-count="all">17</span>
+              </button>
+              <button class="filter-pill pill-cyan" data-fw-cat="cpp-abi" type="button" aria-pressed="false">
+                C++ SDK <span class="pill-count" data-fw-count="cpp-abi">8</span>
+              </button>
+              <button class="filter-pill pill-amber" data-fw-cat="compat" type="button" aria-pressed="false">
+                Compatibility <span class="pill-count" data-fw-count="compat">3</span>
+              </button>
+              <button class="filter-pill pill-emerald" data-fw-cat="luau-dx" type="button" aria-pressed="false">
+                Luau <span class="pill-count" data-fw-count="luau-dx">6</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="sub-meta-row fw-meta-row">
+            <div class="results-summary" id="fw-summary" aria-live="polite">Showing all 17 framework modules &amp; APIs</div>
+            <div class="results-tools">
+              <button id="fw-reset" class="btn btn-ghost btn-xs hidden" type="button">Reset filter</button>
+            </div>
+          </div>
+
+          <div class="fw-grid" id="fw-grid">
+            <div class="loading-state">
+              <div class="spinner" aria-hidden="true"></div>
+              <span>Loading VISE framework reference</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Native DB Browser -->
+    <section hidden class="section natives-section" id="natives">
+      <div class="container">
+        <h2 class="sr-only">Native database</h2>
+        <button id="toggle-ns-drawer" class="btn btn-secondary mobile-only" type="button" aria-expanded="false" aria-controls="ns-sidebar">
+          Namespaces <span id="mobile-ns-active">All</span> <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="browser-shell" id="browser-shell">
+          <!-- Namespace Sidebar -->
+          <aside class="ns-sidebar" id="ns-sidebar" aria-label="Native namespaces">
+            <div class="ns-sidebar-head">
+              <label for="ns-search">Namespaces <span id="stat-namespaces">58</span></label>
+              <input id="ns-search" class="ns-search-input" type="search" placeholder="Find a namespace" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="ns-list" id="ns-list" role="listbox" aria-label="Namespaces">
+              <div class="loading-placeholder">Loading namespaces</div>
+            </div>
+          </aside>
+
+          <!-- Main Results Pane -->
+          <div class="browser-main">
+            <!-- Search & Controls -->
+            <div class="browser-controls">
+              <div class="native-toolbar">
+                <div class="search-wrap">
+                  <span class="search-icon" aria-hidden="true">&#8981;</span>
+                  <label class="sr-only" for="native-search">Search natives by name, 64-bit hash, RVA, namespace, evidence string, ECS tag, or ABI note</label>
+                  <input
+                    id="native-search"
+                    class="search-input"
+                    type="search"
+                    placeholder="Search natives…" title="Search by name, hash, RVA, evidence, ECS tag or ABI note"
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-keyshortcuts="/"
+                  >
+                  <button id="clear-search" class="clear-btn hidden" type="button" aria-label="Clear search">&times;</button>
+                  <kbd class="search-kbd" aria-hidden="true" title="Press / to focus search">/</kbd>
+                </div>
+                <button type="button" class="btn btn-secondary" id="toggle-filters" aria-controls="filter-pills" aria-expanded="false">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m4 0h11M3 17h11m4 0h3M6 4h4v6H6zM14 14h4v6h-4z"/></svg>
+                  Filters
+                </button>
+              </div>
+
+              <div class="filter-bar">
+                <div class="filter-pills" hidden id="filter-pills" role="group" aria-label="Filter natives">
+                  <button class="filter-pill active" data-filter="all" type="button" aria-pressed="true">
+                    All <span class="pill-count" data-count="all">6,829</span>
+                  </button>
+                  <button class="filter-pill pill-emerald" data-filter="discovered" type="button" title="648 binary-proven unnamed native discoveries across Pass 1–3 (427 HIGH + 221 MEDIUM confidence)" aria-pressed="false">
+                    Newly discovered <span class="pill-count" data-count="discovered">648</span>
+                  </button>
+                  <button class="filter-pill pill-emerald" data-filter="pass2" type="button" title="110 Pass 2 binary-proven unnamed native discoveries across secondary namespaces (INVENTORY, LAW, MAP, PERSCHAR, SCRIPT, PATH, etc.)" aria-pressed="false">
+                    Pass 2 <span class="pill-count" data-count="pass2">110</span>
+                  </button>
+                  <button class="filter-pill pill-teal" data-filter="pass3" type="button" title="189 Pass 3 binary-proven unnamed native discoveries via 2-hop exclusive callees, ECS chains, and ABI/string proofs" aria-pressed="false">
+                    Pass 3 <span class="pill-count" data-count="pass3">189</span>
+                  </button>
+                  <button class="filter-pill" data-filter="named" type="button" title="Official non-underscore native names" aria-pressed="false">
+                    Named <span class="pill-count" data-count="named">1,775</span>
+                  </button>
+                  <button class="filter-pill" data-filter="community" type="button" title="Community-prefixed (_) native names" aria-pressed="false">
+                    Community <code>_</code> <span class="pill-count" data-count="community">5,054</span>
+                  </button>
+                  <button class="filter-pill" data-filter="unnamed" type="button" title="Raw unnamed _0x hex symbols (0 remaining in 1.0.2.1)" aria-pressed="false">
+                    Unnamed <code>_0x</code> <span class="pill-count" data-count="unnamed">0</span>
+                  </button>
+                  <button class="filter-pill pill-crimson" data-filter="critical" type="button" title="CRITICAL severity: multi-cell struct return overflows, out-pointer mismatches, and alignment crash hazards from ragetools-pr-patches.json" aria-pressed="false">
+                    Critical crash <span class="pill-count" data-count="critical">45</span>
+                  </button>
+                  <button class="filter-pill pill-amber" data-filter="high_abi" type="button" title="HIGH severity: u64 handle/hash, AVX2 struct, or arg-count ABI mismatches from ragetools-pr-patches.json" aria-pressed="false">
+                    High ABI <span class="pill-count" data-count="high_abi">192</span>
+                  </button>
+                  <button class="filter-pill pill-amber" data-filter="abi" type="button" title="All 1,051 verified x64 disassembly ABI discrepancies from ragetools-pr-patches.json" aria-pressed="false">
+                    ABI discrepancies <span class="pill-count" data-count="abi">1,051</span>
+                  </button>
+                  <button class="filter-pill pill-violet" data-filter="noop" type="button" title="Pure NOOP, NOOP+const, orphaned, or stripped stub handlers in 1.0.2.1" aria-pressed="false">
+                    NOOPs <span class="pill-count" data-count="noop">110</span>
+                  </button>
+                  <button class="filter-pill pill-crimson" data-filter="hazard" type="button" title="All 81 crash hazards: multi-cell return overflows, out-pointer mismatches, alignment traps, GC-object traps, and unzeroed partial returns" aria-pressed="false">
+                    Crash hazards <span class="pill-count" data-count="hazard">81</span>
+                  </button>
+                  <button class="filter-pill pill-pink" data-filter="ecs" type="button" title="2,261 natives touching fixed-domain (CVehicleECS, CPedECS, CObjectECS) or global polymorphic ECS components" aria-pressed="false">
+                    ECS linked <span class="pill-count" data-count="ecs">2,261</span>
+                  </button>
+                  <button class="filter-pill pill-pink" data-filter="deep_re" type="button" title="645 Wave-3..6 deep-disassembled Law, Sandbox, Camera, HUD, Streaming, Vehicle, Paints/Lights, Ped Spawning, Inventory, Weather/Water &amp; Ped-Flag natives with verified ABI badges" aria-pressed="false">
+                    Deep-RE audit <span class="pill-count" data-count="deep_re">645</span>
+                  </button>
+                  <button class="filter-pill pill-cyan" data-filter="alias" type="button" title="Natives sharing an identical underlying implementation VA" aria-pressed="false">
+                    Impl aliases <span class="pill-count" data-count="alias">23</span>
+                  </button>
+                </div>
+
+                <div class="results-meta-row">
+                  <div class="results-summary" id="results-summary">
+                    Loading the GTA VI <code>1.0.2.1</code> catalog
+                  </div>
+                  <div class="results-tools">
+                    <span class="kbd-hints" aria-hidden="true">
+                      <kbd>/</kbd> Search &middot; <kbd>&uarr;</kbd><kbd>&darr;</kbd> Navigate &middot; <kbd>Enter</kbd> Toggle &middot; <kbd>Esc</kbd> Clear
+                    </span>
+                    <label class="sort-label" for="sort-select">Sort</label>
+                    <select id="sort-select" class="sort-select">
+                      <option value="relevance">Relevance / name</option>
+                      <option value="discovered">Discovered (HIGH first)</option>
+                      <option value="rva">RVA (low &rarr; high)</option>
+                      <option value="severity">Severity (critical first)</option>
+                      <option value="hash">Hash (asc)</option>
+                    </select>
+                    <button id="reset-filters" class="btn btn-ghost btn-xs hidden" type="button">Reset</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Table Header -->
+            <div class="native-table-head" aria-hidden="true">
+              <span>Native symbol</span>
+              <span>Audit status</span>
+              <span>64-bit hash</span>
+              <span>RVA</span>
+            </div>
+
+            <!-- Paginated Native Rows -->
+            <div class="native-list" id="native-list" role="list" aria-live="polite">
+              <div class="loading-state">
+                <div class="spinner" aria-hidden="true"></div>
+                <span>Loading 6,829 verified <code>1.0.2.1</code> natives</span>
+              </div>
+            </div>
+
+            <!-- Pagination Footer -->
+            <div class="pagination-bar" id="pagination-bar">
+              <div class="pagination-info" id="pagination-info">Showing 0&ndash;0 of 0</div>
+              <div class="pagination-controls" id="pagination-controls"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Vehicles, Weapons & Leonida 2D Map Section -->
+    <section hidden class="section assets-section" id="assets">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>Assets &amp; map</h2>
+            <p class="section-desc">Look up <strong id="stat-vehicles">329</strong> vehicles and <strong id="stat-weapons">117</strong> weapons by name or hash, or explore <strong id="stat-landmarks">27</strong> landmarks on the Leonida map.</p>
+          </div>
+        </div>
+
+        <div class="tabs-shell assets-shell">
+          <div class="tab-list" role="tablist" aria-label="Assets and map explorer">
+            <button class="tab-btn active" role="tab" aria-selected="true" aria-controls="asset-panel-vehicles" id="asset-tab-vehicles" data-asset-tab="vehicles" type="button">
+              Vehicles <span class="tab-badge" id="badge-veh-count">329</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="asset-panel-weapons" id="asset-tab-weapons" data-asset-tab="weapons" type="button">
+              Weapons <span class="tab-badge" id="badge-weap-count">117</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="asset-panel-map" id="asset-tab-map" data-asset-tab="map" type="button">
+              Leonida map <span class="tab-badge" id="badge-map-count">27</span>
+            </button>
+          </div>
+
+          <!-- Vehicles Panel -->
+          <div class="tab-panel active" role="tabpanel" id="asset-panel-vehicles" aria-labelledby="asset-tab-vehicles">
+            <div class="sub-toolbar">
+              <div class="search-wrap sub-search">
+                <span class="search-icon" aria-hidden="true">&#8981;</span>
+                <label class="sr-only" for="veh-search">Search vehicles by model, display name, class, or hash</label>
+                <input id="veh-search" class="search-input" type="search" placeholder="Search by model, display name, class or MM3 hash (akane, comet7, emerus)" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="sub-toolbar-controls">
+                <label class="sr-only" for="veh-category">Filter by vehicle class</label>
+                <select id="veh-category" class="sort-select select-md">
+                  <option value="ALL">All 25 classes (329)</option>
+                </select>
+                <button id="veh-verified-toggle" class="filter-pill pill-emerald" type="button" aria-pressed="false" title="Filter to vehicles with direct binary proof in game_scarlett_master.exe">
+                  Binary-Verified Only <span class="pill-count" id="veh-verified-count">86</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="sub-meta-row">
+              <div class="results-summary" id="veh-summary">Loading 329 verified vehicles</div>
+              <div class="sub-hint">Model hash: <code>MurmurHash3_x64_128</code> low64 (case-insensitive, seed 0)</div>
+            </div>
+
+            <div class="data-table-wrap">
+              <div class="asset-table-head veh-grid-cols" aria-hidden="true">
+                <span>Vehicle / display name</span>
+                <span>Model ID</span>
+                <span>Class</span>
+                <span>64-bit MM3 key</span>
+                <span>Copy</span>
+              </div>
+              <div class="asset-table-body" id="veh-list">
+                <div class="loading-state">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <span>Loading the vehicle catalog</span>
+                </div>
+              </div>
+            </div>
+            <div class="pagination-bar" id="veh-pagination-bar">
+              <div class="pagination-info" id="veh-pagination-info">Showing 0&ndash;0 of 0</div>
+              <div class="pagination-controls" id="veh-pagination-controls"></div>
+            </div>
+          </div>
+
+          <!-- Weapons Panel -->
+          <div class="tab-panel" role="tabpanel" id="asset-panel-weapons" aria-labelledby="asset-tab-weapons">
+            <div class="sub-toolbar">
+              <div class="search-wrap sub-search">
+                <span class="search-icon" aria-hidden="true">&#8981;</span>
+                <label class="sr-only" for="weap-search">Search weapons by name, 32-bit hex key, or category</label>
+                <input id="weap-search" class="search-input" type="search" placeholder="Search by name, 32-bit key or category (Duke, 0x63701876, sniper)" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div class="filter-pills weap-pills" id="weap-cat-pills" role="group" aria-label="Filter weapons by category"></div>
+
+            <div class="sub-meta-row">
+              <div class="results-summary" id="weap-summary">Loading 117 verified weapons</div>
+              <div class="sub-hint">Validated via <code>WEAPON::IS_WEAPON_VALID</code> &middot; 32-bit hex keys</div>
+            </div>
+
+            <div class="data-table-wrap">
+              <div class="asset-table-head weap-grid-cols" aria-hidden="true">
+                <span>Weapon name</span>
+                <span>Category</span>
+                <span>32-bit hex key</span>
+                <span>Default ammo</span>
+                <span>Copy</span>
+              </div>
+              <div class="asset-table-body" id="weap-list">
+                <div class="loading-state">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <span>Loading the weapon catalog</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Leonida 2D Map Panel -->
+          <div class="tab-panel" role="tabpanel" id="asset-panel-map" aria-labelledby="asset-tab-map">
+            <div class="map-top-bar">
+              <div class="filter-pills" id="map-region-pills" role="group" aria-label="Filter Leonida regions"></div>
+              <div class="map-bounds-pill">
+                Playable clamp <code>X &isin; [-10156, +4712]</code> &middot; <code>Y &isin; [-8574, +10742]</code>
+              </div>
+            </div>
+
+            <div class="map-layout">
+              <div class="map-stage" id="map-stage">
+                <canvas id="leonida-map-canvas" width="760" height="620" aria-label="Interactive 2D Leonida coordinate map"></canvas>
+                <div class="map-hud-tl">
+                  <span class="map-hud-title">Leonida world grid &middot; 1.0.2.1</span>
+                  <span class="map-hud-coords" id="map-cursor-coords">Cursor: X —, Y —</span>
+                </div>
+                <div class="map-hud-tr">
+                  <button class="map-zoom-btn" id="map-zoom-in" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+                  <button class="map-zoom-btn" id="map-zoom-out" type="button" title="Zoom out" aria-label="Zoom out">&minus;</button>
+                  <button class="map-zoom-btn map-zoom-reset" id="map-zoom-reset" type="button" title="Reset view">Reset</button>
+                </div>
+                <div class="map-legend" aria-label="Map region legend">
+                  <span><i class="legend-dot dot-vice"></i>Vice City</span>
+                  <span><i class="legend-dot dot-keys"></i>Vice Keys</span>
+                  <span><i class="legend-dot dot-coast"></i>South Coast</span>
+                  <span><i class="legend-dot dot-north"></i>Port Gellhorn / NW</span>
+                  <span><i class="legend-dot dot-offshore"></i>Offshore</span>
+                  <span><i class="legend-dot dot-sky"></i>Sky</span>
+                </div>
+                <div class="map-tooltip hidden" id="map-tooltip" role="tooltip"></div>
+              </div>
+
+              <div class="map-sidebar">
+                <div class="map-inspector" id="map-inspector">
+                  <div class="map-inspector-empty">Pick a pin on the map or a landmark in the list to see and copy its teleport coordinates.</div>
+                </div>
+                <div class="map-list-head">
+                  <strong>Verified landmarks (<span id="map-visible-count">27</span>)</strong>
+                  <span class="sub-hint">Click to focus and copy</span>
+                </div>
+                <div class="map-landmark-list" id="map-landmark-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ECS Component Explorer Section -->
+    <section hidden class="section ecs-section" id="ecs">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>ECS explorer</h2>
+            <p class="section-desc">Inspect <strong id="stat-ecs-total">227</strong> components across vehicle, ped, object and global domains. Trace native calls, getter addresses and field offsets.</p>
+          </div>
+        </div>
+
+        <!-- Architecture Strip -->
+        <div class="ecs-arch-strip" id="ecs-arch-strip">
+          <div class="ecs-arch-card">
+            <span class="ecs-arch-label">Entity handle layout</span>
+            <code>+0x9C</code> &middot; slot <code>0..16</code> (<code>0x1FFFF</code>) &middot; domain <code>17..21</code> (<code>0x3E0000</code>)
+          </div>
+          <div class="ecs-arch-card">
+            <span class="ecs-arch-label">Sentinels</span>
+            Unattached <code>0xFFFF</code> &middot; unsupported map <code>0xFF</code>
+          </div>
+          <div class="ecs-arch-card">
+            <span class="ecs-arch-label">Polymorphic registry</span>
+            Base RVA <code>0x0ABBF3B0</code> &middot; stride <code>0x238</code> &middot; map <code>+0x38..+0x237</code>
+          </div>
+        </div>
+
+        <div class="ecs-shell">
+          <div class="ecs-controls">
+            <div class="search-wrap">
+              <span class="search-icon" aria-hidden="true">&#8981;</span>
+              <label class="sr-only" for="ecs-search">Search ECS components by ID, known name, getter RVA, field offset, or native name</label>
+              <input
+                id="ecs-search"
+                class="search-input"
+                type="search"
+                placeholder="Search by component ID, known name, RVA, offset or native (CVehicleECS_C12, Powertrain, +0xA4)"
+                autocomplete="off"
+                spellcheck="false"
+              >
+              <button id="ecs-clear-search" class="clear-btn hidden" type="button" aria-label="Clear ECS search">&times;</button>
+            </div>
+
+            <div class="filter-bar">
+              <div class="filter-pills" id="ecs-domain-pills" role="group" aria-label="Filter ECS domain">
+                <button class="filter-pill active" data-ecs-domain="ALL" type="button">
+                  All domains <span class="pill-count" data-ecs-count="ALL">227</span>
+                </button>
+                <button class="filter-pill pill-pink" data-ecs-domain="CVehicleECS" type="button">
+                  <code>CVehicleECS</code> <span class="pill-count" data-ecs-count="CVehicleECS">51</span>
+                </button>
+                <button class="filter-pill pill-cyan" data-ecs-domain="CPedECS" type="button">
+                  <code>CPedECS</code> <span class="pill-count" data-ecs-count="CPedECS">77</span>
+                </button>
+                <button class="filter-pill pill-amber" data-ecs-domain="CObjectECS" type="button">
+                  <code>CObjectECS</code> <span class="pill-count" data-ecs-count="CObjectECS">31</span>
+                </button>
+                <button class="filter-pill pill-violet" data-ecs-domain="GlobalECS" type="button">
+                  <code>GlobalECS</code> <span class="pill-count" data-ecs-count="GlobalECS">68</span>
+                </button>
+                <button class="filter-pill pill-emerald" id="ecs-named-toggle" type="button" aria-pressed="false" title="Show only components with identified C++ class names">
+                  Named only <span class="pill-count" id="ecs-named-count">7</span>
+                </button>
+                <button class="filter-pill" id="ecs-fields-toggle" type="button" aria-pressed="false" title="Show only components with observed struct field offsets">
+                  With struct fields <span class="pill-count" id="ecs-fields-count">154</span>
+                </button>
+              </div>
+
+              <div class="results-meta-row">
+                <div class="results-summary" id="ecs-summary">Loading 227 ECS components</div>
+                <div class="results-tools">
+                  <label class="sort-label" for="ecs-sort">Sort</label>
+                  <select id="ecs-sort" class="sort-select">
+                    <option value="natives">Most touching natives</option>
+                    <option value="fields">Most observed fields</option>
+                    <option value="named">Identified first</option>
+                    <option value="id">Component ID (asc)</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="ecs-table-head" aria-hidden="true">
+            <span>Component / identified class</span>
+            <span>Domain</span>
+            <span>ID / offset</span>
+            <span>Getters</span>
+            <span>Natives</span>
+            <span>Fields</span>
+          </div>
+
+          <div class="ecs-list" id="ecs-list" role="list">
+            <div class="loading-state">
+              <div class="spinner" aria-hidden="true"></div>
+              <span>Loading the 1.0.2.1 ECS component map</span>
+            </div>
+          </div>
+
+          <div class="pagination-bar" id="ecs-pagination-bar">
+            <div class="pagination-info" id="ecs-pagination-info">Showing 0&ndash;0 of 0</div>
+            <div class="pagination-controls" id="ecs-pagination-controls"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1.0.2.1 World & Systems Explorer Section -->
+    <section hidden class="section world-section" id="world-systems">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>World &amp; systems</h2>
+            <p class="section-desc">Explore <strong id="stat-ws-deep">991</strong> audited natives across <strong id="stat-ws-datasets">17</strong> datasets. Choose a system to look up its enums, hashes and struct offsets.</p>
+          </div>
+        </div>
+
+        <div class="tabs-shell world-shell">
+          <div class="tab-list ws-tab-list" role="tablist" aria-label="1.0.2.1 World and Systems datasets">
+            <button class="tab-btn active" role="tab" aria-selected="true" aria-controls="ws-panel-explosions-audio" id="ws-tab-explosions-audio" data-ws-tab="explosions-audio" type="button">
+              Explosions &amp; audio <span class="tab-badge" id="badge-ws-ea">193</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="ws-panel-player-mods" id="ws-tab-player-mods" data-ws-tab="player-mods" type="button">
+              Player swap &amp; mods <span class="tab-badge" id="badge-ws-pm">30</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="ws-panel-timecycles-props" id="ws-tab-timecycles-props" data-ws-tab="timecycles-props" type="button">
+              Timecycles &amp; props <span class="tab-badge" id="badge-ws-tp">56</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="ws-panel-law-sandbox" id="ws-tab-law-sandbox" data-ws-tab="law-sandbox" type="button">
+              Law &amp; sandbox <span class="tab-badge" id="badge-ws-ls">6&#9733; &middot; 63</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="ws-panel-cam-hud-streaming" id="ws-tab-cam-hud-streaming" data-ws-tab="cam-hud-streaming" type="button">
+              Camera, HUD &amp; stream <span class="tab-badge" id="badge-ws-chs">100</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="ws-panel-vehicles-powertrain" id="ws-tab-vehicles-powertrain" data-ws-tab="vehicles-powertrain" type="button">
+              Vehicles &amp; powertrain <span class="tab-badge" id="badge-ws-vp">93</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="ws-panel-inventory-combat" id="ws-tab-inventory-combat" data-ws-tab="inventory-combat" type="button">
+              Inventory &amp; combat <span class="tab-badge" id="badge-ws-ic">74</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="ws-panel-weather-time-water" id="ws-tab-weather-time-water" data-ws-tab="weather-time-water" type="button">
+              Weather, clock &amp; water <span class="tab-badge" id="badge-ws-wtw">123</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="ws-panel-ped-flags-anims" id="ws-tab-ped-flags-anims" data-ws-tab="ped-flags-anims" type="button">
+              Ped flags &amp; anims <span class="tab-badge" id="badge-ws-pf">1,116</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="ws-panel-paints-cosmetics" id="ws-tab-paints-cosmetics" data-ws-tab="paints-cosmetics" type="button">
+              Paints, plates &amp; lights <span class="tab-badge" id="badge-ws-pc">86</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="ws-panel-ped-spawning" id="ws-tab-ped-spawning" data-ws-tab="ped-spawning" type="button">
+              Ped spawning &amp; population <span class="tab-badge" id="badge-ws-ps">81</span>
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="ws-panel-zones-pathfind-scripts" id="ws-tab-zones-pathfind-scripts" data-ws-tab="zones-pathfind-scripts" type="button">
+              Zones, pathfind &amp; script VM <span class="tab-badge" id="badge-ws-zps">118</span>
+            </button>
+          </div>
+
+          <!-- Sub-tab 1: Explosions & Audio -->
+          <div class="tab-panel active" role="tabpanel" id="ws-panel-explosions-audio" aria-labelledby="ws-tab-explosions-audio">
+            <div class="ws-callout-grid" id="ws-ea-callouts"></div>
+
+            <div class="sub-toolbar">
+              <div class="search-wrap sub-search">
+                <span class="search-icon" aria-hidden="true">&#8981;</span>
+                <label class="sr-only" for="ws-ea-search">Search explosions, radio genres, weapon enums, or hashes</label>
+                <input id="ws-ea-search" class="search-input" type="search" placeholder="Search eExplosionTag, RadioGenre, weapon enums, 0x hash, or native (e.g. EXP_TAG_GRENADE, Synthwave, ATTACH_POINT)" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="sub-toolbar-controls">
+                <button id="ws-ea-verified-toggle" class="filter-pill pill-emerald" type="button" aria-pressed="false" title="Hide uncracked hash-only entries">
+                  Resolved names only
+                </button>
+              </div>
+            </div>
+
+            <div class="filter-pills ws-sub-pills" id="ws-ea-pills" role="group" aria-label="Explosions and audio categories">
+              <button class="filter-pill active" data-ea-view="explosions" type="button">
+                <code>eExplosionTag</code> <span class="pill-count" id="ws-cnt-exp">69</span>
+              </button>
+              <button class="filter-pill pill-cyan" data-ea-view="radio" type="button">
+                <code>RadioGenre</code> <span class="pill-count" id="ws-cnt-radio">79</span>
+              </button>
+              <button class="filter-pill pill-pink" data-ea-view="eWeaponAttachPoint" type="button">
+                <code>eWeaponAttachPoint</code> <span class="pill-count" id="ws-cnt-attach">21</span>
+              </button>
+              <button class="filter-pill pill-amber" data-ea-view="eDamageType" type="button">
+                <code>eDamageType</code> <span class="pill-count" id="ws-cnt-dmg">19</span>
+              </button>
+              <button class="filter-pill pill-violet" data-ea-view="eFireType" type="button">
+                <code>eFireType</code> <span class="pill-count" id="ws-cnt-fire">5</span>
+              </button>
+              <button class="filter-pill" data-ea-view="natives" type="button">
+                Audited natives <span class="pill-count" id="ws-cnt-ea-natives">86</span>
+              </button>
+            </div>
+
+            <div class="sub-meta-row">
+              <div class="results-summary" id="ws-ea-summary">Loading explosions &amp; audio datasets</div>
+              <div class="sub-hint" id="ws-ea-hint">parEnum tables extracted directly from <code>game_scarlett_master.exe</code></div>
+            </div>
+
+            <div class="data-table-wrap">
+              <div class="asset-table-head ws-ea-cols" id="ws-ea-head" aria-hidden="true">
+                <span>ID / index</span>
+                <span>Enum symbol</span>
+                <span>Status</span>
+                <span>JOAAT32 hashes</span>
+                <span>Copy</span>
+              </div>
+              <div class="asset-table-body ws-table-body" id="ws-ea-list">
+                <div class="loading-state">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <span>Loading 1.0.2.1 World &amp; Systems data</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-tab 2: Player Swap & Vehicle Mods -->
+          <div class="tab-panel" role="tabpanel" id="ws-panel-player-mods" aria-labelledby="ws-tab-player-mods">
+            <div class="ws-protag-grid" id="ws-protag-grid"></div>
+            <div class="ws-traps-grid" id="ws-pm-traps"></div>
+
+            <div class="sub-toolbar">
+              <div class="search-wrap sub-search">
+                <span class="search-icon" aria-hidden="true">&#8981;</span>
+                <label class="sr-only" for="ws-pm-search">Search player swap natives, PersChar natives, vehicle mod slots, parts, or hashes</label>
+                <input id="ws-pm-search" class="search-input" type="search" placeholder="Search mod slots/parts (NITROUS_BOOST_BASIC, TRACKER, PAINT1), player swap/PersChar natives, or 0x hash" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div class="filter-pills ws-sub-pills" id="ws-pm-pills" role="group" aria-label="Player swap and vehicle mods views">
+              <button class="filter-pill active" data-pm-view="mods" type="button">
+                Vehicle mod slots &amp; parts <span class="pill-count" id="ws-cnt-mods">30</span>
+              </button>
+              <button class="filter-pill pill-pink" data-pm-view="swap_natives" type="button">
+                Player swap &amp; PersChar natives <span class="pill-count" id="ws-cnt-swap-nat">26</span>
+              </button>
+              <button class="filter-pill pill-cyan" data-pm-view="mod_natives" type="button">
+                Vehicle mod natives <span class="pill-count" id="ws-cnt-mod-nat">16</span>
+              </button>
+              <button class="filter-pill pill-emerald" data-pm-view="ped_models" type="button">
+                Verified ped models <span class="pill-count" id="ws-cnt-peds">6</span>
+              </button>
+            </div>
+
+            <div class="sub-meta-row">
+              <div class="results-summary" id="ws-pm-summary">Loading Player Swap &amp; Vehicle Mods</div>
+              <div class="sub-hint" id="ws-pm-hint">Mod/PersChar keys: <code>JOAAT32</code> &middot; Ped/Vehicle models: <code>MM3-64</code></div>
+            </div>
+
+            <div class="data-table-wrap">
+              <div class="asset-table-head ws-pm-cols" id="ws-pm-head" aria-hidden="true">
+                <span>Slot / part / symbol</span>
+                <span>Kind / status</span>
+                <span>Hash (JOAAT32 / 64)</span>
+                <span>Proof / ABI notes</span>
+                <span>Copy</span>
+              </div>
+              <div class="asset-table-body ws-table-body" id="ws-pm-list">
+                <div class="loading-state">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <span>Loading Player Swap &amp; Vehicle Mods</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-tab 3: Timecycles, PostFX & Props -->
+          <div class="tab-panel" role="tabpanel" id="ws-panel-timecycles-props" aria-labelledby="ws-tab-timecycles-props">
+            <div class="ws-hash-rules-grid" id="ws-hash-rules"></div>
+            <div class="ws-traps-grid" id="ws-tp-traps"></div>
+
+            <div class="sub-toolbar">
+              <div class="search-wrap sub-search">
+                <span class="search-icon" aria-hidden="true">&#8981;</span>
+                <label class="sr-only" for="ws-tp-search">Search timecycles, AnimPostFX stack hashes, interiors, IPLs, props, or ABI notes</label>
+                <input id="ws-tp-search" class="search-input" type="search" placeholder="Search timecycles, AnimPostFX (SwitchHUDIn, PauseMenu), CREATE_OBJECT +0x28, IPL/Interior natives, or 0x hash" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div class="filter-pills ws-sub-pills" id="ws-tp-pills" role="group" aria-label="Timecycles, PostFX, Interiors, and Props views">
+              <button class="filter-pill active" data-tp-view="timecycles" type="button">
+                Timecycles <span class="pill-count" id="ws-cnt-tc">17</span>
+              </button>
+              <button class="filter-pill pill-pink" data-tp-view="animpostfx" type="button">
+                AnimPostFX stacks <span class="pill-count" id="ws-cnt-fx">39</span>
+              </button>
+              <button class="filter-pill pill-cyan" data-tp-view="tc_fx_natives" type="button">
+                Timecycle &amp; PostFX natives <span class="pill-count" id="ws-cnt-tcfx-nat">28</span>
+              </button>
+              <button class="filter-pill pill-amber" data-tp-view="interiors" type="button">
+                Interiors &amp; IPLs <span class="pill-count" id="ws-cnt-int-nat">36</span>
+              </button>
+              <button class="filter-pill pill-crimson" data-tp-view="props" type="button">
+                Props &amp; PropSets ABI <span class="pill-count" id="ws-cnt-prop-nat">20</span>
+              </button>
+            </div>
+
+            <div class="sub-meta-row">
+              <div class="results-summary" id="ws-tp-summary">Loading Timecycles, PostFX &amp; Props</div>
+              <div class="sub-hint" id="ws-tp-hint">Check hash width badges: <code>MM3-64</code> (Models/IPL/MLO) vs <code>JOAAT32</code> (Timecycles/PostFX/EntitySets/PropSets)</div>
+            </div>
+
+            <div class="data-table-wrap">
+              <div class="asset-table-head ws-tp-cols" id="ws-tp-head" aria-hidden="true">
+                <span>Hash / symbol</span>
+                <span>Width / status</span>
+                <span>Refs / return</span>
+                <span>Binary role &amp; ABI notes</span>
+                <span>Copy</span>
+              </div>
+              <div class="asset-table-body ws-table-body" id="ws-tp-list">
+                <div class="loading-state">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <span>Loading Timecycles, PostFX &amp; Props</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-tab 4: Law, Wanted & Sandbox -->
+          <div class="tab-panel" role="tabpanel" id="ws-panel-law-sandbox" aria-labelledby="ws-tab-law-sandbox">
+            <div class="ws-callout-grid" id="ws-ls-callouts"></div>
+            <div class="ws-traps-grid" id="ws-ls-traps"></div>
+
+            <div class="sub-toolbar">
+              <div class="search-wrap sub-search">
+                <span class="search-icon" aria-hidden="true">&#8981;</span>
+                <label class="sr-only" for="ws-ls-search">Search Law &amp; Wanted natives, CPedECS_C4A offsets, DispatchType enums, sandbox ABI traps, or 0x hashes</label>
+                <input id="ws-ls-search" class="search-input" type="search" placeholder="Search 6-star wanted, DispatchType, CPedECS_C4A (+0x5F2C), SET_PED_ARMOUR, vmovaps, GET_ENTITY_VELOCITY, or 0x hash" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div class="filter-pills ws-sub-pills" id="ws-ls-pills" role="group" aria-label="Law, Wanted and Sandbox views">
+              <button class="filter-pill active" data-ls-view="wanted_natives" type="button">
+                Law &amp; wanted natives <span class="pill-count" id="ws-cnt-ls-wanted">35</span>
+              </button>
+              <button class="filter-pill pill-crimson" data-ls-view="sandbox_natives" type="button">
+                Sandbox &amp; physics ABI <span class="pill-count" id="ws-cnt-ls-sandbox">28</span>
+              </button>
+              <button class="filter-pill pill-cyan" data-ls-view="structs" type="button">
+                <code>CPedECS_C4A</code> &amp; <code>CIncident</code> <span class="pill-count" id="ws-cnt-ls-structs">43</span>
+              </button>
+              <button class="filter-pill pill-pink" data-ls-view="enums" type="button">
+                <code>eWantedLevel</code> &amp; <code>DispatchType</code> <span class="pill-count" id="ws-cnt-ls-enums">35</span>
+              </button>
+              <button class="filter-pill pill-amber" data-ls-view="removed" type="button">
+                Removed GTA V &amp; globals <span class="pill-count" id="ws-cnt-ls-removed">16</span>
+              </button>
+            </div>
+
+            <div class="sub-meta-row">
+              <div class="results-summary" id="ws-ls-summary">Loading Law, Wanted &amp; Sandbox</div>
+              <div class="sub-hint" id="ws-ls-hint"><code>eWantedLevel</code> 0..6 (<code>cmp ecx, 6</code> @ <code>0x03E960C0</code>) &middot; 158 <code>LAW::</code> natives</div>
+            </div>
+
+            <div class="data-table-wrap">
+              <div class="asset-table-head ws-native-cols" id="ws-ls-head" aria-hidden="true">
+                <span>Native symbol</span>
+                <span>Status / ABI</span>
+                <span>64-bit hash</span>
+                <span>ABI notes &amp; cells</span>
+                <span>Copy</span>
+              </div>
+              <div class="asset-table-body ws-table-body" id="ws-ls-list">
+                <div class="loading-state">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <span>Loading Law, Wanted &amp; Sandbox dataset</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-tab 5: Camera, HUD & Streaming -->
+          <div class="tab-panel" role="tabpanel" id="ws-panel-cam-hud-streaming" aria-labelledby="ws-tab-cam-hud-streaming">
+            <div class="ws-callout-grid" id="ws-chs-callouts"></div>
+            <div class="ws-traps-grid" id="ws-chs-traps"></div>
+            <div id="ws-chs-recipe"></div>
+
+            <div class="sub-toolbar">
+              <div class="search-wrap sub-search">
+                <span class="search-icon" aria-hidden="true">&#8981;</span>
+                <label class="sr-only" for="ws-chs-search">Search CAMERA:: radians natives, 4B blip handles, waypoint traps, COLOR_*/BLIP_* hashes, or MM3-64 streaming natives</label>
+                <input id="ws-chs-search" class="search-input" type="search" placeholder="Search CAMERA:: radians, SET_NEW_WAYPOINT_AT_COORD, NEW_LOAD_SCENE_STOP, COLOR_YELLOW, BLIP_COMPASS, MM3-64, or 0x hash" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div class="filter-pills ws-sub-pills" id="ws-chs-pills" role="group" aria-label="Camera, HUD and Streaming views">
+              <button class="filter-pill active" data-chs-view="camera" type="button">
+                <code>CAMERA::</code> (100% Radians) <span class="pill-count" id="ws-cnt-chs-cam">42</span>
+              </button>
+              <button class="filter-pill pill-cyan" data-chs-view="hud_map" type="button">
+                <code>HUD</code> &amp; <code>MAP::</code> (4B Blips) <span class="pill-count" id="ws-cnt-chs-hud">33</span>
+              </button>
+              <button class="filter-pill pill-pink" data-chs-view="streaming" type="button">
+                <code>STREAMING::</code> (MM3-64) <span class="pill-count" id="ws-cnt-chs-str">25</span>
+              </button>
+              <button class="filter-pill pill-emerald" data-chs-view="hashes" type="button">
+                Cracked <code>COLOR_*</code> &amp; <code>BLIP_*</code> <span class="pill-count" id="ws-cnt-chs-hashes">10</span>
+              </button>
+              <button class="filter-pill pill-amber" data-chs-view="removed" type="button">
+                Removed GTA V natives <span class="pill-count" id="ws-cnt-chs-removed">17</span>
+              </button>
+            </div>
+
+            <div class="sub-meta-row">
+              <div class="results-summary" id="ws-chs-summary">Loading Camera, HUD &amp; Streaming</div>
+              <div class="sub-hint" id="ws-chs-hint"><code>CAMERA/MAP/HUD</code> = 32-bit <code>JOAAT32</code> &middot; <code>STREAMING</code> models/IPLs = 64-bit <code>MM3-64</code></div>
+            </div>
+
+            <div class="data-table-wrap">
+              <div class="asset-table-head ws-native-cols" id="ws-chs-head" aria-hidden="true">
+                <span>Native symbol</span>
+                <span>Unit / ABI</span>
+                <span>64-bit hash</span>
+                <span>ABI notes &amp; cells</span>
+                <span>Copy</span>
+              </div>
+              <div class="asset-table-body ws-table-body" id="ws-chs-list">
+                <div class="loading-state">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <span>Loading Camera, HUD &amp; Streaming dataset</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-tab 6: Vehicles & Powertrain -->
+          <div class="tab-panel" role="tabpanel" id="ws-panel-vehicles-powertrain" aria-labelledby="ws-tab-vehicles-powertrain">
+            <div class="ws-callout-grid" id="ws-vp-callouts"></div>
+            <div class="ws-traps-grid" id="ws-vp-traps"></div>
+
+            <div class="sub-toolbar">
+              <div class="search-wrap sub-search">
+                <span class="search-icon" aria-hidden="true">&#8981;</span>
+                <label class="sr-only" for="ws-vp-search">Search VEHICLE:: natives, eVehicleClass, CVehicleECS_C12 nitrous/fuel, lights 1/2, or 0x hashes</label>
+                <input id="ws-vp-search" class="search-input" type="search" placeholder="Search VEHICLE:: natives, nitrous, fuel, dirt [0..1], SET_VEHICLE_LIGHTS, eVehicleClass, CVehicleECS_C12, or 0x hash" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div class="filter-pills ws-sub-pills" id="ws-vp-pills" role="group" aria-label="Vehicles and Powertrain views">
+              <button class="filter-pill active" data-vp-view="natives" type="button">
+                <code>VEHICLE::</code> Audited Natives <span class="pill-count" id="ws-cnt-vp-nat">85</span>
+              </button>
+              <button class="filter-pill pill-cyan" data-vp-view="enums" type="button">
+                <code>eVehicleClass</code> (30) &amp; 10 Enums <span class="pill-count" id="ws-cnt-vp-enums">135</span>
+              </button>
+              <button class="filter-pill pill-pink" data-vp-view="layouts" type="button">
+                <code>CVehicleECS_C12</code> &amp; Layouts <span class="pill-count" id="ws-cnt-vp-layouts">18</span>
+              </button>
+              <button class="filter-pill pill-emerald" data-vp-view="lookups" type="button">
+                Wheel / window / seat tables <span class="pill-count" id="ws-cnt-vp-lookups">20</span>
+              </button>
+              <button class="filter-pill pill-amber" data-vp-view="removed" type="button">
+                5 no-ops &amp; removed GTA V <span class="pill-count" id="ws-cnt-vp-rem">13</span>
+              </button>
+            </div>
+
+            <div class="sub-meta-row">
+              <div class="results-summary" id="ws-vp-summary">Loading Vehicles &amp; Powertrain</div>
+              <div class="sub-hint" id="ws-vp-hint">Health &amp; dirt normalized <code>[0.0..1.0]</code> &middot; Lights modes <code>1/2</code> only &middot; <code>CVehicleECS_C12</code> nitrous/fuel</div>
+            </div>
+
+            <div class="data-table-wrap">
+              <div class="asset-table-head ws-native-cols" id="ws-vp-head" aria-hidden="true">
+                <span>Native symbol</span>
+                <span>Status / ABI</span>
+                <span>64-bit hash</span>
+                <span>ABI notes &amp; GTA V diff</span>
+                <span>Copy</span>
+              </div>
+              <div class="asset-table-body ws-table-body" id="ws-vp-list">
+                <div class="loading-state">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <span>Loading Vehicles &amp; Powertrain dataset</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-tab 7: Inventory & Combat -->
+          <div class="tab-panel" role="tabpanel" id="ws-panel-inventory-combat" aria-labelledby="ws-tab-inventory-combat">
+            <div class="ws-callout-grid" id="ws-ic-callouts"></div>
+            <div class="ws-traps-grid" id="ws-ic-traps"></div>
+
+            <div class="sub-toolbar">
+              <div class="search-wrap sub-search">
+                <span class="search-icon" aria-hidden="true">&#8981;</span>
+                <label class="sr-only" for="ws-ic-search">Search INVENTORY::, WEAPON::, carry limits, Wallet/Bank/Stash pathsets, cheat bits, or damage modifiers</label>
+                <input id="ws-ic-search" class="search-input" type="search" placeholder="Search carry limits (50), PATHSET_PLAYER_CURRENCY, SET_AMMO_IN_CLIP, FIRE_AMMO, _SET_TOTAL_PED_DAMAGE_MODIFIER, or 0x hash" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div class="filter-pills ws-sub-pills" id="ws-ic-pills" role="group" aria-label="Inventory and Combat views">
+              <button class="filter-pill active" data-ic-view="inventory" type="button">
+                <code>INVENTORY::</code> &amp; Money ABI <span class="pill-count" id="ws-cnt-ic-inv">29</span>
+              </button>
+              <button class="filter-pill pill-crimson" data-ic-view="weapons" type="button">
+                <code>WEAPON::</code> &amp; Clip ABI <span class="pill-count" id="ws-cnt-ic-weap">18</span>
+              </button>
+              <button class="filter-pill pill-pink" data-ic-view="combat" type="button">
+                Damage modifiers &amp; cheats <span class="pill-count" id="ws-cnt-ic-combat">27</span>
+              </button>
+              <button class="filter-pill pill-cyan" data-ic-view="architecture" type="button">
+                Wallet / carry / cheat bits <span class="pill-count" id="ws-cnt-ic-arch">25</span>
+              </button>
+              <button class="filter-pill pill-amber" data-ic-view="removed" type="button">
+                Removed GTA V / RDR2 <span class="pill-count" id="ws-cnt-ic-rem">7</span>
+              </button>
+            </div>
+
+            <div class="sub-meta-row">
+              <div class="results-summary" id="ws-ic-summary">Loading Inventory &amp; Combat</div>
+              <div class="sub-hint" id="ws-ic-hint">Carry cap <code>2L / 2S / 1C</code> (max 50) &middot; <code>CURRENCY_CASH</code> <code>0x7C407083</code> &middot; Persistent cheat bits @ <code>CPlayerInfo+0x10A</code></div>
+            </div>
+
+            <div class="data-table-wrap">
+              <div class="asset-table-head ws-native-cols" id="ws-ic-head" aria-hidden="true">
+                <span>Native symbol</span>
+                <span>Status / ABI</span>
+                <span>64-bit hash</span>
+                <span>ABI signature &amp; notes</span>
+                <span>Copy</span>
+              </div>
+              <div class="asset-table-body ws-table-body" id="ws-ic-list">
+                <div class="loading-state">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <span>Loading Inventory &amp; Combat dataset</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-tab 8: Weather, Clock & Water -->
+          <div class="tab-panel" role="tabpanel" id="ws-panel-weather-time-water" aria-labelledby="ws-tab-weather-time-water">
+            <div class="ws-callout-grid" id="ws-wtw-callouts"></div>
+            <div class="ws-traps-grid" id="ws-wtw-traps"></div>
+
+            <div class="sub-toolbar">
+              <div class="search-wrap sub-search">
+                <span class="search-icon" aria-hidden="true">&#8981;</span>
+                <label class="sr-only" for="ws-wtw-search">Search MISC:: weather, CLOCK:: time, WATER:: ocean Beaufort natives, or 7 verified weather hashes</label>
+                <input id="ws-wtw-search" class="search-input" type="search" placeholder="Search SET_WIND_DIRECTION, SET_RAIN, SET_CLOCK_TIME, BEAUFORT, GLOBAL_WATER_HEIGHT, THUNDER, HAIL, or 0x hash" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div class="filter-pills ws-sub-pills" id="ws-wtw-pills" role="group" aria-label="Weather, Clock and Water views">
+              <button class="filter-pill active" data-wtw-view="weather" type="button">
+                Weather &amp; wind (<code>MISC::</code>) <span class="pill-count" id="ws-cnt-wtw-weather">64</span>
+              </button>
+              <button class="filter-pill pill-cyan" data-wtw-view="clock" type="button">
+                Clock &amp; calendar (<code>CLOCK::</code>) <span class="pill-count" id="ws-cnt-wtw-clock">46</span>
+              </button>
+              <button class="filter-pill pill-pink" data-wtw-view="water" type="button">
+                Ocean &amp; water (<code>WATER::</code>) <span class="pill-count" id="ws-cnt-wtw-water">13</span>
+              </button>
+              <button class="filter-pill pill-emerald" data-wtw-view="hashes" type="button">
+                7 verified weather hashes <span class="pill-count" id="ws-cnt-wtw-hashes">7</span>
+              </button>
+              <button class="filter-pill pill-amber" data-wtw-view="removed" type="button">
+                Removed GTA V natives <span class="pill-count" id="ws-cnt-wtw-rem">23</span>
+              </button>
+            </div>
+
+            <div class="sub-meta-row">
+              <div class="results-summary" id="ws-wtw-summary">Loading Weather, Clock &amp; Water</div>
+              <div class="sub-hint" id="ws-wtw-hint">100% <code>JOAAT32</code> weather hashes &middot; <code>5000ms</code>/game-min (120m day) &middot; Beaufort <code>-1..12</code> &amp; global flood Z</div>
+            </div>
+
+            <div class="data-table-wrap">
+              <div class="asset-table-head ws-native-cols" id="ws-wtw-head" aria-hidden="true">
+                <span>Native symbol</span>
+                <span>Status / ABI</span>
+                <span>64-bit hash</span>
+                <span>ABI notes &amp; cells</span>
+                <span>Copy</span>
+              </div>
+              <div class="asset-table-body ws-table-body" id="ws-wtw-list">
+                <div class="loading-state">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <span>Loading Weather, Clock &amp; Water dataset</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-tab 9: Ped Flags & Anims -->
+          <div class="tab-panel" role="tabpanel" id="ws-panel-ped-flags-anims" aria-labelledby="ws-tab-ped-flags-anims">
+            <div class="ws-callout-grid" id="ws-pf-callouts"></div>
+            <div class="ws-traps-grid" id="ws-pf-traps"></div>
+
+            <div class="sub-toolbar">
+              <div class="search-wrap sub-search">
+                <span class="search-icon" aria-hidden="true">&#8981;</span>
+                <label class="sr-only" for="ws-pf-search">Search ePedScriptConfigFlags, eCombatAttributes, eRagdollBlockingFlags, JOAAT32 anim dicts, or TASK:: natives</label>
+                <input id="ws-pf-search" class="search-input" type="search" placeholder="Search Seatbelt (6), AutoShuffle (51), NoCriticalHits (209), InfiniteStamina (540), UseInfiniteClips (107), PLAY_ENTITY_SCRIPTED_ANIM" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div class="filter-pills ws-sub-pills" id="ws-pf-pills" role="group" aria-label="Ped Flags and Anims views">
+              <button class="filter-pill active" data-pf-view="script_flags" type="button">
+                <code>ePedScriptConfigFlags</code> (1,116) <span class="pill-count" id="ws-cnt-pf-flags">80</span>
+              </button>
+              <button class="filter-pill pill-cyan" data-pf-view="combat_ragdoll" type="button">
+                Combat, ragdoll &amp; driving enums <span class="pill-count" id="ws-cnt-pf-enums">171</span>
+              </button>
+              <button class="filter-pill pill-pink" data-pf-view="ped_natives" type="button">
+                Ped flags &amp; ragdoll natives <span class="pill-count" id="ws-cnt-pf-pnat">27</span>
+              </button>
+              <button class="filter-pill pill-crimson" data-pf-view="anim_natives" type="button">
+                JOAAT32 anims &amp; task natives <span class="pill-count" id="ws-cnt-pf-anat">24</span>
+              </button>
+              <button class="filter-pill pill-amber" data-pf-view="ecs_removed" type="button">
+                Ped ECS &amp; removed legacy <span class="pill-count" id="ws-cnt-pf-ecs">13</span>
+              </button>
+            </div>
+
+            <div class="sub-meta-row">
+              <div class="results-summary" id="ws-pf-summary">Loading Ped Flags &amp; Anims</div>
+              <div class="sub-hint" id="ws-pf-hint">1,116 <code>ePedScriptConfigFlags</code> &middot; 163 <code>eCombatAttributes</code> &middot; 21 <code>eRagdollBlockingFlags</code> &middot; 100% <code>JOAAT32</code> anim dicts</div>
+            </div>
+
+            <div class="data-table-wrap">
+              <div class="asset-table-head ws-ea-cols" id="ws-pf-head" aria-hidden="true">
+                <span>ID / index</span>
+                <span>Flag / enum symbol</span>
+                <span>parEnum table</span>
+                <span>atLiteralHashValue (JOAAT32)</span>
+                <span>Copy</span>
+              </div>
+              <div class="asset-table-body ws-table-body" id="ws-pf-list">
+                <div class="loading-state">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <span>Loading Ped Flags &amp; Anims dataset</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-tab 10: Paints, Plates & Lights -->
+          <div class="tab-panel" role="tabpanel" id="ws-panel-paints-cosmetics" aria-labelledby="ws-tab-paints-cosmetics">
+            <div class="ws-callout-grid" id="ws-pc-callouts"></div>
+            <div class="ws-traps-grid" id="ws-pc-traps"></div>
+
+            <div class="sub-toolbar">
+              <div class="search-wrap sub-search">
+                <span class="search-icon" aria-hidden="true">&#8981;</span>
+                <label class="sr-only" for="ws-pc-search">Search cosmetic VEHICLE:: natives, g_PaintCatalog, CPlateData, 21 light-group hashes, hazard lights, or RPM anomaly</label>
+                <input id="ws-pc-search" class="search-input" type="search" placeholder="Search g_PaintCatalog, CPlateData, GET_VEHICLE_ENVEFF_SCALE (RPM), hazard lights, IS_VEHICLE_WHEEL_DESTROYED, 0xE91D4563" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div class="filter-pills ws-sub-pills" id="ws-pc-pills" role="group" aria-label="Paints, Plates and Lights views">
+              <button class="filter-pill active" data-pc-view="natives" type="button">
+                Cosmetic <code>VEHICLE::</code> Natives <span class="pill-count" id="ws-cnt-pc-nat">86</span>
+              </button>
+              <button class="filter-pill pill-cyan" data-pc-view="lights" type="button">
+                21 light-group hashes <span class="pill-count" id="ws-cnt-pc-lights">21</span>
+              </button>
+              <button class="filter-pill pill-pink" data-pc-view="catalogs" type="button">
+                Catalogs, traits &amp; structs <span class="pill-count" id="ws-cnt-pc-cat">38</span>
+              </button>
+              <button class="filter-pill pill-emerald" data-pc-view="enums" type="button">
+                6 cosmetic <code>parEnum</code> Tables <span class="pill-count" id="ws-cnt-pc-enums">68</span>
+              </button>
+              <button class="filter-pill pill-amber" data-pc-view="removed" type="button">
+                Removed classic GTA V <span class="pill-count" id="ws-cnt-pc-rem">58</span>
+              </button>
+            </div>
+
+            <div class="sub-meta-row">
+              <div class="results-summary" id="ws-pc-summary">Loading Paints, Plates &amp; Lights</div>
+              <div class="sub-hint" id="ws-pc-hint"><code>g_PaintCatalog</code> <code>0x0A922F70</code> &middot; <code>CPlateData::SetPlateText</code> <code>0x038A34C0</code> (8 chars) &middot; 21 light-group hashes</div>
+            </div>
+
+            <div class="data-table-wrap">
+              <div class="asset-table-head ws-native-cols" id="ws-pc-head" aria-hidden="true">
+                <span>Native symbol</span>
+                <span>Status / ABI</span>
+                <span>64-bit hash</span>
+                <span>Arguments &amp; binary proof</span>
+                <span>Copy</span>
+              </div>
+              <div class="asset-table-body ws-table-body" id="ws-pc-list">
+                <div class="loading-state">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <span>Loading Paints, Plates &amp; Lights dataset</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-tab 11: Ped Spawning & Population -->
+          <div class="tab-panel" role="tabpanel" id="ws-panel-ped-spawning" aria-labelledby="ws-tab-ped-spawning">
+            <div class="ws-callout-grid" id="ws-ps-callouts"></div>
+            <div class="ws-traps-grid" id="ws-ps-traps"></div>
+
+            <div class="sub-toolbar">
+              <div class="search-wrap sub-search">
+                <span class="search-icon" aria-hidden="true">&#8981;</span>
+                <label class="sr-only" for="ws-ps-search">Search async _CREATE_PED_*, 16B CPedGroup, _SET_VEHICLE_DENSITY_MULTIPLIER_CAP, CLEAR_AREA, relationship groups, or eAcquaintanceType</label>
+                <input id="ws-ps-search" class="search-input" type="search" placeholder="Search _CREATE_PED_OUTFIT, _SET_VEHICLE_DENSITY_MULTIPLIER_CAP (3x), GET_PLAYER_GROUP, CLEAR_AREA, COP, RESPECT, Ghost Town" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div class="filter-pills ws-sub-pills" id="ws-ps-pills" role="group" aria-label="Ped Spawning and Population views">
+              <button class="filter-pill active" data-ps-view="spawn" type="button">
+                Async ped spawning &amp; deletion <span class="pill-count" id="ws-cnt-ps-spawn">16</span>
+              </button>
+              <button class="filter-pill pill-cyan" data-ps-view="groups" type="button">
+                16B <code>CPedGroup</code> &amp; Relationships <span class="pill-count" id="ws-cnt-ps-grp">36</span>
+              </button>
+              <button class="filter-pill pill-pink" data-ps-view="population" type="button">
+                Traffic &amp; ped population <span class="pill-count" id="ws-cnt-ps-pop">29</span>
+              </button>
+              <button class="filter-pill pill-emerald" data-ps-view="rel_enums" type="button">
+                Rel groups, enums &amp; globals <span class="pill-count" id="ws-cnt-ps-meta">63</span>
+              </button>
+              <button class="filter-pill pill-amber" data-ps-view="removed" type="button">
+                Removed legacy natives <span class="pill-count" id="ws-cnt-ps-rem">11</span>
+              </button>
+            </div>
+
+            <div class="sub-meta-row">
+              <div class="results-summary" id="ws-ps-summary">Loading Ped Spawning &amp; Population</div>
+              <div class="sub-hint" id="ws-ps-hint"><code>_SET_VEHICLE_DENSITY_MULTIPLIER_CAP</code> 3x chaos &middot; 16B <code>CPedGroup</code> (19 max) &middot; <code>PCF_NeverLeavesGroup=222</code> &middot; 4-cell <code>CLEAR_AREA</code></div>
+            </div>
+
+            <div class="data-table-wrap">
+              <div class="asset-table-head ws-native-cols" id="ws-ps-head" aria-hidden="true">
+                <span>Native symbol</span>
+                <span>Status / ABI</span>
+                <span>64-bit hash</span>
+                <span>Arguments &amp; binary proof</span>
+                <span>Copy</span>
+              </div>
+              <div class="asset-table-body ws-table-body" id="ws-ps-list">
+                <div class="loading-state">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <span>Loading Ped Spawning &amp; Population dataset</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-tab 12: Zones, Pathfinding & Script VM -->
+          <div class="tab-panel" role="tabpanel" id="ws-panel-zones-pathfind-scripts" aria-labelledby="ws-tab-zones-pathfind-scripts">
+            <div class="ws-callout-grid" id="ws-zps-callouts"></div>
+            <div class="ws-traps-grid" id="ws-zps-traps"></div>
+
+            <div class="sub-toolbar">
+              <div class="search-wrap sub-search">
+                <span class="search-icon" aria-hidden="true">&#8981;</span>
+                <label class="sr-only" for="ws-zps-search">Search g_mapZones, PATH:: road nodes, scrVmContext, GtaThread, SYSTEM::SETTIMERA, ANIMSCENE::, AUDIO::, or _TELEMETRY_*</label>
+                <input id="ws-zps-search" class="search-input" type="search" placeholder="Search g_mapZones, GET_CLOSEST_ROAD, scrVmContext, GtaThread, SETTIMERA, ANIMSCENE, TELEMETRY, OCEAN, align16" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div class="filter-pills ws-sub-pills" id="ws-zps-pills" role="group" aria-label="Zones, Pathfinding and Script VM views">
+              <button class="filter-pill active" data-zps-view="zones" type="button">
+                Zones &amp; map areas <span class="pill-count" id="ws-cnt-zps-zones">19</span>
+              </button>
+              <button class="filter-pill pill-cyan" data-zps-view="pathfind" type="button">
+                Pathfinding &amp; roads <span class="pill-count" id="ws-cnt-zps-path">35</span>
+              </button>
+              <button class="filter-pill pill-pink" data-zps-view="script_vm" type="button">
+                Script threads &amp; VM <span class="pill-count" id="ws-cnt-zps-script">34</span>
+              </button>
+              <button class="filter-pill" data-zps-view="cutscene_audio" type="button">
+                AnimScene, audio &amp; telemetry <span class="pill-count" id="ws-cnt-zps-cat">30</span>
+              </button>
+              <button class="filter-pill pill-emerald" data-zps-view="internals" type="button">
+                VM layouts, hashes &amp; globals <span class="pill-count" id="ws-cnt-zps-meta">94</span>
+              </button>
+              <button class="filter-pill pill-amber" data-zps-view="removed" type="button">
+                Removed legacy natives <span class="pill-count" id="ws-cnt-zps-rem">29</span>
+              </button>
+            </div>
+
+            <div class="sub-meta-row">
+              <div class="results-summary" id="ws-zps-summary">Loading Zones, Pathfinding &amp; Script VM</div>
+              <div class="sub-hint" id="ws-zps-hint"><code>g_mapZones</code> replaces <code>ZONE::</code> &middot; mixed <code>PATH::</code> heading units &middot; <code>scrVmContext</code>/<code>GtaThread</code> VM layouts &middot; <code>SETTIMERA</code> trap</div>
+            </div>
+
+            <div class="data-table-wrap">
+              <div class="asset-table-head ws-native-cols" id="ws-zps-head" aria-hidden="true">
+                <span>Native symbol</span>
+                <span>Status / ABI</span>
+                <span>64-bit hash</span>
+                <span>Arguments &amp; binary proof</span>
+                <span>Copy</span>
+              </div>
+              <div class="asset-table-body ws-table-body" id="ws-zps-list">
+                <div class="loading-state">
+                  <div class="spinner" aria-hidden="true"></div>
+                  <span>Loading Zones, Pathfinding &amp; Script VM dataset</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Showcase Gallery -->
+    <section hidden class="section showcase-section" id="showcase">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>VISE Menu</h2>
+            <p class="section-desc">The built-in trainer includes 402 vehicle presets, 117 weapons, saved garages, mission controls and a cinematic free camera. Select a preview to view it full size.</p>
+          </div>
+        </div>
+
+        <div class="gallery-grid">
+          <figure class="gallery-card" tabindex="0" role="button" aria-label="Open Classic Blue theme preview full size" data-lightbox="assets/vise-menu-preview.png" data-caption="VISE Menu — Classic Blue theme (Click-through D3D11 overlay, verified 1.0.2.1 hashes)">
+            <div class="gallery-img-wrap">
+              <img src="assets/vise-menu-preview.png" alt="VISE Menu Classic Blue theme preview" loading="lazy">
+            </div>
+            <figcaption>
+              <strong>Classic Blue theme</strong>
+              <span>Default GTA interaction palette &middot; Arrow/Numpad &amp; DualSense navigation</span>
+            </figcaption>
+          </figure>
+
+          <figure class="gallery-card" tabindex="0" role="button" aria-label="Open Vice Dusk theme preview full size" data-lightbox="assets/vise-menu-vicedusk.png" data-caption="VISE Menu — Vice Dusk theme (Neon sunset palette, 402 vehicles, 117 weapons, My Garage, 220 Story Flow missions)">
+            <div class="gallery-img-wrap">
+              <img src="assets/vise-menu-vicedusk.png" alt="VISE Menu Vice Dusk theme preview" loading="lazy">
+            </div>
+            <figcaption>
+              <strong>Vice Dusk theme</strong>
+              <span>Neon sunset palette &middot; 402 vehicles, 117 weapons, My Garage &amp; Story Flow</span>
+            </figcaption>
+          </figure>
+
+          <figure class="gallery-card" tabindex="0" role="button" aria-label="Open VISE architecture banner full size" data-lightbox="assets/banner.jpg" data-caption="VISE — Open-Source C11, C++20 &amp; Luau Script Extender for GTA VI 1.0.2.1">
+            <div class="gallery-img-wrap">
+              <img src="assets/banner.jpg" alt="VISE official project banner" loading="lazy">
+            </div>
+            <figcaption>
+              <strong>VISE architecture</strong>
+              <span>Windows x64 <code>xinput1_4.dll</code> proxy &amp; Linux x64 <code>LD_PRELOAD</code> runtime sharing one C ABI 1.6</span>
+            </figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick Start Tabs -->
+    <section hidden class="section quickstart-section" id="quickstart">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>Quick start</h2>
+            <p class="section-desc">Build offline, single-player GTA VI mods with C11, C++20 and Luau on Windows and Linux.</p>
+          </div>
+        </div>
+
+        <div class="tabs-shell">
+          <div class="tab-list" role="tablist" aria-label="Quick start guides">
+            <button class="tab-btn active" role="tab" aria-selected="true" aria-controls="panel-cli" id="tab-cli" data-tab="cli" type="button">
+              Install &amp; diagnose
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-cpp" id="tab-cpp" data-tab="cpp" type="button">
+              C++20 SDK
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-compat" id="tab-compat" data-tab="compat" type="button">
+              ViceHook &amp; SHVI Compat
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-luau" id="tab-luau" data-tab="luau" type="button">
+              Luau
+            </button>
+            <button class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-build" id="tab-build" data-tab="build" type="button">
+              Build from source
+            </button>
+          </div>
+
+          <!-- CLI & Doctor Panel -->
+          <div class="tab-panel active" role="tabpanel" id="panel-cli" aria-labelledby="tab-cli">
+            <div class="qs-grid">
+              <div class="qs-step">
+                <div class="qs-step-head">
+                  <span class="step-num">01</span>
+                  <h3>Install and run <code>vise-manage.py doctor</code></h3>
+                </div>
+                <div class="code-block">
+                  <div class="code-head">
+                    <span>PowerShell / Bash (Zero-Dependency Python 3 CLI)</span>
+                    <button class="copy-code-btn" type="button" data-copy-target="code-cli-doctor">Copy</button>
+                  </div>
+                  <pre><code id="code-cli-doctor"># Install VISE runtime, profiles, vise-menu &amp; vise-luau into your runner dir
+python scripts/vise-manage.py install --target "F:\path\to\runner"
+
+# Run full installation, profile, plugin &amp; vise.log health diagnostics
+python scripts/vise-manage.py doctor --target "F:\path\to\runner"
+
+# Machine-readable JSON output for CI or bug reports
+python scripts/vise-manage.py doctor --target "/path/to/xmem" --platform linux --json</code></pre>
+                </div>
+              </div>
+
+              <div class="qs-step">
+                <div class="qs-step-head">
+                  <span class="step-num">02</span>
+                  <h3>Manage plugins and scripts, scaffold new mods</h3>
+                </div>
+                <div class="code-block">
+                  <div class="code-head">
+                    <span>PowerShell / Bash</span>
+                    <button class="copy-code-btn" type="button" data-copy-target="code-cli-manage">Copy</button>
+                  </div>
+                  <pre><code id="code-cli-manage"># Inspect installed mods, toggle plugins/scripts, and tune vise-mnk.ini
+python scripts/vise-manage.py mods   --target "F:\path\to\runner"
+python scripts/vise-manage.py plugins disable vise-mnk.asi --target "F:\path\to\runner"
+python scripts/vise-manage.py mnk    --target "F:\path\to\runner" --sens 1.4 --aim-sens 0.6
+
+# Scaffold a ready-to-build C++20, C11, or Luau mod in one command
+python scripts/vise-manage.py new-mod --name ViceCruise --lang cpp  --out .\vice-cruise
+python scripts/vise-manage.py new-mod --name NeonHud    --lang luau --out .\neon-hud</code></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- C++20 SDK Panel -->
+          <div class="tab-panel" role="tabpanel" id="panel-cpp" aria-labelledby="tab-cpp">
+            <div class="qs-grid">
+              <div class="qs-step">
+                <div class="qs-step-head">
+                  <span class="step-num">01</span>
+                  <h3>High-level <code>&lt;vise_game.hpp&gt;</code> helpers</h3>
+                </div>
+                <div class="code-block">
+                  <div class="code-head">
+                    <span>src/plugin.cpp (Portable C++20, Zero &lt;Windows.h&gt;)</span>
+                    <button class="copy-code-btn" type="button" data-copy-target="code-sdk-cpp">Copy</button>
+                  </div>
+                  <pre><code id="code-sdk-cpp">#include &lt;vise_game.hpp&gt;
+
+void on_tick(const vise_host_api_v1* host) noexcept {
+    const auto player = vise::game::Player::local(host);
+    const vise::game::World  world(host);
+    const vise::game::Weapon weapons(host);
+
+    // 1.0.2.1 radians &amp; 16-byte NativeHandle handled automatically
+    if (player.wanted_level() &gt; 0) {
+        player.clear_wanted_level();
+    }
+    world.set_weather("extrasunny", /*freeze=*/true);
+
+    // Equip verified 1.0.2.1 Duke 1922 (0x63701876) &amp; refill ammo
+    if (weapons.is_valid(0x63701876u)) {
+        weapons.equip(player.ped_handle(), 0x63701876u);
+        weapons.refill_current_ammo(player.ped_handle());
+    }
+}</code></pre>
+                </div>
+              </div>
+
+              <div class="qs-step">
+                <div class="qs-step-head">
+                  <span class="step-num">02</span>
+                  <h3>64-bit model hashes, teleports and ground probes</h3>
+                </div>
+                <div class="code-block">
+                  <div class="code-head">
+                    <span>src/teleport_spawn.cpp (Compile-Time MM3 &amp; AlignedVec3)</span>
+                    <button class="copy-code-btn" type="button" data-copy-target="code-sdk-cpp2">Copy</button>
+                  </div>
+                  <pre><code id="code-sdk-cpp2">#include &lt;vise_game.hpp&gt;
+
+// Compile-time 64-bit MurmurHash3_x64_128 low64 matching CModelInfo
+constexpr uint64_t kAkaneHash = vise::game::model_hash64("akane");
+
+void warp_to_vice_city(const vise_host_api_v1* host) noexcept {
+    const auto player = vise::game::Player::local(host);
+    const vise::game::World world(host);
+
+    // Probe ground Z safely (uses 16-byte aligned AlignedVec3 internally)
+    const vise::Vec3 anchor{-1102.213f, 789.837f, 25.0f};
+    const auto ground = world.ground_z_and_normal(anchor);
+    const float safe_z = ground ? ground-&gt;z + 0.5f : 5.5f;
+    player.teleport({anchor.x, anchor.y, safe_z});
+
+    if (auto veh = player.current_vehicle(); veh.valid()) {
+        veh.repair();
+        veh.set_nitrous_level(1.0f);
+    }
+}</code></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ViceHook & ScriptHook-VI Compat Panel -->
+          <div class="tab-panel" role="tabpanel" id="panel-compat" aria-labelledby="tab-compat">
+            <div class="qs-grid">
+              <div class="qs-step">
+                <div class="qs-step-head">
+                  <span class="step-num">01</span>
+                  <h3>C++20 ABI 1.4 fiber, 2D HUD, key &amp; Luau events</h3>
+                </div>
+                <div class="code-block">
+                  <div class="code-head">
+                    <span>examples/cpp-fiber-hud-mod/src/plugin.cpp (ABI 1.4)</span>
+                    <button class="copy-code-btn" type="button" data-copy-target="code-abi14-fiber">Copy</button>
+                  </div>
+                  <pre><code id="code-abi14-fiber">#include &lt;vise.hpp&gt;
+
+void VISE_CALL fiber_main(void*) {
+    while (g_host.script_wait(100.0) == VISE_OK) {
+        g_host.emit_event("cpp_fiber_hud:state", "{\"ok\":true}",
+                          VISE_EVENT_EMIT_EXCLUDE_SELF);
+    }
+}
+
+void VISE_CALL draw_hud(void*, const vise_draw_api_v1* d) {
+    d-&gt;draw_rect(d-&gt;ctx, 20, 20, 260, 56, 0.06f, 0.07f, 0.11f, 0.84f, 8.0f);
+    d-&gt;draw_text(d-&gt;ctx, 32, 34, vise::view("ABI 1.4 HUD [F7]"), 1.0f,
+                 0.94f, 0.40f, 0.58f, 1.0f, VISE_TEXT_ALIGN_LEFT);
+}
+
+// In vise_plugin_init:
+// api.register_script(&amp;fiber_main, nullptr, &amp;script_h);
+// api.register_hud(&amp;draw_hud, nullptr, &amp;hud_h);
+// api.register_key(&amp;on_key, nullptr, &amp;key_h);
+// api.subscribe_event("luau:hud_ping", &amp;on_ping, nullptr, &amp;ev_h);</code></pre>
+                </div>
+              </div>
+
+              <div class="qs-step">
+                <div class="qs-step-head">
+                  <span class="step-num">02</span>
+                  <h3>ViceHook &amp; ScriptHook-VI <code>.asi</code> compat &amp; <code>sdk/compat/</code></h3>
+                </div>
+                <div class="code-block">
+                  <div class="code-head">
+                    <span>examples/compat-vicehook-sample/src/plugin.cpp</span>
+                    <button class="copy-code-btn" type="button" data-copy-target="code-compat-vh">Copy</button>
+                  </div>
+                  <pre><code id="code-compat-vh">// Drop-in runtime:
+//   - ScriptHook-VI: drop *.asi straight into plugins/
+//   - ViceHook: place VISE's ViceHook.dll beside vise_core.dll + drop *.asi in plugins/
+//
+// Or recompile against sdk/compat/vicehook/:
+#include &lt;vicehook/main.h&gt;
+#include &lt;vicehook/nativecaller.h&gt;
+
+static void script_main() {
+    showNotification("ViceHook mod running under VISE");
+    for (;;) {
+        const Ped ped = vh::invoke&lt;Ped&gt;(0x6471F11FF69D8A77ULL); // PLAYER_PED_ID
+        if (ped.valid()) {
+            drawRect(0.015f, 0.02f, 0.22f, 0.05f, 0x0E1119D4u);
+            drawText("ViceHook Compat", 0.024f, 0.036f, 0.34f, 0xF06595FFu, 0);
+        }
+        WAIT(0);
+    }
+}</code></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Luau APIs Panel -->
+          <div class="tab-panel" role="tabpanel" id="panel-luau" aria-labelledby="tab-luau">
+            <div class="qs-grid">
+              <div class="qs-step">
+                <div class="qs-step-head">
+                  <span class="step-num">01</span>
+                  <h3><code>vise.input</code>, <code>vise.storage</code> &amp; <code>vise.events</code></h3>
+                </div>
+                <div class="code-block">
+                  <div class="code-head">
+                    <span>scripts/vice_cruise.luau (Hot-Reloadable Sandbox)</span>
+                    <button class="copy-code-btn" type="button" data-copy-target="code-sdk-luau">Copy</button>
+                  </div>
+                  <pre><code id="code-sdk-luau">-- Persisted KV store (&lt;scripts_dir&gt;/.data/vice_cruise.json)
+local warps = (vise.storage.get("warp_count") :: number?) or 0
+
+-- Cross-script event bus (auto-unsubscribed on hot-reload)
+vise.events.on("vice:warped", function(payload)
+    vise.log("Warped to " .. payload.label .. " (#" .. tostring(payload.count) .. ")")
+end)
+
+vise.on_tick(function()
+    -- Friendly key names + rising-edge press detection
+    if vise.input.just_pressed("F8") and vise.native.available() then
+        local ok, ped = pcall(vise.native.call, "PLAYER::PLAYER_PED_ID", "-&gt;h")
+        if ok and ped then
+            pcall(vise.native.call, "ENTITY::SET_ENTITY_COORDS_NO_OFFSET",
+                "h,v3,b,b,b,f32-&gt;", ped, -2275.58, -5708.98, 4.33, false, false, false, 0.0)
+            warps += 1
+            vise.storage.set("warp_count", warps)
+            vise.events.emit("vice:warped", { label = "Vice Keys", count = warps })
+        end
+    end
+end)</code></pre>
+                </div>
+              </div>
+
+              <div class="qs-step">
+                <div class="qs-step-head">
+                  <span class="step-num">02</span>
+                  <h3><code>ui_kit</code> 4K compact density, <code>vise.perf</code> &amp; live RGBA8 canvases</h3>
+                </div>
+                <div class="code-block">
+                  <div class="code-head">
+                    <span>scripts/dx_starter.luau &middot; sdk/luau/vise.d.luau</span>
+                    <button class="copy-code-btn" type="button" data-copy-target="code-sdk-luau2">Copy</button>
+                  </div>
+                  <pre><code id="code-sdk-luau2">local UI = require("ui_kit")
+local EntityMeta = require("entity_meta")
+local PromptHub = require("prompt_hub")
+
+UI.set_density("auto") -- Compact spacing at 1440p / 4K, 1:1 at 1080p
+local Fuel = EntityMeta.scope("fuel", { auto_save = true })
+local canvas = vise.ui.canvas_create(64, 64) -- Live RGBA8 buffer texture
+
+vise.on_tick(function(dt)
+    UI.tick(dt); EntityMeta.tick(dt); PromptHub.tick(dt)
+    local perf = vise.perf.stats() -- Live per-script avg/max ms &amp; heap KiB
+    if perf.total_avg_ms &gt; 4.0 then
+        vise.log(string.format("Tick budget: %.2f ms", perf.total_avg_ms))
+    end
+end)
+
+if vise.ui.available() and canvas then
+    vise.ui.on_hud(function()
+        vise.ui.canvas_draw(canvas, 24, 24, 96, 96)
+    end)
+end</code></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Build from Source Panel -->
+          <div class="tab-panel" role="tabpanel" id="panel-build" aria-labelledby="tab-build">
+            <div class="qs-grid">
+              <div class="qs-step">
+                <div class="qs-step-head">
+                  <span class="step-num">WIN</span>
+                  <h3>Windows x64 (MSVC 2022 + CMake 3.24+)</h3>
+                </div>
+                <div class="code-block">
+                  <div class="code-head">
+                    <span>PowerShell</span>
+                    <button class="copy-code-btn" type="button" data-copy-target="code-win-build">Copy</button>
+                  </div>
+                  <pre><code id="code-win-build">cmake -S . -B build -A x64 `
+  -DVISE_BUILD_HOSTS=ON -DVISE_BUILD_PLUGINS=ON `
+  -DVISE_BUILD_ADAPTERS=ON -DVISE_BUILD_LUAU_PLUGIN=ON `
+  -DVISE_BUILD_LUAU_TESTS=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+
+cmake --build build --config Release --parallel 4
+ctest --test-dir build -C Release --output-on-failure --no-tests=error
+
+# Reversible manifest-tracked staging into ReVIctory / Vesper
+powershell -ExecutionPolicy Bypass -File .\scripts\stage-victory-test.ps1 `
+  -StageDir "F:\path\to\runner" -BuildDir build -Config Release -IncludeLuau -IncludeMenu</code></pre>
+                </div>
+              </div>
+
+              <div class="qs-step">
+                <div class="qs-step-head">
+                  <span class="step-num">LIN</span>
+                  <h3>Linux x64 (<code>libvise_core.so</code> + <code>LD_PRELOAD</code>)</h3>
+                </div>
+                <div class="code-block">
+                  <div class="code-head">
+                    <span>Bash (GCC 11+ or Clang 14+)</span>
+                    <button class="copy-code-btn" type="button" data-copy-target="code-linux-build">Copy</button>
+                  </div>
+                  <pre><code id="code-linux-build">cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release \
+  -DVISE_BUILD_HOSTS=ON -DVISE_BUILD_PLUGINS=ON \
+  -DVISE_BUILD_ADAPTERS=ON -DVISE_BUILD_LUAU_PLUGIN=ON \
+  -DVISE_BUILD_LUAU_TESTS=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+
+cmake --build build-linux --parallel 4
+ctest --test-dir build-linux --output-on-failure --no-tests=error
+
+# Package &amp; attach cleanly via LD_PRELOAD (xmem / Linux Vesper)
+./scripts/package-linux-bundle.sh --build-dir build-linux --out-dir build-linux/dist
+VISE_ROOT_DIR="$PWD/vise-runtime" \
+  LD_PRELOAD="$PWD/vise-runtime/libvise_core.so" ./xmem /path/to/title</code></pre>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Open-Source Credits -->
+    <section hidden class="section credits-section" id="credits">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>Credits</h2>
+            <p class="section-desc">
+              VISE builds on work from the open-source RAGE reverse-engineering and modding community.
+            </p>
+          </div>
+        </div>
+
+        <div class="credits-grid">
+          <a class="credit-card" href="https://github.com/reditec/SparkIV" target="_blank" rel="noopener noreferrer">
+            <div class="credit-head">
+              <strong>reditec</strong>
+              <span class="credit-tag">SparkIV &amp; OpenRage &middot; MIT</span>
+            </div>
+            <p>Foundational open-source GTA VI <code>1.0.2.1</code> native handler research and RVA tables combined with VISE x64 disassembly verification.</p>
+          </a>
+
+          <a class="credit-card" href="https://github.com/zexrox/vise-forge" target="_blank" rel="noopener noreferrer">
+            <div class="credit-head">
+              <strong>zexrox</strong>
+              <span class="credit-tag">vise-forge (MIT) &amp; vehicle-forge</span>
+            </div>
+            <p>Native add-on vehicle startup VFS, discovery, and spawning architecture from <code>vise-forge</code> and <code>vehicle-forge</code>, upstreamed into VISE.</p>
+          </a>
+
+          <a class="credit-card" href="https://github.com/ragetools/vi-natives" target="_blank" rel="noopener noreferrer">
+            <div class="credit-head">
+              <strong>ragetools / vi-natives</strong>
+              <span class="credit-tag">rage.tools</span>
+            </div>
+            <p>Canonical GTA VI native naming alignment, 58 namespaces, and confidence metadata synced across all 6,829 binary-verified <code>1.0.2.1</code> handlers.</p>
+          </a>
+
+          <a class="credit-card" href="https://github.com/Deadlineem/RAGE-Tools" target="_blank" rel="noopener noreferrer">
+            <div class="credit-head">
+              <strong>DeadlineEm</strong>
+              <span class="credit-tag">RAGE-Tools</span>
+            </div>
+            <p>Created the original RAGE-Tools project (<code>ragetools.stt.to</code>) and early public GTA VI native listings, alongside <code>ragetools/vi-natives</code>.</p>
+          </a>
+
+          <a class="credit-card" href="https://github.com/ikt32/GTAVMenuBase" target="_blank" rel="noopener noreferrer">
+            <div class="credit-head">
+              <strong>ikt32</strong>
+              <span class="credit-tag">GTAVMenuBase &middot; MIT</span>
+            </div>
+            <p>Classic GTA interaction menu layout proportions and keyboard navigation inspiration for VISE's clean-room <code>vise-menu.asi</code> renderer.</p>
+          </a>
+
+          <a class="credit-card" href="https://github.com/ACDevkit/Kerosene" target="_blank" rel="noopener noreferrer">
+            <div class="credit-head">
+              <strong>ACDevkit</strong>
+              <span class="credit-tag">Kerosene &amp; ViceHook &middot; MIT</span>
+            </div>
+            <p>Open-source GTA VI <code>1.0.2.1</code> native patterns, object/entity pool research, and runtime hook references.</p>
+          </a>
+
+          <a class="credit-card" href="https://github.com/joeplenty/menyoo-dx12" target="_blank" rel="noopener noreferrer">
+            <div class="credit-head">
+              <strong>joeplenty</strong>
+              <span class="credit-tag">menyoo-dx12 &middot; MIT</span>
+            </div>
+            <p>Trainer workflow inspiration and DX12/D3D11 overlay UX ideas for <code>vise-menu.asi</code>.</p>
+          </a>
+
+          <a class="credit-card" href="https://github.com/ChuangHoward902/first-person-native" target="_blank" rel="noopener noreferrer">
+            <div class="credit-head">
+              <strong>ChuangHoward902</strong>
+              <span class="credit-tag">first-person-native &middot; MIT</span>
+            </div>
+            <p>Engine-native GTA VI <code>1.0.2.1</code> first-person camera mode findings integrated into VISE Menu.</p>
+          </a>
+
+          <a class="credit-card" href="https://github.com/shyncf-source/gta6-runtime-hashes" target="_blank" rel="noopener noreferrer">
+            <div class="credit-head">
+              <strong>shyncf-source</strong>
+              <span class="credit-tag">gta6-runtime-hashes</span>
+            </div>
+            <p>Live <code>1.0.2.1</code> Leonida world POIs, shops, label hashes, and 742 verified NPC scenarios integrated into VISE Menu.</p>
+          </a>
+
+          <a class="credit-card" href="https://github.com/ApolloVulpez/QuicksilverVI" target="_blank" rel="noopener noreferrer">
+            <div class="credit-head">
+              <strong>ApolloVulpez</strong>
+              <span class="credit-tag">QuicksilverVI &middot; MIT</span>
+            </div>
+            <p>Binary-verified <code>1.0.2.1</code> physics integrator, contact solver, and anim-timestep hooks powering engine-native Fast Run.</p>
+          </a>
+
+          <a class="credit-card" href="https://github.com/ocornut/imgui" target="_blank" rel="noopener noreferrer">
+            <div class="credit-head">
+              <strong>Dear ImGui</strong>
+              <span class="credit-tag">ocornut/imgui &middot; MIT</span>
+            </div>
+            <p>Immediate-mode UI rendering powering VISE's click-through D3D11 overlay and opt-in DX12 overlay host.</p>
+          </a>
+
+          <a class="credit-card" href="https://github.com/luau-lang/luau" target="_blank" rel="noopener noreferrer">
+            <div class="credit-head">
+              <strong>Luau</strong>
+              <span class="credit-tag">luau-lang/luau &middot; MIT</span>
+            </div>
+            <p>Fast, sandboxed, gradually-typed scripting runtime powering hot-reloadable <code>.luau</code> mods across Windows and Linux.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <button class="to-top" id="to-top" type="button" aria-label="Back to top" title="Back to top" aria-hidden="true" tabindex="-1" inert>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>
+  </button>
+
+  <footer class="footer" hidden>
+    <div class="container footer-inner">
+      <div>
+        <strong>VISE — VI Script Extender</strong>
+        <p class="footer-legal">
+          Released under the <a href="https://github.com/letilav0/VISE/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT License</a> strictly for <strong>offline, single-player use</strong>. Contains no game binaries, assets, dumps, keys, or compatibility layers.
+        </p>
+        <p class="footer-legal">
+          Optional support &middot; USDT (BEP-20 / BSC): <code>0x27B959eFc6901b918d0Dd203A33DbeE77a98B44F</code>
+        </p>
+      </div>
+      <div class="footer-links">
+        <strong>Project</strong>
+        <a href="https://github.com/letilav0/VISE" target="_blank" rel="noopener noreferrer">Repository</a>
+        <a href="https://github.com/letilav0/VISE/releases/latest" target="_blank" rel="noopener noreferrer">Latest release</a>
+        <a href="https://fluxer.gg/qVj9nZUv" target="_blank" rel="noopener noreferrer">Fluxer community</a>
+        <a href="https://github.com/letilav0/VISE/blob/main/docs/live-verification.md" target="_blank" rel="noopener noreferrer">Live verification</a>
+        <a href="https://github.com/letilav0/VISE/blob/main/docs/story-flow.md" target="_blank" rel="noopener noreferrer">Story flow</a>
+      </div>
+      <div class="footer-links">
+        <strong>Development</strong>
+        <a href="https://github.com/letilav0/VISE/blob/main/docs/abi.md" target="_blank" rel="noopener noreferrer">C ABI</a>
+        <a href="https://github.com/letilav0/VISE/blob/main/docs/compat-layer.md" target="_blank" rel="noopener noreferrer">Compat layer</a>
+        <a href="https://github.com/letilav0/VISE/blob/main/docs/modder-dx.md" target="_blank" rel="noopener noreferrer">Modder DX</a>
+        <a href="https://github.com/letilav0/VISE/blob/main/docs/ui/kit.md" target="_blank" rel="noopener noreferrer">UI kit</a>
+        <a href="https://github.com/letilav0/VISE/blob/main/docs/ui/README.md" target="_blank" rel="noopener noreferrer">Native GameUI</a>
+        <a href="https://github.com/letilav0/VISE/blob/main/examples/README.md" target="_blank" rel="noopener noreferrer">Examples</a>
+        <a href="https://github.com/letilav0/VISE/blob/main/docs/ragetools-diff-report.md" target="_blank" rel="noopener noreferrer">ABI diff report</a>
+      </div>
+      <div class="footer-links">
+        <strong>Guides</strong>
+        <a href="https://github.com/letilav0/VISE/blob/main/docs/modding-guide.md" target="_blank" rel="noopener noreferrer">Modding guide</a>
+        <a href="https://github.com/letilav0/VISE/blob/main/docs/luau-cookbook.md" target="_blank" rel="noopener noreferrer">Luau cookbook</a>
+        <a href="https://github.com/letilav0/VISE/blob/main/docs/mnk-controls.md" target="_blank" rel="noopener noreferrer">MnK controls</a>
+        <a href="https://github.com/letilav0/VISE/blob/main/docs/vfs-modding-guide.md" target="_blank" rel="noopener noreferrer">VFS guide</a>
+        <a href="https://github.com/letilav0/VISE/blob/main/docs/launcher-integration.md" target="_blank" rel="noopener noreferrer">Launcher API</a>
+        <a href="https://github.com/letilav0/VISE/blob/main/docs/linux-runner-guide.md" target="_blank" rel="noopener noreferrer">Linux guide</a>
+      </div>
+    </div>
+  </footer>
+
+  <nav class="hud-prompts" aria-label="Shortcuts">
+    <button id="theme-toggle" type="button" aria-keyshortcuts="t" title="Switch between Vice Dusk and Midnight">Theme <span class="sr-only" id="theme-label">Vice Dusk</span><kbd>T</kbd></button>
+    <button id="hud-search" type="button" aria-keyshortcuts="/" title="Search the native database">Search <kbd>/</kbd></button>
+    <span class="move-hint">Navigate <kbd>↑</kbd><kbd>↓</kbd></span>
+    <button id="hud-select" type="button" aria-keyshortcuts="Enter">Select <kbd>Enter</kbd></button>
+    <a id="hud-back" href="#overview" aria-keyshortcuts="Escape" hidden>Back <kbd>Esc</kbd></a>
+  </nav>
+
+  <!-- Lightbox Modal -->
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Image preview">
+    <button id="lightbox-close" class="lightbox-close" type="button" aria-label="Close preview">&times;</button>
+    <figure class="lightbox-figure">
+      <img id="lightbox-img" src="" alt="">
+      <figcaption id="lightbox-caption"></figcaption>
+    </figure>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

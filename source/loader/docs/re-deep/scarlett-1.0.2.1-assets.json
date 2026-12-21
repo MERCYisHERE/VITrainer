@@ -1,0 +1,6199 @@
+{
+  "schema": "vise.scarlett_deep_assets.v1",
+  "build": "1.0.2.1",
+  "binary": {
+    "filename": "game_scarlett_master.exe",
+    "image_base": "0x140000000",
+    "size_of_image": "0x0B06D000",
+    "timestamp": "0x6AF783D4",
+    "model_hash_algorithm": {
+      "name": "MurmurHash3_x64_128_low64_case_insensitive",
+      "seed": 0,
+      "impl_va": "0x144F66DE0",
+      "dispatch_va": "0x144F66800",
+      "model_namespace_arg": 5,
+      "lowercase_table_va": "0x1465B23B0",
+      "normalization": "A-Z -> a-z and backslash (0x5C) -> forward slash (0x2F)",
+      "return_formula": "(fmix64(h1) + fmix64(h2)) & 0xFFFFFFFFFFFFFFFF",
+      "model_info_lookup_va": "0x1400BF810",
+      "model_info_hash_offset": "+0x60",
+      "model_info_type_byte_offset": "+0x99",
+      "model_info_type_mask": "0x07",
+      "model_info_types": {
+        "MI_TYPE_VEHICLE": 5,
+        "MI_TYPE_PED": 6
+      }
+    }
+  },
+  "ped_models": {
+    "summary": "Stripped master binary stores ped archetypes in RPF metadata rather than plain-text tables; only protagonist identifiers and specific wildlife/PSO defaults are hardcoded in game_scarlett_master.exe. GTA V player_zero..player_three hashes exist ONLY in legacy audSpeech audio bank checks and are INVALID for GTA VI spawning.",
+    "verified_gta6_peds_and_protagonists": [
+      {
+        "name": "player_jason",
+        "role": "protagonist_identifier",
+        "perschar_id": "0xC0000003",
+        "mm3_lo64": "0xB7431D4F0C0A634F",
+        "joaat32": "0x072B3FF4",
+        "valid_for_1_0_2_1": true,
+        "binary_proof": "0x140A28898: cmp edi, 0xC0000003; mov ecx, 0x072B3FF4 (joaat32('player_jason')). Companion ASCII 'Jason' at .rdata:0x0677ED64 hashed via 0x144FC2180 in 0x142851DF0 / 0x142851E60 and compared as 0x257E5BAC at 0x14052EB34."
+      },
+      {
+        "name": "player_lucia",
+        "role": "protagonist_identifier",
+        "perschar_id": "0xC0000002",
+        "mm3_lo64": "0xA6B910D64A400959",
+        "joaat32": "0xD058819F",
+        "valid_for_1_0_2_1": true,
+        "binary_proof": "0x140A288AA: cmp edi, 0xC0000002; mov edi, 0xD058819F (joaat32('player_lucia')). Companion ASCII 'Lucia' at .rdata:0x06785EB9 hashed via 0x144FC2180 in 0x142851E29 / 0x142851EA5 and compared as 0x2FE5AF54 at 0x14052EB42."
+      },
+      {
+        "name": "a_c_alligator_01",
+        "role": "wildlife_ped_model",
+        "mm3_lo64": "0xE16499EB1B7A6734",
+        "joaat32": "0x8F361781",
+        "valid_for_1_0_2_1": true,
+        "binary_proof": "0x145B1D3E0: movabs rdx, 0xE16499EB1B7A6734; call 0x141293BE0 (PSO 'initHashValue' 64-bit model hash default)."
+      },
+      {
+        "name": "a_c_sharktiger",
+        "role": "wildlife_ped_model",
+        "mm3_lo64": "0xD5F0871D393437EF",
+        "joaat32": "0x06C3F072",
+        "valid_for_1_0_2_1": true,
+        "binary_proof": "0x1459C54EC and 0x145DA1A90: mov edx, 0x06C3F072; call 0x141293BE0 (PSO 'initHashValue' 32-bit JOAAT default)."
+      }
+    ],
+    "invalid_gtav_leftovers_and_false_positives": [
+      {
+        "name": "player_zero",
+        "mm3_lo64": "0xC2EF4E3028B7EF11",
+        "joaat32": "0x0D7114C9",
+        "status": "INVALID_GTAV_LEFTOVER",
+        "binary_proof": ".rdata:0x0615EE00 copied to 0x1499FC740 by audSpeech init (0x1425A55C0, strings 'SpeechAnimal'/'SpeechScanner'/'SpeechSFX') and checked at 0x140AD6C61 for legacy GTA V player slot 1; 128-bit pair also at .rdata:0x061D7360. Do NOT use for GTA VI 1.0.2.1 spawning."
+      },
+      {
+        "name": "player_one",
+        "mm3_lo64": "0x0D55AC9A19F4487A",
+        "joaat32": "0x9B22DBAF",
+        "status": "INVALID_GTAV_LEFTOVER",
+        "binary_proof": ".rdata:0x0615EE08 -> 0x1499FC748 (audSpeech slot 2 check @ 0x140AD6C74); 128-bit pair @ .rdata:0x061D7370. Legacy GTA V leftover."
+      },
+      {
+        "name": "player_two",
+        "mm3_lo64": "0x86537EC76F8A2C28",
+        "joaat32": "0x9B810FA2",
+        "status": "INVALID_GTAV_LEFTOVER",
+        "binary_proof": ".rdata:0x0615EE10 -> 0x1499FC750 (audSpeech slot 3 check @ 0x140AD6C87); 128-bit pair @ .rdata:0x061D7380. Legacy GTA V leftover."
+      },
+      {
+        "name": "player_three",
+        "mm3_lo64": "0xB0B9B0861AB8A109",
+        "joaat32": "0x00B69710",
+        "status": "INVALID_GTAV_LEFTOVER",
+        "binary_proof": ".rdata:0x0615EE18 -> 0x1499FC758 (audSpeech slot 4 check @ 0x140AD6C9A). Legacy GTA V/RDR2 leftover."
+      },
+      {
+        "name": "a_m_y_skater_01",
+        "mm3_lo64": "0x4BEC7AD8E68C98D3",
+        "joaat32": "0xC1C46677",
+        "status": "FALSE_POSITIVE_OPCODE_BYTES",
+        "binary_proof": "Prior raw-byte JOAAT hit at .text:0x0480758B (0xC1C46677) disassembles to 'ja +0x66; vucomiss xmm4, xmm14' (opcode bytes 77 66 C4 C1). NOT a ped model reference."
+      }
+    ],
+    "ped_spawn_and_model_swap_natives": {
+      "PLAYER::SET_PLAYER_MODEL": {
+        "hash": "0x895CEAF912BFC7FF",
+        "rva": "0x044FCDC0",
+        "impl_va": "0x14451BDA0",
+        "status": "DEAD_WRITE_ONLY_QUEUE_IN_MASTER",
+        "args": [
+          {
+            "offset": "+0x00",
+            "size": 8,
+            "type": "u8 / i32 playerIndex (read via mov cl, byte ptr [rax])"
+          },
+          {
+            "offset": "+0x08",
+            "size": 8,
+            "type": "u64 modelHash (64-bit MurmurHash3_x64_128)"
+          },
+          {
+            "offset": "+0x10",
+            "size": 8,
+            "type": "BOOL flag (cmp dword ptr [rax+0x10], 0; setne r8b)"
+          }
+        ],
+        "return_type": "void",
+        "struct_layout": {
+          "ring_buffer_va": "0x146D31698",
+          "capacity": 16,
+          "entry_size_bytes": 24,
+          "write_index_va": "0x146D31818",
+          "read_index_va": "0x146D3181C",
+          "count_va": "0x146D31820",
+          "entry_fields": [
+            {
+              "offset": "+0x00",
+              "size": 1,
+              "type": "u8",
+              "field": "playerIndex"
+            },
+            {
+              "offset": "+0x04",
+              "size": 4,
+              "type": "u32",
+              "field": "pedSlot (hardcoded 0x1FFFF by SET_PLAYER_MODEL)"
+            },
+            {
+              "offset": "+0x08",
+              "size": 8,
+              "type": "u64",
+              "field": "modelHash"
+            },
+            {
+              "offset": "+0x10",
+              "size": 1,
+              "type": "u8",
+              "field": "flag (arg2)"
+            }
+          ]
+        },
+        "critical_finding": "Exhaustive RIP-relative (imm=0..4) and absolute RVA scan across the entire 99.6MB .text section confirms ZERO consumers read 0x146D31698..0x146D31820. Only 0x14451BDA0 (SET_PLAYER_MODEL) and an unreferenced helper 0x14451D160 enqueue into it; after 16 calls (count > 15) requests are silently dropped. vise-menu MUST NOT rely on SET_PLAYER_MODEL for player swaps."
+      },
+      "working_player_swap_alternatives": [
+        {
+          "name": "PLAYER::CHANGE_PLAYER_PED",
+          "hash": "0xF4F8302A9720DDC6",
+          "rva": "0x0445C5A0",
+          "impl_va": "0x144488250",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 8,
+              "type": "i32 playerIndex"
+            },
+            {
+              "offset": "+0x08",
+              "size": 16,
+              "type": "Ped (16B handle, resolved via 0x14526E340)"
+            },
+            {
+              "offset": "+0x18",
+              "size": 8,
+              "type": "BOOL bKeepScriptedTasks"
+            },
+            {
+              "offset": "+0x20",
+              "size": 8,
+              "type": "BOOL bClearDamagedRelationship"
+            }
+          ],
+          "return_type": "void",
+          "notes": "Live implementation calls 0x142DE6450(playerId, {0xE7A8CDF1, keepTasks, clearRel}, CPed*)."
+        },
+        {
+          "name": "PLAYER::_CHANGE_PLAYER_TO_PED",
+          "hash": "0x0AB768C90340657C",
+          "rva": "0x044FCEA0",
+          "impl_va": "0x14451BC50",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 8,
+              "type": "u8 playerIndex"
+            },
+            {
+              "offset": "+0x08",
+              "size": 16,
+              "type": "Ped (16B handle)"
+            },
+            {
+              "offset": "+0x18",
+              "size": 8,
+              "type": "BOOL p2"
+            },
+            {
+              "offset": "+0x20",
+              "size": 8,
+              "type": "BOOL p3"
+            },
+            {
+              "offset": "+0x28",
+              "size": 8,
+              "type": "BOOL p4 (read in stub, unused by 0x14451BC50)"
+            }
+          ],
+          "return_type": "BOOL",
+          "notes": "Resolves CPlayerInfo (0x1404B0330) + CPed (0x14526E340), fetches CPlayerSwitchMgr (0x145506990) and tail-calls 0x14284A940."
+        },
+        {
+          "name": "PLAYER::_CHANGE_PLAYER_PERSCHAR_ASYNC",
+          "hash": "0xA0A1CFBB9A79C349",
+          "rva": "0x044FCE20",
+          "impl_va": "0x14451BCD0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 8,
+              "type": "u32 persCharHash"
+            },
+            {
+              "offset": "+0x08",
+              "size": 8,
+              "type": "BOOL p1"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "BOOL p2"
+            },
+            {
+              "offset": "+0x18",
+              "size": 8,
+              "type": "BOOL p3"
+            },
+            {
+              "offset": "+0x20",
+              "size": 8,
+              "type": "u64 callbackOrHandle"
+            },
+            {
+              "offset": "+0x28",
+              "size": 8,
+              "type": "i32 scriptResourceId"
+            }
+          ],
+          "return_type": "u64 (async request handle via 0x14192D3C0)",
+          "notes": "Asynchronous persistent-character swap (e.g. Jason <-> Lucia) via 0x14284AA10."
+        }
+      ],
+      "PED::_CREATE_PED_OUTFIT": {
+        "hash": "0xC3A8018F37C83A00",
+        "rva": "0x04BC8DC0",
+        "thunk_va": "0x142145CF0",
+        "core_impl_va": "0x14115B2F0",
+        "validator_va": "0x144BED600",
+        "handle_wrapper_va": "0x14192D3C0",
+        "total_arg_cells": 13,
+        "total_arg_bytes": "0x68",
+        "args": [
+          {
+            "cell": 0,
+            "offset": "+0x00",
+            "size": 8,
+            "type": "u64 modelHash",
+            "notes": "64-bit MurmurHash3_x64_128 ped model hash; validated via 0x1400BF810 with (byte[modelInfo+0x99] & 7) == 6 (MI_TYPE_PED)."
+          },
+          {
+            "cell": "1..2",
+            "offset": "+0x08",
+            "size": 16,
+            "type": "Vector3 (packed 16B: float x, y, z, pad)",
+            "notes": "Loaded via vmovups xmm1, [rax+8]. Validated |x|<32768, |y|<32768; if z <= -200.0f, calls FindGroundZ (0x140FDBA70)."
+          },
+          {
+            "cell": 3,
+            "offset": "+0x18",
+            "size": 8,
+            "type": "f32 headingRadians",
+            "notes": "RADIANS (not degrees!). Wrapped to [-pi, +pi] using -3.1415927 / +3.1415927 / 6.2831855 in 0x144BED74E."
+          },
+          {
+            "cell": 4,
+            "offset": "+0x20",
+            "size": 8,
+            "type": "BOOL bIsNetwork",
+            "notes": "Passed to creationParams[+0x60]; ANDed with bScriptHostPed."
+          },
+          {
+            "cell": 5,
+            "offset": "+0x28",
+            "size": 8,
+            "type": "BOOL bScriptHostPed",
+            "notes": "Passed to creationParams[+0x158] / network mission flag."
+          },
+          {
+            "cell": 6,
+            "offset": "+0x30",
+            "size": 8,
+            "type": "UNUSED (ignored by 0x144BC8DC0)",
+            "notes": "Legacy slot unread by 1.0.2.1 stub; pass 0."
+          },
+          {
+            "cell": 7,
+            "offset": "+0x38",
+            "size": 8,
+            "type": "u64 outfitHashOrAsset",
+            "notes": "First 8 bytes of 12-byte outfit struct copied into creationParams[+0x54..+0x5B]."
+          },
+          {
+            "cell": 8,
+            "offset": "+0x40",
+            "size": 4,
+            "type": "u32 outfitFlagsOrVariant",
+            "notes": "Trailing 4 bytes of 12-byte outfit struct copied into creationParams[+0x5C..+0x5F]."
+          },
+          {
+            "cell": 9,
+            "offset": "+0x48",
+            "size": 8,
+            "type": "BOOL bApplyPedHeightZOffset",
+            "notes": "If true, 0x144BED6FF looks up [modelInfo+0x22C] in 0x14A9E88F0 and adds capsule offset [entry+0x28] to pos.z."
+          },
+          {
+            "cell": 10,
+            "offset": "+0x50",
+            "size": 8,
+            "type": "u64 optionalOutfitItemArrayPtr",
+            "notes": "Optional script array pointer (count at +0x08 max 16, stride at +0x10, u32 item hashes at +0x28). Pass 0/NULL if unused."
+          },
+          {
+            "cell": 11,
+            "offset": "+0x58",
+            "size": 8,
+            "type": "u64 ownerOrCallbackHandle",
+            "notes": "Passed via rdx to 0x14192D3C0 handle wrapper; pass 0 if unused."
+          },
+          {
+            "cell": 12,
+            "offset": "+0x60",
+            "size": 8,
+            "type": "i32 scriptResourceId",
+            "notes": "Passed as r8d to 0x14192D3C0 / 0x144BEC380 (binary-searched in tls[0]->0x1478->0x148; negative/invalid uses fallback table)."
+          }
+        ],
+        "return_type": "u64 (8-byte async/script ped handle written via mov qword ptr [rcx], rax; NOT 16-byte Ped handle)",
+        "runtime_requirements": [
+          "Classic PED::CREATE_PED does not exist in 1.0.2.1; ped spawning uses PED::_CREATE_PED_OUTFIT (0xC3A8018F37C83A00), _CREATE_PED_OUTFIT_VARIANT (0x84FAC91ED5FE7B56), _CREATE_PED_VARIANT (0xCF902F3C2A90438D), _CREATE_PED_WITH_FLAGS (0x0565F19B487129C6), or _CREATE_PED_POPULATION_SET (0x2871A7B6560A108E).",
+          "0x14115B51A calls 0x144F61E80/0x144F61F30 requiring an active RAGE scrThread (state != 7), and 0x14192D3C0 requires script TLS at gs:[0x58]->[0]+0x1478. Must be invoked from a live script-thread native hook, never an external render thread.",
+          "Model must pass CModelInfo::GetBaseModelInfoFromHashKey (0x1400BF810) with MI_TYPE_PED == 6 and be streamed in first."
+        ]
+      }
+    }
+  },
+  "vehicles": {
+    "total_catalog_count": 329,
+    "binary_verified_count": 86,
+    "category_counts": {
+      "bicycles": 10,
+      "boats_watercraft": 31,
+      "commercial": 8,
+      "compacts": 6,
+      "coupes": 4,
+      "emergency": 6,
+      "helicopters": 8,
+      "industrial": 8,
+      "military": 6,
+      "motorcycles": 18,
+      "muscle": 28,
+      "off_road": 19,
+      "pickups_trucks": 19,
+      "planes": 11,
+      "sedans": 16,
+      "service": 5,
+      "sports": 30,
+      "sports_classics": 9,
+      "super": 8,
+      "suvs": 21,
+      "trailers": 28,
+      "trains": 8,
+      "utility": 11,
+      "vans": 9,
+      "variants_damage": 2
+    },
+    "catalog": [
+      {
+        "model": "bmx",
+        "mm3_lo64": "0x70D54E4D43616BCB",
+        "joaat32": "0x43779C54",
+        "display_name": "Tuff BMX",
+        "gxt_label": "PROG_VEHICLES_BMX",
+        "category": "bicycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "cruiser",
+        "mm3_lo64": "0xC90B5928E300DA7F",
+        "joaat32": "0x1ABA13B5",
+        "display_name": "Walter Cruiser",
+        "gxt_label": "PROG_VEHICLES_CRUISER",
+        "category": "bicycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "crusher",
+        "mm3_lo64": "0x475005FA83394E3E",
+        "joaat32": "0x20898AFF",
+        "display_name": "Walter Crusher",
+        "gxt_label": "PROG_VEHICLES_CRUSHER",
+        "category": "bicycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "eboost",
+        "mm3_lo64": "0x8EA8FC103C513F9A",
+        "joaat32": "0x015E402D",
+        "display_name": "Shift-E FAN-E",
+        "gxt_label": "PROG_VEHICLES_EBOOST",
+        "category": "bicycles",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x013BF015"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "erode",
+        "mm3_lo64": "0x80E3E11FE143AFD4",
+        "joaat32": "0x7324E3D9",
+        "display_name": "Del Perro Erode",
+        "gxt_label": "PROG_VEHICLES_ERODE",
+        "category": "bicycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "lombike",
+        "mm3_lo64": "0x51FE21298AB08763",
+        "joaat32": "0x4EC25B53",
+        "display_name": "Walter Lombike",
+        "gxt_label": "PROG_VEHICLES_LOMBIKE",
+        "category": "bicycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "mobilityscooter",
+        "mm3_lo64": "0x3CBD42C50F146E14",
+        "joaat32": "0xA9CD7AA5",
+        "display_name": "Boomazoom",
+        "gxt_label": "VEHICLESPEC_MOBILITYSCOOTER_BASE_SPEC_ITEM",
+        "category": "bicycles",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00512E50"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "scorcher",
+        "mm3_lo64": "0xB8A9409BD69C586C",
+        "joaat32": "0xF4E1AA15",
+        "display_name": "Del Perro Scorcher",
+        "gxt_label": "PROG_VEHICLES_SCORCHER",
+        "category": "bicycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "tribike",
+        "mm3_lo64": "0xC6886898E7AAE4AF",
+        "joaat32": "0x4339CD69",
+        "display_name": "Endurex Aerobike",
+        "gxt_label": "PROG_VEHICLES_TRIBIKE",
+        "category": "bicycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "wheelchair",
+        "mm3_lo64": "0x7F6580222551992E",
+        "joaat32": "0xB9C8D333",
+        "display_name": "Wheelchair",
+        "gxt_label": "VEHICLESPEC_WHEELCHAIR_BASE_SPEC_ITEM",
+        "category": "bicycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "airgator",
+        "mm3_lo64": "0x10880FEC5B245C35",
+        "joaat32": "0x32E37F93",
+        "display_name": "Airgator Airboat 09",
+        "gxt_label": "PROG_VEHICLES_AIRGATOR",
+        "category": "boats_watercraft",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x002EAB79"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "azure",
+        "mm3_lo64": "0x56A1339AB42CC155",
+        "joaat32": "0xB66EAD61",
+        "display_name": "Seashark Azure",
+        "gxt_label": "PROG_VEHICLES_AZURE",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "bombora",
+        "mm3_lo64": "0xC82C4ABAAC7897A2",
+        "joaat32": "0x270B486F",
+        "display_name": "Bombora S23 CCS",
+        "gxt_label": "PROG_VEHICLES_BOMBORA",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "calder",
+        "mm3_lo64": "0x7929BE798B1D0469",
+        "joaat32": "0x6C2BB75F",
+        "display_name": "Calder CB69",
+        "gxt_label": "PROG_VEHICLES_CALDER",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "crake",
+        "mm3_lo64": "0x785D0AEFE4DFABBB",
+        "joaat32": "0xAAE49679",
+        "display_name": "Decker Crake",
+        "gxt_label": "PROG_VEHICLES_CRAKE",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "cretacean",
+        "mm3_lo64": "0xEB823EA1DAEE0460",
+        "joaat32": "0x68874308",
+        "display_name": "Rugger Cretacean",
+        "gxt_label": "PROG_VEHICLES_CRETACEAN",
+        "category": "boats_watercraft",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00844C41"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "dibnah",
+        "mm3_lo64": "0x253F459366E7DC59",
+        "joaat32": "0x50F2D941",
+        "display_name": "Calder Dibnah",
+        "gxt_label": "PROG_VEHICLES_DIBNAH",
+        "category": "boats_watercraft",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00844C7A"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "dinghy",
+        "mm3_lo64": "0xCA0D7CD291657C2A",
+        "joaat32": "0x3D961290",
+        "display_name": "Dingus Como",
+        "gxt_label": "PROG_VEHICLES_DINGHY",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "flatdeck",
+        "mm3_lo64": "0xC5BD523449A93C6F",
+        "joaat32": "0x0273C534",
+        "display_name": "Hulls Flatdeck",
+        "gxt_label": "PROG_VEHICLES_FLATDECK",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "fortune",
+        "mm3_lo64": "0x14B868D41CBF2B96",
+        "joaat32": "0x255FC509",
+        "display_name": "Rugger Fortune",
+        "gxt_label": "PROG_VEHICLES_FORTUNE",
+        "category": "boats_watercraft",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00251F28",
+              "0x00844C5C"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "hemming",
+        "mm3_lo64": "0x743D62FABE07D567",
+        "joaat32": "0x4912DA6A",
+        "display_name": "Rugger Hemming",
+        "gxt_label": "PROG_VEHICLES_HEMMING",
+        "category": "boats_watercraft",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "hemming",
+                "rva": "0x0678110F"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "inflatableflamingo",
+        "mm3_lo64": "0x3B2B126772B99471",
+        "joaat32": "0xB91F76B2",
+        "display_name": "Inflatable Flamingo",
+        "gxt_label": "VEHICLESPEC_INFLATABLEFLAMINGO_BASE_SPEC_ITEM",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "inflatabletowring",
+        "mm3_lo64": "0xB65A13C589DAA389",
+        "joaat32": "0xC2CFE624",
+        "display_name": "Inflatable Towring",
+        "gxt_label": "VEHICLESPEC_INFLATABLETOWRING_BASE_SPEC_ITEM",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "jetmax",
+        "mm3_lo64": "0x71C465A140565342",
+        "joaat32": "0x33581161",
+        "display_name": "jetmax",
+        "gxt_label": "",
+        "category": "boats_watercraft",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x0301338A"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "kayak",
+        "mm3_lo64": "0x590417B30B283C70",
+        "joaat32": "0xE593F7E3",
+        "display_name": "Crest Kayak",
+        "gxt_label": "PROG_VEHICLES_KAYAK",
+        "category": "boats_watercraft",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x024E2B99"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "lurepredator",
+        "mm3_lo64": "0x4788466D317AC90C",
+        "joaat32": "0x8332A49A",
+        "display_name": "L35P",
+        "gxt_label": "VEHICLESPEC_LUREPREDATOR_BASE_SPEC_ITEM",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "marquis",
+        "mm3_lo64": "0xBACEFD457E065833",
+        "joaat32": "0xC1CE1183",
+        "display_name": "Calder Marquis",
+        "gxt_label": "PROG_VEHICLES_MARQUIS",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "nepa",
+        "mm3_lo64": "0x32C29D59D28ACF7A",
+        "joaat32": "0x8C308D16",
+        "display_name": "Dingus Nepa",
+        "gxt_label": "PROG_VEHICLES_NEPA",
+        "category": "boats_watercraft",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00813EA7"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "pontoon",
+        "mm3_lo64": "0x786497C08FD081F8",
+        "joaat32": "0x220B7718",
+        "display_name": "Hulls Pontoon",
+        "gxt_label": "PROG_VEHICLES_PONTOON",
+        "category": "boats_watercraft",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00251F61",
+              "0x00844C6B"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "rhode",
+        "mm3_lo64": "0x9B5FFA9D722EF2D7",
+        "joaat32": "0xF219AF13",
+        "display_name": "Rugger Rhode",
+        "gxt_label": "PROG_VEHICLES_RHODE",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "seacab",
+        "mm3_lo64": "0x00408EADCA42BEF4",
+        "joaat32": "0x9A0DC77F",
+        "display_name": "Hulls Seacab",
+        "gxt_label": "PROG_VEHICLES_SEACAB",
+        "category": "boats_watercraft",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x040F2C8E",
+              "0x040F2CE1"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "seaenchantress",
+        "mm3_lo64": "0x1D607A69053F1E1D",
+        "joaat32": "0x65EC9656",
+        "display_name": "Sea Enchantress",
+        "gxt_label": "VEHICLESPEC_SEAENCHANTRESS_BASE_SPEC_ITEM",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "seashark",
+        "mm3_lo64": "0x22E9AE3CD4DC5EFF",
+        "joaat32": "0xC2974024",
+        "display_name": "Hydroblast",
+        "gxt_label": "VEHICLESPEC_SEASHARK_BASE_SPEC_ITEM",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "sedna",
+        "mm3_lo64": "0x5C11A6E01395A464",
+        "joaat32": "0xE36B87A2",
+        "display_name": "Seashark Sedna",
+        "gxt_label": "PROG_VEHICLES_SEDNA",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "shasa",
+        "mm3_lo64": "0x59428F74A4FF74E6",
+        "joaat32": "0x5F677EC0",
+        "display_name": "Calder Shasa",
+        "gxt_label": "PROG_VEHICLES_SHASA",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "skivvy",
+        "mm3_lo64": "0xAF87F68524660D3C",
+        "joaat32": "0x928C8BBC",
+        "display_name": "Lure Predator L20S",
+        "gxt_label": "PROG_VEHICLES_SKIVVY",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "speeder700gt",
+        "mm3_lo64": "0xEED924E131E0F119",
+        "joaat32": "0x7C0D5FBD",
+        "display_name": "Speeder 700 GT",
+        "gxt_label": "PROG_VEHICLES_SPEEDER700GT",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "squalo",
+        "mm3_lo64": "0x1894B0C683E7E218",
+        "joaat32": "0x17DF5EC2",
+        "display_name": "Shitzu Squalo",
+        "gxt_label": "PROG_VEHICLES_SQUALO",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "torlan",
+        "mm3_lo64": "0x132AA45AE110FEDB",
+        "joaat32": "0xAA8E730D",
+        "display_name": "Calder Torlan",
+        "gxt_label": "PROG_VEHICLES_TORLAN",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "voyager",
+        "mm3_lo64": "0x2D3AD15FD56BCBC0",
+        "joaat32": "0x443AEFB6",
+        "display_name": "Voyager",
+        "gxt_label": "VEHICLESPEC_VOYAGER_BASE_SPEC_ITEM",
+        "category": "boats_watercraft",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "yakuruna",
+        "mm3_lo64": "0x13BE53D008CE965F",
+        "joaat32": "0xC50E1FDC",
+        "display_name": "Calder Yakuruna",
+        "gxt_label": "PROG_VEHICLES_YAKURUNA",
+        "category": "boats_watercraft",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00844C50"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "benson",
+        "mm3_lo64": "0xB1AABBE379E6C06B",
+        "joaat32": "0x7A61B330",
+        "display_name": "'97 Interstate Benson",
+        "gxt_label": "PROG_VEHICLES_BENSON",
+        "category": "commercial",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "biff",
+        "mm3_lo64": "0xDDEF8843112B2F92",
+        "joaat32": "0x32B91AE8",
+        "display_name": "Cartright Biff",
+        "gxt_label": "PROG_VEHICLES_BIFF",
+        "category": "commercial",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "hauler",
+        "mm3_lo64": "0xA2D98D0BFF75BABB",
+        "joaat32": "0x5A82F9AE",
+        "display_name": "Cartright Hauler",
+        "gxt_label": "PROG_VEHICLES_HAULER",
+        "category": "commercial",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x004549B0",
+              "0x03101893"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "mb210",
+        "mm3_lo64": "0x449A8943A9DA8B26",
+        "joaat32": "0x9C46D824",
+        "display_name": "JoBuilt MB2-10",
+        "gxt_label": "PROG_VEHICLES_MB210",
+        "category": "commercial",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "mb210",
+                "rva": "0x06789697"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "mule",
+        "mm3_lo64": "0x2E5F37F8732E594F",
+        "joaat32": "0x35ED670B",
+        "display_name": "Maibatsu Mule",
+        "gxt_label": "PROG_VEHICLES_MULE",
+        "category": "commercial",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "packer",
+        "mm3_lo64": "0xD9DFB2A33DCC6CD0",
+        "joaat32": "0x21EEE87D",
+        "display_name": "MTL Packer",
+        "gxt_label": "PROG_VEHICLES_PACKER",
+        "category": "commercial",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x004549BF"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "phantom3",
+        "mm3_lo64": "0xEFA16C1FC306C197",
+        "joaat32": "0x0A90ED5C",
+        "display_name": "'81 JoBuilt Phantom Custom",
+        "gxt_label": "PROG_VEHICLES_PHANTOM3",
+        "category": "commercial",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x004549CE"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "stockade",
+        "mm3_lo64": "0xBD6121AD56729DC4",
+        "joaat32": "0x6827CF72",
+        "display_name": "'99 Interstate Stockade",
+        "gxt_label": "PROG_VEHICLES_STOCKADE",
+        "category": "commercial",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x03A50A9A",
+              "0x0433ECCF"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "aphid",
+        "mm3_lo64": "0x64C00B97DCD65192",
+        "joaat32": "0xAFCA1A4F",
+        "display_name": "Bravado Aphid",
+        "gxt_label": "PROG_VEHICLES_APHID",
+        "category": "compacts",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "greta",
+        "mm3_lo64": "0x1A57DBC37E9F7092",
+        "joaat32": "0xEDB3AEBD",
+        "display_name": "BF Greta",
+        "gxt_label": "PROG_VEHICLES_GRETA",
+        "category": "compacts",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "iota",
+        "mm3_lo64": "0x585D8E38D55ED8B4",
+        "joaat32": "0x2954A08A",
+        "display_name": "Maibatsu Iota",
+        "gxt_label": "PROG_VEHICLES_IOTA",
+        "category": "compacts",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "lowline",
+        "mm3_lo64": "0xE72C86983FEF4C16",
+        "joaat32": "0x57A536C6",
+        "display_name": "Vapid Lowline",
+        "gxt_label": "PROG_VEHICLES_LOWLINE",
+        "category": "compacts",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "tao",
+        "mm3_lo64": "0xFA7E8F53297907DC",
+        "joaat32": "0xBDFEA41A",
+        "display_name": "Nagasaki Tao",
+        "gxt_label": "PROG_VEHICLES_TAO",
+        "category": "compacts",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "vivanite",
+        "mm3_lo64": "0xBCAF15C845737BDD",
+        "joaat32": "0xAE2CC02A",
+        "display_name": "Karin Vivanite",
+        "gxt_label": "PROG_VEHICLES_VIVANITE",
+        "category": "compacts",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "pmp700",
+        "mm3_lo64": "0x3907B800D6180FB1",
+        "joaat32": "0x20FE4623",
+        "display_name": "Schyster PMP 700",
+        "gxt_label": "PROG_VEHICLES_PMP700",
+        "category": "coupes",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "shifter",
+        "mm3_lo64": "0x72B512241F9BB986",
+        "joaat32": "0xAE679517",
+        "display_name": "Vapid Shifter",
+        "gxt_label": "PROG_VEHICLES_SHIFTER",
+        "category": "coupes",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "windsor2",
+        "mm3_lo64": "0xE35F4C932B2E9C3F",
+        "joaat32": "0x8CF5CAE1",
+        "display_name": "Buckingham Windsor Drop",
+        "gxt_label": "PROG_VEHICLES_WINDSOR2",
+        "category": "coupes",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "zion2",
+        "mm3_lo64": "0x460AE9E4BC7992D1",
+        "joaat32": "0xB8E2AE18",
+        "display_name": "\u00dcbermacht APOC",
+        "gxt_label": "PROG_VEHICLES_ZION2",
+        "category": "coupes",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "ambulance",
+        "mm3_lo64": "0x3B0670BEA7102573",
+        "joaat32": "0x45D56ADA",
+        "display_name": "Declasse Ambulance",
+        "gxt_label": "PROG_VEHICLES_AMBULANCE",
+        "category": "emergency",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x03A50A90",
+              "0x0433ECC2"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "ambulance2",
+        "mm3_lo64": "0x4987C27AFC041E6D",
+        "joaat32": "0xD09E6BCD",
+        "display_name": "Interstate Ambulance",
+        "gxt_label": "PROG_VEHICLES_AMBULANCE2",
+        "category": "emergency",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "coastguard",
+        "mm3_lo64": "0x12AD0BECCB5DE87C",
+        "joaat32": "0xF0E46AEE",
+        "display_name": "Dingus Garda",
+        "gxt_label": "PROG_VEHICLES_COASTGUARD",
+        "category": "emergency",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x02F43A84"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "firetruk2",
+        "mm3_lo64": "0x9F174535F0776A5B",
+        "joaat32": "0x65BCA221",
+        "display_name": "MTL Pumper",
+        "gxt_label": "PROG_VEHICLES_FIRETRUK2",
+        "category": "emergency",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "polmav",
+        "mm3_lo64": "0x58FC7079F9A30ABA",
+        "joaat32": "0x1517D4D9",
+        "display_name": "Buckingham Police Maverick",
+        "gxt_label": "PROG_VEHICLES_POLMAV",
+        "category": "emergency",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "riot",
+        "mm3_lo64": "0x0BB9FDEFC4BDE3DB",
+        "joaat32": "0xB822A1AA",
+        "display_name": "Brute Police Riot",
+        "gxt_label": "PROG_VEHICLES_RIOT",
+        "category": "emergency",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "annihilator",
+        "mm3_lo64": "0x1D2791CEE56C976B",
+        "joaat32": "0x31F0B376",
+        "display_name": "annihilator",
+        "gxt_label": "",
+        "category": "helicopters",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x03011D0A",
+              "0x030133E4"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "buzzard",
+        "mm3_lo64": "0x964E35F77D2E6F77",
+        "joaat32": "0x2F03547B",
+        "display_name": "Bottcher Buzzard",
+        "gxt_label": "PROG_VEHICLES_BUZZARD",
+        "category": "helicopters",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x0144DBE4"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "cargobob",
+        "mm3_lo64": "0x27169B29EB40B641",
+        "joaat32": "0xFCFCB68B",
+        "display_name": "Hauners Cargobob",
+        "gxt_label": "PROG_VEHICLES_CARGOBOB",
+        "category": "helicopters",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "maverick",
+        "mm3_lo64": "0x7261F9EAA39B720E",
+        "joaat32": "0x9D0450CA",
+        "display_name": "Buckingham Maverick",
+        "gxt_label": "PROG_VEHICLES_MAVERICK",
+        "category": "helicopters",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "seasparrow",
+        "mm3_lo64": "0xA71A14DE62ABC578",
+        "joaat32": "0xD4AE63D9",
+        "display_name": "Nagasaki Sea Sparrow",
+        "gxt_label": "PROG_VEHICLES_SEASPARROW",
+        "category": "helicopters",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "supervolito",
+        "mm3_lo64": "0x1B71D2901009EB57",
+        "joaat32": "0x2A54C47D",
+        "display_name": "SuperVolito",
+        "gxt_label": "VEHICLESPEC_SUPERVOLITO_BASE_SPEC_ITEM",
+        "category": "helicopters",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "swift",
+        "mm3_lo64": "0x82DB2B6C2C21A79A",
+        "joaat32": "0xEBC24DF2",
+        "display_name": "Buckingham Swift",
+        "gxt_label": "PROG_VEHICLES_SWIFT",
+        "category": "helicopters",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "volatus",
+        "mm3_lo64": "0xD1AC77F0E14DBC67",
+        "joaat32": "0x920016F1",
+        "display_name": "Buckingham Volatus",
+        "gxt_label": "PROG_VEHICLES_VOLATUS",
+        "category": "helicopters",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "bulldozer",
+        "mm3_lo64": "0xDB4399E43A1C19DE",
+        "joaat32": "0x7074F39D",
+        "display_name": "HVY Bulldozer",
+        "gxt_label": "PROG_VEHICLES_BULLDOZER",
+        "category": "industrial",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "BULLDOZER",
+                "rva": "0x06786E31"
+              }
+            ]
+          },
+          {
+            "kind": "ascii_batchlod_string",
+            "matches": [
+              {
+                "text": "bulldozer_batchlod",
+                "rva": "0x06783EA6"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "crane",
+        "mm3_lo64": "0xF93024C990FA5BEE",
+        "joaat32": "0x5E2E6CB6",
+        "display_name": "MTL CR5013",
+        "gxt_label": "PROG_VEHICLES_CRANE",
+        "category": "industrial",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x024E2B79",
+              "0x02E28AC0",
+              "0x03896615"
+            ]
+          },
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "crane",
+                "rva": "0x067828B9"
+              }
+            ]
+          },
+          {
+            "kind": "ascii_batchlod_string",
+            "matches": [
+              {
+                "text": "crane_batchlod",
+                "rva": "0x06783ED7"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "digger",
+        "mm3_lo64": "0xC5D7B9CD1CA9D5DE",
+        "joaat32": "0x0BEE388D",
+        "display_name": "B3000 Excavator",
+        "gxt_label": "VEHICLESPEC_DIGGER_BASE_SPEC_ITEM",
+        "category": "industrial",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "digger",
+                "rva": "0x0677E024"
+              }
+            ]
+          },
+          {
+            "kind": "ascii_batchlod_string",
+            "matches": [
+              {
+                "text": "digger_batchlod",
+                "rva": "0x06783EB9"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "dump",
+        "mm3_lo64": "0x14A504B2366C4081",
+        "joaat32": "0x810369E2",
+        "display_name": "Dump",
+        "gxt_label": "PROG_VEHICLES_DUMP",
+        "category": "industrial",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "dump",
+                "rva": "0x0677E4B4"
+              }
+            ]
+          },
+          {
+            "kind": "ascii_batchlod_string",
+            "matches": [
+              {
+                "text": "dump_batchlod",
+                "rva": "0x06783EC9"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "forklift",
+        "mm3_lo64": "0x1E24E10BAA8F013A",
+        "joaat32": "0x58E49664",
+        "display_name": "Lifta",
+        "gxt_label": "PROG_VEHICLES_FORKLIFT",
+        "category": "industrial",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x000834C0"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "rubble",
+        "mm3_lo64": "0xA8E5B3B75595F855",
+        "joaat32": "0x9A5B1DCC",
+        "display_name": "JoBuilt Rubble",
+        "gxt_label": "PROG_VEHICLES_RUBBLE",
+        "category": "industrial",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "telehandler",
+        "mm3_lo64": "0xE335F1738A073FEB",
+        "joaat32": "0x5DBBF4BA",
+        "display_name": "TH42 Telehandler",
+        "gxt_label": "PROG_VEHICLES_TELEHANDLER",
+        "category": "industrial",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x0165EA69",
+              "0x02500435"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "tiptruck",
+        "mm3_lo64": "0x81641535832FBD74",
+        "joaat32": "0x02E19879",
+        "display_name": "Declasse D7700",
+        "gxt_label": "PROG_VEHICLES_TIPTRUCK",
+        "category": "industrial",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "apc",
+        "mm3_lo64": "0x3E44C05A19E2EBBD",
+        "joaat32": "0x2189D250",
+        "display_name": "Hauners APC",
+        "gxt_label": "PROG_VEHICLES_APC",
+        "category": "military",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x008EEF50"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "brigade",
+        "mm3_lo64": "0x813B4B530E463889",
+        "joaat32": "0x5A9EC131",
+        "display_name": "Hauners Brigade",
+        "gxt_label": "PROG_VEHICLES_BRIGADE",
+        "category": "military",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x0521DD60"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "lazer",
+        "mm3_lo64": "0x6C0088BE0B1440A1",
+        "joaat32": "0xB39B0AE6",
+        "display_name": "Hauners P-996 LAZER",
+        "gxt_label": "PROG_VEHICLES_LAZER",
+        "category": "military",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00E8C712",
+              "0x049BF4DD"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "rhino",
+        "mm3_lo64": "0x833F7939ECB6A4E3",
+        "joaat32": "0x2EA68690",
+        "display_name": "Hauners Rhino Tank",
+        "gxt_label": "PROG_VEHICLES_RHINO",
+        "category": "military",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x0332CA80",
+              "0x049BF4D3"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "ridgway",
+        "mm3_lo64": "0x4F0A932DE35A0E73",
+        "joaat32": "0x45990315",
+        "display_name": "Hauners Ridgway",
+        "gxt_label": "PROG_VEHICLES_RIDGWAY",
+        "category": "military",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "valkyrie",
+        "mm3_lo64": "0x8BE72B3190F3264E",
+        "joaat32": "0xA09E15FD",
+        "display_name": "Buckingham Valkyrie",
+        "gxt_label": "PROG_VEHICLES_VALKYRIE",
+        "category": "military",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "alvinov1",
+        "mm3_lo64": "0x303FCE14BF767611",
+        "joaat32": "0x2D6D913B",
+        "display_name": "Principe Alvino V1",
+        "gxt_label": "PROG_VEHICLES_ALVINOV1",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "avarus",
+        "mm3_lo64": "0x94A0AD092C470C9D",
+        "joaat32": "0x81E38F7F",
+        "display_name": "LCC Avarus",
+        "gxt_label": "PROG_VEHICLES_AVARUS",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "blade500",
+        "mm3_lo64": "0x0AF5430C4343839E",
+        "joaat32": "0x3C7261B2",
+        "display_name": "Blade 500",
+        "gxt_label": "PROG_VEHICLES_BLADE500",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "carbonrs",
+        "mm3_lo64": "0x736D06980A834213",
+        "joaat32": "0x00ABB0C0",
+        "display_name": "Nagasaki Carbon RS",
+        "gxt_label": "PROG_VEHICLES_CARBONRS",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "cliffhanger",
+        "mm3_lo64": "0x0664E3ECEF2012C2",
+        "joaat32": "0x17420102",
+        "display_name": "'72 Western Cliffhanger",
+        "gxt_label": "PROG_VEHICLES_CLIFFHANGER",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "double",
+        "mm3_lo64": "0xBBE573F0B7DA49A8",
+        "joaat32": "0x9C669788",
+        "display_name": "Dinka Double-T",
+        "gxt_label": "PROG_VEHICLES_DOUBLE",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "enduro",
+        "mm3_lo64": "0xC63881012176A9D4",
+        "joaat32": "0x6882FA73",
+        "display_name": "'72 Dinka Enduro",
+        "gxt_label": "PROG_VEHICLES_ENDURO",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "esskey",
+        "mm3_lo64": "0x87B6C9B709DD0B2F",
+        "joaat32": "0x794CB30C",
+        "display_name": "Principe Esskey",
+        "gxt_label": "PROG_VEHICLES_ESSKEY",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "fcr",
+        "mm3_lo64": "0xC7F646CD87F9A2F4",
+        "joaat32": "0x25676EAF",
+        "display_name": "\u00dcbermacht FCR 1000",
+        "gxt_label": "PROG_VEHICLES_FCR",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "lectro",
+        "mm3_lo64": "0x3E6C5CF47EB6609D",
+        "joaat32": "0x26321E67",
+        "display_name": "Principe Lectro",
+        "gxt_label": "PROG_VEHICLES_LECTRO",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "manchez",
+        "mm3_lo64": "0x502184DCCEADEC47",
+        "joaat32": "0xA5325278",
+        "display_name": "Maibatsu Manchez",
+        "gxt_label": "PROG_VEHICLES_MANCHEZ",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "nightblade2",
+        "mm3_lo64": "0xA31EFFE428B7274C",
+        "joaat32": "0x4B70D427",
+        "display_name": "Western Nightblade",
+        "gxt_label": "PROG_VEHICLES_NIGHTBLADE2",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "nimbe",
+        "mm3_lo64": "0xA4E829B7E368EF47",
+        "joaat32": "0xA91F52D1",
+        "display_name": "Nagasaki Nimbe",
+        "gxt_label": "PROG_VEHICLES_NIMBE",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "pulsebike",
+        "mm3_lo64": "0x036FE6FD0A3959A0",
+        "joaat32": "0x0535315E",
+        "display_name": "Pulsebike",
+        "gxt_label": "VEHICLESPEC_PULSEBIKE_BASE_SPEC_ITEM",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "sanchez",
+        "mm3_lo64": "0x10D323D555AC74DB",
+        "joaat32": "0x2EF89E46",
+        "display_name": "Maibatsu Sanchez",
+        "gxt_label": "PROG_VEHICLES_SANCHEZ",
+        "category": "motorcycles",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x03013474"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "sfb1000",
+        "mm3_lo64": "0x074C429DDE950BC5",
+        "joaat32": "0x4E4EFE36",
+        "display_name": "Nagasaki SFB 1000",
+        "gxt_label": "PROG_VEHICLES_SFB1000",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "sovereign107",
+        "mm3_lo64": "0x9E726DFFC8D22DEC",
+        "joaat32": "0x0AAA8B43",
+        "display_name": "Western Sovereign 107",
+        "gxt_label": "PROG_VEHICLES_SOVEREIGN107",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "zombieb",
+        "mm3_lo64": "0xABC6A0AF403D7B74",
+        "joaat32": "0xDE05FB87",
+        "display_name": "Western Zombie Bobber",
+        "gxt_label": "PROG_VEHICLES_ZOMBIEB",
+        "category": "motorcycles",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "bogan",
+        "mm3_lo64": "0xF2AE22B4FF884488",
+        "joaat32": "0xFF2CD77B",
+        "display_name": "Bravado Bogan",
+        "gxt_label": "PROG_VEHICLES_BOGAN",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "buccaneer",
+        "mm3_lo64": "0x5E9E7A5F19DC7A1A",
+        "joaat32": "0xD756460C",
+        "display_name": "'65 Albany Buccaneer",
+        "gxt_label": "PROG_VEHICLES_BUCCANEER",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "buffalo",
+        "mm3_lo64": "0x4A107770FE63D53A",
+        "joaat32": "0xEDD516C6",
+        "display_name": "'07 Bravado Buffalo",
+        "gxt_label": "PROG_VEHICLES_BUFFALO",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "buffalo6",
+        "mm3_lo64": "0x006FB8715D528CAE",
+        "joaat32": "0x36F2D2CF",
+        "display_name": "'19 Bravado Buffalo",
+        "gxt_label": "PROG_VEHICLES_BUFFALO6",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "chino",
+        "mm3_lo64": "0x6B51DDE796318472",
+        "joaat32": "0x14D69010",
+        "display_name": "'65 Dundreary Chino",
+        "gxt_label": "PROG_VEHICLES_CHINO",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "devanity",
+        "mm3_lo64": "0xE0E74980BEB45423",
+        "joaat32": "0xFA9D4065",
+        "display_name": "'59 Albany Devanity",
+        "gxt_label": "PROG_VEHICLES_DEVANITY",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "deviant",
+        "mm3_lo64": "0xA6476A758597B199",
+        "joaat32": "0x4C3FFF49",
+        "display_name": "'72 Schyster Deviant",
+        "gxt_label": "PROG_VEHICLES_DEVIANT",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "dominator",
+        "mm3_lo64": "0x01A1AE9AB2380F78",
+        "joaat32": "0x04CE68AC",
+        "display_name": "Vapid Dominator",
+        "gxt_label": "PROG_VEHICLES_DOMINATOR",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "dominator7",
+        "mm3_lo64": "0xC9B18CF6B7CCF553",
+        "joaat32": "0x196F9418",
+        "display_name": "Vapid Dominator ASP",
+        "gxt_label": "PROG_VEHICLES_DOMINATOR7",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "dominator9",
+        "mm3_lo64": "0x72D7BF7ED381CA0C",
+        "joaat32": "0xE5B3ACA1",
+        "display_name": "Vapid Dominator GT",
+        "gxt_label": "PROG_VEHICLES_DOMINATOR9",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "dominatorclassic",
+        "mm3_lo64": "0x5C47104599AA0B25",
+        "joaat32": "0xE2234987",
+        "display_name": "'65 Vapid Dominator",
+        "gxt_label": "PROG_VEHICLES_DOMINATORCLASSIC",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "gauntlet4",
+        "mm3_lo64": "0x1E4C5B339626C217",
+        "joaat32": "0x734C5E50",
+        "display_name": "Bravado Gauntlet Hellfire",
+        "gxt_label": "PROG_VEHICLES_GAUNTLET4",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "gauntlet5",
+        "mm3_lo64": "0x89A0FB6C8537830E",
+        "joaat32": "0x817AFAAD",
+        "display_name": "'69 Bravado Gauntlet Custom",
+        "gxt_label": "PROG_VEHICLES_GAUNTLET5",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "hermes",
+        "mm3_lo64": "0xD15B07BA93B816BD",
+        "joaat32": "0x00E83C17",
+        "display_name": "'50 Albany Hermes",
+        "gxt_label": "PROG_VEHICLES_HERMES",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "hustler",
+        "mm3_lo64": "0x2F81C06CC0A606B0",
+        "joaat32": "0x23CA25F2",
+        "display_name": "'32 Vapid Hustler",
+        "gxt_label": "PROG_VEHICLES_HUSTLER",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "impaler5",
+        "mm3_lo64": "0xA8F68CE7E46E0D83",
+        "joaat32": "0xE3788BB1",
+        "display_name": "'95 Declasse Impaler SZ",
+        "gxt_label": "PROG_VEHICLES_IMPALER5",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "impaler6",
+        "mm3_lo64": "0x263BED25BE0A4AFA",
+        "joaat32": "0xF55D2F7A",
+        "display_name": "'80 Declasse Impaler",
+        "gxt_label": "PROG_VEHICLES_IMPALER6",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "manana",
+        "mm3_lo64": "0x3FF96578A9E94CCE",
+        "joaat32": "0x81634188",
+        "display_name": "'77 Albany Manana",
+        "gxt_label": "PROG_VEHICLES_MANANA",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "phoenix",
+        "mm3_lo64": "0x7D409A35DAD5745B",
+        "joaat32": "0x831A21D5",
+        "display_name": "'77 Imponte Phoenix",
+        "gxt_label": "PROG_VEHICLES_PHOENIX",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "picador",
+        "mm3_lo64": "0x0BF60E4074345147",
+        "joaat32": "0x59E0FBF3",
+        "display_name": "'72 Declasse Picador",
+        "gxt_label": "PROG_VEHICLES_PICADOR",
+        "category": "muscle",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "picador",
+                "rva": "0x0677D6ED"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "ruiner",
+        "mm3_lo64": "0xFD7543F31248CA3A",
+        "joaat32": "0xF26CEFF9",
+        "display_name": "'82 Imponte Ruiner",
+        "gxt_label": "PROG_VEHICLES_RUINER",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "slamvan",
+        "mm3_lo64": "0xC5101D817A676095",
+        "joaat32": "0x2B7F9DE3",
+        "display_name": "'56 Vapid Slamvan",
+        "gxt_label": "PROG_VEHICLES_SLAMVAN",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "stallion",
+        "mm3_lo64": "0x48AE8B3AD2BCF538",
+        "joaat32": "0xA6A7128A",
+        "display_name": "'68 Classique Stallion",
+        "gxt_label": "PROG_VEHICLES_STALLION",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "stanier55",
+        "mm3_lo64": "0xE5735C4129014981",
+        "joaat32": "0x2BD3B846",
+        "display_name": "'55 Vapid Stanier",
+        "gxt_label": "PROG_VEHICLES_STANIER55",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "tulip",
+        "mm3_lo64": "0x3D45E1E69EC09232",
+        "joaat32": "0x56D42971",
+        "display_name": "'72 Declasse Tulip",
+        "gxt_label": "PROG_VEHICLES_TULIP",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "tulip2",
+        "mm3_lo64": "0x606B327520962239",
+        "joaat32": "0x1004EDA4",
+        "display_name": "'78 Declasse Tulip M-100",
+        "gxt_label": "PROG_VEHICLES_TULIP2",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "vamos",
+        "mm3_lo64": "0x4D2A4F546914F0A4",
+        "joaat32": "0xFD128DFD",
+        "display_name": "'74 Declasse Vamos",
+        "gxt_label": "PROG_VEHICLES_VAMOS",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "vigero3",
+        "mm3_lo64": "0x30034415462A23E1",
+        "joaat32": "0x1635C007",
+        "display_name": "Declasse Vigero ZX Convertible",
+        "gxt_label": "PROG_VEHICLES_VIGERO3",
+        "category": "muscle",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "bandito",
+        "mm3_lo64": "0xAE4C6DB4025AB2FE",
+        "joaat32": "0x0B6CD7A4",
+        "display_name": "'77 BF Bandito",
+        "gxt_label": "PROG_VEHICLES_BANDITO",
+        "category": "off_road",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "bfinjection4",
+        "mm3_lo64": "0xE1548070616D0EAA",
+        "joaat32": "0x44546439",
+        "display_name": "'73 Injection",
+        "gxt_label": "VEHICLESPEC_BFINJECTION4_BASE_SPEC_ITEM",
+        "category": "off_road",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "blast",
+        "mm3_lo64": "0xFDA9BEA1D416F987",
+        "joaat32": "0x194C4397",
+        "display_name": "Mer-Can Blast",
+        "gxt_label": "PROG_VEHICLES_BLAST",
+        "category": "off_road",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x04A9F901"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "blazer4",
+        "mm3_lo64": "0xF72D33977C9E3BBB",
+        "joaat32": "0xE5BA6858",
+        "display_name": "Nagasaki Street Blazer",
+        "gxt_label": "PROG_VEHICLES_BLAZER4",
+        "category": "off_road",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "crawler",
+        "mm3_lo64": "0xAEBBE86DFF3FAC68",
+        "joaat32": "0xCF37BCC3",
+        "display_name": "'82 Canis Crawler",
+        "gxt_label": "PROG_VEHICLES_CRAWLER",
+        "category": "off_road",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "dominatorbuggy",
+        "mm3_lo64": "0x10B562DEC1E138AA",
+        "joaat32": "0xFE6D9E0B",
+        "display_name": "'67 Dominator Buggy",
+        "gxt_label": "VEHICLESPEC_DOMINATORBUGGY_BASE_SPEC_ITEM",
+        "category": "off_road",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "dzy200",
+        "mm3_lo64": "0xA63BAA8E11CBBCFF",
+        "joaat32": "0xC9C60901",
+        "display_name": "DZY 200",
+        "gxt_label": "DZY200",
+        "category": "off_road",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "dzy80",
+        "mm3_lo64": "0x82626DC593D0A997",
+        "joaat32": "0x635D0E90",
+        "display_name": "DZY 80",
+        "gxt_label": "DZY80",
+        "category": "off_road",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x024E2BD0"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "hellion",
+        "mm3_lo64": "0xFDF0D712CD97F52C",
+        "joaat32": "0xEA6A047F",
+        "display_name": "'95 Annis Hellion",
+        "gxt_label": "PROG_VEHICLES_HELLION",
+        "category": "off_road",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "kamacho",
+        "mm3_lo64": "0x42DC813EB4C33611",
+        "joaat32": "0xF8C2E0E7",
+        "display_name": "Canis Kamacho",
+        "gxt_label": "PROG_VEHICLES_KAMACHO",
+        "category": "off_road",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "kamacho",
+                "rva": "0x0677EA43"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "marshall",
+        "mm3_lo64": "0x218ED6596DF2B209",
+        "joaat32": "0x49863E9C",
+        "display_name": "Vapid Marshall",
+        "gxt_label": "PROG_VEHICLES_MARSHALL",
+        "category": "off_road",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "outlaw",
+        "mm3_lo64": "0x047F7E807B407545",
+        "joaat32": "0x185E2FF3",
+        "display_name": "Mer-Can Outlaw",
+        "gxt_label": "PROG_VEHICLES_OUTLAW",
+        "category": "off_road",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "rancher",
+        "mm3_lo64": "0xFDC2384703533C75",
+        "joaat32": "0x52DB01E0",
+        "display_name": "'86 Declasse Rancher",
+        "gxt_label": "PROG_VEHICLES_RANCHER",
+        "category": "off_road",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "rancher",
+                "rva": "0x0677E010"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "rebel",
+        "mm3_lo64": "0xE6D023B848F1A02C",
+        "joaat32": "0xB802DD46",
+        "display_name": "'84 Karin Rebel",
+        "gxt_label": "PROG_VEHICLES_REBEL",
+        "category": "off_road",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "rebel",
+                "rva": "0x067801C0"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "riata",
+        "mm3_lo64": "0x1798B68C10F9C5D6",
+        "joaat32": "0xA4A4E453",
+        "display_name": "Vapid Riata",
+        "gxt_label": "PROG_VEHICLES_RIATA",
+        "category": "off_road",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "riata",
+                "rva": "0x06785CA6"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "riataclassic",
+        "mm3_lo64": "0xFD9FB6022CD2E727",
+        "joaat32": "0x457926D1",
+        "display_name": "'70 Vapid Riata",
+        "gxt_label": "PROG_VEHICLES_RIATACLASSIC",
+        "category": "off_road",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "swamp",
+        "mm3_lo64": "0x1064EA864C37F874",
+        "joaat32": "0x12516AEC",
+        "display_name": "Bravado Swamp Blaster",
+        "gxt_label": "PROG_VEHICLES_SWAMP",
+        "category": "off_road",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x038573E3"
+            ]
+          },
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "Swamp",
+                "rva": "0x0677E4F7"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "verus",
+        "mm3_lo64": "0x4B82320CC5293143",
+        "joaat32": "0x11CBC051",
+        "display_name": "Dinka Verus",
+        "gxt_label": "PROG_VEHICLES_VERUS",
+        "category": "off_road",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "wastelander",
+        "mm3_lo64": "0x37BBC46694970469",
+        "joaat32": "0x8E08EC82",
+        "display_name": "HVY Wastelander",
+        "gxt_label": "PROG_VEHICLES_WASTELANDER",
+        "category": "off_road",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "bison",
+        "mm3_lo64": "0x81BDC927EE9C8D03",
+        "joaat32": "0xFEFD644F",
+        "display_name": "Bravado Bison",
+        "gxt_label": "PROG_VEHICLES_BISON",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "bison",
+                "rva": "0x0677ED5E"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "bison1800",
+        "mm3_lo64": "0x090032E09079F6FE",
+        "joaat32": "0x17B17BF8",
+        "display_name": "Bravado Bison 1800",
+        "gxt_label": "PROG_VEHICLES_BISON1800",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "bison1800",
+                "rva": "0x067896B5"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "bison3800",
+        "mm3_lo64": "0x8F3AF4A6D6096AE5",
+        "joaat32": "0x50A8BEE2",
+        "display_name": "Bravado Bison 3800",
+        "gxt_label": "PROG_VEHICLES_BISON3800",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "bison3800",
+                "rva": "0x067896AB"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "bison4",
+        "mm3_lo64": "0x6034E585C058FD02",
+        "joaat32": "0xA5BE6C3C",
+        "display_name": "'95 Bravado Bison",
+        "gxt_label": "PROG_VEHICLES_BISON4",
+        "category": "pickups_trucks",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "bison900",
+        "mm3_lo64": "0x9F29DF31FB88898F",
+        "joaat32": "0xAB092C04",
+        "display_name": "'95 Bravado Bison 900",
+        "gxt_label": "PROG_VEHICLES_BISON900",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "bison900",
+                "rva": "0x067896A2"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "bobcatxl",
+        "mm3_lo64": "0x5003005B5D442414",
+        "joaat32": "0x3FC5D440",
+        "display_name": "'84 Declasse Bobcat XL",
+        "gxt_label": "PROG_VEHICLES_BOBCATXL",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "bobcatxl",
+                "rva": "0x0677FC82"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "caracara4x4",
+        "mm3_lo64": "0x72FF33CB56CBAFCB",
+        "joaat32": "0xF3A5F200",
+        "display_name": "Vapid Caracara 4x4",
+        "gxt_label": "PROG_VEHICLES_CARACARA4X4",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "caracara4x4",
+                "rva": "0x06788FB6"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "contender",
+        "mm3_lo64": "0xDEAC79748CD8CB2C",
+        "joaat32": "0x28B67ACA",
+        "display_name": "Karin Contender",
+        "gxt_label": "PROG_VEHICLES_CONTENDER",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "contender",
+                "rva": "0x0677E152"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "declasse500",
+        "mm3_lo64": "0xB9B9435DF4F32CE5",
+        "joaat32": "0x0443B4F4",
+        "display_name": "'55 Declasse Bobcat 500",
+        "gxt_label": "PROG_VEHICLES_DECLASSE500",
+        "category": "pickups_trucks",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "ganado",
+        "mm3_lo64": "0x65A46D35B8A9CFAD",
+        "joaat32": "0xCB84DF29",
+        "display_name": "'70 Vapid Ganado",
+        "gxt_label": "PROG_VEHICLES_GANADO",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "ganado",
+                "rva": "0x0677EB4A"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "guardiantx2",
+        "mm3_lo64": "0xA3BA78A119B73731",
+        "joaat32": "0x70CB15B3",
+        "display_name": "Vapid Guardian TX2",
+        "gxt_label": "PROG_VEHICLES_GUARDIANTX2",
+        "category": "pickups_trucks",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "montagnepu",
+        "mm3_lo64": "0xF8725D4D916C3935",
+        "joaat32": "0x4E393796",
+        "display_name": "Vapid Montagne Pickup",
+        "gxt_label": "PROG_VEHICLES_MONTAGNEPU",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "montagnepu",
+                "rva": "0x06779687"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "reclaimer",
+        "mm3_lo64": "0x2C53994D504CB073",
+        "joaat32": "0x39DD8BB8",
+        "display_name": "Vapid Reclaimer",
+        "gxt_label": "PROG_VEHICLES_RECLAIMER",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "reclaimer",
+                "rva": "0x0677DE8B"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "reclaimerclassic",
+        "mm3_lo64": "0x272CFEA2B47C0A26",
+        "joaat32": "0xB9AB1496",
+        "display_name": "'70 Vapid Reclaimer",
+        "gxt_label": "PROG_VEHICLES_RECLAIMERCLASSIC",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "reclaimerclassic",
+                "rva": "0x067858DF"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "sandking_4dr",
+        "mm3_lo64": "0x5414B212485DF7C9",
+        "joaat32": "0xDDC0337E",
+        "display_name": "Vapid Sandking XL",
+        "gxt_label": "PROG_VEHICLES_SANDKING_4DR",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "sandking_4dr",
+                "rva": "0x0677E281"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "sandkingxt",
+        "mm3_lo64": "0x0BC314DB3E5FF14F",
+        "joaat32": "0x5255A737",
+        "display_name": "Vapid Sandking XT",
+        "gxt_label": "PROG_VEHICLES_SANDKINGXT",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "sandkingxt",
+                "rva": "0x067798D2"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "walton",
+        "mm3_lo64": "0xB74B3DC9EF39491E",
+        "joaat32": "0x62D848C4",
+        "display_name": "'81 Declasse Walton",
+        "gxt_label": "PROG_VEHICLES_WALTON",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "walton",
+                "rva": "0x0677ED36"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "yosemite",
+        "mm3_lo64": "0x3A3B70BC9FAEDEE9",
+        "joaat32": "0x6F946279",
+        "display_name": "'67 Declasse Yosemite",
+        "gxt_label": "PROG_VEHICLES_YOSEMITE",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "yosemite",
+                "rva": "0x06781B7C"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "yosemite1500",
+        "mm3_lo64": "0x896C98E9E590C2EB",
+        "joaat32": "0x8EF5E388",
+        "display_name": "Declasse Yosemite 1500",
+        "gxt_label": "PROG_VEHICLES_YOSEMITE1500",
+        "category": "pickups_trucks",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "yosemite1500",
+                "rva": "0x067896BF"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "216cstreamer",
+        "mm3_lo64": "0xA10BB1F7EDA7D841",
+        "joaat32": "0x8316534F",
+        "display_name": "Streamer 216-C",
+        "gxt_label": "VEHICLESPEC_216CSTREAMER_BASE_SPEC_ITEM",
+        "category": "planes",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00E8B852"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "airmule",
+        "mm3_lo64": "0x36D5B35F2DB4DECF",
+        "joaat32": "0x6BDDD83C",
+        "display_name": "Airmule",
+        "gxt_label": "VEHICLESPEC_AIRMULE_BASE_SPEC_ITEM",
+        "category": "planes",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x018B923F",
+              "0x01931E3A",
+              "0x03D60441"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "dodo",
+        "mm3_lo64": "0xAFBE251620DAF34D",
+        "joaat32": "0xCA495705",
+        "display_name": "Mammoth Dodo",
+        "gxt_label": "PROG_VEHICLES_DODO",
+        "category": "planes",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00E65756"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "duster",
+        "mm3_lo64": "0xA44599A225B944EE",
+        "joaat32": "0x39D6779E",
+        "display_name": "Bottcher Duster",
+        "gxt_label": "PROG_VEHICLES_DUSTER",
+        "category": "planes",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x0178D747"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "duster2",
+        "mm3_lo64": "0x01707A893E970344",
+        "joaat32": "0x05071B2D",
+        "display_name": "Lapwing 300-H",
+        "gxt_label": "PROG_VEHICLES_DUSTER2",
+        "category": "planes",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "jet",
+        "mm3_lo64": "0x719E595BD68E4625",
+        "joaat32": "0x3F119114",
+        "display_name": "Bottcher 020",
+        "gxt_label": "PROG_VEHICLES_JET",
+        "category": "planes",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00C5E878",
+              "0x0178D78C"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "jet2",
+        "mm3_lo64": "0xC4B9356855245200",
+        "joaat32": "0x8E6971D3",
+        "display_name": "Bottcher 015A",
+        "gxt_label": "PROG_VEHICLES_JET2",
+        "category": "planes",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00C5E868",
+              "0x0178D75A"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "mallard",
+        "mm3_lo64": "0xF9C61F0E90752BED",
+        "joaat32": "0x8C0B8052",
+        "display_name": "Lapwing Mallard",
+        "gxt_label": "PROG_VEHICLES_MALLARD",
+        "category": "planes",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "mammatus",
+        "mm3_lo64": "0x67A1CBFE0ADDFD54",
+        "joaat32": "0x97E55D11",
+        "display_name": "Lapwing Mammatus",
+        "gxt_label": "PROG_VEHICLES_MAMMATUS",
+        "category": "planes",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "rdata_mm3_64",
+            "rva": "0x0634D2F0"
+          }
+        ]
+      },
+      {
+        "model": "nimbus",
+        "mm3_lo64": "0xE083106878133705",
+        "joaat32": "0xB2CF7250",
+        "display_name": "Lapwing Nimbus",
+        "gxt_label": "PROG_VEHICLES_NIMBUS",
+        "category": "planes",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00C5E887",
+              "0x0178D766"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "shamal",
+        "mm3_lo64": "0xA12D0ADFB58E0BC1",
+        "joaat32": "0xB79C1BF5",
+        "display_name": "Buckingham Shamal",
+        "gxt_label": "PROG_VEHICLES_SHAMAL",
+        "category": "planes",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00C5E859",
+              "0x0178D734"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "arcturus",
+        "mm3_lo64": "0x6CA96923A869BA29",
+        "joaat32": "0x32F45821",
+        "display_name": "'93 Dundreary Arcturus",
+        "gxt_label": "PROG_VEHICLES_ARCTURUS",
+        "category": "sedans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "asterope2",
+        "mm3_lo64": "0x3E06C57806FDECD2",
+        "joaat32": "0xD3D366B1",
+        "display_name": "Karin Asterope GZ",
+        "gxt_label": "PROG_VEHICLES_ASTEROPE2",
+        "category": "sedans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "clarion",
+        "mm3_lo64": "0xE8C66FF6F335D9C2",
+        "joaat32": "0x69F61675",
+        "display_name": "Clarion",
+        "gxt_label": "PROG_VEHICLES_CLARION",
+        "category": "sedans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "emperor",
+        "mm3_lo64": "0x8DB3B5E206EACA67",
+        "joaat32": "0xD7278283",
+        "display_name": "'85 Albany Emperor",
+        "gxt_label": "PROG_VEHICLES_EMPEROR",
+        "category": "sedans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "feroci",
+        "mm3_lo64": "0x096412BE222F408B",
+        "joaat32": "0x3A196CEA",
+        "display_name": "'98 Karin Feroci",
+        "gxt_label": "PROG_VEHICLES_FEROCI",
+        "category": "sedans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "intruder",
+        "mm3_lo64": "0xF859BABFBA9680C7",
+        "joaat32": "0x34DD8AA1",
+        "display_name": "Karin Intruder",
+        "gxt_label": "PROG_VEHICLES_INTRUDER",
+        "category": "sedans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "lasso",
+        "mm3_lo64": "0xEBFC100021CE01E2",
+        "joaat32": "0x2A083060",
+        "display_name": "'90 Willard Lasso",
+        "gxt_label": "PROG_VEHICLES_LASSO",
+        "category": "sedans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "meritlx",
+        "mm3_lo64": "0xD955DFF62D34D472",
+        "joaat32": "0x8A6354B8",
+        "display_name": "'20 Declasse Impaler",
+        "gxt_label": "PROG_VEHICLES_MERITLX",
+        "category": "sedans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "moocher",
+        "mm3_lo64": "0x071F190F26C024CC",
+        "joaat32": "0x3E5DC117",
+        "display_name": "'83 Willard Moocher",
+        "gxt_label": "PROG_VEHICLES_MOOCHER",
+        "category": "sedans",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x04B1A128"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "parkland",
+        "mm3_lo64": "0xB0BE6E84D970FC62",
+        "joaat32": "0x615872F5",
+        "display_name": "'71 Declasse Parkland",
+        "gxt_label": "PROG_VEHICLES_PARKLAND",
+        "category": "sedans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "primo",
+        "mm3_lo64": "0x334A71C4C0F2E29E",
+        "joaat32": "0xBB6B404F",
+        "display_name": "Albany Primo",
+        "gxt_label": "PROG_VEHICLES_PRIMO",
+        "category": "sedans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "stanier",
+        "mm3_lo64": "0x72373068D9E0599E",
+        "joaat32": "0xA7EDE74D",
+        "display_name": "'98 Vapid Stanier",
+        "gxt_label": "PROG_VEHICLES_STANIER",
+        "category": "sedans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "stanierg2",
+        "mm3_lo64": "0xBF0A70C52349C98F",
+        "joaat32": "0x33F2DEA5",
+        "display_name": "Vapid Stanier G2",
+        "gxt_label": "PROG_VEHICLES_STANIERG2",
+        "category": "sedans",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x029FFAB6"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "trotter",
+        "mm3_lo64": "0x2559BA9E0E35B891",
+        "joaat32": "0x11598105",
+        "display_name": "'95 Willard Trotter",
+        "gxt_label": "PROG_VEHICLES_TROTTER",
+        "category": "sedans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "willard",
+        "mm3_lo64": "0xB30F87FE30CA5AC0",
+        "joaat32": "0x737DAEC2",
+        "display_name": "Transient",
+        "gxt_label": "VEHICLESPEC_WILLARD_BASE_SPEC_ITEM",
+        "category": "sedans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "woodland",
+        "mm3_lo64": "0x78BDE0055076A5DE",
+        "joaat32": "0xDCBE2E3F",
+        "display_name": "'85 Schyster Woodland",
+        "gxt_label": "PROG_VEHICLES_WOODLAND",
+        "category": "sedans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "airbus",
+        "mm3_lo64": "0xEEBAE6AD3830E800",
+        "joaat32": "0x4C80EB0E",
+        "display_name": "Whiffler Airport Bus",
+        "gxt_label": "PROG_VEHICLES_AIRBUS",
+        "category": "service",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x038573C8"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "bus2",
+        "mm3_lo64": "0x684A6B97B6B0AC27",
+        "joaat32": "0xF57463BB",
+        "display_name": "Whiffler Bus",
+        "gxt_label": "PROG_VEHICLES_BUS2",
+        "category": "service",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x038573F2"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "coach",
+        "mm3_lo64": "0x49BCB0CD2D5CEE43",
+        "joaat32": "0x84718D34",
+        "display_name": "Whiffler Dashound",
+        "gxt_label": "PROG_VEHICLES_COACH",
+        "category": "service",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00E05544"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "rentalbus",
+        "mm3_lo64": "0x8FDCF2BD589C7CA0",
+        "joaat32": "0xBE819C63",
+        "display_name": "Brute Rental Bus",
+        "gxt_label": "PROG_VEHICLES_RENTALBUS",
+        "category": "service",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x01931A19",
+              "0x038573B9"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "shuttle",
+        "mm3_lo64": "0xC38702A78B32861B",
+        "joaat32": "0x875550CE",
+        "display_name": "Vapid Shuttle",
+        "gxt_label": "PROG_VEHICLES_SHUTTLE",
+        "category": "service",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "akane",
+        "mm3_lo64": "0x81C17FD1616D25F4",
+        "joaat32": "0x8777EE43",
+        "display_name": "Declasse Akane",
+        "gxt_label": "PROG_VEHICLES_AKANE",
+        "category": "sports",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x03771254",
+              "0x0377129A",
+              "0x037712F5"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "animus",
+        "mm3_lo64": "0xDA58F0E6EFC40711",
+        "joaat32": "0xB98738F8",
+        "display_name": "Obey Animus",
+        "gxt_label": "PROG_VEHICLES_ANIMUS",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "banshee",
+        "mm3_lo64": "0x4892BE1F9E76DE37",
+        "joaat32": "0xC1E908D2",
+        "display_name": "Bravado Banshee",
+        "gxt_label": "PROG_VEHICLES_BANSHEE",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "carbonizzare",
+        "mm3_lo64": "0xAB50F48174204E80",
+        "joaat32": "0x7B8AB45F",
+        "display_name": "Grotti Carbonizzare",
+        "gxt_label": "PROG_VEHICLES_CARBONIZZARE",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "chavosxs",
+        "mm3_lo64": "0x08B52B6B0C6D8F2C",
+        "joaat32": "0x16186345",
+        "display_name": "Dinka Chavos XS",
+        "gxt_label": "PROG_VEHICLES_CHAVOSXS",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "comet7",
+        "mm3_lo64": "0xF061C09618DF81F2",
+        "joaat32": "0x440851D8",
+        "display_name": "Pfister Comet S2",
+        "gxt_label": "PROG_VEHICLES_COMET7",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "coquette",
+        "mm3_lo64": "0xEAAF21F38026627D",
+        "joaat32": "0x067BC037",
+        "display_name": "Invetero Coquette",
+        "gxt_label": "PROG_VEHICLES_COQUETTE",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "coquette4",
+        "mm3_lo64": "0x96F79E5E3405B7E9",
+        "joaat32": "0x98F65A5E",
+        "display_name": "Invetero Coquette D10",
+        "gxt_label": "PROG_VEHICLES_COQUETTE4",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "cypher",
+        "mm3_lo64": "0x321B763D05866BAD",
+        "joaat32": "0x68A5D1EF",
+        "display_name": "\u00dcbermacht Cypher",
+        "gxt_label": "PROG_VEHICLES_CYPHER",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "drafter",
+        "mm3_lo64": "0x23C17EE8ED35894A",
+        "joaat32": "0x28EAB80F",
+        "display_name": "Obey 8F Drafter",
+        "gxt_label": "PROG_VEHICLES_DRAFTER",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "elegy",
+        "mm3_lo64": "0xD3A19CECE719C563",
+        "joaat32": "0x0BBA2261",
+        "display_name": "'90 Annis Elegy",
+        "gxt_label": "PROG_VEHICLES_ELEGY",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "fr36",
+        "mm3_lo64": "0xD8AD81C94214C243",
+        "joaat32": "0xE43C11E5",
+        "display_name": "Fathom FR36",
+        "gxt_label": "PROG_VEHICLES_FR36",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "futo",
+        "mm3_lo64": "0x4C4015FEB328AF2C",
+        "joaat32": "0x7836CE2F",
+        "display_name": "'85 Karin Futo",
+        "gxt_label": "PROG_VEHICLES_FUTO",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "grouse",
+        "mm3_lo64": "0xD9B8ECE077B55D68",
+        "joaat32": "0x7EAAC5F4",
+        "display_name": "'92 Willard Grouse",
+        "gxt_label": "PROG_VEHICLES_GROUSE",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "growler",
+        "mm3_lo64": "0x45F41128D3E3CCE2",
+        "joaat32": "0x4DC079D7",
+        "display_name": "Pfister Growler",
+        "gxt_label": "PROG_VEHICLES_GROWLER",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "jugular",
+        "mm3_lo64": "0x910B1F8191B0BE04",
+        "joaat32": "0xF38C4245",
+        "display_name": "Ocelot Jugular",
+        "gxt_label": "PROG_VEHICLES_JUGULAR",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "neon",
+        "mm3_lo64": "0xE37CF089BDAFE9F0",
+        "joaat32": "0x91CA96EE",
+        "display_name": "Pfister Neon",
+        "gxt_label": "PROG_VEHICLES_NEON",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "paragon",
+        "mm3_lo64": "0xD97CB42A0C5CC67D",
+        "joaat32": "0xE550775B",
+        "display_name": "Ascot Paragon",
+        "gxt_label": "PROG_VEHICLES_PARAGON",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "penumbra",
+        "mm3_lo64": "0xF213540D1A44A7F7",
+        "joaat32": "0xE9805550",
+        "display_name": "Maibatsu Penumbra",
+        "gxt_label": "PROG_VEHICLES_PENUMBRA",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "penumbraff",
+        "mm3_lo64": "0xAB82B7E169E2278E",
+        "joaat32": "0xD3BE5F0C",
+        "display_name": "'97 Maibatsu Penumbra FF",
+        "gxt_label": "PROG_VEHICLES_PENUMBRAFF",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "raiden",
+        "mm3_lo64": "0xF2126B1FE8E6E83C",
+        "joaat32": "0xA4D99B7D",
+        "display_name": "Coil Raiden",
+        "gxt_label": "PROG_VEHICLES_RAIDEN",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "schafter3",
+        "mm3_lo64": "0x503D4B6178ED53FF",
+        "joaat32": "0xA774B5A6",
+        "display_name": "Benefactor Schafter V12",
+        "gxt_label": "PROG_VEHICLES_SCHAFTER3",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "schafters",
+        "mm3_lo64": "0xFC18BB001EEEAB2F",
+        "joaat32": "0xCFF986EB",
+        "display_name": "Benefactor Schafter S",
+        "gxt_label": "PROG_VEHICLES_SCHAFTERS",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "spritz",
+        "mm3_lo64": "0xCECE28CC3ED61D3E",
+        "joaat32": "0x5F1CDE43",
+        "display_name": "Benefactor Spritz",
+        "gxt_label": "PROG_VEHICLES_SPRITZ",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "sugoi",
+        "mm3_lo64": "0x370BE17E0B6B7ED5",
+        "joaat32": "0x3ADB9758",
+        "display_name": "Dinka Sugoi",
+        "gxt_label": "PROG_VEHICLES_SUGOI",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "sultan",
+        "mm3_lo64": "0x17E47FD641C94862",
+        "joaat32": "0x39DA2754",
+        "display_name": "Emperor Sultan",
+        "gxt_label": "PROG_VEHICLES_SULTAN",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "tailgater2",
+        "mm3_lo64": "0x973E6181F0D879DD",
+        "joaat32": "0xB5D306A4",
+        "display_name": "Obey Tailgater S",
+        "gxt_label": "PROG_VEHICLES_TAILGATER2",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "vectre",
+        "mm3_lo64": "0xCAD62DB35E82D608",
+        "joaat32": "0xA42FC3A5",
+        "display_name": "Emperor Vectre",
+        "gxt_label": "PROG_VEHICLES_VECTRE",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "vstr",
+        "mm3_lo64": "0xFD47A5EC186F2E11",
+        "joaat32": "0x56CDEE7D",
+        "display_name": "Albany V-STR",
+        "gxt_label": "PROG_VEHICLES_VSTR",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "wymankitcar",
+        "mm3_lo64": "0x4D7D198C1208432D",
+        "joaat32": "0x070DA056",
+        "display_name": "Reynolds Kit Car",
+        "gxt_label": "PROG_VEHICLES_WYMANKITCAR",
+        "category": "sports",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "blista2",
+        "mm3_lo64": "0x2C2AED8CDC208C27",
+        "joaat32": "0x3DEE5EDA",
+        "display_name": "'85 Dinka Blista",
+        "gxt_label": "PROG_VEHICLES_BLISTA2",
+        "category": "sports_classics",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "cheetah2",
+        "mm3_lo64": "0xA7F6AF9F0637077C",
+        "joaat32": "0x0D4E5F4D",
+        "display_name": "'95 Grotti Cheetah",
+        "gxt_label": "PROG_VEHICLES_CHEETAH2",
+        "category": "sports_classics",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "cometretro",
+        "mm3_lo64": "0xD13C87879EDBAE35",
+        "joaat32": "0xC189E231",
+        "display_name": "'88 Pfister Comet",
+        "gxt_label": "PROG_VEHICLES_COMETRETRO",
+        "category": "sports_classics",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "coquette2",
+        "mm3_lo64": "0xD71B36A1BD18A62C",
+        "joaat32": "0x3C4E2113",
+        "display_name": "'64 Invetero Coquette",
+        "gxt_label": "PROG_VEHICLES_COQUETTE2",
+        "category": "sports_classics",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "infernus2",
+        "mm3_lo64": "0x541613F9417C82BA",
+        "joaat32": "0xAC33179C",
+        "display_name": "'96 Pegassi Infernus",
+        "gxt_label": "PROG_VEHICLES_INFERNUS2",
+        "category": "sports_classics",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "mambagt",
+        "mm3_lo64": "0x7BC49229355A3150",
+        "joaat32": "0x63171D46",
+        "display_name": "'64 Declasse Mamba GT",
+        "gxt_label": "PROG_VEHICLES_MAMBAGT",
+        "category": "sports_classics",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "sentinelclassic2",
+        "mm3_lo64": "0x4956E53AFB9AE09A",
+        "joaat32": "0xFC878C91",
+        "display_name": "'85 \u00dcbermacht Sentinel",
+        "gxt_label": "PROG_VEHICLES_SENTINELCLASSIC2",
+        "category": "sports_classics",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "sungrazer",
+        "mm3_lo64": "0x4491DD0C59FF2889",
+        "joaat32": "0xCC891FEB",
+        "display_name": "'61 Sirius Sungrazer",
+        "gxt_label": "PROG_VEHICLES_SUNGRAZER",
+        "category": "sports_classics",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "transgressor",
+        "mm3_lo64": "0x72439F02BA1A9AC3",
+        "joaat32": "0x59B35F0C",
+        "display_name": "'67 Transgressor",
+        "gxt_label": "VEHICLESPEC_TRANSGRESSOR_BASE_SPEC_ITEM",
+        "category": "sports_classics",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "emerus",
+        "mm3_lo64": "0x9132B1FA6B156C7C",
+        "joaat32": "0x4EE74355",
+        "display_name": "Progen Emerus",
+        "gxt_label": "PROG_VEHICLES_EMERUS",
+        "category": "super",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "furia",
+        "mm3_lo64": "0x53A3F4AE497E0C3B",
+        "joaat32": "0x3944D5A0",
+        "display_name": "Piccia Furia",
+        "gxt_label": "PROG_VEHICLES_FURIA",
+        "category": "super",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "italirsx",
+        "mm3_lo64": "0xFC18EF4CCE88602D",
+        "joaat32": "0xBB78956A",
+        "display_name": "Grotti Itali RSX",
+        "gxt_label": "PROG_VEHICLES_ITALIRSX",
+        "category": "super",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "ragno",
+        "mm3_lo64": "0x5CC62112F58B4E42",
+        "joaat32": "0x8A7C7AC3",
+        "display_name": "Taci Ragno",
+        "gxt_label": "PROG_VEHICLES_RAGNO",
+        "category": "super",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "tempesta",
+        "mm3_lo64": "0xC5DFEB180225A12A",
+        "joaat32": "0x1044926F",
+        "display_name": "Pegassi Tempesta",
+        "gxt_label": "PROG_VEHICLES_TEMPESTA",
+        "category": "super",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "thrax",
+        "mm3_lo64": "0x98616824B640027A",
+        "joaat32": "0x3E3D1F59",
+        "display_name": "Truffade Thrax",
+        "gxt_label": "PROG_VEHICLES_THRAX",
+        "category": "super",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "vitello",
+        "mm3_lo64": "0xB6D4DCD1E5ACCBE0",
+        "joaat32": "0x78529595",
+        "display_name": "Pegassi Vitello",
+        "gxt_label": "PROG_VEHICLES_VITELLO",
+        "category": "super",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "zorrusso",
+        "mm3_lo64": "0xE2DB600C92AC9F01",
+        "joaat32": "0xD757D97D",
+        "display_name": "Granforma Zorrusso",
+        "gxt_label": "PROG_VEHICLES_ZORRUSSO",
+        "category": "super",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "aleutian",
+        "mm3_lo64": "0x96CED66C211414ED",
+        "joaat32": "0xFDAEBF27",
+        "display_name": "Vapid Aleutian",
+        "gxt_label": "PROG_VEHICLES_ALEUTIAN",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "allander",
+        "mm3_lo64": "0xF6A2671DB763F034",
+        "joaat32": "0xE8EE6CE3",
+        "display_name": "Karin Allander",
+        "gxt_label": "PROG_VEHICLES_ALLANDER",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "astron",
+        "mm3_lo64": "0x233129AD7F008CCF",
+        "joaat32": "0x258C9364",
+        "display_name": "Pfister Astron",
+        "gxt_label": "PROG_VEHICLES_ASTRON",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "baller2",
+        "mm3_lo64": "0xAC66DA55BED1EB5F",
+        "joaat32": "0x08852855",
+        "display_name": "Gallivanter Baller",
+        "gxt_label": "PROG_VEHICLES_BALLER2",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "baller8",
+        "mm3_lo64": "0x40992EE4E6B8203D",
+        "joaat32": "0xCC8A305C",
+        "display_name": "Gallivanter Baller ST-D",
+        "gxt_label": "PROG_VEHICLES_BALLER8",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "cavalcade3",
+        "mm3_lo64": "0xE10EC77986103679",
+        "joaat32": "0xC29F8F4E",
+        "display_name": "Albany Cavalcade XL",
+        "gxt_label": "PROG_VEHICLES_CAVALCADE3",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "dorado",
+        "mm3_lo64": "0x109C27150483CB0F",
+        "joaat32": "0xD2389392",
+        "display_name": "Bravado Dorado",
+        "gxt_label": "PROG_VEHICLES_DORADO",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "dubsta",
+        "mm3_lo64": "0x2E0B7176D1978A5C",
+        "joaat32": "0x462FE277",
+        "display_name": "Benefactor Dubsta",
+        "gxt_label": "PROG_VEHICLES_DUBSTA",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "granger",
+        "mm3_lo64": "0x1226EFAFEE3CCE80",
+        "joaat32": "0x9628879C",
+        "display_name": "Declasse Granger",
+        "gxt_label": "PROG_VEHICLES_GRANGER",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "granger3600lx",
+        "mm3_lo64": "0xEAA63C6E490A96D5",
+        "joaat32": "0x1677CBB9",
+        "display_name": "Declasse Granger 3600LX",
+        "gxt_label": "PROG_VEHICLES_GRANGER3600LX",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "gresleyxt",
+        "mm3_lo64": "0x879E06ECBD2569E2",
+        "joaat32": "0xD7C7B446",
+        "display_name": "Bravado Gresley XT",
+        "gxt_label": "PROG_VEHICLES_GRESLEYXT",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "jubilee",
+        "mm3_lo64": "0xDFEDAFE6AF0544CA",
+        "joaat32": "0x1B8165D3",
+        "display_name": "Buckingham Jubilee",
+        "gxt_label": "PROG_VEHICLES_JUBILEE",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "landstalker2",
+        "mm3_lo64": "0x0969E976D376E60B",
+        "joaat32": "0xCE0B9F22",
+        "display_name": "Dundreary Landstalker XL",
+        "gxt_label": "PROG_VEHICLES_LANDSTALKER2",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "mesa",
+        "mm3_lo64": "0xBFB1B6CF400D352A",
+        "joaat32": "0x36848602",
+        "display_name": "Canis Mesa",
+        "gxt_label": "PROG_VEHICLES_MESA",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "montagne",
+        "mm3_lo64": "0xAB8A9425D879B1C4",
+        "joaat32": "0xE1B7C320",
+        "display_name": "Vapid Montagne",
+        "gxt_label": "PROG_VEHICLES_MONTAGNE",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "montagnexl",
+        "mm3_lo64": "0xA50F1E0137DD851F",
+        "joaat32": "0x16C43D15",
+        "display_name": "Vapid Montagne XL",
+        "gxt_label": "PROG_VEHICLES_MONTAGNEXL",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "patriot3",
+        "mm3_lo64": "0x4F973E5E23201EB3",
+        "joaat32": "0xD80F4A44",
+        "display_name": "'92 Mammoth Patriot",
+        "gxt_label": "PROG_VEHICLES_PATRIOT3",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "reblagts",
+        "mm3_lo64": "0x98DF87F7F6F8963D",
+        "joaat32": "0xD77E5276",
+        "display_name": "\u00dcbermacht Rebla GTS",
+        "gxt_label": "PROG_VEHICLES_REBLAGTS",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "schutzen",
+        "mm3_lo64": "0x2334AD44ED971FF4",
+        "joaat32": "0x34CFA6FA",
+        "display_name": "Benefactor Schutzen",
+        "gxt_label": "PROG_VEHICLES_SCHUTZEN",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "toros",
+        "mm3_lo64": "0xA01897A6CC17886A",
+        "joaat32": "0xBA5334AC",
+        "display_name": "Pegassi Toros",
+        "gxt_label": "PROG_VEHICLES_TOROS",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "xls",
+        "mm3_lo64": "0x4BAA0F622BBAB2AD",
+        "joaat32": "0x47BBCF2E",
+        "display_name": "Benefactor XLS",
+        "gxt_label": "PROG_VEHICLES_XLS",
+        "category": "suvs",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "baletrailer",
+        "mm3_lo64": "0x36A5593334CF0B3A",
+        "joaat32": "0xE82AE656",
+        "display_name": "Bale Trailer",
+        "gxt_label": "VEHICLESPEC_BALETRAILER_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "freighttrailer",
+        "mm3_lo64": "0x1D8B67FC5923E749",
+        "joaat32": "0xD1ABB666",
+        "display_name": "Freight Trailer",
+        "gxt_label": "VEHICLESPEC_FREIGHTTRAILER_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00251F3B"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "graintrailer",
+        "mm3_lo64": "0xE629C6719A92536F",
+        "joaat32": "0x3CC7F596",
+        "display_name": "Grain Trailer",
+        "gxt_label": "VEHICLESPEC_GRAINTRAILER_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "quadtrailer",
+        "mm3_lo64": "0x2E6077A8514A5F6C",
+        "joaat32": "0x8BA251F2",
+        "display_name": "Quad Trailer",
+        "gxt_label": "VEHICLESPEC_QUADTRAILER_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "traileradvert",
+        "mm3_lo64": "0x812159B63354BDF5",
+        "joaat32": "0x812A4F6F",
+        "display_name": "Advert Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERADVERT_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailerbaggage1",
+        "mm3_lo64": "0x95419D130DB9CFC8",
+        "joaat32": "0x889AA45E",
+        "display_name": "Baggage Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERBAGGAGE1_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailerbaggage2",
+        "mm3_lo64": "0x5206C866C9A12887",
+        "joaat32": "0x64C2DCAF",
+        "display_name": "Baggage Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERBAGGAGE2_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailerboats1",
+        "mm3_lo64": "0xC6046E50D9AAB079",
+        "joaat32": "0x1644D1B5",
+        "display_name": "Boat Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERBOATS1_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailerboats2",
+        "mm3_lo64": "0xB237161F01B3A9AD",
+        "joaat32": "0xB44E0DD1",
+        "display_name": "Boat Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERBOATS2_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailerboats3",
+        "mm3_lo64": "0x3D4C96A3B2BD14FE",
+        "joaat32": "0xE1FFE934",
+        "display_name": "Boat Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERBOATS3_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailerboats4",
+        "mm3_lo64": "0x5E5E5958D4AD69D2",
+        "joaat32": "0xD0CAC6CA",
+        "display_name": "Boat Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERBOATS4_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailerboats5",
+        "mm3_lo64": "0xE9C20F736C4ECA84",
+        "joaat32": "0x7E84A23F",
+        "display_name": "Boat Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERBOATS5_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailerbox",
+        "mm3_lo64": "0x8AB3B730A31FA764",
+        "joaat32": "0x3D8BFBDC",
+        "display_name": "Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERBOX_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailercar",
+        "mm3_lo64": "0x1AE7FB9402B19C09",
+        "joaat32": "0xC69DD688",
+        "display_name": "Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERCAR_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailerfood",
+        "mm3_lo64": "0xC7D11853C8F8DDBD",
+        "joaat32": "0x809683A6",
+        "display_name": "Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERFOOD_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailerfuel",
+        "mm3_lo64": "0x4B07DB8965F39AB4",
+        "joaat32": "0xCAEACCEF",
+        "display_name": "Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERFUEL_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailergenerator",
+        "mm3_lo64": "0x482842F930E9CB85",
+        "joaat32": "0xA85F3A53",
+        "display_name": "Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERGENERATOR_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailergooseneck",
+        "mm3_lo64": "0x524EE43F28963650",
+        "joaat32": "0xF4AD296A",
+        "display_name": "Gooseneck Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERGOOSENECK_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00251F4E"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "trailerjetfuel",
+        "mm3_lo64": "0xDB8CB92A4CBA3353",
+        "joaat32": "0x65770E12",
+        "display_name": "Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERJETFUEL_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailerlivestock",
+        "mm3_lo64": "0x590D9A862B150F3B",
+        "joaat32": "0xEA794BA2",
+        "display_name": "Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERLIVESTOCK_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailermotorbike",
+        "mm3_lo64": "0xDDAEB6DEB3F0CBDA",
+        "joaat32": "0xD9484C05",
+        "display_name": "Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERMOTORBIKE_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailers",
+        "mm3_lo64": "0xFE29572E616C25AD",
+        "joaat32": "0xCBB2BE0E",
+        "display_name": "Trailers",
+        "gxt_label": "VEHICLESPEC_TRAILERS_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00251F06",
+              "0x00454950"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "trailersmall",
+        "mm3_lo64": "0x7D26ACDBD3BCB481",
+        "joaat32": "0x2A72BEAB",
+        "display_name": "Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERSMALL_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailersmoker",
+        "mm3_lo64": "0xFD51227D82ADB62F",
+        "joaat32": "0xC4A0E84A",
+        "display_name": "Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERSMOKER_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailertip",
+        "mm3_lo64": "0x8FFF5E427EB5B1CE",
+        "joaat32": "0xC05DB7E1",
+        "display_name": "Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERTIP_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "traileruld1",
+        "mm3_lo64": "0x8970C692A0DAE75C",
+        "joaat32": "0x08A1E122",
+        "display_name": "Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERULD1_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00251F15"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "traileruld2",
+        "mm3_lo64": "0x15A062E3FD993486",
+        "joaat32": "0xF589BAF2",
+        "display_name": "Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERULD2_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "trailerwyman",
+        "mm3_lo64": "0x7B4E1D9F1CB85552",
+        "joaat32": "0x36E13B7A",
+        "display_name": "Wyman Trailer",
+        "gxt_label": "VEHICLESPEC_TRAILERWYMAN_BASE_SPEC_ITEM",
+        "category": "trailers",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "freight",
+        "mm3_lo64": "0x9C1EF98E53D915CF",
+        "joaat32": "0x3D6AAA9B",
+        "display_name": "Freight '86",
+        "gxt_label": "VEHICLESPEC_FREIGHT_BASE_SPEC_ITEM",
+        "category": "trains",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "freightcar",
+        "mm3_lo64": "0x9D6CE81487AAFE39",
+        "joaat32": "0x0AFD22A6",
+        "display_name": "Freight Car",
+        "gxt_label": "VEHICLESPEC_FREIGHTCAR_BASE_SPEC_ITEM",
+        "category": "trains",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "freightgrain",
+        "mm3_lo64": "0x64784D26585B4C19",
+        "joaat32": "0x264D9262",
+        "display_name": "Freight Grain",
+        "gxt_label": "VEHICLESPEC_FREIGHTGRAIN_BASE_SPEC_ITEM",
+        "category": "trains",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "metromule",
+        "mm3_lo64": "0xFC6D3606FCE5C4B4",
+        "joaat32": "0x7C034B63",
+        "display_name": "Metromule",
+        "gxt_label": "VEHICLESPEC_METROMULE_BASE_SPEC_ITEM",
+        "category": "trains",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00E05565",
+              "0x018B924E",
+              "0x01931DB7",
+              "0x03D60423"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "metrotrain2",
+        "mm3_lo64": "0x0D9CA116D9C1B64A",
+        "joaat32": "0x42CB66D8",
+        "display_name": "Metrotrain",
+        "gxt_label": "VEHICLESPEC_METROTRAIN2_BASE_SPEC_ITEM",
+        "category": "trains",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x01931DCA",
+              "0x03D60432"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "tankercar",
+        "mm3_lo64": "0xDDED95FD84DEC483",
+        "joaat32": "0x22EDDC30",
+        "display_name": "Tanker",
+        "gxt_label": "VEHICLESPEC_TANKERCAR_BASE_SPEC_ITEM",
+        "category": "trains",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "train",
+        "mm3_lo64": "0xB93E52D4DD9036FF",
+        "joaat32": "0x3C8E7B9D",
+        "display_name": "AML 205",
+        "gxt_label": "VEHICLESPEC_TRAIN_BASE_SPEC_ITEM",
+        "category": "trains",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x058F6474"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "traincar2",
+        "mm3_lo64": "0x2B33B0680B745963",
+        "joaat32": "0x194EE929",
+        "display_name": "AML C2",
+        "gxt_label": "VEHICLESPEC_TRAINCAR2_BASE_SPEC_ITEM",
+        "category": "trains",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x0178D779",
+              "0x01931E49",
+              "0x0285BB45",
+              "0x03D5BAC0",
+              "0x04719FCE"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "airtug",
+        "mm3_lo64": "0xF5CCDB992CA0BFD0",
+        "joaat32": "0x5D0AAC8F",
+        "display_name": "HVY Airtug",
+        "gxt_label": "PROG_VEHICLES_AIRTUG",
+        "category": "utility",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x00A34185"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "caddy",
+        "mm3_lo64": "0x7859CDC26928CE2D",
+        "joaat32": "0x44623884",
+        "display_name": "Maibatsu Caddy",
+        "gxt_label": "PROG_VEHICLES_CADDY",
+        "category": "utility",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "ascii_string",
+            "matches": [
+              {
+                "text": "caddy",
+                "rva": "0x067787BE"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "model": "caddy2",
+        "mm3_lo64": "0xB961DE72C18EDF77",
+        "joaat32": "0xDFF0594C",
+        "display_name": "'82 Maibatsu Caddy",
+        "gxt_label": "PROG_VEHICLES_CADDY2",
+        "category": "utility",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "furrowtc2350",
+        "mm3_lo64": "0xEF09B242B682B9A9",
+        "joaat32": "0x375E35B9",
+        "display_name": "Furrow TC 2350",
+        "gxt_label": "VEHICLESPEC_FURROWTC2350_BASE_SPEC_ITEM",
+        "category": "utility",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "golfcarthotrod",
+        "mm3_lo64": "0xB59FFDA014CF5C1A",
+        "joaat32": "0x77F52591",
+        "display_name": "'32 Vapid Golfer",
+        "gxt_label": "PROG_VEHICLES_GOLFCARTHOTROD",
+        "category": "utility",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "muckspreader",
+        "mm3_lo64": "0xF3482F1C2BBA4F6F",
+        "joaat32": "0x07F1287F",
+        "display_name": "Mucker",
+        "gxt_label": "VEHICLESPEC_MUCKSPREADER_BASE_SPEC_ITEM",
+        "category": "utility",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "ripley",
+        "mm3_lo64": "0x61E7A0A5901B7F5C",
+        "joaat32": "0xCD935EF9",
+        "display_name": "Brute Ripley",
+        "gxt_label": "PROG_VEHICLES_RIPLEY",
+        "category": "utility",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "sprayer",
+        "mm3_lo64": "0x87B4C6DC5B0F23AE",
+        "joaat32": "0x3A23B2A1",
+        "display_name": "Sprayer",
+        "gxt_label": "VEHICLESPEC_SPRAYER_BASE_SPEC_ITEM",
+        "category": "utility",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x05C20C1A"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "spreader",
+        "mm3_lo64": "0x93081C85322F5E40",
+        "joaat32": "0x8682A85C",
+        "display_name": "Spreader",
+        "gxt_label": "VEHICLESPEC_SPREADER_BASE_SPEC_ITEM",
+        "category": "utility",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "towtruck",
+        "mm3_lo64": "0x3F0D910B190DB6FC",
+        "joaat32": "0xB12314E0",
+        "display_name": "'80 Interstate Yankee",
+        "gxt_label": "PROG_VEHICLES_TOWTRUCK",
+        "category": "utility",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "tractor2",
+        "mm3_lo64": "0x384976E3228FB145",
+        "joaat32": "0x843B73DE",
+        "display_name": "'99 Jack Sheepe Fieldmaster",
+        "gxt_label": "PROG_VEHICLES_TRACTOR2",
+        "category": "utility",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "boxville",
+        "mm3_lo64": "0xEFBDE46D13A6E565",
+        "joaat32": "0x898ECCEA",
+        "display_name": "Brute Boxville",
+        "gxt_label": "PROG_VEHICLES_BOXVILLE",
+        "category": "vans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "burrito",
+        "mm3_lo64": "0x6D2E53BDC0867BE1",
+        "joaat32": "0xAFBB2CA4",
+        "display_name": "'98 Declasse Burrito",
+        "gxt_label": "PROG_VEHICLES_BURRITO",
+        "category": "vans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "journey",
+        "mm3_lo64": "0x21D5061307A28EDC",
+        "joaat32": "0xF8D48E7A",
+        "display_name": "'78 Osprey Journey",
+        "gxt_label": "PROG_VEHICLES_JOURNEY",
+        "category": "vans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "minivan",
+        "mm3_lo64": "0xAFB9906D03F76A66",
+        "joaat32": "0xED7EADA4",
+        "display_name": "Bravado Sojourn",
+        "gxt_label": "PROG_VEHICLES_MINIVAN",
+        "category": "vans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "rumpo",
+        "mm3_lo64": "0xF1F7FF01F23FE089",
+        "joaat32": "0x4543B74D",
+        "display_name": "Vapid Rumpo",
+        "gxt_label": "PROG_VEHICLES_RUMPO",
+        "category": "vans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "speedo",
+        "mm3_lo64": "0xFBE64412FD712CE6",
+        "joaat32": "0xCFB3870C",
+        "display_name": "Vapid Speedo",
+        "gxt_label": "PROG_VEHICLES_SPEEDO",
+        "category": "vans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "taco",
+        "mm3_lo64": "0x17CBD2686317A450",
+        "joaat32": "0x744CA80D",
+        "display_name": "Brute Taco Van",
+        "gxt_label": "PROG_VEHICLES_TACO",
+        "category": "vans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "youga2",
+        "mm3_lo64": "0x9694FFEC76339500",
+        "joaat32": "0x3D29CD2B",
+        "display_name": "'74 Bravado Youga",
+        "gxt_label": "PROG_VEHICLES_YOUGA2",
+        "category": "vans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "yougaxl",
+        "mm3_lo64": "0x96E180FBD7265F71",
+        "joaat32": "0x1779BDF3",
+        "display_name": "'79 Bravado Youga XL",
+        "gxt_label": "PROG_VEHICLES_YOUGAXL",
+        "category": "vans",
+        "binary_verified": false,
+        "binary_proof": []
+      },
+      {
+        "model": "bus2_dmg",
+        "mm3_lo64": "0x04183F18C5BB63B7",
+        "joaat32": "0xD7855A4D",
+        "display_name": "bus2_dmg",
+        "gxt_label": "",
+        "category": "variants_damage",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x038573D4"
+            ]
+          }
+        ]
+      },
+      {
+        "model": "bus2_frag",
+        "mm3_lo64": "0x8B94586263CA99C1",
+        "joaat32": "0xAC0EBE9C",
+        "display_name": "bus2_frag",
+        "gxt_label": "",
+        "category": "variants_damage",
+        "binary_verified": true,
+        "binary_proof": [
+          {
+            "kind": "text_movabs_mm3_64",
+            "rvas": [
+              "0x038573AA"
+            ]
+          }
+        ]
+      }
+    ],
+    "binary_only_extra_vehicle_hashes": [
+      {
+        "model": "comet",
+        "mm3_lo64": "0xC39F87F8ECBDA3FB",
+        "rvas": [
+          "0x030133B4"
+        ],
+        "notes": "Passed to 0x143011D30 (slot 0xB); not in vehicles.tsv (replaced by comet7/cometretro in 1.0.2.1)."
+      },
+      {
+        "model": "fbi",
+        "mm3_lo64": "0x4E8641A568EE2D15",
+        "rvas": [
+          "0x03013334"
+        ],
+        "notes": "Passed to 0x143011D30 (slot 0x9); legacy GTA V reference."
+      },
+      {
+        "model": "hydra",
+        "mm3_lo64": "0xE056CAF6ED883052",
+        "rvas": [
+          "0x00565594"
+        ],
+        "notes": "Compared against [CBaseModelInfo+0x60] at 0x14056559E (VTOL check); legacy GTA V reference."
+      },
+      {
+        "model": "insurgent",
+        "mm3_lo64": "0xCD057BC2593D22F6",
+        "rvas": [
+          "0x00F84668",
+          "0x0336464A"
+        ],
+        "notes": "Compared against [CBaseModelInfo+0x60] (armored seating/door rule); legacy GTA V reference."
+      },
+      {
+        "model": "insurgent2",
+        "mm3_lo64": "0xC5E4AEB024EF5932",
+        "rvas": [
+          "0x00F84677",
+          "0x03364654"
+        ],
+        "notes": "Paired with insurgent check at 0x140F84677; legacy GTA V reference."
+      }
+    ],
+    "customization_natives_audit": {
+      "vehicle_tu_rva_range": "0x04A7E000..0x04A98000",
+      "vehicle_tu_total_natives": 1042,
+      "vehicle_tu_unnamed_natives": 0,
+      "architecture_note": "GTA VI 1.0.2.1 completely replaces GTA V's integer-index customization API with a 32-bit shop-item database backed by CVehicleModComponent (0x144E68150). Zero unnamed natives exist in the VEHICLE TU, proving the 32 removed GTA V natives are genuinely absent.",
+      "present_verified_natives": [
+        {
+          "name": "VEHICLE::SET_VEHICLE_MOD_KIT",
+          "hash": "0x3A33F4F946FA55EE",
+          "rva": "0x04A93DF0",
+          "impl_va": "0x144A9CCF0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "i32 modKitIndex"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "mod_items",
+          "notes": "Selects active mod kit on CVehicleModComponent (0x144E68150)."
+        },
+        {
+          "name": "VEHICLE::_ADD_MOD_ITEM_TO_VEHICLE",
+          "hash": "0xF8D9720AB9633C40",
+          "rva": "0x04A7E390",
+          "impl_va": "0x144ABE000",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "u32 modItemHash"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "mod_items",
+          "notes": "Resolves CVehicleModComponent and calls ApplyVehicleModItem (0x143D1E490). Replaces GTA V SET_VEHICLE_MOD / paint / wheel / neon setters."
+        },
+        {
+          "name": "VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE",
+          "hash": "0xBAF45734DD937C4E",
+          "rva": "0x04A8CF40",
+          "impl_va": "0x144AA5360",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "u32 modItemHash"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "mod_items",
+          "notes": "Removes a shop-item mod hash from CVehicleModComponent."
+        },
+        {
+          "name": "VEHICLE::_IS_MOD_INSTALLED_ON_VEHICLE",
+          "hash": "0x2A3EF9B7C56C783A",
+          "rva": "0x04A89070",
+          "impl_va": "0x144AA8440",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "u32 modItemHash"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "mod_items",
+          "notes": "Returns true if the 32-bit shop mod item hash is currently installed."
+        },
+        {
+          "name": "VEHICLE::_PRELOAD_MOD_ITEM_ASSET",
+          "hash": "0x813BB26FB97959B2",
+          "rva": "0x04A8C600",
+          "impl_va": "0x144AA5870",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 8,
+              "type": "u32 modItemHash"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "mod_items",
+          "notes": "Requests streaming preload for a 32-bit mod item asset."
+        },
+        {
+          "name": "VEHICLE::_GET_MOD_KIT_ITEMS",
+          "hash": "0x16622DEA083F0D14",
+          "rva": "0x04A84550",
+          "impl_va": "0x144AB00A0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "u64 outItemSetOrArrayPtr"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "mod_items",
+          "notes": "Reads fitted kit hash [modComp+0x2E0], queries global mod-kit catalog, writes available mod item hashes."
+        },
+        {
+          "name": "VEHICLE::_GET_MOD_ITEMS_ON_VEHICLE",
+          "hash": "0xA94B764BC661FD57",
+          "rva": "0x04A844F0",
+          "impl_va": "0x144AB04A0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "u64 outItemSetPtr"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "mod_items",
+          "notes": "Enumerates all currently fitted mod item hashes on the vehicle."
+        },
+        {
+          "name": "VEHICLE::_GET_MOD_ITEMS_FOR_SLOT",
+          "hash": "0x0E0FD900737C79F8",
+          "rva": "0x04A84430",
+          "impl_va": "0x144AB0790",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "u32 slotHash"
+            },
+            {
+              "offset": "+0x18",
+              "size": 8,
+              "type": "u64 filter"
+            },
+            {
+              "offset": "+0x20",
+              "size": 8,
+              "type": "u64 outItemsPtr"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "mod_items",
+          "notes": "Lists catalog mod items valid for a vehicle slot."
+        },
+        {
+          "name": "VEHICLE::_GET_MOD_ITEMS_IN_SLOT_ON_VEHICLE",
+          "hash": "0xE51D7285C47A12D1",
+          "rva": "0x04A84490",
+          "impl_va": "0x144AB0620",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "u32 slotHash"
+            },
+            {
+              "offset": "+0x18",
+              "size": 8,
+              "type": "u64 outItemsPtr"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "mod_items",
+          "notes": "Gets installed mod items within a given slot hash."
+        },
+        {
+          "name": "VEHICLE::_GET_MOD_SLOTS_FOR_VEHICLE",
+          "hash": "0x2E5604C482904422",
+          "rva": "0x04A845C0",
+          "impl_va": "0x144AAFF30",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "u64 outSlotsPtr"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "mod_items",
+          "notes": "Enumerates all valid 32-bit slot hashes for the vehicle."
+        },
+        {
+          "name": "VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT_ON_VEHICLE",
+          "hash": "0x5F92584040AFFA8B",
+          "rva": "0x04A82780",
+          "impl_va": "0x144AB35E0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "u32 slotHash"
+            }
+          ],
+          "return_type": "u32",
+          "subsystem": "mod_items",
+          "notes": "Returns currently installed 32-bit mod item hash in the specified slot."
+        },
+        {
+          "name": "VEHICLE::_GET_VEHICLE_MOD_CATEGORY_FROM_ITEM",
+          "hash": "0x40A1B1F0CA052032",
+          "rva": "0x04A86B80",
+          "impl_va": "0x144AAAE80",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 8,
+              "type": "u32 modItemHash"
+            }
+          ],
+          "return_type": "i32",
+          "subsystem": "mod_items",
+          "notes": "Returns category enum/hash for a mod item."
+        },
+        {
+          "name": "VEHICLE::_GET_VEHICLE_MOD_ITEM_SLOT",
+          "hash": "0xAC7E989CA0303B7A",
+          "rva": "0x04A86C40",
+          "impl_va": "0x144AAADF0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 8,
+              "type": "u32 modItemHash"
+            }
+          ],
+          "return_type": "u32",
+          "subsystem": "mod_items",
+          "notes": "Returns slot hash for a mod item."
+        },
+        {
+          "name": "VEHICLE::_GET_VEHICLE_MOD_FLAG",
+          "hash": "0x49332DB0E89E355E",
+          "rva": "0x04A86BE0",
+          "impl_va": "0x144AAAE20",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "u32 flagHashOrIndex"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "mod_items",
+          "notes": "Queries a mod component flag on the vehicle."
+        },
+        {
+          "name": "VEHICLE::_GET_VEHICLE_MODEL_SLOT_ITEMS",
+          "hash": "0xC08ADF8833F50C7F",
+          "rva": "0x04A86D50",
+          "impl_va": "0x144AAAB00",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 8,
+              "type": "u32 modelItemOrSpecHash"
+            },
+            {
+              "offset": "+0x08",
+              "size": 8,
+              "type": "u32 slotHash"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "u64 outItemsPtr"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "mod_items",
+          "notes": "Queries slot items for a vehicle model/spec item hash."
+        },
+        {
+          "name": "VEHICLE::_GET_MOD_ITEM_LINKED_ITEMS",
+          "hash": "0x59D18972BBE09530",
+          "rva": "0x04A843D0",
+          "impl_va": "0x144AB0A20",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 8,
+              "type": "u32 modItemHash"
+            },
+            {
+              "offset": "+0x08",
+              "size": 8,
+              "type": "u64 outItemsPtr"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "mod_items",
+          "notes": "Returns linked mod items for a mod item hash."
+        },
+        {
+          "name": "VEHICLE::_GET_VEHICLE_CHILD_MOD_ITEMS",
+          "hash": "0xA10B60B3B7652E54",
+          "rva": "0x04A86220",
+          "impl_va": "0x144AAC270",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 8,
+              "type": "u32 modItemHash"
+            },
+            {
+              "offset": "+0x08",
+              "size": 8,
+              "type": "u64 outItemsPtr"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "mod_items",
+          "notes": "Returns child mod items for a mod item hash."
+        },
+        {
+          "name": "VEHICLE::_GET_DEPENDENT_PARTS_FOR_VEHICLE_MOD_ITEM",
+          "hash": "0xD41444646B7800A2",
+          "rva": "0x04BF3E50",
+          "impl_va": "0x144C08A50",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "u32 modItemHash"
+            },
+            {
+              "offset": "+0x18",
+              "size": 8,
+              "type": "u64 p2"
+            },
+            {
+              "offset": "+0x20",
+              "size": 8,
+              "type": "u64 outPtr"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "mod_items",
+          "notes": "Returns dependent parts for a mod item on a vehicle."
+        },
+        {
+          "name": "VEHICLE::_IS_MOD_ITEM_FOR_CHASSIS_SLOT",
+          "hash": "0x6926DC255AACE5BE",
+          "rva": "0x04A890D0",
+          "impl_va": "0x144AA8370",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 8,
+              "type": "u32 modItemHash"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "mod_items",
+          "notes": "Checks whether a mod item targets a chassis slot."
+        },
+        {
+          "name": "VEHICLE::_GET_PURCHASABLE_PAINT_RGB",
+          "hash": "0xCC9674C536710C5C",
+          "rva": "0x04A858D0",
+          "impl_va": "0x144AADA80",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 8,
+              "type": "u32 paintItemHash"
+            },
+            {
+              "offset": "+0x08",
+              "size": 8,
+              "type": "i32* outR"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "i32* outG"
+            },
+            {
+              "offset": "+0x18",
+              "size": 8,
+              "type": "i32* outB"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "paint_colour",
+          "notes": "Looks up paint item hash in global paint catalog and writes RGB channels. Note: direct primary/secondary RGB setters were removed in favor of shop paint items via _ADD_MOD_ITEM_TO_VEHICLE."
+        },
+        {
+          "name": "VEHICLE::_SET_INTERIOR_DIRT_COLOUR",
+          "hash": "0xF572D40E6E37C972",
+          "rva": "0x04A90010",
+          "impl_va": "0x144AA19C0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "i32 r"
+            },
+            {
+              "offset": "+0x18",
+              "size": 8,
+              "type": "i32 g"
+            },
+            {
+              "offset": "+0x20",
+              "size": 8,
+              "type": "i32 b"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "paint_colour",
+          "notes": "Validates (r|g|b) <= 0xFF and updates CVehicleDrawHandler shader extension (0x144F56F90)."
+        },
+        {
+          "name": "VEHICLE::GET_VEHICLE_PLATE_TYPE",
+          "hash": "0x326D86CE4371B078",
+          "rva": "0x04A87090",
+          "impl_va": "0x144AAA7A0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            }
+          ],
+          "return_type": "i32",
+          "subsystem": "license_plate",
+          "notes": "Returns license plate type enum. Note: SET_VEHICLE_NUMBER_PLATE_TEXT / INDEX do not exist in 1.0.2.1."
+        },
+        {
+          "name": "VEHICLE::_RESET_VEHICLE_NUMBER_PLATE_TEXT",
+          "hash": "0x627BE048D91DF1C7",
+          "rva": "0x04A8D8A0",
+          "impl_va": "0x144AA4AB0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "license_plate",
+          "notes": "Resets vehicle license plate text to generated default."
+        },
+        {
+          "name": "VEHICLE::SET_VEHICLE_DIRT_LEVEL",
+          "hash": "0x116EA2F58A73CB9F",
+          "rva": "0x04A92AA0",
+          "impl_va": "0x145E8B700",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "f32 dirtLevel"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "dirt_appearance",
+          "notes": "Sets exterior dirt level (0.0 = spotless, 15.0 = max)."
+        },
+        {
+          "name": "VEHICLE::GET_VEHICLE_DIRT_LEVEL",
+          "hash": "0x08DEC77710F86AAA",
+          "rva": "0x04A863A0",
+          "impl_va": "0x144AAC0E0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            }
+          ],
+          "return_type": "f32",
+          "subsystem": "dirt_appearance",
+          "notes": "Returns current exterior dirt level."
+        },
+        {
+          "name": "VEHICLE::_SET_INTERIOR_DIRT_LEVEL",
+          "hash": "0x5575CDEB38C8B5A0",
+          "rva": "0x04A90070",
+          "impl_va": "0x144AA1930",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "f32 level"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "dirt_appearance",
+          "notes": "Sets interior cabin dirt level."
+        },
+        {
+          "name": "VEHICLE::_GET_INTERIOR_DIRT_LEVEL",
+          "hash": "0x5F025CB9FDEB6D7D",
+          "rva": "0x04A83710",
+          "impl_va": "0x144AB1F00",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            }
+          ],
+          "return_type": "f32",
+          "subsystem": "dirt_appearance",
+          "notes": "Returns interior cabin dirt level."
+        },
+        {
+          "name": "VEHICLE::_RESET_ALL_VEHICLE_DIRT",
+          "hash": "0x64F3F1110638A77E",
+          "rva": "0x04A8D7A0",
+          "impl_va": "0x144AA4B50",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "dirt_appearance",
+          "notes": "Resets both exterior and interior dirt/mud accumulation."
+        },
+        {
+          "name": "VEHICLE::_TRIGGER_LOCALIZED_DIRT_AT_COORD",
+          "hash": "0xB9B374CC2F030170",
+          "rva": "0x04A96390",
+          "impl_va": "0x144A99720",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 16,
+              "type": "Vector3 (packed 16B)"
+            },
+            {
+              "offset": "+0x20",
+              "size": 8,
+              "type": "f32 radius"
+            },
+            {
+              "offset": "+0x28",
+              "size": 8,
+              "type": "BOOL p3"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "dirt_appearance",
+          "notes": "Applies localized dirt/splatter around a world/local coordinate."
+        },
+        {
+          "name": "VEHICLE::_GET_VEHICLE_WINDOW_TINT",
+          "hash": "0x7B4F18B61EF608EC",
+          "rva": "0x04A87500",
+          "impl_va": "0x144AAA4C0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            }
+          ],
+          "return_type": "i32",
+          "subsystem": "dirt_appearance",
+          "notes": "Returns active window tint index/hash. Note: SET_VEHICLE_WINDOW_TINT was removed (window tint is applied as a shop mod item)."
+        },
+        {
+          "name": "VEHICLE::SET_VEHICLE_SIREN",
+          "hash": "0xBF8DB1700AE93DC1",
+          "rva": "0x04A94660",
+          "impl_va": "0x144A9C510",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "BOOL toggle"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "siren",
+          "notes": "Toggles emergency vehicle siren."
+        },
+        {
+          "name": "VEHICLE::IS_VEHICLE_SIREN_ON",
+          "hash": "0x2BD8340A7E0612F6",
+          "rva": "0x04A8A7E0",
+          "impl_va": "0x144AA6E70",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "siren",
+          "notes": "Returns true if emergency siren is active."
+        },
+        {
+          "name": "VEHICLE::IS_VEHICLE_SIREN_AUDIO_ON",
+          "hash": "0xC32047AEEAF9E21B",
+          "rva": "0x04A8A780",
+          "impl_va": "0x144AA6EC0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "siren",
+          "notes": "Returns true if siren audio (not just lights) is playing."
+        },
+        {
+          "name": "VEHICLE::SET_VEHICLE_HAS_MUTED_SIRENS",
+          "hash": "0xA8F21F3C1960BF50",
+          "rva": "0x04A93600",
+          "impl_va": "0x14213B6B0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "BOOL muted"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "siren",
+          "notes": "Mutes/unmutes siren audio while keeping lightbar active."
+        },
+        {
+          "name": "VEHICLE::_SET_EMERGENCY_VEHICLE_SIREN_STATE",
+          "hash": "0x23E82748BCEE97B8",
+          "rva": "0x04A8F360",
+          "impl_va": "0x144AA26A0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "i32 state"
+            },
+            {
+              "offset": "+0x18",
+              "size": 8,
+              "type": "i32 p2"
+            },
+            {
+              "offset": "+0x20",
+              "size": 8,
+              "type": "i32 p3"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "siren",
+          "notes": "Sets granular emergency siren state (wail/yelp/priority/lightbar)."
+        },
+        {
+          "name": "VEHICLE::_IS_VEHICLE_IN_SIREN_STATE",
+          "hash": "0x72108D977846C5D0",
+          "rva": "0x04A8A280",
+          "impl_va": "0x144AA7640",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "i32 stateOrBool"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "siren",
+          "notes": "Tests whether vehicle is in specified siren state."
+        },
+        {
+          "name": "VEHICLE::SET_VEHICLE_LIGHTS",
+          "hash": "0x6AD351829D60F5F1",
+          "rva": "0x04A93C10",
+          "impl_va": "0x1458E01F0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "i32 mode"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "lights",
+          "notes": "Sets headlight mode (0=auto, 1=off, 2=on, 3=force on, 4=force off)."
+        },
+        {
+          "name": "VEHICLE::SET_VEHICLE_FULLBEAM",
+          "hash": "0x9408EC238C9C66B2",
+          "rva": "0x04A93480",
+          "impl_va": "0x144A9D610",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "BOOL toggle"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "lights",
+          "notes": "Toggles high-beam headlights."
+        },
+        {
+          "name": "VEHICLE::_SET_LIGHTS_STATE",
+          "hash": "0x322DBCF7D628E999",
+          "rva": "0x04A90310",
+          "impl_va": "0x144AA1640",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "i32 lightGroup"
+            },
+            {
+              "offset": "+0x18",
+              "size": 8,
+              "type": "BOOL enabled"
+            },
+            {
+              "offset": "+0x20",
+              "size": 8,
+              "type": "i32 p3"
+            },
+            {
+              "offset": "+0x28",
+              "size": 8,
+              "type": "i32 p4"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "lights",
+          "notes": "Sets per-group vehicle lighting state."
+        },
+        {
+          "name": "VEHICLE::_GET_LIGHTS_STATE",
+          "hash": "0x67AB7A0838693A63",
+          "rva": "0x04A83F70",
+          "impl_va": "0x144AB14C0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "i32 lightGroup"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "lights",
+          "notes": "Queries per-group vehicle lighting state."
+        },
+        {
+          "name": "VEHICLE::_SET_HEADLIGHT_STATE_OF_VEHICLE",
+          "hash": "0x4F5D183C846CFE99",
+          "rva": "0x04A8FB40",
+          "impl_va": "0x145E8B870",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "i32 p1"
+            },
+            {
+              "offset": "+0x18",
+              "size": 8,
+              "type": "i32 p2"
+            },
+            {
+              "offset": "+0x20",
+              "size": 8,
+              "type": "i32 p3"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "lights",
+          "notes": "Sets detailed headlight state flags."
+        },
+        {
+          "name": "VEHICLE::_GET_HEADLIGHT_STATE",
+          "hash": "0x869C1F4818C690F1",
+          "rva": "0x04A83380",
+          "impl_va": "0x144AB2360",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            }
+          ],
+          "return_type": "i32",
+          "subsystem": "lights",
+          "notes": "Returns headlight state bitmask/enum."
+        },
+        {
+          "name": "VEHICLE::_SET_VEHICLE_ALL_LIGHTS_ON",
+          "hash": "0x330984446DA4D737",
+          "rva": "0x04A91C00",
+          "impl_va": "0x145BB29F0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "BOOL toggle"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "lights",
+          "notes": "Forces all vehicle lights on/off."
+        },
+        {
+          "name": "VEHICLE::SET_VEHICLE_INTERIORLIGHT",
+          "hash": "0x0A0EB658A09199B2",
+          "rva": "0x04A939D0",
+          "impl_va": "0x144A9D290",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "BOOL toggle"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "lights",
+          "notes": "Toggles interior dome/cabin light."
+        },
+        {
+          "name": "VEHICLE::_SHIFT_VEHICLE_INTERIOR_LIGHT_INTENSITY",
+          "hash": "0xAB0EAE71BC5183FC",
+          "rva": "0x04A95500",
+          "impl_va": "0x144A9AF90",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "f32 intensity"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "lights",
+          "notes": "Modulates interior light shader intensity via CVehicleDrawHandler."
+        },
+        {
+          "name": "VEHICLE::SET_VEHICLE_INDICATOR_LIGHTS",
+          "hash": "0x1561A233A564614A",
+          "rva": "0x04A938A0",
+          "impl_va": "0x144A9D340",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "BOOL turnSignal (0=right, non-zero=left)"
+            },
+            {
+              "offset": "+0x18",
+              "size": 8,
+              "type": "BOOL toggle"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "lights",
+          "notes": "Note: stub evaluates cmp dword [rax+0x10], 0; setne dl (treats p1 as bool right/left)."
+        },
+        {
+          "name": "VEHICLE::SET_VEHICLE_TYRES_CAN_BURST",
+          "hash": "0xCAEF901A142F5B16",
+          "rva": "0x04A94D40",
+          "impl_va": "0x144A9BB90",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "BOOL canBurst"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "wheels_tyres",
+          "notes": "Pass false for bulletproof tyres globally."
+        },
+        {
+          "name": "VEHICLE::_SET_VEHICLE_TYRE_BULLETPROOF",
+          "hash": "0x066BB7701A1F08A3",
+          "rva": "0x04A94C10",
+          "impl_va": "0x144A9BEF0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "i32 tyreIndex"
+            },
+            {
+              "offset": "+0x18",
+              "size": 8,
+              "type": "BOOL bulletproof"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "wheels_tyres",
+          "notes": "Per-wheel bulletproof tyre setter."
+        },
+        {
+          "name": "VEHICLE::_SET_TYRE_PRESET",
+          "hash": "0x26C8AB6462ED073B",
+          "rva": "0x04A91850",
+          "impl_va": "0x144A9F860",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "u32 tyrePresetHash"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "wheels_tyres",
+          "notes": "Applies a tyre preset hash to the vehicle."
+        },
+        {
+          "name": "VEHICLE::SET_VEHICLE_TYRE_FIXED",
+          "hash": "0xE96DF8FD94B93678",
+          "rva": "0x04A94CE0",
+          "impl_va": "0x144A9BD80",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "i32 tyreIndex"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "wheels_tyres",
+          "notes": "Repairs a burst tyre by wheel index."
+        },
+        {
+          "name": "VEHICLE::SET_VEHICLE_FIXED",
+          "hash": "0x562E51A9867EED7D",
+          "rva": "0x04A93300",
+          "impl_va": "0x144A9D780",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "repair_perf",
+          "notes": "Fully repairs vehicle body, engine, windows, and deformation."
+        },
+        {
+          "name": "VEHICLE::IS_VEHICLE_EXTRA_TURNED_ON",
+          "hash": "0xDAE82BAE3137EEBD",
+          "rva": "0x04A8A040",
+          "impl_va": "0x144AA7860",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "i32 extraId"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "extras",
+          "notes": "Queries whether an extra part is enabled. Note: SET_VEHICLE_EXTRA was removed in 1.0.2.1."
+        },
+        {
+          "name": "VEHICLE::_HAS_NITROUS",
+          "hash": "0xCAC43A3DF62352DD",
+          "rva": "0x04A88170",
+          "impl_va": "0x144AA94D0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "repair_perf",
+          "notes": "Checks CVehiclePowertrainComponent (0x1450572A0) [comp+0xA8] > 0.0f."
+        },
+        {
+          "name": "VEHICLE::IS_NITROUS_ACTIVE",
+          "hash": "0x6A3A984C13B3B0E7",
+          "rva": "0x04A89130",
+          "impl_va": "0x144AA8320",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            }
+          ],
+          "return_type": "BOOL",
+          "subsystem": "repair_perf",
+          "notes": "Reads byte [comp+0xAC]."
+        },
+        {
+          "name": "VEHICLE::_SET_NITROUS_LEVEL",
+          "hash": "0xF8608BD96BB7A1E7",
+          "rva": "0x04A907B0",
+          "impl_va": "0x144AA0F10",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "f32 normalizedLevel"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "repair_perf",
+          "notes": "Writes [comp+0xA4] = normalizedLevel * [comp+0xA8]."
+        },
+        {
+          "name": "VEHICLE::_OVERRIDE_NITROUS_CAPACITY",
+          "hash": "0x20040CD6E8318D64",
+          "rva": "0x04A8C300",
+          "impl_va": "0x144AA5B50",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "f32 capacity"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "repair_perf",
+          "notes": "Writes [comp+0xA8] = capacity (enables nitrous on any vehicle when > 0)."
+        },
+        {
+          "name": "VEHICLE::MODIFY_VEHICLE_TOP_SPEED",
+          "hash": "0x8B353295CA526C73",
+          "rva": "0x04A8BE20",
+          "impl_va": "0x144AA60F0",
+          "args": [
+            {
+              "offset": "+0x00",
+              "size": 16,
+              "type": "Vehicle (16B handle)"
+            },
+            {
+              "offset": "+0x10",
+              "size": 8,
+              "type": "f32 percentageDelta"
+            }
+          ],
+          "return_type": "void",
+          "subsystem": "repair_perf",
+          "notes": "Adjusts top-speed / power multiplier."
+        }
+      ],
+      "removed_gtav_natives": [
+        "VEHICLE::SET_VEHICLE_COLOURS",
+        "VEHICLE::GET_VEHICLE_COLOURS",
+        "VEHICLE::SET_VEHICLE_CUSTOM_PRIMARY_COLOUR",
+        "VEHICLE::SET_VEHICLE_CUSTOM_SECONDARY_COLOUR",
+        "VEHICLE::GET_VEHICLE_CUSTOM_PRIMARY_COLOUR",
+        "VEHICLE::GET_VEHICLE_CUSTOM_SECONDARY_COLOUR",
+        "VEHICLE::CLEAR_VEHICLE_CUSTOM_PRIMARY_COLOUR",
+        "VEHICLE::CLEAR_VEHICLE_CUSTOM_SECONDARY_COLOUR",
+        "VEHICLE::SET_VEHICLE_EXTRA_COLOURS",
+        "VEHICLE::GET_VEHICLE_EXTRA_COLOURS",
+        "VEHICLE::SET_VEHICLE_EXTRA_COLOUR_5",
+        "VEHICLE::SET_VEHICLE_EXTRA_COLOUR_6",
+        "VEHICLE::GET_VEHICLE_MOD_KIT",
+        "VEHICLE::SET_VEHICLE_MOD",
+        "VEHICLE::GET_VEHICLE_MOD",
+        "VEHICLE::TOGGLE_VEHICLE_MOD",
+        "VEHICLE::IS_TOGGLE_MOD_ON",
+        "VEHICLE::SET_VEHICLE_WHEEL_TYPE",
+        "VEHICLE::GET_VEHICLE_WHEEL_TYPE",
+        "VEHICLE::SET_VEHICLE_WINDOW_TINT",
+        "VEHICLE::GET_VEHICLE_WINDOW_TINT",
+        "VEHICLE::SET_VEHICLE_NEON_ENABLED",
+        "VEHICLE::SET_VEHICLE_NEON_COLOUR",
+        "VEHICLE::SET_VEHICLE_XENON_LIGHT_COLOR_INDEX",
+        "VEHICLE::SET_VEHICLE_NUMBER_PLATE_TEXT",
+        "VEHICLE::GET_VEHICLE_NUMBER_PLATE_TEXT",
+        "VEHICLE::SET_VEHICLE_NUMBER_PLATE_TEXT_INDEX",
+        "VEHICLE::GET_VEHICLE_NUMBER_PLATE_TEXT_INDEX",
+        "VEHICLE::SET_VEHICLE_LIVERY",
+        "VEHICLE::GET_VEHICLE_LIVERY",
+        "VEHICLE::SET_VEHICLE_EXTRA",
+        "VEHICLE::SET_VEHICLE_DEFORMATION_FIXED"
+      ]
+    }
+  },
+  "leonida_map_coordinates": {
+    "debug_warp_table_audit": "Zero plain-text (const char*, float x, y, z) debug teleport tables exist in .rdata or .data of stripped master build game_scarlett_master.exe. All coordinates below are extracted from verified x64 SIMD Vec3V/AABB/sphere checks in .rdata + .text.",
+    "world_bounds": [
+      {
+        "name": "Leonida Playable Map XY Clamp",
+        "min": [
+          -10156.0,
+          -8574.0
+        ],
+        "max": [
+          4712.0,
+          10742.0
+        ],
+        "span_meters": [
+          14868.0,
+          19316.0
+        ],
+        "rdata_rvas": [
+          "0x06164600",
+          "0x06164610"
+        ],
+        "code_ref_va": "0x142949508",
+        "proof": "0x142949508..0x142949532 clamps XY via vmovddup xmm1, [0x146164600] (-10156, -8574) and vmovsd xmm3, [0x146164610] (4712, 10742)."
+      },
+      {
+        "name": "Expanded Engine World Limits (Camera/Entity)",
+        "min": [
+          -131072.0,
+          -131072.0,
+          -6800.0
+        ],
+        "max": [
+          131072.0,
+          131072.0,
+          10800.0
+        ],
+        "rdata_rvas": [
+          "0x06178EB0",
+          "0x06178EC0"
+        ],
+        "code_ref_va": "0x1452DBAEF",
+        "proof": "Initialized into 0x1498C1380/0x1498C1390 by 0x1452DBAB0; checked by 0x144A24974 before logging 'The active camera is positioned outside the (expanded) world limits (%f, %f, %f)' (.rdata:0x06789D90)."
+      },
+      {
+        "name": "Ped Spawn XY Validation & Auto-Ground Z Sentinel",
+        "max_abs_xy": 32768.0,
+        "ground_probe_z_threshold": -200.0,
+        "rdata_rvas": [
+          "0x0615DD34",
+          "0x0615E410"
+        ],
+        "code_ref_va": "0x144BED636",
+        "proof": "ValidatePedModelAndSpawn (0x144BED600) rejects |x|>=32768 or |y|>=32768 and invokes FindGroundZ (0x140FDBA70) when z <= -200.0."
+      }
+    ],
+    "binary_verified_coordinates": [
+      {
+        "id": "vice_keys_east_waterfront_override",
+        "region": "Vice Keys (East Waterfront)",
+        "x": -998.343,
+        "y": -5725.017,
+        "z": -0.106,
+        "safe_teleport_z": 4.0,
+        "rdata_rva": "0x0616B970",
+        "code_ref_va": "0x140451FB5",
+        "func_va": "0x140451EB0",
+        "kind": "surface_position_and_normal_override",
+        "proof": "Direct Vec3V load + unit surface normal (-0.014, -0.013, 1.000) @ 0x14616B980 for entity hash 0xA32DFBB9EEE78AF6 / 0x7D7C88C0. Same southern Vice Keys latitude (Y~-5725) as live-verified Vice Keys (-2275.58, -5708.98)."
+      },
+      {
+        "id": "vice_keys_north_5m_trigger",
+        "region": "Vice Keys (North)",
+        "x": -2307.0,
+        "y": -5498.0,
+        "z": 0.0,
+        "safe_teleport_z": 10.0,
+        "rdata_rva": "0x0617B8A0",
+        "code_ref_va": "0x14433DE2D",
+        "func_va": "0x14433DE00",
+        "kind": "sphere_trigger_negated_vaddps",
+        "proof": "0x14433DE2D executes vaddps xmm0, pos, (+2307.0, +5498.0, 0.0) and checks dist^2 <= 25.0 (5m radius) -> target = (-2307.0, -5498.0, 0.0), only 213m north of live-verified Vice Keys (-2275.58, -5708.98, 4.33)."
+      },
+      {
+        "id": "south_coast_midpoint_trigger",
+        "region": "South Coast / Southern Beach",
+        "x": -2990.5,
+        "y": -4120.8,
+        "z": 2.6,
+        "safe_teleport_z": 4.0,
+        "rdata_rva": "0x061767E0",
+        "code_ref_va": "0x144F075C3",
+        "func_va": "0x144F048E0",
+        "kind": "midpoint_sphere_negated_vfmadd",
+        "proof": "0x144F075C3 computes 0.5*(p1+p2) + (+2990.5, +4120.8, -2.6) and tests dist^2 < 4.0 (2m radius) -> target = (-2990.5, -4120.8, +2.6), 441m south-southeast of live-verified South Coast (-3066.57, -3686.25, 2.28)."
+      },
+      {
+        "id": "west_south_coast_trigger",
+        "region": "West South Coast / Grassrivers Edge",
+        "x": -4495.0,
+        "y": -3739.0,
+        "z": 5.0,
+        "safe_teleport_z": 6.5,
+        "rdata_rva": "0x06180650",
+        "code_ref_va": "0x1402B23F2",
+        "func_va": "0x1402B2330",
+        "kind": "sphere_trigger_vsubps",
+        "proof": "0x1402B23F2 executes vsubps (-4495.0, -3739.0, 5.0) - pos and checks dist^2 <= 100.0 (10m radius)."
+      },
+      {
+        "id": "south_central_building_portal_a",
+        "region": "South-Central Leonida / Vice City South",
+        "x": -1745.37,
+        "y": -1799.07,
+        "z": 5.4,
+        "safe_teleport_z": 6.0,
+        "rdata_rva": "0x06176710",
+        "code_ref_va": "0x143A54468",
+        "func_va": "0x143A54310",
+        "kind": "oriented_3d_box_trigger",
+        "proof": "Calls 0x14433E5C0 with center (-1745.37, -1799.07, 5.40), half-extents (2.70, 0.44, 1.00) @ 0x146176720, yaw -2.20 rad."
+      },
+      {
+        "id": "south_central_building_portal_b",
+        "region": "South-Central Leonida / Vice City South",
+        "x": -1738.35,
+        "y": -1789.55,
+        "z": 5.4,
+        "safe_teleport_z": 6.0,
+        "rdata_rva": "0x06176730",
+        "code_ref_va": "0x143A5456A",
+        "func_va": "0x143A54310",
+        "kind": "oriented_3d_box_trigger",
+        "proof": "Paired doorway/portal 11.8m from portal_a; calls 0x14433E5C0 with extents (3.41, 0.52, 1.00) @ 0x146176740, yaw -2.21 rad."
+      },
+      {
+        "id": "central_vice_coast_override",
+        "region": "Central Leonida / Vice City",
+        "x": -1102.213,
+        "y": 789.837,
+        "z": 4.382,
+        "safe_teleport_z": 5.5,
+        "rdata_rva": "0x0616B950",
+        "code_ref_va": "0x140451F5C",
+        "func_va": "0x140451EB0",
+        "kind": "surface_position_and_normal_override",
+        "proof": "Direct Vec3V load + unit surface normal (-0.008, 0.022, 1.000) @ 0x14616B960 for entity hash 0xC1D9B34869AE5BA6 / 0x9C46D824."
+      },
+      {
+        "id": "central_elevated_structure_box",
+        "region": "Central Leonida / Vice City Urban",
+        "x": -1335.05,
+        "y": 628.4,
+        "z": 27.5,
+        "aabb_min": [
+          -1337.7,
+          625.0,
+          26.0
+        ],
+        "aabb_max": [
+          -1332.4,
+          631.8,
+          29.0
+        ],
+        "safe_teleport_z": 28.0,
+        "rdata_rva": "0x0616C470",
+        "code_ref_va": "0x1403CF922",
+        "func_va": "0x1403CF390",
+        "kind": "aabb_volume",
+        "proof": "Static AABB min (-1337.7, 625.0, 26.0) @ 0x14616C470 and max (-1332.4, 631.8, 29.0) @ 0x14616C480 initialized into 0x1480123F0..0x148012400."
+      },
+      {
+        "id": "vice_metro_east_box",
+        "region": "Vice City / Eastern Metro",
+        "x": -488.0,
+        "y": 1252.0,
+        "z": 5.5,
+        "safe_teleport_z": 6.5,
+        "rdata_rva": "0x061766A0",
+        "code_ref_va": "0x143A4EC69",
+        "func_va": "0x143A4EA60",
+        "kind": "oriented_3d_box_trigger",
+        "proof": "Calls 0x14433E5C0 with center (-488.0, 1252.0, 5.5), extents (5.5, 5.0, 3.0) @ 0x1461766B0."
+      },
+      {
+        "id": "vice_north_10m_trigger",
+        "region": "Vice City North",
+        "x": -1056.0,
+        "y": 1340.0,
+        "z": 5.0,
+        "safe_teleport_z": 6.5,
+        "rdata_rva": "0x0615D2E0",
+        "code_ref_va": "0x140AAC691",
+        "func_va": "0x140AAC4F0",
+        "kind": "cylinder_trigger_negated_vaddps",
+        "proof": "0x140AAC691 executes vaddps xmm2, pos, (+1056.0, -1340.0, -5.0), checks |dz| <= 3.0 and dist_xy^2 <= 100.0 (10m radius) -> target = (-1056.0, +1340.0, +5.0)."
+      },
+      {
+        "id": "west_central_prop_trigger",
+        "region": "West-Central Leonida",
+        "x": -3864.0,
+        "y": 761.0,
+        "z": 5.0,
+        "safe_teleport_z": 6.5,
+        "rdata_rva": "0x06171680",
+        "code_ref_va": "0x1434F4619",
+        "func_va": "0x1434F45D0",
+        "kind": "model_proximity_negated_vaddps",
+        "proof": "Checks [CBaseModelInfo+0x60] == 0xD824844D21A18524 and vaddps pos + (+3864.0, -761.0, -5.0) dist_xy^2 < 225.0 (15m radius) -> target = (-3864.0, +761.0, +5.0)."
+      },
+      {
+        "id": "east_bay_reference_point",
+        "region": "East Leonida / Vice Beach South",
+        "x": 123.02,
+        "y": -1631.72,
+        "z": 0.0,
+        "safe_teleport_z": 15.0,
+        "rdata_rva": "0x06178710",
+        "code_ref_va": "0x1401FA017",
+        "func_va": "0x1401F7500",
+        "kind": "proximity_check_negated_vaddps",
+        "proof": "0x1401FA017 executes vaddps pos + (-123.02, +1631.72, 0.0) -> target = (+123.02, -1631.72, 0.0)."
+      },
+      {
+        "id": "downtown_high_altitude_point",
+        "region": "Central-East Leonida (High Elevation / Tower)",
+        "x": -16.9,
+        "y": -905.0,
+        "z": 184.0,
+        "safe_teleport_z": 185.0,
+        "rdata_rva": "0x06178720",
+        "code_ref_va": "0x1401FA041",
+        "func_va": "0x1401F7500",
+        "kind": "cylinder_check_negated_vaddps",
+        "proof": "0x1401FA041 executes vaddps pos + (+16.9, +905.0, -184.0), checks dist_xy^2 < 256.0 (16m radius) and |z - 184.0| < 3.0 -> target = (-16.9, -905.0, +184.0)."
+      },
+      {
+        "id": "north_inland_corridor_point",
+        "region": "Northern Inland (Ambrosia / Port Gellhorn Corridor)",
+        "x": -3028.18,
+        "y": 3960.15,
+        "z": 28.71,
+        "safe_teleport_z": 30.0,
+        "rdata_rva": "0x061765B0",
+        "code_ref_va": "0x145907184",
+        "func_va": "0x145907150",
+        "kind": "sphere_trigger_vsubps",
+        "proof": "0x145907184 executes vsubps (-3028.18, 3960.15, 28.71) - pos and checks dist^2 > 1.44 (1.2m radius, w=1.200)."
+      },
+      {
+        "id": "northwest_highlands_pair",
+        "region": "Northwest Leonida Highlands",
+        "x": -5366.2,
+        "y": 3482.3,
+        "z": 66.8,
+        "paired_point": [
+          -5364.3,
+          3483.4,
+          66.8
+        ],
+        "safe_teleport_z": 68.0,
+        "rdata_rva": "0x062F70C0",
+        "code_ref_va": "0x14282166F",
+        "func_va": "0x1428215C0",
+        "kind": "2_point_array",
+        "proof": "0x14282166F loads 2-element Vec3V array (-5366.2, 3482.3, 66.8) and (-5364.3, 3483.4, 66.8) via vmovups ymm0 into 0x1478AFA90."
+      },
+      {
+        "id": "northwest_facility_3_aabbs",
+        "region": "Far Northwest Leonida (Port Gellhorn Area)",
+        "x": -6373.7,
+        "y": 3844.0,
+        "z": 16.6,
+        "aabbs": [
+          {
+            "min": [
+              -6377.6,
+              3843.9,
+              14.6
+            ],
+            "max": [
+              -6373.6,
+              3847.9,
+              18.6
+            ],
+            "rdata_rvas": [
+              "0x06176960",
+              "0x06176970"
+            ]
+          },
+          {
+            "min": [
+              -6375.7,
+              3842.0,
+              14.6
+            ],
+            "max": [
+              -6371.7,
+              3846.0,
+              18.6
+            ],
+            "rdata_rvas": [
+              "0x06176980",
+              "0x06176990"
+            ]
+          },
+          {
+            "min": [
+              -6372.7,
+              3840.9,
+              14.6
+            ],
+            "max": [
+              -6368.7,
+              3844.9,
+              18.6
+            ],
+            "rdata_rvas": [
+              "0x061769A0",
+              "0x061769B0"
+            ]
+          }
+        ],
+        "safe_teleport_z": 17.5,
+        "rdata_rva": "0x06176960",
+        "code_ref_va": "0x143A84D8E",
+        "func_va": "0x143A81A70",
+        "kind": "triple_aabb_volume",
+        "proof": "Three adjacent 4x4x4m AABBs checked sequentially via vcmpleps in 0x143A81A70 (guarded by model/id check 0x23CCE)."
+      },
+      {
+        "id": "northern_mountain_peak_point",
+        "region": "Northern Mountains (Mount Kalaga Area)",
+        "x": -2868.0,
+        "y": 6081.0,
+        "z": 154.0,
+        "safe_teleport_z": 156.0,
+        "rdata_rva": "0x06174D40",
+        "code_ref_va": "0x140A84F90",
+        "func_va": "0x140A84EC0",
+        "kind": "aabb_point_containment",
+        "proof": "0x140A84F90 tests entity bounding box containment of (-2868.0, 6081.0, 154.0) (highest verified terrestrial Z=154m)."
+      },
+      {
+        "id": "deep_ocean_aabb_sw",
+        "region": "Southwest Deep Ocean Floor",
+        "x": -8767.408,
+        "y": -6753.329,
+        "z": -45.152,
+        "aabb_min": [
+          -8768.008,
+          -6754.369,
+          -46.152
+        ],
+        "aabb_max": [
+          -8766.809,
+          -6752.289,
+          -44.152
+        ],
+        "safe_teleport_z": 5.0,
+        "rdata_rva": "0x0615FE00",
+        "code_ref_va": "0x1410A4DEC",
+        "func_va": "0x1410A4A10",
+        "kind": "underwater_aabb_override",
+        "proof": "2D/3D AABB check in 0x1410A4A10 (water/submersion override 1 of 3)."
+      },
+      {
+        "id": "deep_ocean_aabb_ne",
+        "region": "Northeast Offshore / Deep Water",
+        "x": 845.288,
+        "y": 5491.243,
+        "z": -30.111,
+        "aabb_min": [
+          844.688,
+          5490.203,
+          -31.111
+        ],
+        "aabb_max": [
+          845.888,
+          5492.283,
+          -29.111
+        ],
+        "safe_teleport_z": 5.0,
+        "rdata_rva": "0x0615FE20",
+        "code_ref_va": "0x1410A4E39",
+        "func_va": "0x1410A4A10",
+        "kind": "underwater_aabb_override",
+        "proof": "2D/3D AABB check in 0x1410A4A10 (water/submersion override 2 of 3)."
+      },
+      {
+        "id": "deep_ocean_aabb_w",
+        "region": "Far West Deep Ocean Floor",
+        "x": -9674.64,
+        "y": 3353.854,
+        "z": -31.368,
+        "aabb_min": [
+          -9675.239,
+          3352.814,
+          -32.368
+        ],
+        "aabb_max": [
+          -9674.04,
+          3354.895,
+          -30.368
+        ],
+        "safe_teleport_z": 5.0,
+        "rdata_rva": "0x0615FE40",
+        "code_ref_va": "0x1410A4E5D",
+        "func_va": "0x1410A4A10",
+        "kind": "underwater_aabb_override",
+        "proof": "2D/3D AABB check in 0x1410A4A10 (water/submersion override 3 of 3)."
+      }
+    ],
+    "live_gameplay_reference_anchors": [
+      {
+        "name": "Vice Keys / Waterfront",
+        "x": -2275.58,
+        "y": -5708.98,
+        "z": 4.33,
+        "source": "vise-menu live Xbox Series 1.0.2.1 telemetry (plugins/vise-menu/src/trainer.cpp)"
+      },
+      {
+        "name": "South Coast / Beach",
+        "x": -3066.57,
+        "y": -3686.25,
+        "z": 2.28,
+        "source": "vise-menu live Xbox Series 1.0.2.1 telemetry (plugins/vise-menu/src/trainer.cpp)"
+      }
+    ]
+  }
+}

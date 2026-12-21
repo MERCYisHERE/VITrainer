@@ -1,0 +1,3316 @@
+{
+  "schema": "vise.re-deep.interiors-props-timecycles.v1",
+  "license": "MIT",
+  "build": "1.0.2.1",
+  "binary": {
+    "filename": "game_scarlett_master.exe",
+    "image_base": "0x140000000",
+    "size_of_image": "0x0B06D000",
+    "time_date_stamp": "0x6AF783D4",
+    "hash_functions": {
+      "joaat32": {
+        "rva": "0x04FC21D0",
+        "dispatcher_rva": "0x04FC2180",
+        "width_bits": 32,
+        "used_for": [
+          "Timecycle Modifiers",
+          "AnimPostFX stack/name/tag hashes",
+          "Interior Entity Sets",
+          "Interior Room Keys",
+          "PropSet hashes"
+        ]
+      },
+      "mm3_64": {
+        "rva": "0x04F66DE0",
+        "dispatcher_rva": "0x04F66800",
+        "width_bits": 64,
+        "formula": "MurmurHash3_x64_128(lowercase_slash_norm(s), seed=0) -> (fmix64(h1) + fmix64(h2)) & u64",
+        "used_for": [
+          "CModelInfo archetype/prop/ped/vehicle model hashes (ns=5)",
+          "IPL hashes (STREAMING::*_IPL_HASH)",
+          "Interior MLO archetype name hashes (CInteriorProxy+0x110)"
+        ]
+      }
+    },
+    "retail_master_stripping_note": "game_scarlett_master.exe is a stripped retail console master binary. World asset catalogs (timecycle XML modifiers, AnimPostFX definitions, IPL/YMAP manifests, MLO/YTYP interior definitions, and prop archetype lists) reside in encrypted RPF archives and are loaded at runtime; the executable itself embeds only pre-hashed 32-bit JOAAT32 / 64-bit MM3-64 constants and a small set of engine-hardcoded .rdata strings. Every entry below is 100% directly proven in game_scarlett_master.exe with zero external list copying."
+  },
+  "timecycles_and_postfx": {
+    "summary": {
+      "classic_string_natives_removed": [
+        "GRAPHICS::SET_TIMECYCLE_MODIFIER",
+        "GRAPHICS::PUSH_TIMECYCLE_MODIFIER",
+        "GRAPHICS::POP_TIMECYCLE_MODIFIER",
+        "GRAPHICS::SET_EXTRA_TIMECYCLE_MODIFIER",
+        "GRAPHICS::ANIMPOSTFX_PLAY",
+        "GRAPHICS::ANIMPOSTFX_STOP",
+        "GRAPHICS::ANIMPOSTFX_IS_RUNNING"
+      ],
+      "hash_algorithm": "JOAAT32 (32-bit) for BOTH Timecycle Modifiers and AnimPostFX",
+      "timecycle_natives_verified": 7,
+      "postfx_and_vision_natives_verified": 21,
+      "binary_proven_timecycle_hashes": 17,
+      "binary_proven_animpostfx_stack_hashes": 39,
+      "binary_proven_animpostfx_getstack_inputs": 9,
+      "binary_proven_animpostfx_tags": 3
+    },
+    "engine_internals": {
+      "tcManager": {
+        "global_va": "0x14AB468C0",
+        "FindModifier_rva": "0x00494D20",
+        "FindModifierIndex_rva": "0x00682040",
+        "ApplyModifier_rva": "0x052A9890",
+        "struct_offsets": {
+          "+0x48": "alias_table",
+          "+0x70": "modifier_ptr_array",
+          "+0x78": "u16 modifier_ptr_count",
+          "+0x88": "sorted_u32_hash_to_modifier_array",
+          "+0x90": "u16 sorted_count",
+          "+0x14F0": "spatial_modifier_volumes_array (max 32, count @ 0x14AB47EB0)"
+        },
+        "script_state_globals": {
+          "m_scriptModifierIndex_i32": "0x14AB4BB04",
+          "m_scriptModifierStrength_f32": "0x14AB4BB08",
+          "m_transitionModifierIndex_i32": "0x14AB4BB0C",
+          "m_transitionStartStrength_f32": "0x14AB4BB10",
+          "m_transitionRate_f32": "0x14AB4BB14",
+          "m_transitioningOut_bool": "0x14AB4BB18"
+        }
+      },
+      "g_animPostFXMgr": {
+        "table_entries_va": "0x14AB76118",
+        "entry_stride": "0x30",
+        "hash_keys_va": "0x14AB76130",
+        "name_to_stack_table_va": "0x14AB76140",
+        "command_queue_lock_va": "0x14AB76158",
+        "suspend_updates_flag_va": "0x14AB76778",
+        "script_layer_id": 20,
+        "methods": {
+          "Find": "0x028DFD70",
+          "Find_thunk": "0x002B5650",
+          "Start": "0x00B2CB00",
+          "Stop": "0x00B2C820",
+          "ForceFinish": "0x02910600",
+          "StopAll": "0x01E28BC0",
+          "StopAllByTag": "0x028F8500",
+          "IsPlaying": "0x00313300",
+          "GetStackHash": "0x01C13070",
+          "Preload": "0x01D4BD50",
+          "SetStrength": "0x00B2B210",
+          "Release": "0x02910960"
+        }
+      }
+    },
+    "timecycle_natives": [
+      {
+        "name": "GRAPHICS::_SET_TIMECYCLE_MODIFIER_BY_HASH",
+        "hash": "0xDF6B189FEBC2F881",
+        "stub_rva": "0x03C16530",
+        "impl_rva": "0x03C23680",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "modifierHash",
+            "notes": "JOAAT32 hash resolved via tcManager::FindModifierIndex (0x00682040)"
+          }
+        ],
+        "abi_notes": "Replaces GTA V string-based SET_TIMECYCLE_MODIFIER (removed in 1.0.2.1). Writes index to 0x14AB4BB04, clears transition index 0x14AB4BB0C = -1, tail-calls 0x05B7D8F0(3).",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::CLEAR_TIMECYCLE_MODIFIER",
+        "hash": "0x29CB6E04F1C0B50D",
+        "stub_rva": "0x03C066F0",
+        "impl_rva": "0x03C35F40",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [],
+        "abi_notes": "Writes m_scriptModifierIndex = -1 and m_scriptModifierStrength = 1.0f (0x3F800000FFFFFFFF to 0x14AB4BB04), resets transition index/flag (0x14AB4BB0C=-1, 0x14AB4BB18=0), tail-calls 0x05B7D8F0(3).",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::SET_TIMECYCLE_MODIFIER_STRENGTH",
+        "hash": "0x3AB3C0C80248B363",
+        "stub_rva": "0x03C16580",
+        "impl_rva": "0x03C23670",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "f32",
+            "name": "strength"
+          }
+        ],
+        "abi_notes": "Directly writes f32 strength to m_scriptModifierStrength @ 0x14AB4BB08.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::SET_TRANSITION_TIMECYCLE_MODIFIER",
+        "hash": "0x0B7E27F3006D85F6",
+        "stub_rva": "0x03C16820",
+        "impl_rva": "0x03C234A0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "modifierHash",
+            "notes": "ABI BREAK vs GTA V: 32-bit JOAAT32 hash, NOT const char*!"
+          },
+          {
+            "offset": "+0x08",
+            "type": "f32",
+            "name": "transitionTimeSeconds"
+          }
+        ],
+        "abi_notes": "ABI BREAK vs GTA V: takes u32 JOAAT32 hash (NOT string). Calls 0x043452A0: resolves index to 0x14AB4BB0C, sets 0x14AB4BB10=0.0f and 0x14AB4BB14 = strength / time.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::SET_TRANSITION_OUT_OF_TIMECYCLE_MODIFIER",
+        "hash": "0xDF26AA2B44938F80",
+        "stub_rva": "0x03C167D0",
+        "impl_rva": "0x059872B0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "f32",
+            "name": "transitionTimeSeconds"
+          }
+        ],
+        "abi_notes": "Calls 0x059872C0: sets m_transitioningOut @ 0x14AB4BB18 = 1, m_transitionStartStrength = current strength, m_transitionRate = strength / time.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::GET_TIMECYCLE_MODIFIER_INDEX",
+        "hash": "0x6C1D4C2C58FAC6BD",
+        "stub_rva": "0x03C0C9D0",
+        "impl_rva": "0x03C2DC50",
+        "status": "live",
+        "return_type": "i32",
+        "script_cells": [],
+        "abi_notes": "Returns m_scriptModifierIndex (i32 @ 0x14AB4BB04), or -1 if none active.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_SET_ATMOSPHERE_TIMECYCLE_PARAM",
+        "hash": "0x547E6D1C1BBD6D88",
+        "stub_rva": "0x03C126B0",
+        "impl_rva": "0x03C28600",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "modifierHash"
+          },
+          {
+            "offset": "+0x08",
+            "type": "i32",
+            "name": "paramIndex"
+          },
+          {
+            "offset": "+0x10",
+            "type": "f32",
+            "name": "value",
+            "notes": "Clamped to [0.0, 1.0] in 0x04343870"
+          }
+        ],
+        "abi_notes": "New in RAGE9 / GTA VI 1.0.2.1; forwards to 0x04343870 with [0.0, 1.0] float clamp.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      }
+    ],
+    "animpostfx_and_vision_natives": [
+      {
+        "name": "GRAPHICS::_PLAY_ANIMPOSTFX_STACKHASH",
+        "hash": "0x4750A74C6472A2B3",
+        "stub_rva": "0x03C0FC80",
+        "impl_rva": "0x05DAABF0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "stackHash",
+            "notes": "JOAAT32 AnimPostFX stack hash"
+          }
+        ],
+        "abi_notes": "Replaces GTA V string ANIMPOSTFX_PLAY. Calls AnimPostFX::Start(stackHash, layer=0x14, durationMs=0, strength=1.0f, flag=false) @ 0x00B2CB00.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_PLAY_ANIMPOSTFX_STACKHASH_TIMED",
+        "hash": "0x5EB9148687FC9B77",
+        "stub_rva": "0x03C0FC30",
+        "impl_rva": "0x03C2AC70",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "stackHash"
+          },
+          {
+            "offset": "+0x08",
+            "type": "i32",
+            "name": "durationMs"
+          }
+        ],
+        "abi_notes": "Calls AnimPostFX::Start(stackHash, layer=0x14, durationMs, strength=1.0f, flag=false) @ 0x00B2CB00.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_STOP_ANIMPOSTFX_STACKHASH",
+        "hash": "0x0A91EC79125A3413",
+        "stub_rva": "0x03C17370",
+        "impl_rva": "0x03C227E0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "stackHash"
+          }
+        ],
+        "abi_notes": "Replaces GTA V string ANIMPOSTFX_STOP. Calls AnimPostFX::Stop(stackHash, layer=0x14) @ 0x00B2C820.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::ANIMPOSTFX_STOP_ALL",
+        "hash": "0xB39B02DE99A9F5F2",
+        "stub_rva": "0x03C17330",
+        "impl_rva": "0x05C3B150",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [],
+        "abi_notes": "Calls AnimPostFX::StopAll(layer=0x14) @ 0x01E28BC0.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_STOP_ALL_ANIMPOSTFX_BY_TAG",
+        "hash": "0xABE54678528B3DD5",
+        "stub_rva": "0x03C172E0",
+        "impl_rva": "0x03C227F0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "tagHash",
+            "notes": "JOAAT32 AnimPostFX tag hash"
+          }
+        ],
+        "abi_notes": "Calls AnimPostFX::StopAllByTag(tagHash, layer=0x14) @ 0x028F8500.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_IS_ANIMPOSTFX_STACKHASH_PLAYING",
+        "hash": "0x651F95D81107C58A",
+        "stub_rva": "0x03C0D5F0",
+        "impl_rva": "0x03C2CD90",
+        "status": "live",
+        "return_type": "BOOL",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "stackHash"
+          }
+        ],
+        "abi_notes": "Calls AnimPostFX::IsPlaying(stackHash) @ 0x00313300.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_FORCE_FINISH_ANIMPOSTFX_STACKHASH",
+        "hash": "0x03A0BBFA38903B3D",
+        "stub_rva": "0x03C088B0",
+        "impl_rva": "0x03C32880",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "stackHash"
+          }
+        ],
+        "abi_notes": "Calls AnimPostFX::ForceFinish(stackHash, layer=0x14) @ 0x02910600.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_ANIMPOSTFX_GET_STACKHASH",
+        "hash": "0x6E0032647BD3336B",
+        "stub_rva": "0x03C056B0",
+        "impl_rva": "0x03C37350",
+        "status": "live",
+        "return_type": "u32",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "effectNameHash"
+          }
+        ],
+        "abi_notes": "Resolves an effect name JOAAT32 hash to its stack JOAAT32 hash via AnimPostFX::GetStackHash @ 0x01C13070 (table @ 0x14AB76140).",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_PRELOAD_POSTFX",
+        "hash": "0xD4042B270C1FC6CD",
+        "stub_rva": "0x03C0FD20",
+        "impl_rva": "0x05B13C40",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "stackHash"
+          }
+        ],
+        "abi_notes": "Calls AnimPostFX::Preload(stackHash, layer=0x14) @ 0x01D4BD50.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::ANIMPOSTFX_IS_PRELOADING_BY_STACKHASH",
+        "hash": "0x64792738A6157FF8",
+        "stub_rva": "0x03C0EDD0",
+        "impl_rva": "0x03C2BB30",
+        "status": "live",
+        "return_type": "BOOL",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "stackHash"
+          }
+        ],
+        "abi_notes": "Checks whether stackHash is currently preloading in g_animPostFXMgr.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_RELEASE_ANIMPOSTFX_STACKHASH",
+        "hash": "0xDF7A164CC7262AF0",
+        "stub_rva": "0x03C107E0",
+        "impl_rva": "0x03C2A240",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "stackHash"
+          }
+        ],
+        "abi_notes": "Calls AnimPostFX::Release(stackHash, layer=0x14) @ 0x02910960.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_SET_ANIMPOSTFX_STRENGTH",
+        "hash": "0xA4D48DB9354B22D2",
+        "stub_rva": "0x03C12590",
+        "impl_rva": "0x03C28660",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "stackHash"
+          },
+          {
+            "offset": "+0x08",
+            "type": "f32",
+            "name": "strength"
+          }
+        ],
+        "abi_notes": "Calls AnimPostFX::SetStrength(stackHash, strength, layer=0x14) @ 0x00B2B210.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_SET_ANIMPOSTFX_TRANSITION_PARAMS",
+        "hash": "0x51E810D95B44FFF6",
+        "stub_rva": "0x03C125E0",
+        "impl_rva": "0x03C28630",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "stackHash"
+          },
+          {
+            "offset": "+0x08",
+            "type": "vec2_packed_8B",
+            "name": "inParams",
+            "notes": "Loaded via vmovsd + vshufps 0x04"
+          },
+          {
+            "offset": "+0x10",
+            "type": "vec2_packed_8B",
+            "name": "outParams",
+            "notes": "Loaded via vmovsd + vshufps 0x04"
+          },
+          {
+            "offset": "+0x18",
+            "type": "f32",
+            "name": "durationOrBlend"
+          }
+        ],
+        "abi_notes": "4 script cells (0x20 bytes). Packs two 2-float pairs into XMM registers for 0x03C28630.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_SET_ANIMPOSTFX_USER_POTENCY",
+        "hash": "0xE923AD9F068D0F54",
+        "stub_rva": "0x03C12660",
+        "impl_rva": "0x03C28620",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "stackHash"
+          },
+          {
+            "offset": "+0x08",
+            "type": "i32",
+            "name": "slotOrMode"
+          },
+          {
+            "offset": "+0x10",
+            "type": "f32",
+            "name": "potency"
+          }
+        ],
+        "abi_notes": "Sets user potency float on an active AnimPostFX stack.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_SET_ANIMPOSTFX_POSITION",
+        "hash": "0x8D49840EF45D8215",
+        "stub_rva": "0x03C12500",
+        "impl_rva": "0x03C28670",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "stackHash"
+          },
+          {
+            "offset": "+0x08..+0x17",
+            "type": "Vector3_packed_16B",
+            "name": "worldPos"
+          },
+          {
+            "offset": "+0x18",
+            "type": "f32",
+            "name": "radius"
+          },
+          {
+            "offset": "+0x20",
+            "type": "BOOL",
+            "name": "flag0"
+          },
+          {
+            "offset": "+0x28",
+            "type": "BOOL",
+            "name": "flag1"
+          },
+          {
+            "offset": "+0x30",
+            "type": "BOOL",
+            "name": "flag2"
+          },
+          {
+            "offset": "+0x38",
+            "type": "BOOL",
+            "name": "flag3"
+          }
+        ],
+        "abi_notes": "8 script cells (0x40 bytes); uses RAGE9 packed 16-byte Vector3 at +0x08.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_SET_ANIMPOSTFX_ATTACH_VOLUME",
+        "hash": "0xBA6669384FF81113",
+        "stub_rva": "0x03C124B0",
+        "impl_rva": "0x03C286C0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "stackHash"
+          },
+          {
+            "offset": "+0x08",
+            "type": "i32",
+            "name": "volumeHandle"
+          },
+          {
+            "offset": "+0x10",
+            "type": "i32",
+            "name": "mode"
+          }
+        ],
+        "abi_notes": "Attaches a spatial volume to an AnimPostFX stack.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_ANIMPOSTFX_SET_TARGET_ENTITY",
+        "hash": "0xE2CCA3D98906D13D",
+        "stub_rva": "0x03C05710",
+        "impl_rva": "0x03C37300",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "stackHash"
+          },
+          {
+            "offset": "+0x08..+0x17",
+            "type": "Entity_16B",
+            "name": "entity"
+          }
+        ],
+        "abi_notes": "3 script cells (0x18 bytes); takes packed 16-byte RAGE9 Entity handle.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_ANIMPOSTFX_SUSPEND_UPDATES",
+        "hash": "0x36A2FD5E51462329",
+        "stub_rva": "0x03C05770",
+        "impl_rva": "0x03C372F0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "BOOL",
+            "name": "suspend"
+          }
+        ],
+        "abi_notes": "Writes boolean directly to g_animPostFXMgr suspend flag @ 0x14AB76778.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::SET_NIGHTVISION",
+        "hash": "0x2F40D851A5AE175E",
+        "stub_rva": "0x03C159B0",
+        "impl_rva": "0x03C248E0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "BOOL",
+            "name": "toggle"
+          }
+        ],
+        "abi_notes": "Directly starts or stops AnimPostFX stack hash 0xBA6F5E18.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::GET_USINGNIGHTVISION",
+        "hash": "0x52ABE06D336CE110",
+        "stub_rva": "0x03C0CB90",
+        "impl_rva": "0x03C2DBC0",
+        "status": "live",
+        "return_type": "BOOL",
+        "script_cells": [],
+        "abi_notes": "Polls AnimPostFX::IsPlaying(0xBA6F5E18).",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "GRAPHICS::_SET_THERMAL_VISION_ACTIVE",
+        "hash": "0xC9A1158E603136A2",
+        "stub_rva": "0x03C164E0",
+        "impl_rva": "0x03C236B0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "BOOL",
+            "name": "toggle"
+          }
+        ],
+        "abi_notes": "Directly starts or force-finishes AnimPostFX stack hash 0x26B87DAC and tail-calls 0x032A8820(toggle).",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      }
+    ],
+    "binary_verified_timecycle_hashes": [
+      {
+        "joaat32": "0x1791BD90",
+        "resolved_name": null,
+        "ref_count": 1,
+        "binary_role": "Applied by 0x00496970 when global byte 0x147B97AAC == 1 (strength from f32 @ 0x147B97A84)",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x496ac4",
+            "func_rva": "0x496970"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x18DB9076",
+        "resolved_name": null,
+        "ref_count": 3,
+        "binary_role": "Applied by 0x00496970 when bit 0 of 0x147B97AA8 is set, and unconditionally as final base layer of 0x00496970 (strength 1.0f)",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x4969f4",
+            "func_rva": "0x496970"
+          },
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x496a1f",
+            "func_rva": "0x496970"
+          },
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x496bcd",
+            "func_rva": "0x496970"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x4B925E2C",
+        "resolved_name": null,
+        "ref_count": 1,
+        "binary_role": "Secondary blend modifier in 0x00494EB0 when 0x051B40E0() == false and [this+0x1F4] > 0.0f",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x494fb5",
+            "func_rva": "0x494eb0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x4D8B4F4A",
+        "resolved_name": null,
+        "ref_count": 1,
+        "binary_role": "Applied by 0x00496970 when bit 7 (0x80, sign bit of low byte) of 0x147B97AA8 is set (strength 1.0f)",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x496af5",
+            "func_rva": "0x496970"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x7D4EA216",
+        "resolved_name": null,
+        "ref_count": 1,
+        "binary_role": "Applied by engine TC stack applicator 0x00496970 when global byte 0x147B97AAD == 1 (strength from f32 @ 0x147B97A94)",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x4969bc",
+            "func_rva": "0x496970"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x808AA4C7",
+        "resolved_name": null,
+        "ref_count": 2,
+        "binary_role": "Applied in main TC update 0x00494CD0 (called by 0x052A9590) at strength 1.0f; parameter [mod+0x08]+0x04 queried by 0x02067BF0 (called by 0x02E787E0)",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x494ce0",
+            "func_rva": "0x494cd0"
+          },
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x2067c00",
+            "func_rva": "0x2067bf0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x89FC4A95",
+        "resolved_name": null,
+        "ref_count": 1,
+        "binary_role": "Applied by 0x00496970 when bit 3 (0x08) set, 0x1489681F3 == 0, and bit 4 (0x10) clear (paired with 0xFF48E16D)",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x496a94",
+            "func_rva": "0x496970"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x8D18D398",
+        "resolved_name": null,
+        "ref_count": 1,
+        "binary_role": "Dynamic blend-in/out modifier in 0x00494EB0 (called by 0x00494DB0) using timer [this+0x1D4] / [this+0x1BC]",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x494f88",
+            "func_rva": "0x494eb0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x8F0A3CB0",
+        "resolved_name": null,
+        "ref_count": 1,
+        "binary_role": "Applied by 0x00496970 when bit 4 (0x10) of 0x147B97AA8 is set (strength 1.0f)",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x496b26",
+            "func_rva": "0x496970"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x929AF883",
+        "resolved_name": null,
+        "ref_count": 1,
+        "binary_role": "Applied by 0x00496970 when bit 6 (0x40) set, 0x14AB5CDB2 == 0, and feature check 0x009D3E70(0x7AD775A7) == true (strength @ 0x147B97AA0)",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x496b75",
+            "func_rva": "0x496970"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x98B29522",
+        "resolved_name": null,
+        "ref_count": 1,
+        "binary_role": "Curve/spline-indexed modifier looked up by 0x0259C110 (reads [mod+0x54] into 0x70-byte entry table @ 0x14AB46968; interpolated in 0x04345340)",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x259c120",
+            "func_rva": "0x259c110"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x9B84EB48",
+        "resolved_name": null,
+        "ref_count": 2,
+        "binary_role": "Applied by 0x00496970 when bit 5 (0x20) of 0x147B97AA8 is set (strength 1.0f)",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x496ba6",
+            "func_rva": "0x496970"
+          },
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x496bcd",
+            "func_rva": "0x496970"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xC4219162",
+        "resolved_name": null,
+        "ref_count": 1,
+        "binary_role": "Applied by 0x00496970 when bit 2 (0x04) of 0x147B97AA8 is set (strength 1.0f)",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x496a50",
+            "func_rva": "0x496970"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xCBD8C42D",
+        "resolved_name": null,
+        "ref_count": 1,
+        "binary_role": "Applied by 0x00496970 when global flag 0x14AB5CDB2 != 0 (strength 1.0f)",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x496a1f",
+            "func_rva": "0x496970"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xF2B6FE6C",
+        "resolved_name": null,
+        "ref_count": 1,
+        "binary_role": "Applied by 0x00496970 when bit 6 (0x40) set, 0x14AB5CDB2 == 0, and feature check 0x009D3E70(0x7AD775A7) == false (strength @ 0x147B97AA0)",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x496b75",
+            "func_rva": "0x496970"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xFE348D29",
+        "resolved_name": null,
+        "ref_count": 1,
+        "binary_role": "Spatial timecycle modifier volume registered via tcManager::FindModifierIndex in 0x058B3320 (called by 0x01A7A2E0; up to 32 active volumes @ g_timeCycle+0x14F0)",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifierIndex",
+            "call_rva": "0x58b3335",
+            "func_rva": "0x58b3320"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xFF48E16D",
+        "resolved_name": null,
+        "ref_count": 1,
+        "binary_role": "Applied by 0x00496970 when bit 3 (0x08) set, 0x1489681F3 == 0, and bit 4 (0x10) set (paired with 0x89FC4A95)",
+        "xrefs": [
+          {
+            "api": "tcManager::FindModifier",
+            "call_rva": "0x496a94",
+            "func_rva": "0x496970"
+          }
+        ]
+      }
+    ],
+    "binary_verified_animpostfx_stack_hashes": [
+      {
+        "joaat32": "0xFB22ACFE",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 7,
+        "binary_role": "Layer 0x15 gameplay state PostFX (7 refs across 0x02108DC0, 0x036F6B80..0x036F6FC0, 0x046428C0)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x2108f05",
+            "func_rva": "0x2108dc0"
+          },
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x36f6c01",
+            "func_rva": "0x36f6bb0"
+          },
+          {
+            "api": "AnimPostFX::ForceFinish",
+            "call_rva": "0x2108f4e",
+            "func_rva": "0x2108dc0"
+          },
+          {
+            "api": "AnimPostFX::ForceFinish",
+            "call_rva": "0x36f6b9b",
+            "func_rva": "0x36f6b80"
+          },
+          {
+            "api": "AnimPostFX::ForceFinish",
+            "call_rva": "0x36f6c40",
+            "func_rva": "0x36f6c20"
+          },
+          {
+            "api": "AnimPostFX::ForceFinish",
+            "call_rva": "0x36f6fe5",
+            "func_rva": "0x36f6fc0"
+          },
+          {
+            "api": "AnimPostFX::ForceFinish",
+            "call_rva": "0x4643056",
+            "func_rva": "0x46428c0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xB2DF0F32",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 6,
+        "binary_role": "Layer 0x17 entity/camera PostFX (6 refs across 0x01AC4F50, 0x0381A360, 0x0381A5B0)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x381a611",
+            "func_rva": "0x381a5b0"
+          },
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x381a6ae",
+            "func_rva": "0x381a5b0"
+          },
+          {
+            "api": "AnimPostFX::ForceFinish",
+            "call_rva": "0x1ac5069",
+            "func_rva": "0x1ac4f50"
+          },
+          {
+            "api": "AnimPostFX::ForceFinish",
+            "call_rva": "0x381a3aa",
+            "func_rva": "0x381a360"
+          },
+          {
+            "api": "AnimPostFX::ForceFinish",
+            "call_rva": "0x381a40a",
+            "func_rva": "0x381a360"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x1ac5056",
+            "func_rva": "0x1ac4f50"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xB3BB5C45",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 6,
+        "binary_role": "Layer 0x11 timed flash/transition PostFX (6 refs; 400ms @ 0x0205F020, 500ms @ 0x02E360E0, also 0x02356B70)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x205f063",
+            "func_rva": "0x205f020"
+          },
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x2e3617f",
+            "func_rva": "0x2e360e0"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0xdbcf66",
+            "func_rva": "0xdbcc20"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x114dd42",
+            "func_rva": "0x114da20"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x2356d18",
+            "func_rva": "0x2356b70"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x30853b6",
+            "func_rva": "0x30850b0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x1E38902F",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 5,
+        "binary_role": "Layer 0x08 spatial/proximity PostFX (5 refs across 0x02870700, 0x028050A0, 0x00C4A4B0)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x2870757",
+            "func_rva": "0x2870700"
+          },
+          {
+            "api": "AnimPostFX::ForceFinish",
+            "call_rva": "0x2805354",
+            "func_rva": "0x28050a0"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0xc4a515",
+            "func_rva": "0xc4a4b0"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x28052f2",
+            "func_rva": "0x28050a0"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x280535e",
+            "func_rva": "0x28050a0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x8657835F",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 4,
+        "binary_role": "Layer 0x18 toggled state PostFX (4 refs across 0x02D9F400 & 0x02DA0C70; paired with 0x032A8860 flag 0x40)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x2d9f43c",
+            "func_rva": "0x2d9f400"
+          },
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x2da0ce8",
+            "func_rva": "0x2da0c70"
+          },
+          {
+            "api": "AnimPostFX::Stop",
+            "call_rva": "0x2da0d0b",
+            "func_rva": "0x2da0c70"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x2d9f419",
+            "func_rva": "0x2d9f400"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xA2CB4BE0",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 4,
+        "binary_role": "Pause/frontend initial PostFX (polled & stopped after 3.0s before starting 0x233BEDAA in 0x0031F880 & 0x02350FF0)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Stop",
+            "call_rva": "0x31f979",
+            "func_rva": "0x31f880"
+          },
+          {
+            "api": "AnimPostFX::Stop",
+            "call_rva": "0x23510ca",
+            "func_rva": "0x2350ff0"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x31f91b",
+            "func_rva": "0x31f880"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x235106c",
+            "func_rva": "0x2350ff0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xDABAB33F",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 4,
+        "binary_role": "Layer 0x00 dynamically weighted PostFX (4 refs in 0x01971180; Start + SetStrength + ForceFinish)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x19712d7",
+            "func_rva": "0x1971180"
+          },
+          {
+            "api": "AnimPostFX::ForceFinish",
+            "call_rva": "0x197130b",
+            "func_rva": "0x1971180"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x1971203",
+            "func_rva": "0x1971180"
+          },
+          {
+            "api": "AnimPostFX::SetStrength",
+            "call_rva": "0x19712e8",
+            "func_rva": "0x1971180"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xBA6F5E18",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 3,
+        "binary_role": "Night vision PostFX (started/stopped by GRAPHICS::SET_NIGHTVISION @ 0x03C248E0, polled by GRAPHICS::GET_USINGNIGHTVISION @ 0x03C2DBC0)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x3c24902",
+            "func_rva": "0x3c248e0"
+          },
+          {
+            "api": "AnimPostFX::Stop",
+            "call_rva": "0x3c24913",
+            "func_rva": "0x3c248e0"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0xce3a67",
+            "func_rva": "0xce37a0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xBCF4ACE1",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 3,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::IsPlaying, AnimPostFX::Stop)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Stop",
+            "call_rva": "0x28275ea",
+            "func_rva": "0x2827510"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0xc4a507",
+            "func_rva": "0xc4a4b0"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x282752e",
+            "func_rva": "0x2827510"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xDC94F36B",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 3,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::IsPlaying, AnimPostFX::Start, AnimPostFX::Stop)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x293ffa8",
+            "func_rva": "0x293ff80"
+          },
+          {
+            "api": "AnimPostFX::Stop",
+            "call_rva": "0x2940002",
+            "func_rva": "0x293fff0"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x293ffcf",
+            "func_rva": "0x293ffc0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xFE7D9FAA",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 3,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::ForceFinish, AnimPostFX::SetStrength, AnimPostFX::Start)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x4670c95",
+            "func_rva": "0x4670bd0"
+          },
+          {
+            "api": "AnimPostFX::ForceFinish",
+            "call_rva": "0x4671833",
+            "func_rva": "0x4671770"
+          },
+          {
+            "api": "AnimPostFX::SetStrength",
+            "call_rva": "0x4670ca6",
+            "func_rva": "0x4670bd0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x15B714F1",
+        "resolved_name": "CamPushInNeutral",
+        "preimage_confidence": "confirmed_in_context",
+        "preimage_proof": "joaat32('CamPushInNeutral') == 0x15B714F1; started/stopped in 0x03231580 alongside .rdata 'PLAYER_SWITCH_CUSTOM_SOUNDSET'",
+        "ref_count": 2,
+        "binary_role": "Player-switch camera push-in (CamPushInNeutral; paired with PLAYER_SWITCH_CUSTOM_SOUNDSET @ 0x03231580)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x32315ad",
+            "func_rva": "0x3231580"
+          },
+          {
+            "api": "AnimPostFX::Stop",
+            "call_rva": "0x323158e",
+            "func_rva": "0x3231580"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x233BEDAA",
+        "resolved_name": "UI_PauseTransition",
+        "preimage_confidence": "preimage_verified_in_pause_ui_context",
+        "preimage_proof": "joaat32('UI_PauseTransition') == 0x233BEDAA; started after 3.0s QPC timer when stopping 0xA2CB4BE0 in same UI/Pause class (0x0031F880 & 0x02350FF0)",
+        "ref_count": 2,
+        "binary_role": "Pause/frontend transition PostFX (UI_PauseTransition; replaces 0xA2CB4BE0 after 3.0s in 0x0031F880 & 0x02350FF0)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x31f96d",
+            "func_rva": "0x31f880"
+          },
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x23510be",
+            "func_rva": "0x2350ff0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x26B87DAC",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 2,
+        "binary_role": "Thermal vision PostFX (started/force-finished by GRAPHICS::_SET_THERMAL_VISION_ACTIVE @ 0x03C236B0)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x3c236d5",
+            "func_rva": "0x3c236b0"
+          },
+          {
+            "api": "AnimPostFX::ForceFinish",
+            "call_rva": "0x3c236e6",
+            "func_rva": "0x3c236b0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x4C70DCAA",
+        "resolved_name": "PlayerImpactFall",
+        "preimage_confidence": "confirmed_in_context",
+        "preimage_proof": "joaat32('PlayerImpactFall') == 0x4C70DCAA; started twice in fall-impact damage handler 0x01BD9410",
+        "ref_count": 2,
+        "binary_role": "Player fall impact PostFX (PlayerImpactFall; triggered in fall-damage calc @ 0x01BD9410)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x1bd952a",
+            "func_rva": "0x1bd9410"
+          },
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x1bd95c3",
+            "func_rva": "0x1bd9410"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x6C37BF6F",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 2,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::SetStrength, AnimPostFX::Start)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x2533637",
+            "func_rva": "0x2533620"
+          },
+          {
+            "api": "AnimPostFX::SetStrength",
+            "call_rva": "0x2533679",
+            "func_rva": "0x2533650"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xE10C9173",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 2,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::ForceFinish, AnimPostFX::Start)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x22592bb",
+            "func_rva": "0x2259160"
+          },
+          {
+            "api": "AnimPostFX::ForceFinish",
+            "call_rva": "0x22591d9",
+            "func_rva": "0x2259160"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xE8AD862F",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 2,
+        "binary_role": "Preloaded core PostFX bundle #1/6 (preloaded in 0x007A6D41, strength set in 0x007A7BE0)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Preload",
+            "call_rva": "0x7a6d48",
+            "func_rva": "0x7a6400"
+          },
+          {
+            "api": "AnimPostFX::SetStrength",
+            "call_rva": "0x7a7cdf",
+            "func_rva": "0x7a7be0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xEC33A769",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 2,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::IsPlaying, AnimPostFX::Stop)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Stop",
+            "call_rva": "0x576c750",
+            "func_rva": "0x576c6d0"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0xc4a4f9",
+            "func_rva": "0xc4a4b0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xF55C228A",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 2,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::IsPlaying, AnimPostFX::Start)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x40f2642",
+            "func_rva": "0x40f2560"
+          },
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x40f2625",
+            "func_rva": "0x40f2560"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x078DD526",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::Start)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x26da017",
+            "func_rva": "0x26d9fc0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x1B61A002",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::Start)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x1c084f4",
+            "func_rva": "0x1c06840"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x2481D2A9",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::Start)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x2940021",
+            "func_rva": "0x293fff0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x31B83403",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::IsPlaying)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x281270b",
+            "func_rva": "0x28126d0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x3278E26E",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Preloaded core PostFX bundle #2/6 (checked & preloaded in 0x007A6D2F..0x007A6D54)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Preload",
+            "call_rva": "0x7a6d54",
+            "func_rva": "0x7a6400"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x3B3A0E3B",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Preloaded core PostFX bundle #3/6 (preloaded in 0x007A6D59)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Preload",
+            "call_rva": "0x7a6d60",
+            "func_rva": "0x7a6400"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x3FEC5215",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::Stop)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Stop",
+            "call_rva": "0x424175b",
+            "func_rva": "0x4241710"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x6AA9E86F",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::Start)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x4bbd548",
+            "func_rva": "0x4bbd4e0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x7C3F462F",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::IsPlaying)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x36d55d3",
+            "func_rva": "0x36d5530"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x90BE5513",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Preloaded core PostFX bundle #6/6 (preloaded in 0x007A6D7D)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Preload",
+            "call_rva": "0x7a6d84",
+            "func_rva": "0x7a6400"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x9A0DCBDD",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Preloaded core PostFX bundle #5/6 (preloaded in 0x007A6D71)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Preload",
+            "call_rva": "0x7a6d78",
+            "func_rva": "0x7a6400"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x9BF22E99",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::IsPlaying)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::IsPlaying",
+            "call_rva": "0x36d55c3",
+            "func_rva": "0x36d5530"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xA98F6AE0",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Preloaded core PostFX bundle #4/6 (preloaded in 0x007A6D65)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Preload",
+            "call_rva": "0x7a6d6c",
+            "func_rva": "0x7a6400"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xAAD60956",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::Preload)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Preload",
+            "call_rva": "0x7a6d9c",
+            "func_rva": "0x7a6400"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xB2895E1B",
+        "resolved_name": "SwitchHUDIn",
+        "preimage_confidence": "confirmed_in_context",
+        "preimage_proof": "joaat32('SwitchHUDIn') == 0xB2895E1B; stopped in character-switch HUD handler 0x0265B550",
+        "ref_count": 1,
+        "binary_role": "Character-switch HUD in (SwitchHUDIn; stopped in 0x0265B550)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Stop",
+            "call_rva": "0x265b618",
+            "func_rva": "0x265b550"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xBB5DAA65",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::Preload)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Preload",
+            "call_rva": "0x7a6d90",
+            "func_rva": "0x7a6400"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xD3CE8281",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::Start)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x295d93a",
+            "func_rva": "0x295d870"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xD9CE3485",
+        "resolved_name": null,
+        "preimage_confidence": null,
+        "preimage_proof": null,
+        "ref_count": 1,
+        "binary_role": "Engine AnimPostFX stack (AnimPostFX::Stop)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Stop",
+            "call_rva": "0x424173e",
+            "func_rva": "0x4241710"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xF4089660",
+        "resolved_name": "HUD_PauseMenu",
+        "preimage_confidence": "preimage_verified_in_pause_ui_context",
+        "preimage_proof": "joaat32('HUD_PauseMenu') == 0xF4089660; stored at [this+0xC8] and started in UI/Pause handler 0x02356A70 (called by 0x02356950 <- 0x02356470)",
+        "ref_count": 1,
+        "binary_role": "Pause/frontend UI PostFX (HUD_PauseMenu; started in 0x02356A70 via 0x02356950)",
+        "xrefs": [
+          {
+            "api": "AnimPostFX::Start",
+            "call_rva": "0x2356a9e",
+            "func_rva": "0x2356a70"
+          }
+        ]
+      }
+    ],
+    "binary_verified_animpostfx_getstack_inputs": [
+      {
+        "joaat32": "0x116489F8",
+        "ref_count": 1,
+        "xrefs": [
+          {
+            "api": "AnimPostFX::GetStackHash",
+            "call_rva": "0x25f5305",
+            "func_rva": "0x25f51e0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x574C6317",
+        "ref_count": 2,
+        "xrefs": [
+          {
+            "api": "AnimPostFX::GetStackHash",
+            "call_rva": "0x58fd49a",
+            "func_rva": "0x58fd300"
+          },
+          {
+            "api": "AnimPostFX::GetStackHash",
+            "call_rva": "0x58fd52c",
+            "func_rva": "0x58fd300"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x722EF6C8",
+        "ref_count": 1,
+        "xrefs": [
+          {
+            "api": "AnimPostFX::GetStackHash",
+            "call_rva": "0x59dfefc",
+            "func_rva": "0x59dfeb0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xB0E713E3",
+        "ref_count": 1,
+        "xrefs": [
+          {
+            "api": "AnimPostFX::GetStackHash",
+            "call_rva": "0x59dfef0",
+            "func_rva": "0x59dfeb0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xD448A2F9",
+        "ref_count": 2,
+        "xrefs": [
+          {
+            "api": "AnimPostFX::GetStackHash",
+            "call_rva": "0x58fd554",
+            "func_rva": "0x58fd300"
+          },
+          {
+            "api": "AnimPostFX::GetStackHash",
+            "call_rva": "0x58fd5e6",
+            "func_rva": "0x58fd300"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xD6366F5D",
+        "ref_count": 1,
+        "xrefs": [
+          {
+            "api": "AnimPostFX::GetStackHash",
+            "call_rva": "0x28f8361",
+            "func_rva": "0x28f8260"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xDD229549",
+        "ref_count": 1,
+        "xrefs": [
+          {
+            "api": "AnimPostFX::GetStackHash",
+            "call_rva": "0x59dff08",
+            "func_rva": "0x59dfeb0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xF0DA48B7",
+        "ref_count": 2,
+        "xrefs": [
+          {
+            "api": "AnimPostFX::GetStackHash",
+            "call_rva": "0x58fd3e0",
+            "func_rva": "0x58fd300"
+          },
+          {
+            "api": "AnimPostFX::GetStackHash",
+            "call_rva": "0x58fd472",
+            "func_rva": "0x58fd300"
+          }
+        ]
+      },
+      {
+        "joaat32": "0xF7D5D673",
+        "ref_count": 2,
+        "xrefs": [
+          {
+            "api": "AnimPostFX::GetStackHash",
+            "call_rva": "0x58fd326",
+            "func_rva": "0x58fd300"
+          },
+          {
+            "api": "AnimPostFX::GetStackHash",
+            "call_rva": "0x58fd3b8",
+            "func_rva": "0x58fd300"
+          }
+        ]
+      }
+    ],
+    "binary_verified_animpostfx_tags": [
+      {
+        "joaat32": "0x7AC5C36B",
+        "ref_count": 1,
+        "xrefs": [
+          {
+            "api": "AnimPostFX::StopAllByTag",
+            "call_rva": "0x5dcf08",
+            "func_rva": "0x5dceb0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x88B172F9",
+        "ref_count": 1,
+        "xrefs": [
+          {
+            "api": "AnimPostFX::StopAllByTag",
+            "call_rva": "0x5dcefc",
+            "func_rva": "0x5dceb0"
+          }
+        ]
+      },
+      {
+        "joaat32": "0x9797E7B6",
+        "ref_count": 1,
+        "xrefs": [
+          {
+            "api": "AnimPostFX::StopAllByTag",
+            "call_rva": "0x5dcf18",
+            "func_rva": "0x5dceb0"
+          }
+        ]
+      }
+    ],
+    "binary_verified_rdata_strings": [
+      {
+        "name": "uw_tc_mod",
+        "rdata_rva": "0x06783E93",
+        "joaat32": "0x15493AEB",
+        "mm3_64": "0x12AC738F95C791F8",
+        "role": "Underwater timecycle modifier attribute key (hashed via JOAAT32 @ 0x01B3F330)"
+      },
+      {
+        "name": "Underwater",
+        "rdata_rva": "0x0677DBD8",
+        "joaat32": "0xA2663418",
+        "mm3_64": "0x20EA1F18E2B9FEB1",
+        "role": "Underwater visual/lighting pass identifier"
+      },
+      {
+        "name": "postfx",
+        "rdata_rva": "0x06778B0D",
+        "joaat32": "0x6E413D11",
+        "mm3_64": "0x4E1EC764F01612FE",
+        "role": "PostFX subsystem/shader group"
+      },
+      {
+        "name": "postfx_exposure_compensation_ev",
+        "rdata_rva": "0x067795D5",
+        "joaat32": "0x2181C971",
+        "mm3_64": "0x80D7A8C27AB8969D",
+        "role": "PostFX EV exposure compensation parameter"
+      },
+      {
+        "name": "postfx_lut",
+        "rdata_rva": "0x06779B24",
+        "joaat32": "0xCAB9A5FC",
+        "mm3_64": "0x3A577BD70017EC6B",
+        "role": "PostFX color-grading LUT shader/resource key"
+      },
+      {
+        "name": "postfx_splines",
+        "rdata_rva": "0x0677C1B9",
+        "joaat32": "0x4BAC0882",
+        "mm3_64": "0x33EE5EFCE3C70F4B",
+        "role": "PostFX spline parameter key"
+      },
+      {
+        "name": "postfx_aces",
+        "rdata_rva": "0x0677C660",
+        "joaat32": "0xADB20F5B",
+        "mm3_64": "0x0CA0054FE1A0DE94",
+        "role": "PostFX ACES tonemapper key"
+      },
+      {
+        "name": "postfx_tonemap_curve",
+        "rdata_rva": "0x06781832",
+        "joaat32": "0xC6CBBAB4",
+        "mm3_64": "0x8A3AF6B556EA535A",
+        "role": "PostFX tonemap curve key"
+      },
+      {
+        "name": "postfx_footage",
+        "rdata_rva": "0x06783557",
+        "joaat32": "0xE0D5A17C",
+        "mm3_64": "0xCA2E6A8709EF345A",
+        "role": "PostFX footage/camera filter key"
+      },
+      {
+        "name": "Weather_LUT_T%c_H%c",
+        "rdata_rva": "0x067859E2",
+        "joaat32": "0x41D38A77",
+        "mm3_64": "0x680039E1E6DE8201",
+        "role": "Weather LUT format string (temperature x humidity)"
+      }
+    ]
+  },
+  "ipls_and_interiors": {
+    "summary": {
+      "ipl_hash_algorithm": "MM3-64 (64-bit u64) \u2014 classic string REQUEST_IPL/REMOVE_IPL/IS_IPL_ACTIVE removed",
+      "interior_mlo_name_hash_algorithm": "MM3-64 (64-bit u64) stored at CInteriorProxy+0x110",
+      "interior_entity_set_hash_algorithm": "JOAAT32 (32-bit u32)",
+      "refresh_interior_removed": true,
+      "ipl_natives_verified": 6,
+      "interior_natives_verified": 27,
+      "noop_stubs": [
+        "INTERIOR::_CLEAR_FORCED_INTERIOR (0x8CD770D90B402AE8 @ 0x0445C8B0)"
+      ],
+      "upstream_naming_contradictions": [
+        {
+          "native": "STREAMING::_EVICT_IPL_HASH",
+          "hash": "0x34C4F8991623E404",
+          "stub_rva": "0x04468CD0",
+          "actual_behavior": "Calls 0x0446BBF0 -> 0x023D7590(u64, dl=0) \u2014 IDENTICAL to REQUEST_IPL_HASH! Does NOT evict."
+        },
+        {
+          "native": "STREAMING::_UNLOAD_IPL_HASH",
+          "hash": "0x7719EC1FF42C12B8",
+          "stub_rva": "0x04468B60",
+          "actual_behavior": "Calls 0x0446BF60 -> 0x023D75C0(u64, dl=3) \u2014 IDENTICAL to REMOVE_IPL_HASH."
+        },
+        {
+          "native": "INTERIOR::SET_INTERIOR_ACTIVE",
+          "hash": "0x7A3440DE25F038B4",
+          "stub_rva": "0x03E93680",
+          "actual_behavior": "Takes (i32 interiorId, u32 entitySetHash) and erases the u32 hash from the disabled entity-set Swiss table at [proxy+0x128/+0x130]."
+        }
+      ]
+    },
+    "engine_internals": {
+      "ipl_swiss_table": {
+        "control_va": "0x149DF7928",
+        "entries_va": "0x149DF7930",
+        "entry_stride": "0x20",
+        "key_offset": "+0x10 (u64 MM3-64)",
+        "state_offset": "+0x28 (u8; active iff state != 3)",
+        "functions": {
+          "SetState_Request_0": "0x023D7590",
+          "SetState_Release_2": "0x023D75B0",
+          "SetState_Remove_3": "0x023D75C0",
+          "IsActive_Core": "0x023D7400",
+          "Lookup": "0x023D72A0"
+        }
+      },
+      "CInteriorProxy_pool": {
+        "pool_ptr_va": "0x149E576C8",
+        "primary_view_proxy_va": "0x149F148D8",
+        "FindAtCoords_rva": "0x01B824E0",
+        "FindByNameHash64_rva": "0x055B05B0",
+        "ActivateEntitySet_rva": "0x01670590",
+        "DeactivateEntitySet_rva": "0x016703D0",
+        "proxy_struct_offsets": {
+          "+0x20": "Vector3_packed_16B world_position",
+          "+0xC1": "u8 load_state (ready when > 3; fully loaded == 4)",
+          "+0xFC/+0x100": "active_entity_sets_u32_array",
+          "+0x110": "u64 mlo_archetype_name_hash (MM3-64)",
+          "+0x128/+0x130": "disabled_entity_sets_u32_swiss_table"
+        },
+        "script_pin_resource_type": "0x16"
+      }
+    },
+    "ipl_natives": [
+      {
+        "name": "STREAMING::REQUEST_IPL_HASH",
+        "hash": "0x85651925A68983A5",
+        "stub_rva": "0x04469F30",
+        "impl_rva": "0x0446BBE0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u64",
+            "name": "iplHash64",
+            "notes": "64-bit MM3-64 hash, NOT const char* and NOT u32!"
+          }
+        ],
+        "abi_notes": "Replaces GTA V string REQUEST_IPL. Calls 0x0446BBF0 -> 0x023D7590(u64, dl=0) on Swiss table @ 0x149DF7928.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "STREAMING::_EVICT_IPL_HASH",
+        "hash": "0x34C4F8991623E404",
+        "stub_rva": "0x04468CD0",
+        "impl_rva": "0x0446BBF0",
+        "status": "live_misnamed_alias",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u64",
+            "name": "iplHash64"
+          }
+        ],
+        "abi_notes": "CONTRADICTS UPSTREAM NAME! Calls the EXACT same function 0x0446BBF0 -> 0x023D7590(u64, dl=0) as REQUEST_IPL_HASH. Does NOT evict; it REQUESTS the IPL!",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "STREAMING::REMOVE_IPL_HASH",
+        "hash": "0x4BFEB469A5C1A308",
+        "stub_rva": "0x04469D40",
+        "impl_rva": "0x0446BF50",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u64",
+            "name": "iplHash64"
+          }
+        ],
+        "abi_notes": "Replaces GTA V string REMOVE_IPL. Calls 0x0446BF60 -> 0x023D75C0(u64, dl=3) on Swiss table @ 0x149DF7928.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "STREAMING::_UNLOAD_IPL_HASH",
+        "hash": "0x7719EC1FF42C12B8",
+        "stub_rva": "0x04468B60",
+        "impl_rva": "0x0446BF60",
+        "status": "live_alias",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u64",
+            "name": "iplHash64"
+          }
+        ],
+        "abi_notes": "Calls the exact same function 0x0446BF60 -> 0x023D75C0(u64, dl=3) as REMOVE_IPL_HASH.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "STREAMING::_RELEASE_IPL_HASH",
+        "hash": "0x7B6347106A32EFAD",
+        "stub_rva": "0x04469C00",
+        "impl_rva": "0x0446C1D0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u64",
+            "name": "iplHash64"
+          }
+        ],
+        "abi_notes": "Calls 0x023D75B0(u64, dl=2) (state transition 2 = release/deref rather than hard remove 3).",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "STREAMING::IS_IPL_ACTIVE_HASH",
+        "hash": "0xEF42C48328864646",
+        "stub_rva": "0x044698F0",
+        "impl_rva": "0x0243CB70",
+        "status": "live",
+        "return_type": "BOOL",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u64",
+            "name": "iplHash64"
+          }
+        ],
+        "abi_notes": "Replaces GTA V string IS_IPL_ACTIVE. Calls 0x023D7400 on Swiss table @ 0x149DF7928; returns stateByte != 3.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      }
+    ],
+    "interior_natives": [
+      {
+        "name": "INTERIOR::GET_INTERIOR_AT_COORDS",
+        "hash": "0xA3B96F8F322C9361",
+        "stub_rva": "0x03E85D40",
+        "impl_rva": "0x01B824C0",
+        "status": "live",
+        "return_type": "i32",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "Vector3_packed_16B",
+            "name": "pos",
+            "notes": "ABI BREAK vs GTA V: 16B packed Vector3 (2 cells), NOT 3 separate float cells!"
+          }
+        ],
+        "abi_notes": "Forwards to 0x01B824E0(pos*, nameHash=0). Returns CInteriorProxy handle (0 if none).",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::GET_INTERIOR_AT_COORDS_WITH_TYPE",
+        "hash": "0x5CC4EC3F5529E8F5",
+        "stub_rva": "0x03E85CE0",
+        "impl_rva": "0x05DC3990",
+        "status": "live",
+        "return_type": "i32",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "Vector3_packed_16B",
+            "name": "pos"
+          },
+          {
+            "offset": "+0x10",
+            "type": "u64",
+            "name": "mloNameHash64",
+            "notes": "ABI BREAK vs GTA V: 64-bit u64 hash, NOT const char*!"
+          }
+        ],
+        "abi_notes": "Forwards to 0x01B824E0(pos*, mloNameHash64).",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::_GET_INTERIOR_BY_NAME_HASH",
+        "hash": "0xABBC7BD3B2060572",
+        "stub_rva": "0x03E85DA0",
+        "impl_rva": "0x03EB1550",
+        "status": "live",
+        "return_type": "i32",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u64",
+            "name": "mloNameHash64",
+            "notes": "64-bit MM3-64 MLO archetype name hash"
+          }
+        ],
+        "abi_notes": "Looks up CInteriorProxy by 64-bit hash via 0x055B05B0 and encodes pool handle via CInteriorProxy pool @ 0x149E576C8.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::GET_INTERIOR_LOCATION_AND_NAMEHASH",
+        "hash": "0xC3D4FD797BAE1782",
+        "stub_rva": "0x03E85EB0",
+        "impl_rva": "0x03EB14B0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "i32",
+            "name": "interiorId"
+          },
+          {
+            "offset": "+0x08",
+            "type": "Vector3*",
+            "name": "outPos16B"
+          },
+          {
+            "offset": "+0x10",
+            "type": "u64*",
+            "name": "outNameHash64",
+            "notes": "ABI BREAK vs GTA V: writes 8-byte u64 (NOT u32)!"
+          }
+        ],
+        "abi_notes": "ABI BREAK: writes 16-byte Vector3 to outPos and 64-bit u64 [proxy+0x110] to outNameHash64! Passing a u32* buffer causes stack corruption!",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::PIN_INTERIOR_IN_MEMORY",
+        "hash": "0x4097FE9742C2CC15",
+        "stub_rva": "0x03E8E980",
+        "impl_rva": "0x03E9A260",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "i32",
+            "name": "interiorId"
+          }
+        ],
+        "abi_notes": "Registers script resource type 0x16 via CTheScripts::GetCurrentGtaScriptHandler (0x00A54D90) vtable+0x98.",
+        "thread_safety": "Acquires mutex 0x14AAD44E0; REQUIRES active script thread with valid GtaScriptHandler (0x00A54D90)."
+      },
+      {
+        "name": "INTERIOR::UNPIN_INTERIOR",
+        "hash": "0x7EB09FAAF802E5F4",
+        "stub_rva": "0x03E92FC0",
+        "impl_rva": "0x03E942A0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "i32",
+            "name": "interiorId"
+          }
+        ],
+        "abi_notes": "Releases script resource type 0x16 via GtaScriptHandler vtable+0xA8.",
+        "thread_safety": "Acquires mutex 0x14AAD44E0; REQUIRES active script thread with valid GtaScriptHandler (0x00A54D90)."
+      },
+      {
+        "name": "INTERIOR::IS_VALID_INTERIOR",
+        "hash": "0xA6086093FE83E4CE",
+        "stub_rva": "0x03E8C660",
+        "impl_rva": "0x007CD910",
+        "status": "live",
+        "return_type": "BOOL",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "i32",
+            "name": "interiorId"
+          }
+        ],
+        "abi_notes": "Checks interiorId > 0.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::IS_INTERIOR_READY",
+        "hash": "0x2BA240376BEA9F2D",
+        "stub_rva": "0x03E8BDF0",
+        "impl_rva": "0x03EA0540",
+        "status": "live",
+        "return_type": "BOOL",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "i32",
+            "name": "interiorId"
+          }
+        ],
+        "abi_notes": "Validates handle in pool 0x149E576C8 and returns byte[proxy+0xC1] > 3.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::DISABLE_INTERIOR",
+        "hash": "0x26FA619ECE2C18F9",
+        "stub_rva": "0x03E824A0",
+        "impl_rva": "0x03EB9750",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "i32",
+            "name": "interiorId"
+          },
+          {
+            "offset": "+0x08",
+            "type": "BOOL",
+            "name": "disable"
+          }
+        ],
+        "abi_notes": "Calls 0x02666A70 on validated CInteriorProxy.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::ACTIVATE_INTERIOR_ENTITY_SET",
+        "hash": "0xEE3128C6E8B2F554",
+        "stub_rva": "0x03E82440",
+        "impl_rva": "0x03EB97B0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "i32",
+            "name": "interiorId"
+          },
+          {
+            "offset": "+0x08",
+            "type": "u32",
+            "name": "entitySetHash",
+            "notes": "ABI BREAK vs GTA V: 32-bit JOAAT32 hash, NOT const char*!"
+          },
+          {
+            "offset": "+0x10",
+            "type": "i32",
+            "name": "p2",
+            "notes": "Extra arg vs GTA V"
+          },
+          {
+            "offset": "+0x18",
+            "type": "BOOL",
+            "name": "p3",
+            "notes": "Extra arg vs GTA V"
+          }
+        ],
+        "abi_notes": "ABI BREAK vs GTA V: 4 arguments (was 2) and takes u32 JOAAT32 hash (NOT string). Calls 0x01670590. REFRESH_INTERIOR does NOT exist in 1.0.2.1.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::DEACTIVATE_INTERIOR_ENTITY_SET",
+        "hash": "0xF85AE000CC47E5D3",
+        "stub_rva": "0x03E93140",
+        "impl_rva": "0x03E94020",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "i32",
+            "name": "interiorId"
+          },
+          {
+            "offset": "+0x08",
+            "type": "u32",
+            "name": "entitySetHash",
+            "notes": "ABI BREAK vs GTA V: u32 JOAAT32 hash, NOT const char*!"
+          },
+          {
+            "offset": "+0x10",
+            "type": "BOOL",
+            "name": "p2",
+            "notes": "Extra arg vs GTA V"
+          }
+        ],
+        "abi_notes": "ABI BREAK vs GTA V: 3 arguments (was 2) and takes u32 JOAAT32 hash. Calls 0x016703D0.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::IS_INTERIOR_ENTITY_SET_ACTIVE",
+        "hash": "0xEDA0A7BDCD7EF35D",
+        "stub_rva": "0x03E93510",
+        "impl_rva": "0x03E93AB0",
+        "status": "live",
+        "return_type": "BOOL",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "i32",
+            "name": "interiorId"
+          },
+          {
+            "offset": "+0x08",
+            "type": "u32",
+            "name": "entitySetHash"
+          }
+        ],
+        "abi_notes": "Checks active entity-set array at [proxy+0xFC/+0x100] using u32 hash.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::_IS_INTERIOR_ENTITY_SET_DISABLED",
+        "hash": "0xAB6E5C88EE520CAC",
+        "stub_rva": "0x03E93570",
+        "impl_rva": "0x03E939D0",
+        "status": "live",
+        "return_type": "BOOL",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "i32",
+            "name": "interiorId"
+          },
+          {
+            "offset": "+0x08",
+            "type": "u32",
+            "name": "entitySetHash"
+          }
+        ],
+        "abi_notes": "Probes disabled entity-set Swiss table at [proxy+0x128/+0x130] using u32 hash.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::_IS_INTERIOR_ENTITY_SET_VALID",
+        "hash": "0x8EF037D92A900E8F",
+        "stub_rva": "0x03E935D0",
+        "impl_rva": "0x03E93940",
+        "status": "live",
+        "return_type": "BOOL",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "i32",
+            "name": "interiorId"
+          },
+          {
+            "offset": "+0x08",
+            "type": "u32",
+            "name": "entitySetHash"
+          }
+        ],
+        "abi_notes": "Checks whether u32 entitySetHash exists in the MLO archetype's entity set definitions.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::_GET_ENTITIES_OF_INTERIOR_ENTITY_SET",
+        "hash": "0xE981890A1D04A3A6",
+        "stub_rva": "0x03E85420",
+        "impl_rva": "0x03EB2660",
+        "status": "live",
+        "return_type": "u64",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "i32",
+            "name": "interiorId"
+          },
+          {
+            "offset": "+0x08",
+            "type": "u32",
+            "name": "entitySetHash"
+          }
+        ],
+        "abi_notes": "Returns entity collection/count handle for a given interior + u32 entitySetHash.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::SET_INTERIOR_ACTIVE",
+        "hash": "0x7A3440DE25F038B4",
+        "stub_rva": "0x03E93680",
+        "impl_rva": "0x03E936D0",
+        "status": "live_misnamed",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "i32",
+            "name": "interiorId"
+          },
+          {
+            "offset": "+0x08",
+            "type": "u32",
+            "name": "entitySetHash"
+          }
+        ],
+        "abi_notes": "CONTRADICTS GTA V NAME! Takes (interiorId, u32 hash) and ERASES the hash from the disabled entity-set Swiss table at [proxy+0x128/+0x130] (i.e. re-enables a disabled entity set).",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::GET_INTERIOR_FROM_ENTITY",
+        "hash": "0xA89B909E4BE89767",
+        "stub_rva": "0x03E85E00",
+        "impl_rva": "0x007BA550",
+        "status": "live",
+        "return_type": "i32",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "Entity_16B",
+            "name": "entity"
+          }
+        ],
+        "abi_notes": "Takes 16-byte Entity handle.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::GET_INTERIOR_FROM_PRIMARY_VIEW",
+        "hash": "0x0EDA39AA4375D7E0",
+        "stub_rva": "0x03E85E60",
+        "impl_rva": "0x03EB1510",
+        "status": "live",
+        "return_type": "i32",
+        "script_cells": [],
+        "abi_notes": "Reads primary viewport CInteriorProxy* @ 0x149F148D8 and encodes handle via pool 0x149E576C8.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::GET_INTERIOR_FROM_COLLISION",
+        "hash": "0xDE705969AFAB2E5A",
+        "stub_rva": "0x03E93280",
+        "impl_rva": "0x0196E550",
+        "status": "live",
+        "return_type": "i32",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "Vector3_packed_16B",
+            "name": "pos"
+          }
+        ],
+        "abi_notes": "ABI BREAK vs GTA V: takes 16B packed Vector3 (2 cells), NOT 3 separate float cells.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::IS_COLLISION_MARKED_OUTSIDE",
+        "hash": "0xAE81DA4D0D6EC694",
+        "stub_rva": "0x03E934B0",
+        "impl_rva": "0x03E93B20",
+        "status": "live",
+        "return_type": "BOOL",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "Vector3_packed_16B",
+            "name": "pos"
+          }
+        ],
+        "abi_notes": "ABI BREAK vs GTA V: takes 16B packed Vector3 (2 cells); returns 0x0196E5B0(pos) == nullptr.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::FORCE_ROOM_FOR_ENTITY",
+        "hash": "0xB36896BA43D65676",
+        "stub_rva": "0x03E84810",
+        "impl_rva": "0x03EB37F0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "Entity_16B",
+            "name": "entity"
+          },
+          {
+            "offset": "+0x10",
+            "type": "i32",
+            "name": "interiorId"
+          }
+        ],
+        "abi_notes": "ABI BREAK vs GTA V: 2 args only (16B Entity + i32 interiorId); no roomKey arg!",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::CLEAR_ROOM_FOR_ENTITY",
+        "hash": "0x4035EC575E89D2A4",
+        "stub_rva": "0x03E83270",
+        "impl_rva": "0x03EB85E0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "Entity_16B",
+            "name": "entity"
+          }
+        ],
+        "abi_notes": "Takes 16-byte Entity handle.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::RETAIN_ENTITY_IN_INTERIOR",
+        "hash": "0xA0E940A3A429E98C",
+        "stub_rva": "0x03E8FD40",
+        "impl_rva": "0x03E96F70",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "Entity_16B",
+            "name": "entity"
+          },
+          {
+            "offset": "+0x10",
+            "type": "i32",
+            "name": "interiorId"
+          }
+        ],
+        "abi_notes": "Takes 16-byte Entity handle + i32 interiorId.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::GET_KEY_FOR_ENTITY_IN_ROOM",
+        "hash": "0x61E0B9FCD8284908",
+        "stub_rva": "0x03E86270",
+        "impl_rva": "0x03EB1220",
+        "status": "live",
+        "return_type": "i32",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "Entity_16B",
+            "name": "entity"
+          }
+        ],
+        "abi_notes": "Takes 16-byte Entity handle.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::GET_ROOM_KEY_FROM_ENTITY",
+        "hash": "0x14AD5039F891B91F",
+        "stub_rva": "0x03E876E0",
+        "impl_rva": "0x03EAFC50",
+        "status": "live",
+        "return_type": "u32",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "Entity_16B",
+            "name": "entity"
+          }
+        ],
+        "abi_notes": "Takes 16-byte Entity handle; returns 32-bit room key hash.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::GET_ROOM_KEY_FOR_GAME_VIEWPORT",
+        "hash": "0xF2EDD71C5A9AE9B1",
+        "stub_rva": "0x03E932E0",
+        "impl_rva": "0x03E93FA0",
+        "status": "live",
+        "return_type": "i32",
+        "script_cells": [],
+        "abi_notes": "Reads viewport room key via 0x14A02CF00 (+0x7B0 -> +0x50 -> +0xC8).",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "INTERIOR::_CLEAR_FORCED_INTERIOR",
+        "hash": "0x8CD770D90B402AE8",
+        "stub_rva": "0x0445C8B0",
+        "impl_rva": null,
+        "status": "noop_stub",
+        "return_type": "void",
+        "script_cells": [],
+        "abi_notes": "COMPLETE NO-OP STUB in 1.0.2.1! Acquires mutex 0x14AAD44E0 and immediately releases it without doing any work.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      }
+    ],
+    "binary_verified_interior_entity_sets": [
+      {
+        "joaat32": "0xC5A40B64",
+        "rdata_rva": "0x063295A8",
+        "func_rva": "0x02AD53F0",
+        "state_index": 0,
+        "notes": "Mutually exclusive 3-state interior entity-set switch in 0x02AD53F0 (active in state 0, deactivated in states 1 & 2)."
+      },
+      {
+        "joaat32": "0x63F3F5D2",
+        "rdata_rva": "0x063295AC",
+        "func_rva": "0x02AD53F0",
+        "state_index": 1,
+        "notes": "Mutually exclusive 3-state interior entity-set switch in 0x02AD53F0 (active in state 1, deactivated in states 0 & 2)."
+      },
+      {
+        "joaat32": "0xDEEA72E1",
+        "rdata_rva": "0x063295B0",
+        "func_rva": "0x02AD53F0",
+        "state_index": 2,
+        "notes": "Mutually exclusive 3-state interior entity-set switch in 0x02AD53F0 (active in state 2, deactivated in states 0 & 1)."
+      }
+    ],
+    "binary_verified_rdata_strings": [
+      {
+        "name": "common:/data/InteriorGroups",
+        "rdata_rva": "0x0677B8D4",
+        "joaat32": "0x9C4A167F",
+        "mm3_64": "0xB7B3A8A7C296B3CE",
+        "role": "Interior group definitions metadata path"
+      },
+      {
+        "name": "platform:/data/ui/loose/map/data/map_interiors_attr",
+        "rdata_rva": "0x0677D0C4",
+        "joaat32": "0xAFA72815",
+        "mm3_64": "0x4B74A8B2942416F2",
+        "role": "Minimap / pause map interior attributes path"
+      },
+      {
+        "name": "minimap_interior",
+        "rdata_rva": "0x0677D6CF",
+        "joaat32": "0xEFEEB6CE",
+        "mm3_64": "0x35990608FDC41897",
+        "role": "Minimap interior layer key"
+      },
+      {
+        "name": "veh_interior",
+        "rdata_rva": "0x0677D6E0",
+        "joaat32": "0xABCB0789",
+        "mm3_64": "0x9BA9AEEF43D362AB",
+        "role": "Vehicle interior rendering key"
+      },
+      {
+        "name": "vehicleinteriordepthbounds",
+        "rdata_rva": "0x0677C6C4",
+        "joaat32": "0x53E02D26",
+        "mm3_64": "0x58468DA059285F62",
+        "role": "Vehicle interior depth bounds shader/render key"
+      },
+      {
+        "name": "InteriorCover",
+        "rdata_rva": "0x0677D7AD",
+        "joaat32": "0x885B1468",
+        "mm3_64": "0x05F1712CD9499D06",
+        "role": "Interior cover metadata key"
+      },
+      {
+        "name": "InteriorEscape",
+        "rdata_rva": "0x06782753",
+        "joaat32": "0xAF9A630E",
+        "mm3_64": "0x14AC732F59B586E4",
+        "role": "Interior escape metadata key"
+      },
+      {
+        "name": "InteriorName",
+        "rdata_rva": "0x06782AC7",
+        "joaat32": "0x92B638C0",
+        "mm3_64": "0xB32C6EED3B6BB9CD",
+        "role": "Interior name metadata field"
+      },
+      {
+        "name": "ipl",
+        "rdata_rva": "0x0677FD21",
+        "joaat32": "0xD43B0E78",
+        "mm3_64": "0x9B8F44A8AD85CEE0",
+        "role": "IPL subsystem / extension identifier"
+      },
+      {
+        "name": "INTERIOR_PROPSET",
+        "rdata_rva": "0x067869E3",
+        "joaat32": "0x9E7C10CF",
+        "mm3_64": "0x43D54896C29D0DBD",
+        "role": "Interior PropSet classification token"
+      },
+      {
+        "name": "INTERIOR_ACCESSORIES",
+        "rdata_rva": "0x06786CC2",
+        "joaat32": "0xD628C6AD",
+        "mm3_64": "0x493ADC2339219CEB",
+        "role": "Interior accessories classification token"
+      },
+      {
+        "name": "PROPSET_EXTERIOR",
+        "rdata_rva": "0x06786E06",
+        "joaat32": "0x232D2B5F",
+        "mm3_64": "0x3B86E716E969B40B",
+        "role": "Exterior PropSet classification token"
+      },
+      {
+        "name": "INTERIOR",
+        "rdata_rva": "0x06786E17",
+        "joaat32": "0x216993EA",
+        "mm3_64": "0x32D8ED10318683DF",
+        "role": "Interior classification token"
+      },
+      {
+        "name": "MLO",
+        "rdata_rva": "0x0678719A",
+        "joaat32": "0x4022E542",
+        "mm3_64": "0x9F9CCC6A3B901CB4",
+        "role": "MLO (Map Location Object) classification token"
+      },
+      {
+        "name": "PORTAL",
+        "rdata_rva": "0x067875C2",
+        "joaat32": "0xCFDD804E",
+        "mm3_64": "0x09758BFB4173FCC3",
+        "role": "Interior portal classification token"
+      },
+      {
+        "name": "resolve_portal_reflection",
+        "rdata_rva": "0x0677EF7A",
+        "joaat32": "0x2E578C1B",
+        "mm3_64": "0x9D227CBF1AB2573D",
+        "role": "Portal reflection resolve render pass"
+      },
+      {
+        "name": "portal_prepass_stencil_culling",
+        "rdata_rva": "0x06781154",
+        "joaat32": "0xF414DC40",
+        "mm3_64": "0x6D72D55D0DE5A2DC",
+        "role": "Portal prepass stencil culling render pass"
+      }
+    ],
+    "coordinates_note": "Static interior coordinates are NOT hardcoded in game_scarlett_master.exe; CInteriorProxy instances populate +0x20 world positions at runtime from RPF YMAP/YTYP interior metadata. For binary-verified Leonida world bounds and map/minimap/water coordinates in 1.0.2.1, see docs/re-deep/scarlett-1.0.2.1-assets.json (leonida_map_coordinates). At runtime, enumerate loaded interiors via INTERIOR::GET_INTERIOR_AT_COORDS / INTERIOR::GET_INTERIOR_FROM_PRIMARY_VIEW + INTERIOR::GET_INTERIOR_LOCATION_AND_NAMEHASH (passing a u64* for outNameHash)."
+  },
+  "props_and_objects": {
+    "summary": {
+      "object_model_hash_algorithm": "MM3-64 (64-bit u64, namespace 5 @ 0x144F66800) \u2014 CBaseModelInfo+0x60 stores full 64-bit hash",
+      "propset_hash_algorithm": "JOAAT32 (32-bit u32) \u2014 hash table @ 0x14ABCC538/0x14ABCC548",
+      "object_natives_verified": 4,
+      "propset_natives_verified": 9,
+      "critical_abi_warnings": [
+        "OBJECT::CREATE_OBJECT (10 cells) and OBJECT::CREATE_OBJECT_NO_OFFSET (11 cells) BOTH have an UNREAD padding cell at +0x28 (slot 5)! Callers MUST pass 0 in slot 5 or all subsequent parameters (+0x30..+0x50) misalign.",
+        "Model hashes passed to STREAMING::REQUEST_MODEL, HAS_MODEL_LOADED, IS_MODEL_VALID, _IS_THIS_MODEL_AN_OBJECT, and OBJECT::CREATE_OBJECT* MUST be 64-bit MM3-64 hashes (NOT 32-bit JOAAT32).",
+        "OBJECT::DELETE_OBJECT takes a pointer to a 16-byte Entity handle and zeroes all 16 bytes via vmovups [rcx], xmm0 \u2014 passing a pointer to a 4-byte or 8-byte stack variable causes stack buffer overflow!",
+        "OBJECT::CREATE_OBJECT* is NOT render-thread safe: requires active scrThread, script TLS gs:[0x58]->[0]+0x1478, and valid GtaScriptHandler for networked objects."
+      ]
+    },
+    "engine_internals": {
+      "CBaseModelInfo_hash64_offset": "+0x60",
+      "CModelInfo_GetBaseModelInfoFromHashKey_rva": "0x000BF810",
+      "CreateObject_core_rva": "0x04C217D0",
+      "FindGroundZ_rva": "0x00FDBA70",
+      "ObjectCreation_lock_va": "0x14AAE3868",
+      "DeleteObject_entity_resolve_rva": "0x0133BBD0",
+      "DeleteObject_core_rva": "0x019BB030",
+      "PropSet_hash_table_entries_va": "0x14ABCC538",
+      "PropSet_hash_table_buckets_va": "0x14ABCC548",
+      "PropSet_hash_table_bucket_count_va": "0x14ABCC550",
+      "PropSet_streaming_store_va": "0x14AB7EE48",
+      "PropSet_streaming_module_type": "0x28",
+      "PropSet_script_resource_type": "0x2E"
+    },
+    "object_natives": [
+      {
+        "name": "OBJECT::CREATE_OBJECT",
+        "hash": "0x62D7F2A8EC299D67",
+        "stub_rva": "0x04C12A70",
+        "impl_rva": "0x04C21710",
+        "status": "live",
+        "return_type": "u64_async_object_handle",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u64",
+            "name": "modelHash64",
+            "notes": "Full 64-bit MM3-64 model hash (NOT u32!)"
+          },
+          {
+            "offset": "+0x08..+0x17",
+            "type": "Vector3_packed_16B",
+            "name": "pos",
+            "notes": "Validated |x|<32768, |y|<32768, |z|<2700; z<=-200 triggers FindGroundZ (0x00FDBA70)"
+          },
+          {
+            "offset": "+0x18",
+            "type": "BOOL",
+            "name": "bRegisterAsNetworkObject"
+          },
+          {
+            "offset": "+0x20",
+            "type": "BOOL",
+            "name": "bScriptHostObject"
+          },
+          {
+            "offset": "+0x28",
+            "type": "UNUSED_PADDING_CELL",
+            "name": "unusedSlot5",
+            "notes": "CRITICAL: UNREAD by stub 0x04C12A70! Must still occupy cell 5 (pass 0) or +0x30..+0x48 shift by 8 bytes!"
+          },
+          {
+            "offset": "+0x30",
+            "type": "BOOL",
+            "name": "bForceToBeObject",
+            "notes": "Forwarded to [rsp+0x30] of core 0x04C217D0 (bDynamic at [rsp+0x28] is hardcoded 0)"
+          },
+          {
+            "offset": "+0x38",
+            "type": "u32",
+            "name": "flagsOrP6",
+            "notes": "Stored at creationParams[+0x64]"
+          },
+          {
+            "offset": "+0x40",
+            "type": "u64",
+            "name": "ownerOrCallbackHandle",
+            "notes": "Passed to 0x14192D3C0 (pass 0)"
+          },
+          {
+            "offset": "+0x48",
+            "type": "i32",
+            "name": "scriptResourceId",
+            "notes": "Passed to 0x14192D3C0 (pass 0)"
+          }
+        ],
+        "abi_notes": "10 script cells (0x50 bytes) with UNREAD cell at +0x28! Returns 8-byte u64 handle into [rsi+8]. Core 0x04C217D0 called with bNoOffset=0 and bDynamic=0.",
+        "thread_safety": "NOT render-thread safe! Acquires 0x14AAD44E0 & 0x14AAE3868; calls 0x144F61E80 (requires active scrThread) and 0x14192D3C0 (reads script TLS gs:[0x58]->[0]+0x1478); requires GtaScriptHandler (0x00A54D90) when networked."
+      },
+      {
+        "name": "OBJECT::CREATE_OBJECT_NO_OFFSET",
+        "hash": "0xB5D931480F975EE7",
+        "stub_rva": "0x04C129C0",
+        "impl_rva": "0x04C22070",
+        "status": "live",
+        "return_type": "u64_async_object_handle",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u64",
+            "name": "modelHash64",
+            "notes": "Full 64-bit MM3-64 model hash"
+          },
+          {
+            "offset": "+0x08..+0x17",
+            "type": "Vector3_packed_16B",
+            "name": "pos"
+          },
+          {
+            "offset": "+0x18",
+            "type": "BOOL",
+            "name": "bRegisterAsNetworkObject"
+          },
+          {
+            "offset": "+0x20",
+            "type": "BOOL",
+            "name": "bScriptHostObject"
+          },
+          {
+            "offset": "+0x28",
+            "type": "UNUSED_PADDING_CELL",
+            "name": "unusedSlot5",
+            "notes": "CRITICAL: UNREAD by stub 0x04C129C0! Pass 0 to preserve alignment of +0x30..+0x50!"
+          },
+          {
+            "offset": "+0x30",
+            "type": "BOOL",
+            "name": "bDynamic",
+            "notes": "Forwarded to [rsp+0x28] of core 0x04C217D0"
+          },
+          {
+            "offset": "+0x38",
+            "type": "BOOL",
+            "name": "bForceToBeObject",
+            "notes": "Forwarded to [rsp+0x30] of core 0x04C217D0"
+          },
+          {
+            "offset": "+0x40",
+            "type": "u32",
+            "name": "flagsOrP7",
+            "notes": "Stored at creationParams[+0x64]"
+          },
+          {
+            "offset": "+0x48",
+            "type": "u64",
+            "name": "ownerOrCallbackHandle",
+            "notes": "Pass 0"
+          },
+          {
+            "offset": "+0x50",
+            "type": "i32",
+            "name": "scriptResourceId",
+            "notes": "Pass 0"
+          }
+        ],
+        "abi_notes": "11 script cells (0x58 bytes) with UNREAD cell at +0x28! Calls core 0x04C217D0 with r8b=1 (sets bit 3 of creationParams[+0x92] = no Z-offset).",
+        "thread_safety": "NOT render-thread safe! Same scrThread, TLS gs:[0x58]->[0]+0x1478, lock 0x14AAE3868, and script-handler requirements as CREATE_OBJECT."
+      },
+      {
+        "name": "OBJECT::DELETE_OBJECT",
+        "hash": "0x78DD3D9C6CE6EBD9",
+        "stub_rva": "0x04C12DE0",
+        "impl_rva": "0x019BAF90",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "Entity_16B*",
+            "name": "objectHandlePtr",
+            "notes": "Pointer to 16-byte entity handle! Zeroes full 16 bytes via vmovups [rcx], xmm0 upon deletion."
+          }
+        ],
+        "abi_notes": "Resolves entity via 0x0133BBD0, checks owning script handler matches CTheScripts::GetCurrentGtaScriptHandler (0x00A54D90), deletes via 0x019BB030, and zeroes all 16 bytes at *objectHandlePtr!",
+        "thread_safety": "Acquires mutex 0x14AAD44E0; requires active script handler owning the entity (or mission-entity takeover)."
+      },
+      {
+        "name": "OBJECT::PLACE_OBJECT_ON_GROUND_PROPERLY",
+        "hash": "0x11DF055CA757AF15",
+        "stub_rva": "0x04C16080",
+        "impl_rva": "0x01A26700",
+        "status": "live",
+        "return_type": "BOOL",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "Entity_16B",
+            "name": "object"
+          },
+          {
+            "offset": "+0x10",
+            "type": "BOOL",
+            "name": "p1"
+          },
+          {
+            "offset": "+0x18",
+            "type": "BOOL",
+            "name": "p2"
+          }
+        ],
+        "abi_notes": "ABI BREAK vs GTA V: 3 arguments (was 1) and takes 16-byte Entity handle.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      }
+    ],
+    "propset_natives": [
+      {
+        "name": "PROPSET::_REQUEST_PROP_SET_2",
+        "hash": "0xA70C535418D0A6E6",
+        "stub_rva": "0x045059B0",
+        "impl_rva": "0x04513070",
+        "status": "live",
+        "return_type": "BOOL",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "propsetHash",
+            "notes": "32-bit JOAAT32 PropSet hash (NOT 64-bit!)"
+          }
+        ],
+        "abi_notes": "Requests PropSet from streaming store 0x14AB7EE48 (module type 0x28) via 0x00117F00.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "PROPSET::_HAS_PROP_SET_LOADED_2",
+        "hash": "0xB29582692F6F5410",
+        "stub_rva": "0x04502790",
+        "impl_rva": "0x04515DF0",
+        "status": "live",
+        "return_type": "BOOL",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "propsetHash"
+          }
+        ],
+        "abi_notes": "Looks up 32-bit PropSet hash in hash table @ 0x14ABCC538/0x14ABCC548/0x14ABCC550 and checks streaming residency.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "PROPSET::_MODIFY_OBJECTS_IN_PROP_SET",
+        "hash": "0x91076E7ED67819C1",
+        "stub_rva": "0x04503FC0",
+        "impl_rva": "0x04515000",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00",
+            "type": "u32",
+            "name": "propsetHash"
+          }
+        ],
+        "abi_notes": "Looks up u32 PropSet hash in 0x14ABCC538/0x14ABCC548 and iterates streaming store entries via 0x04F37D70 -> 0x045150C0.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "PROPSET::_ADD_PROP_SET_FOR_VEHICLE",
+        "hash": "0x65D1A91527F0506E",
+        "stub_rva": "0x044FC020",
+        "impl_rva": "0x0451CEA0",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "Entity_16B",
+            "name": "vehicle"
+          },
+          {
+            "offset": "+0x10",
+            "type": "u32",
+            "name": "propsetHash"
+          }
+        ],
+        "abi_notes": "Attaches a 32-bit JOAAT32 PropSet to a vehicle via 0x03D58700.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "PROPSET::_ARE_VEHICLE_PROP_SETS_LOADED",
+        "hash": "0xBEC8F63383D6598D",
+        "stub_rva": "0x044FC910",
+        "impl_rva": "0x0451C130",
+        "status": "live",
+        "return_type": "BOOL",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "Entity_16B",
+            "name": "vehicle"
+          }
+        ],
+        "abi_notes": "Checks if vehicle PropSet slots are loaded.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "PROPSET::_GET_NUM_VEHICLE_PROP_SETS",
+        "hash": "0xA95B3C2418E398C3",
+        "stub_rva": "0x04500920",
+        "impl_rva": "0x045174D0",
+        "status": "live",
+        "return_type": "i32",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "Entity_16B",
+            "name": "vehicle"
+          }
+        ],
+        "abi_notes": "Returns 8 if vehicle has PropSet component (0x04F516D0), else 0.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "PROPSET::_GET_VEHICLE_PROP_SET",
+        "hash": "0x9FD7FC1A31D53290",
+        "stub_rva": "0x045023C0",
+        "impl_rva": "0x04515FE0",
+        "status": "live",
+        "return_type": "PropSet_16B",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "Entity_16B",
+            "name": "vehicle"
+          },
+          {
+            "offset": "+0x10",
+            "type": "i32",
+            "name": "slotIndex_0_to_7"
+          }
+        ],
+        "abi_notes": "Returns 16-byte PropSet handle from vehicle slot 0..7.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "PROPSET::_DELETE_PROP_SET",
+        "hash": "0xAA26284BA753E8C5",
+        "stub_rva": "0x044FE200",
+        "impl_rva": "0x0451A550",
+        "status": "live",
+        "return_type": "void",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "PropSet_16B",
+            "name": "propset"
+          },
+          {
+            "offset": "+0x10",
+            "type": "BOOL",
+            "name": "p1"
+          }
+        ],
+        "abi_notes": "Unregisters script resource type 0x2E via GtaScriptHandler vtable+0xA0 and deletes PropSet.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      },
+      {
+        "name": "PROPSET::_GET_ENTITIES_FROM_PROP_SET",
+        "hash": "0x9F01F96A8C7D8E49",
+        "stub_rva": "0x044FF160",
+        "impl_rva": "0x04518940",
+        "status": "live",
+        "return_type": "i32",
+        "script_cells": [
+          {
+            "offset": "+0x00..+0x0F",
+            "type": "PropSet_16B",
+            "name": "propset"
+          },
+          {
+            "offset": "+0x10",
+            "type": "i32",
+            "name": "itemSetId"
+          },
+          {
+            "offset": "+0x18",
+            "type": "u64",
+            "name": "filterMask"
+          },
+          {
+            "offset": "+0x20",
+            "type": "BOOL",
+            "name": "p3"
+          },
+          {
+            "offset": "+0x28",
+            "type": "BOOL",
+            "name": "p4"
+          }
+        ],
+        "abi_notes": "Populates an ItemSet (0x008BC530, max 256) with entities from a PropSet.",
+        "thread_safety": "Acquires global native mutex 0x14AAD44E0 (0x00004B40/0x04D9DAB0)."
+      }
+    ],
+    "binary_verified_props_and_archetypes": {
+      "spawnable_props": [
+        {
+          "name": "Prop_Am_CS_Construction_Lift_01a_Anim",
+          "rdata_rva": "0x0677FB3B",
+          "joaat32": "0x72976AD4",
+          "mm3_64": "0x2C99CD370F6D3C78",
+          "category": "construction_elevator_prop",
+          "hashed_call_rva": "0x018DA1EA",
+          "func_rva": "0x018D9EA0",
+          "subsystem": "ElevatorManager (0x067808D4 'ElevatorManager Dest_%i')",
+          "binary_proof": "Hashed via 0x144F66800(ecx=5, 'Prop_Am_CS_Construction_Lift_01a_Anim') into 0x147C21BB0; compared against CBaseModelInfo+0x60 in 0x018D9F58 to apply +180.0 deg heading offset."
+        }
+      ],
+      "batchlod_heavy_equipment_archetypes": [
+        {
+          "name": "digger_batchlod",
+          "rdata_rva": "0x06783EB9",
+          "joaat32": "0x18A41D32",
+          "mm3_64": "0x0F828B7EB52D3D7F",
+          "category": "construction_batchlod_archetype",
+          "paired_key": "digger",
+          "paired_key_joaat32": "0x0BEE388D",
+          "hashed_call_rvas": [
+            "0x030E56C1",
+            "0x030E57A8"
+          ],
+          "func_rva": "0x030E5600",
+          "binary_proof": "Hashed via 0x144F66800(ecx=5) into distant BatchLOD equipment registry @ 0x147F56858 / 0x147F56888."
+        },
+        {
+          "name": "bulldozer_batchlod",
+          "rdata_rva": "0x06783EA6",
+          "joaat32": "0x31863720",
+          "mm3_64": "0xEF24DB635D63C5D7",
+          "category": "construction_batchlod_archetype",
+          "paired_key": "BULLDOZER",
+          "paired_key_joaat32": "0x7074F39D",
+          "hashed_call_rvas": [
+            "0x030E5818"
+          ],
+          "func_rva": "0x030E5600",
+          "binary_proof": "Hashed via 0x144F66800(ecx=5) into distant BatchLOD equipment registry @ 0x147F56888."
+        },
+        {
+          "name": "dump_batchlod",
+          "rdata_rva": "0x06783EC9",
+          "joaat32": "0x5D75F4F4",
+          "mm3_64": "0x192FE84A3ACCA51C",
+          "category": "construction_batchlod_archetype",
+          "paired_key": "dump",
+          "paired_key_joaat32": "0x810369E2",
+          "hashed_call_rvas": [
+            "0x030E588D"
+          ],
+          "func_rva": "0x030E5600",
+          "binary_proof": "Hashed via 0x144F66800(ecx=5) into distant BatchLOD equipment registry @ 0x147F56888."
+        },
+        {
+          "name": "crane_batchlod",
+          "rdata_rva": "0x06783ED7",
+          "joaat32": "0x734CE97B",
+          "mm3_64": "0xD046F493065B4D13",
+          "category": "construction_batchlod_archetype",
+          "paired_key": "crane",
+          "paired_key_joaat32": "0x5E2E6CB6",
+          "hashed_call_rvas": [
+            "0x030E5902"
+          ],
+          "func_rva": "0x030E5600",
+          "binary_proof": "Hashed via 0x144F66800(ecx=5) into distant BatchLOD equipment registry @ 0x147F56888."
+        }
+      ],
+      "hardcoded_unhashed_cmodelinfo_lookups": [
+        {
+          "mm3_64": "0x0C686280B006F6B0",
+          "resolved_name": null,
+          "call_rva": "0x02E7BF40",
+          "func_rva": "0x02E7BF20",
+          "caller_rva": "0x0390D420",
+          "binary_proof": "Passed directly in RCX to CModelInfo::GetBaseModelInfoFromHashKey (0x000BF810); if valid, registered via 0x04E89BE0."
+        }
+      ],
+      "propset_metadata_keys": [
+        {
+          "name": "propsetropedefinitions",
+          "rdata_rva": "0x0677BA16",
+          "joaat32": "0x4579113F",
+          "mm3_64": "0xC45F1FC1898E33A0",
+          "role": "PropSet rope definitions asset/metadata key in .rdata"
+        }
+      ]
+    },
+    "refuted_false_positives": [
+      {
+        "name": "obj_concrete_speedbump",
+        "rdata_rva": "0x0677E4CA",
+        "joaat32": "0x4B6F535A",
+        "mm3_64": "0xC8CB95E5281E3B91",
+        "actual_classification": "phMaterialMgr physics material (NOT a spawnable prop model)",
+        "binary_proof": "Registered via physics material manager 0x01D68B50 in 0x05B4D030; never passed to CModelInfo or CreateObject."
+      },
+      {
+        "name": "obj_plastic_speedbump",
+        "rdata_rva": "0x0677E4E1",
+        "joaat32": "0xFE2766DD",
+        "mm3_64": "0xDD011D244A7FA1DC",
+        "actual_classification": "phMaterialMgr physics material (NOT a spawnable prop model)",
+        "binary_proof": "Registered via physics material manager 0x01D68B50 in 0x05B4D030; never passed to CModelInfo or CreateObject."
+      },
+      {
+        "name": "crane",
+        "rdata_rva": "0x067828B9",
+        "joaat32": "0x5E2E6CB6",
+        "mm3_64": "0xF93024C990FA5BEE",
+        "actual_classification": "Vehicle model archetype (NOT a static prop)",
+        "binary_proof": "Compared against CBaseModelInfo+0x60 at 0x024E2B83 (adjacent to mower @ 0x024E2B50 and kayak @ 0x024E2B90) and 0x02E28ACA."
+      }
+    ]
+  }
+}

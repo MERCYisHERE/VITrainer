@@ -1,0 +1,3289 @@
+{
+  "schema": "vise.re-deep.ped-flags-anims-tasks.v1",
+  "license": "MIT",
+  "build": "1.0.2.1",
+  "binary": {
+    "filename": "game_scarlett_master.exe",
+    "image_base": "0x140000000",
+    "size_of_image": "0x0B06D000",
+    "timestamp": "0x6AF783D4",
+    "verification_standard": "Direct static x64 Capstone disassembly and .data/.rdata/.pdata inspection (read-only)"
+  },
+  "removed_legacy_natives": [
+    {
+      "legacy_name": "PED::SET_PED_RESET_FLAG",
+      "legacy_hash": "0xC1E8A365BF3B29F2",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json and .text alphabetical registration gap between 0x04BDA5D0 (SET_PED_RELATIONSHIP_GROUP_HASH) and 0x04BDA630 (_SET_PED_ROLE). Internal ePedResetFlags (191 entries) remains in .data:0x06D30408 for engine/meta use; script flags use PED::SET_PED_CONFIG_FLAG (ePedScriptConfigFlags, 1116 entries) and PED::_SET_PED_GAMEPLAY_FLAG."
+    },
+    {
+      "legacy_name": "PED::GET_PED_RESET_FLAG",
+      "legacy_hash": "0xAF9E59B1B1FBF2A0",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json; replaced by PED::GET_PED_CONFIG_FLAG and PED::_GET_PED_FLAG."
+    },
+    {
+      "legacy_name": "PED::SET_PED_SUFFERS_CRITICAL_HITS",
+      "legacy_hash": "0xEBD76F2359F190AC",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json; use PED::SET_PED_CONFIG_FLAG(ped, 209 /*PCF_NoCriticalHits*/, !suffersCriticalHits)."
+    },
+    {
+      "legacy_name": "PED::SET_PED_TO_RAGDOLL",
+      "legacy_hash": "0xAE99FB955581844A",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json; replaced by PED::_REQUEST_RAGDOLL_FOR_PED (0x54B629567F80CD9A)."
+    },
+    {
+      "legacy_name": "TASK::TASK_PLAY_ANIM",
+      "legacy_hash": "0xEA47FE3719165B94",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json and .text alphabetical gap between 0x044C7A40 (_TASK_PLANE_TAKE_OFF) and 0x044C7AD0 (_TASK_PLAY_EVASIVE_ANIM_FROM_COORD); replaced by TASK::PLAY_ENTITY_SCRIPTED_ANIM (0xB818030E885E113A) and anim graph node natives (TASK::_CREATE_ANIM_CLIP_NODE_FROM_DICTIONARY)."
+    },
+    {
+      "legacy_name": "TASK::TASK_PLAY_ANIM_ADVANCED",
+      "legacy_hash": "0x83CDB10EA29B370B",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json; position/rotation fields folded into ScriptedAnimParams (+0x58 pos, +0x68 rot) of TASK::PLAY_ENTITY_SCRIPTED_ANIM."
+    }
+  ],
+  "ecs_components": {
+    "CPedECS_C40": {
+      "domain_tag": "0x60000",
+      "local_component_id": "0x40",
+      "getters": [
+        "0x007DF620",
+        "0x04EF6280"
+      ],
+      "role": "Ped Script Config Flags (ePedScriptConfigFlags, 1116 bits = 35 dwords = 0x8C bytes per bitset)",
+      "fields": [
+        {
+          "offset": "+0x10..+0x9B",
+          "type": "uint32_t[35]",
+          "name": "m_scriptConfigFlags",
+          "proof": "0x012673FB / 0x0214595E (written by SET_PED_CONFIG_FLAG, read by GET_PED_CONFIG_FLAG)"
+        },
+        {
+          "offset": "+0x9C..+0x127",
+          "type": "uint32_t[35]",
+          "name": "m_secondaryOrDefaultConfigFlags",
+          "proof": "0x012673AA / 0x02145971 (OR-checked alongside +0x10 in GET_PED_CONFIG_FLAG)"
+        },
+        {
+          "offset": "+0x14 (bit 5 / 0x20)",
+          "type": "bit",
+          "name": "flag 37 (PCF_CanActivateRagdollWhenVehicleUpsideDown)",
+          "proof": "0x04C03570 (set by SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE when state == 4)"
+        },
+        {
+          "offset": "+0x28 (bit 2 / 0x04)",
+          "type": "bit",
+          "name": "flag 194 (inverted player-impact ragdoll disable)",
+          "proof": "0x04BE1BFC..0x04BE1C0B (written inverted by SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT)"
+        }
+      ]
+    },
+    "CPedECS_C20": {
+      "domain_tag": "0x60000",
+      "local_component_id": "0x20",
+      "getters": [
+        "0x007E0980",
+        "0x04EDA820"
+      ],
+      "role": "Ped Gameplay & Gameplay Response Flags (plus CPedDamageModifier at +0x110)",
+      "fields": [
+        {
+          "offset": "+0x2F0",
+          "type": "uint32_t",
+          "name": "m_gameplayFlagsSlot0",
+          "proof": "0x00C03E73 (_SET_PED_GAMEPLAY_FLAG slot=0), 0x01323455 (_GET_PED_FLAG)"
+        },
+        {
+          "offset": "+0x2F4",
+          "type": "uint32_t",
+          "name": "m_gameplayFlagsSlot1",
+          "proof": "0x00C03E73 (_SET_PED_GAMEPLAY_FLAG slot=1), 0x0132346E (_GET_PED_FLAG)"
+        },
+        {
+          "offset": "+0x2F8",
+          "type": "uint32_t",
+          "name": "m_gameplayResponseFlagsSlot0",
+          "proof": "0x02964CC3 (_SET_PED_GAMEPLAY_RESPONSE_FLAG slot=0), 0x00AA6C75"
+        },
+        {
+          "offset": "+0x2FC",
+          "type": "uint32_t",
+          "name": "m_gameplayResponseFlagsSlot1",
+          "proof": "0x02964CC3 (_SET_PED_GAMEPLAY_RESPONSE_FLAG slot=1), 0x00AA6C8E"
+        }
+      ]
+    },
+    "CPedECS_C38": {
+      "domain_tag": "0x60000",
+      "local_component_id": "0x38",
+      "getters": [
+        "0x050F21C0"
+      ],
+      "role": "Ped Ragdoll / NaturalMotion Component",
+      "fields": [
+        {
+          "offset": "+0x4A4",
+          "type": "uint32_t",
+          "name": "m_ragdollStateTimestampMs",
+          "proof": "0x01FD8613 (written from g_GameTimeMs on ragdoll state transition)"
+        },
+        {
+          "offset": "+0x4AC (bits 0..3)",
+          "type": "uint4",
+          "name": "m_ragdollState",
+          "proof": "0x04BE1B5E (0=off, 2=on/enabled), 0x02144AC9 (6=active in IS_PED_RAGDOLL)"
+        },
+        {
+          "offset": "+0x4B0",
+          "type": "float",
+          "name": "m_corpseRagdollFriction",
+          "proof": "0x04BE3823 (SET_CORPSE_RAGDOLL_FRICTION)"
+        },
+        {
+          "offset": "+0x58C",
+          "type": "uint8_t",
+          "name": "m_bDisableRagdoll",
+          "proof": "0x02D761E0 (_SET_PED_TO_DISABLE_RAGDOLL)"
+        }
+      ]
+    },
+    "CPedECS_C06": {
+      "domain_tag": "0x60000",
+      "local_component_id": "0x06",
+      "getters": [
+        "0x04F12500"
+      ],
+      "role": "Ped Ragdoll Blocking Flags Component",
+      "notes": "Mutated via 0x03991380 (set) and 0x03991420 (clear) with 21-bit mask 0x1FFFFF"
+    },
+    "CPedECS_C49": {
+      "domain_tag": "0x60000",
+      "local_component_id": "0x49",
+      "getters": [
+        "0x0093A530",
+        "0x0528EE90"
+      ],
+      "role": "Ped Ragdoll-on-Collision Flag",
+      "fields": [
+        {
+          "offset": "+0x10 (bit 1 / 0x02)",
+          "type": "bit",
+          "name": "m_bDisableRagdollOnCollision (inverted)",
+          "proof": "0x04BE02EC..0x04BE02FB (_SET_PED_RAGDOLL_ON_COLLISION)"
+        }
+      ]
+    },
+    "CPedECS_C05": {
+      "domain_tag": "0x60000",
+      "local_component_id": "0x05",
+      "getters": [
+        "0x0060A370",
+        "0x04FAB120"
+      ],
+      "role": "Ped Low-LOD Ragdoll Suppression",
+      "fields": [
+        {
+          "offset": "+0x12D",
+          "type": "uint8_t",
+          "name": "m_bSuppressLowLodRagdoll",
+          "proof": "0x04BDF35C (_SET_PED_SUPPRESS_LOW_LOD_RAGDOLL)"
+        },
+        {
+          "offset": "+0x12E",
+          "type": "uint8_t",
+          "name": "m_bLowLodRagdollLatchCleared",
+          "proof": "0x04BDF362 (zeroed on toggle)"
+        }
+      ]
+    },
+    "CPedCombatComponent": {
+      "getters": [
+        "0x052DA260 (from CPed*)",
+        "0x04EDB7B0 (CPedECS_C0F from ecsId)"
+      ],
+      "fields": [
+        {
+          "offset": "+0x15B0",
+          "type": "int32_t",
+          "name": "m_combatMovement",
+          "proof": "0x05DAD246 (SET_PED_COMBAT_MOVEMENT)"
+        },
+        {
+          "offset": "+0x15C8..+0x15DF",
+          "type": "uint32_t[6]",
+          "name": "m_combatAttributesBitset",
+          "proof": "0x0208D8D9 (163 bits: 0..162 / 0xA2; bit 0x6B = UseInfiniteClips)"
+        },
+        {
+          "offset": "+0x15E4",
+          "type": "int32_t",
+          "name": "m_combatAbility",
+          "proof": "0x0208D986 (SET_PED_COMBAT_ABILITY)"
+        },
+        {
+          "offset": "+0x15E8",
+          "type": "int32_t",
+          "name": "m_combatRange",
+          "proof": "0x05DAD216 (SET_PED_COMBAT_RANGE)"
+        },
+        {
+          "offset": "+0x1628..+0x177B",
+          "type": "float[85]",
+          "name": "m_combatFloats",
+          "proof": "0x0208DB1A (85 floats: 0..84 / 0x54)"
+        }
+      ]
+    }
+  },
+  "parenum_tables": {
+    "ePedScriptConfigFlags": {
+      "lit_name_hash": "0x8FBDF0C8",
+      "data_rva": "0x06DD5BB0",
+      "rdata_rva": "0x061F04A0",
+      "count": 1116,
+      "valid_range": [
+        0,
+        1115
+      ],
+      "bounds_check_proof": "0x01267316: cmp edx, 0x45B; ja ret (SET_PED_CONFIG_FLAG) & 0x0214593C (GET_PED_CONFIG_FLAG)",
+      "cracked_count": 79,
+      "script_permission_filters": {
+        "validator_rva": "0x01267470",
+        "never_script_writable": [
+          {
+            "id": 107,
+            "hex": "0x06B",
+            "hash": "0xEFA66FA4",
+            "proof": "0x04BDFD4A"
+          },
+          {
+            "id": 142,
+            "hex": "0x08E",
+            "hash": "0x29F16A83",
+            "proof": "0x04BDFD4F"
+          },
+          {
+            "id": 177,
+            "hex": "0x0B1",
+            "hash": "0x43176C67",
+            "proof": "0x04BDFD59"
+          },
+          {
+            "id": 383,
+            "hex": "0x17F",
+            "hash": "0xC2322EDE",
+            "proof": "0x04BDFD61"
+          },
+          {
+            "id": 384,
+            "hex": "0x180",
+            "hash": "0x219138E7",
+            "proof": "0x04BDFD61"
+          }
+        ],
+        "blocked_on_player_peds": [
+          {
+            "id": 144,
+            "hex": "0x090",
+            "hash": "0x71A55282",
+            "proof": "0x04BDFD7A (CPedECS_C33 check 0x04E52850)"
+          },
+          {
+            "id": 257,
+            "hex": "0x101",
+            "hash": "0x8E385F10",
+            "proof": "0x04BDFD82"
+          },
+          {
+            "id": 292,
+            "hex": "0x124",
+            "hash": "0x7B92F296",
+            "proof": "0x04BDFD8C"
+          },
+          {
+            "id": 796,
+            "hex": "0x31C",
+            "hash": "0x156DD717",
+            "proof": "0x04BDFD94"
+          }
+        ],
+        "player_ped_only": [
+          {
+            "id": 248,
+            "hex": "0x0F8",
+            "hash": "0x64F718B2",
+            "proof": "0x04BDFDA0"
+          },
+          {
+            "id": 293,
+            "hex": "0x125",
+            "hash": "0xF8AF9E5C",
+            "proof": "0x04BDFDA9"
+          }
+        ],
+        "mission_ped_only": [
+          {
+            "id": 200,
+            "hex": "0x0C8",
+            "hash": "0x17B799AE",
+            "proof": "0x04BDFDC0 (requires ([ped+0xE8] & 0x380000) == 0x180000)"
+          }
+        ],
+        "on_change_hooks_012674E0": [
+          {
+            "id": 130,
+            "hex": "0x082",
+            "hash": "0x6F389F4C",
+            "proof": "0x012674F5 (on true: calls 0x00916C10)"
+          },
+          {
+            "id": 200,
+            "hex": "0x0C8",
+            "hash": "0x17B799AE",
+            "proof": "0x012674ED (calls 0x0157B6C0(ped, 4))"
+          },
+          {
+            "id": 505,
+            "hex": "0x1F9",
+            "hash": "0xB108CE9A",
+            "proof": "0x012674E5 (calls 0x05B362B0 on [CPedECS_04DA6540+0x10B8]+0xCD8)"
+          }
+        ]
+      },
+      "disassembly_proven_uncracked_flags": [
+        {
+          "index": 194,
+          "hex": "0x0C2",
+          "atLiteralHashValue": "0x424AE057",
+          "status": "BINARY_HASH_ONLY",
+          "proven_semantics": "Inverted flag toggled by PED::SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT (0x04BE1BE0: CPedECS_C40+0x28 bit 2 = bit 194; true -> clears bit, false -> sets bit)."
+        }
+      ],
+      "verified_entries": [
+        {
+          "index": 1,
+          "value": 1,
+          "hex": "0x1",
+          "atLiteralHashValue": "0x7BAEFF15",
+          "name": "PCF_AllowMedicsToAttend",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 6,
+          "value": 6,
+          "hex": "0x6",
+          "atLiteralHashValue": "0xC65DF32A",
+          "name": "PCF_DisableExitThroughWindscreen",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 7,
+          "value": 7,
+          "hex": "0x7",
+          "atLiteralHashValue": "0xB2080C90",
+          "name": "PCF_DontInfluenceWantedLevel",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 8,
+          "value": 8,
+          "hex": "0x8",
+          "atLiteralHashValue": "0xB036EB74",
+          "name": "PCF_DisableLockonToRandomPeds",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 9,
+          "value": 9,
+          "hex": "0x9",
+          "atLiteralHashValue": "0x50914C28",
+          "name": "PCF_AllowLockonToFriendlyPlayers",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 13,
+          "value": 13,
+          "hex": "0xD",
+          "atLiteralHashValue": "0x8C114A94",
+          "name": "PCF_OpenDoorArmIK",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 16,
+          "value": 16,
+          "hex": "0x10",
+          "atLiteralHashValue": "0xF551F7C3",
+          "name": "PCF_DontReactFromExplosions",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 17,
+          "value": 17,
+          "hex": "0x11",
+          "atLiteralHashValue": "0x2B64DDA2",
+          "name": "PCF_DontReactFromFire",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 21,
+          "value": 21,
+          "hex": "0x15",
+          "atLiteralHashValue": "0x12D5C9CC",
+          "name": "PCF_FallsOutOfVehicleWhenKilled",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 25,
+          "value": 25,
+          "hex": "0x19",
+          "atLiteralHashValue": "0x17F0DE03",
+          "name": "PCF_DisableMelee",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 31,
+          "value": 31,
+          "hex": "0x1F",
+          "atLiteralHashValue": "0x96C9C30F",
+          "name": "PCF_KeepRelationshipGroupAfterCleanUp",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 32,
+          "value": 32,
+          "hex": "0x20",
+          "atLiteralHashValue": "0x33E833A0",
+          "name": "PCF_PreventPedFromReactingToBeingJacked",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 33,
+          "value": 33,
+          "hex": "0x21",
+          "atLiteralHashValue": "0x20C49C00",
+          "name": "PCF_CanAttackFriendly",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 36,
+          "value": 36,
+          "hex": "0x24",
+          "atLiteralHashValue": "0x25002AED",
+          "name": "PCF_DisableLadderClimbing",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 37,
+          "value": 37,
+          "hex": "0x25",
+          "atLiteralHashValue": "0x78D313B7",
+          "name": "PCF_CanActivateRagdollWhenVehicleUpsideDown",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 38,
+          "value": 38,
+          "hex": "0x26",
+          "atLiteralHashValue": "0xD9333A66",
+          "name": "PCF_AlwaysRespondToCriesForHelp",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 39,
+          "value": 39,
+          "hex": "0x27",
+          "atLiteralHashValue": "0x9293225E",
+          "name": "PCF_DisableBloodPoolCreation",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 40,
+          "value": 40,
+          "hex": "0x28",
+          "atLiteralHashValue": "0xE03A169C",
+          "name": "PCF_ShouldFixIfNoCollision",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 41,
+          "value": 41,
+          "hex": "0x29",
+          "atLiteralHashValue": "0x65D96BEC",
+          "name": "PCF_DontEnterVehiclesInPlayersGroup",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 42,
+          "value": 42,
+          "hex": "0x2A",
+          "atLiteralHashValue": "0xAE13EB89",
+          "name": "PCF_PreventAllMeleeTaunts",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 43,
+          "value": 43,
+          "hex": "0x2B",
+          "atLiteralHashValue": "0xC8901F41",
+          "name": "PCF_AlwaysSeeApproachingVehicles",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 44,
+          "value": 44,
+          "hex": "0x2C",
+          "atLiteralHashValue": "0x156005B4",
+          "name": "PCF_AllowPlayerToInterruptVehicleEntryExit",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 45,
+          "value": 45,
+          "hex": "0x2D",
+          "atLiteralHashValue": "0xADA1D5BE",
+          "name": "PCF_OnlyAttackLawIfPlayerIsWanted",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 46,
+          "value": 46,
+          "hex": "0x2E",
+          "atLiteralHashValue": "0x8306D1AE",
+          "name": "PCF_PedsJackingMeDontGetIn",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 47,
+          "value": 47,
+          "hex": "0x2F",
+          "atLiteralHashValue": "0x4B044D55",
+          "name": "PCF_PedIgnoresAnimInterruptEvents",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 48,
+          "value": 48,
+          "hex": "0x30",
+          "atLiteralHashValue": "0x6189AF59",
+          "name": "PCF_IsInCustody",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 49,
+          "value": 49,
+          "hex": "0x31",
+          "atLiteralHashValue": "0xD45D2E7E",
+          "name": "PCF_ForceStandardBumpReactionThresholds",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 50,
+          "value": 50,
+          "hex": "0x32",
+          "atLiteralHashValue": "0x886B5D90",
+          "name": "PCF_LawWillOnlyAttackIfPlayerIsWanted",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 51,
+          "value": 51,
+          "hex": "0x33",
+          "atLiteralHashValue": "0xB4330555",
+          "name": "PCF_PreventAutoShuffleToDriversSeat",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 52,
+          "value": 52,
+          "hex": "0x34",
+          "atLiteralHashValue": "0xBD04BB33",
+          "name": "PCF_UseKinematicModeWhenStationary",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 53,
+          "value": 53,
+          "hex": "0x35",
+          "atLiteralHashValue": "0xD76A6E83",
+          "name": "PCF_DoNothingWhenOnFootByDefault",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 55,
+          "value": 55,
+          "hex": "0x37",
+          "atLiteralHashValue": "0x152313DA",
+          "name": "PCF_DontActivateRagdollOnVehicleCollisionWhenDead",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 56,
+          "value": 56,
+          "hex": "0x38",
+          "atLiteralHashValue": "0xD0258255",
+          "name": "PCF_HasBeenInArmedCombat",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 57,
+          "value": 57,
+          "hex": "0x39",
+          "atLiteralHashValue": "0x611DA6EA",
+          "name": "PCF_Avoidance_Ignored_by_All",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 58,
+          "value": 58,
+          "hex": "0x3A",
+          "atLiteralHashValue": "0xC5FE9C47",
+          "name": "PCF_ForcedToUseSpecificGroupSeatIndex",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 59,
+          "value": 59,
+          "hex": "0x3B",
+          "atLiteralHashValue": "0x88B9AC1C",
+          "name": "PCF_DisableExplosionReactions",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 60,
+          "value": 60,
+          "hex": "0x3C",
+          "atLiteralHashValue": "0xF0428899",
+          "name": "PCF_ForcedToStayInCover",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 61,
+          "value": 61,
+          "hex": "0x3D",
+          "atLiteralHashValue": "0x6F799049",
+          "name": "PCF_GeneratesSoundEvents",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 62,
+          "value": 62,
+          "hex": "0x3E",
+          "atLiteralHashValue": "0x18A67BDA",
+          "name": "PCF_AllowToBeTargetedInAVehicle",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 63,
+          "value": 63,
+          "hex": "0x3F",
+          "atLiteralHashValue": "0x1824AC03",
+          "name": "PCF_WaitForDirectEntryPointToBeFreeWhenExiting",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 64,
+          "value": 64,
+          "hex": "0x40",
+          "atLiteralHashValue": "0xDCCB4C7D",
+          "name": "PCF_OnlyRequireOnePressToExitVehicle",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 65,
+          "value": 65,
+          "hex": "0x41",
+          "atLiteralHashValue": "0x1D0AAB0F",
+          "name": "PCF_ForceExitToSkyDive",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 67,
+          "value": 67,
+          "hex": "0x43",
+          "atLiteralHashValue": "0xD11EB7AA",
+          "name": "PCF_DisablePedAvoidance",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 69,
+          "value": 69,
+          "hex": "0x45",
+          "atLiteralHashValue": "0xF7C90E2C",
+          "name": "PCF_DisablePanicInVehicle",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 85,
+          "value": 85,
+          "hex": "0x55",
+          "atLiteralHashValue": "0xB84DD8A0",
+          "name": "PCF_OnlyUseForcedSeatWhenEnteringHeliInGroup",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 86,
+          "value": 86,
+          "hex": "0x56",
+          "atLiteralHashValue": "0x76D4C0AE",
+          "name": "PCF_ShouldChargeNow",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 125,
+          "value": 125,
+          "hex": "0x7D",
+          "atLiteralHashValue": "0x5E9A3467",
+          "name": "PCF_DisableDragDamage",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 131,
+          "value": 131,
+          "hex": "0x83",
+          "atLiteralHashValue": "0x25BB01F1",
+          "name": "PCF_DisableGrappleByPlayer",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 140,
+          "value": 140,
+          "hex": "0x8C",
+          "atLiteralHashValue": "0x9F040BE2",
+          "name": "PCF_PreventDraggedOutOfCarThreatResponse",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 145,
+          "value": 145,
+          "hex": "0x91",
+          "atLiteralHashValue": "0x4DFA2CB4",
+          "name": "PCF_ForceMeleeDamage",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 180,
+          "value": 180,
+          "hex": "0xB4",
+          "atLiteralHashValue": "0x59D3A97A",
+          "name": "PCF_KeepTasksAfterCleanUp",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 181,
+          "value": 181,
+          "hex": "0xB5",
+          "atLiteralHashValue": "0xD021799A",
+          "name": "PCF_AllowMinorReactionsAsMissionPed",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 182,
+          "value": 182,
+          "hex": "0xB6",
+          "atLiteralHashValue": "0x10AA850B",
+          "name": "PCF_ForceDieInCar",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 197,
+          "value": 197,
+          "hex": "0xC5",
+          "atLiteralHashValue": "0x42879AEF",
+          "name": "PCF_BlockWeaponSwitching",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 202,
+          "value": 202,
+          "hex": "0xCA",
+          "atLiteralHashValue": "0x3FB5D3BB",
+          "name": "PCF_SteersAroundVehicles",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 207,
+          "value": 207,
+          "hex": "0xCF",
+          "atLiteralHashValue": "0x2463C309",
+          "name": "PCF_ResetLastVehicleOnVehicleExit",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 209,
+          "value": 209,
+          "hex": "0xD1",
+          "atLiteralHashValue": "0xC897B948",
+          "name": "PCF_NoCriticalHits",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 210,
+          "value": 210,
+          "hex": "0xD2",
+          "atLiteralHashValue": "0x72B1E671",
+          "name": "PCF_UpperBodyDamageAnimsOnly",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 211,
+          "value": 211,
+          "hex": "0xD3",
+          "atLiteralHashValue": "0xBFDE5149",
+          "name": "PCF_DrownsInWater",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 212,
+          "value": 212,
+          "hex": "0xD4",
+          "atLiteralHashValue": "0xBAD60714",
+          "name": "PCF_DiesInstantlyWhenSwimming",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 213,
+          "value": 213,
+          "hex": "0xD5",
+          "atLiteralHashValue": "0x74A7BF09",
+          "name": "PCF_DrownsInSinkingVehicle",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 215,
+          "value": 215,
+          "hex": "0xD7",
+          "atLiteralHashValue": "0x8C7C276B",
+          "name": "PCF_StayInCarOnJack",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 216,
+          "value": 216,
+          "hex": "0xD8",
+          "atLiteralHashValue": "0xD788383D",
+          "name": "PCF_CanBeShotInVehicle",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 220,
+          "value": 220,
+          "hex": "0xDC",
+          "atLiteralHashValue": "0x7A7A8B74",
+          "name": "PCF_TargettableWithNoLos",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 222,
+          "value": 222,
+          "hex": "0xDE",
+          "atLiteralHashValue": "0xB0EEFEF6",
+          "name": "PCF_NeverLeavesGroup",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 225,
+          "value": 225,
+          "hex": "0xE1",
+          "atLiteralHashValue": "0xEBBAA1B1",
+          "name": "PCF_WillRemainOnBoatAfterMissionEnds",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 229,
+          "value": 229,
+          "hex": "0xE5",
+          "atLiteralHashValue": "0x63FFEE60",
+          "name": "PCF_DisableEvasiveDives",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 233,
+          "value": 233,
+          "hex": "0xE9",
+          "atLiteralHashValue": "0xBC63C52C",
+          "name": "PCF_TreatNonFriendlyAsHateWhenInCombat",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 247,
+          "value": 247,
+          "hex": "0xF7",
+          "atLiteralHashValue": "0x8DEEC913",
+          "name": "PCF_DisableMountSpawning",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 310,
+          "value": 310,
+          "hex": "0x136",
+          "atLiteralHashValue": "0xE68FAAFB",
+          "name": "PCF_CanLosePropsOnDamage",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 519,
+          "value": 519,
+          "hex": "0x207",
+          "atLiteralHashValue": "0xEF907EF5",
+          "name": "PCF_DisableCrouching",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 527,
+          "value": 527,
+          "hex": "0x20F",
+          "atLiteralHashValue": "0x23896A68",
+          "name": "PCF_DisableJumping",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 528,
+          "value": 528,
+          "hex": "0x210",
+          "atLiteralHashValue": "0x21415551",
+          "name": "PCF_DisableClimbing",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 540,
+          "value": 540,
+          "hex": "0x21C",
+          "atLiteralHashValue": "0xB8BC3E42",
+          "name": "PCF_InfiniteStamina",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 546,
+          "value": 546,
+          "hex": "0x222",
+          "atLiteralHashValue": "0xD94D07DA",
+          "name": "PCF_DontCloseVehicleDoor",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 634,
+          "value": 634,
+          "hex": "0x27A",
+          "atLiteralHashValue": "0xA8EF7EF1",
+          "name": "PCF_DisableTalk",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 724,
+          "value": 724,
+          "hex": "0x2D4",
+          "atLiteralHashValue": "0x36556A69",
+          "name": "PCF_DisablePlayerLockon",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 790,
+          "value": 790,
+          "hex": "0x316",
+          "atLiteralHashValue": "0xC44A4F80",
+          "name": "PCF_DisableTakeOffArmour",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 801,
+          "value": 801,
+          "hex": "0x321",
+          "atLiteralHashValue": "0x5646B1C8",
+          "name": "PCF_DisableSurrender",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        }
+      ]
+    },
+    "ePedConfigFlags": {
+      "lit_name_hash": "0xCC278880",
+      "data_rva": "0x06D2F9A8",
+      "rdata_rva": "0x061EEA60",
+      "count": 137,
+      "role": "Internal / metadata ped config flags (CPED_CONFIG_FLAG_* prefix; NOT the script SET_PED_CONFIG_FLAG enum)",
+      "cracked_count": 15,
+      "verified_entries": [
+        {
+          "index": 0,
+          "value": 0,
+          "hex": "0x0",
+          "atLiteralHashValue": "0x0E6334FA",
+          "name": "CPED_CONFIG_FLAG_AttachedToVehicle",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 1,
+          "value": 1,
+          "hex": "0x1",
+          "atLiteralHashValue": "0xE0711590",
+          "name": "CPED_CONFIG_FLAG_IsJumping",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 3,
+          "value": 3,
+          "hex": "0x3",
+          "atLiteralHashValue": "0x6ED99C1C",
+          "name": "CPED_CONFIG_FLAG_IsFalling",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 9,
+          "value": 9,
+          "hex": "0x9",
+          "atLiteralHashValue": "0xE2462399",
+          "name": "CPED_CONFIG_FLAG_HasBulletProofVest",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 10,
+          "value": 10,
+          "hex": "0xA",
+          "atLiteralHashValue": "0xFD8F64D0",
+          "name": "CPED_CONFIG_FLAG_DisablePlayerLockon",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 13,
+          "value": 13,
+          "hex": "0xD",
+          "atLiteralHashValue": "0x52AFCBC0",
+          "name": "CPED_CONFIG_FLAG_IsFiring",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 15,
+          "value": 15,
+          "hex": "0xF",
+          "atLiteralHashValue": "0xD67E8906",
+          "name": "CPED_CONFIG_FLAG_IsSitting",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 21,
+          "value": 21,
+          "hex": "0x15",
+          "atLiteralHashValue": "0xD8072639",
+          "name": "CPED_CONFIG_FLAG_SwimmingTasksRunning",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 22,
+          "value": 22,
+          "hex": "0x16",
+          "atLiteralHashValue": "0x32FC208B",
+          "name": "CPED_CONFIG_FLAG_PedHadPhoneConversation",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 23,
+          "value": 23,
+          "hex": "0x17",
+          "atLiteralHashValue": "0x24251043",
+          "name": "CPED_CONFIG_FLAG_VisibleOnScreen",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 29,
+          "value": 29,
+          "hex": "0x1D",
+          "atLiteralHashValue": "0x3A3B8A35",
+          "name": "CPED_CONFIG_FLAG_HasBrandishedWeapon",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 36,
+          "value": 36,
+          "hex": "0x24",
+          "atLiteralHashValue": "0xCB45361C",
+          "name": "CPED_CONFIG_FLAG_NeverLeaveTrain",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 42,
+          "value": 42,
+          "hex": "0x2A",
+          "atLiteralHashValue": "0x813CAED2",
+          "name": "CPED_CONFIG_FLAG_IsClimbing",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 106,
+          "value": 106,
+          "hex": "0x6A",
+          "atLiteralHashValue": "0x1CC1B8A1",
+          "name": "CPED_CONFIG_FLAG_CannotBeTargetedByPlayer",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 111,
+          "value": 111,
+          "hex": "0x6F",
+          "atLiteralHashValue": "0xA05E7CA3",
+          "name": "CPED_CONFIG_FLAG_TargettableWithNoLos",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        }
+      ]
+    },
+    "ePedResetFlags": {
+      "lit_name_hash": "0x298BB421",
+      "data_rva": "0x06D30408",
+      "rdata_rva": "0x061EF0E0",
+      "count": 191,
+      "role": "Internal per-frame ped reset flags (CPED_RESET_FLAG_* prefix; PED::SET_PED_RESET_FLAG native removed in 1.0.2.1)",
+      "cracked_count": 6,
+      "verified_entries": [
+        {
+          "index": 3,
+          "value": 3,
+          "hex": "0x3",
+          "atLiteralHashValue": "0xDF954FB7",
+          "name": "CPED_RESET_FLAG_IsClimbing",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 7,
+          "value": 7,
+          "hex": "0x7",
+          "atLiteralHashValue": "0xBFCF5E60",
+          "name": "CPED_RESET_FLAG_IsJumping",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 8,
+          "value": 8,
+          "hex": "0x8",
+          "atLiteralHashValue": "0xF67BBA2D",
+          "name": "CPED_RESET_FLAG_IsVaulting",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 30,
+          "value": 30,
+          "hex": "0x1E",
+          "atLiteralHashValue": "0x2E72440F",
+          "name": "CPED_RESET_FLAG_IsFalling",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 138,
+          "value": 138,
+          "hex": "0x8A",
+          "atLiteralHashValue": "0xD71F2CB7",
+          "name": "CPED_RESET_FLAG_DisablePlayerLockon",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 174,
+          "value": 174,
+          "hex": "0xAE",
+          "atLiteralHashValue": "0x15081C47",
+          "name": "CPED_RESET_FLAG_ForcePedToStrafe",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        }
+      ]
+    },
+    "eCombatAttributes": {
+      "lit_name_hash": "0x11286914",
+      "data_rva": "0x06DF58F0",
+      "rdata_rva": "0x062E7D10",
+      "count": 163,
+      "valid_range": [
+        0,
+        162
+      ],
+      "bounds_check_proof": "0x0208D8AE: cmp edx, 0xA2; ja ret (SET_PED_COMBAT_ATTRIBUTES)",
+      "naming_convention": "Unprefixed PascalCase, alphabetically sorted through ~120 with later additions appended",
+      "cracked_count": 56,
+      "special_side_effects": [
+        {
+          "id": 107,
+          "hex": "0x6B",
+          "name": "UseInfiniteClips",
+          "hash": "0x45269A5B",
+          "proof": "0x0208D8ED..0x0208D960: when set true on NPCs, auto-sets CWeaponInventory+0x2BE bit 0 via 0x02EE5150; also toggled by WEAPON::_SET_PED_INFINITE_AMMO_CLIP"
+        },
+        {
+          "id": 136,
+          "hex": "0x88",
+          "name": null,
+          "hash": "0x80194842",
+          "proof": "0x0208D8F7..0x0208D939: sets byte [CPedECS_051CADA0+0x180C] = 1"
+        },
+        {
+          "id": 137,
+          "hex": "0x89",
+          "name": null,
+          "hash": "0x3F6FC63A",
+          "proof": "0x0208D8F7..0x0208D939: sets byte [CPedECS_051CADA0+0x180C] = 1"
+        }
+      ],
+      "verified_entries": [
+        {
+          "index": 0,
+          "value": 0,
+          "hex": "0x0",
+          "atLiteralHashValue": "0x8ED55012",
+          "name": "Invalid",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 5,
+          "value": 5,
+          "hex": "0x5",
+          "atLiteralHashValue": "0x4F0D7119",
+          "name": "AllowedToAvoidOffroadDuringVehicleChase",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 6,
+          "value": 6,
+          "hex": "0x6",
+          "atLiteralHashValue": "0x23FD561F",
+          "name": "AlwaysEquipBestWeapon",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 7,
+          "value": 7,
+          "hex": "0x7",
+          "atLiteralHashValue": "0x937D2130",
+          "name": "AlwaysFight",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 8,
+          "value": 8,
+          "hex": "0x8",
+          "atLiteralHashValue": "0x31FB21D5",
+          "name": "AlwaysFlee",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 10,
+          "value": 10,
+          "hex": "0xA",
+          "atLiteralHashValue": "0x58550E5A",
+          "name": "BlindFireInCover",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 13,
+          "value": 13,
+          "hex": "0xD",
+          "atLiteralHashValue": "0x1EB4F781",
+          "name": "CanArrest",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 16,
+          "value": 16,
+          "hex": "0x10",
+          "atLiteralHashValue": "0x41DDA706",
+          "name": "CanCharge",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 17,
+          "value": 17,
+          "hex": "0x11",
+          "atLiteralHashValue": "0x821CF5F3",
+          "name": "CanChaseTargetOnFoot",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 19,
+          "value": 19,
+          "hex": "0x13",
+          "atLiteralHashValue": "0x460CF0CA",
+          "name": "CanCommandeerVehicles",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 22,
+          "value": 22,
+          "hex": "0x16",
+          "atLiteralHashValue": "0xD0ED2FC8",
+          "name": "CanExecuteTarget",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 23,
+          "value": 23,
+          "hex": "0x17",
+          "atLiteralHashValue": "0x2F3CAA2B",
+          "name": "CanFightArmedPedsWhenNotArmed",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 25,
+          "value": 25,
+          "hex": "0x19",
+          "atLiteralHashValue": "0x580DC6F3",
+          "name": "CanInvestigate",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 27,
+          "value": 27,
+          "hex": "0x1B",
+          "atLiteralHashValue": "0x42529981",
+          "name": "CanSeeUnderwaterPeds",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 28,
+          "value": 28,
+          "hex": "0x1C",
+          "atLiteralHashValue": "0xF2FA2DEA",
+          "name": "CanShootWithoutLos",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 29,
+          "value": 29,
+          "hex": "0x1D",
+          "atLiteralHashValue": "0xAF64800A",
+          "name": "CanTauntInVehicle",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 33,
+          "value": 33,
+          "hex": "0x21",
+          "atLiteralHashValue": "0xF9451CF6",
+          "name": "ClearPrimaryDefensiveAreaWhenReached",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 34,
+          "value": 34,
+          "hex": "0x22",
+          "atLiteralHashValue": "0xCDB7CB8F",
+          "name": "DisableAimAtAiTargetsInHelis",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 36,
+          "value": 36,
+          "hex": "0x24",
+          "atLiteralHashValue": "0x32C4AC0B",
+          "name": "DisableAllRandomsFlee",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 38,
+          "value": 38,
+          "hex": "0x26",
+          "atLiteralHashValue": "0xAE7BF64F",
+          "name": "DisableBulletReactions",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 42,
+          "value": 42,
+          "hex": "0x2A",
+          "atLiteralHashValue": "0x2B6227D6",
+          "name": "DisableEntryReactions",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 43,
+          "value": 43,
+          "hex": "0x2B",
+          "atLiteralHashValue": "0x841765BB",
+          "name": "DisableFleeFromCombat",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 47,
+          "value": 47,
+          "hex": "0x2F",
+          "atLiteralHashValue": "0xBECAC01F",
+          "name": "DisablePinDownOthers",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 48,
+          "value": 48,
+          "hex": "0x30",
+          "atLiteralHashValue": "0xF71B8FE1",
+          "name": "DisablePinnedDown",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 50,
+          "value": 50,
+          "hex": "0x32",
+          "atLiteralHashValue": "0xA9B92B17",
+          "name": "DisableReactToBuddyShot",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 53,
+          "value": 53,
+          "hex": "0x35",
+          "atLiteralHashValue": "0x1E73AB58",
+          "name": "DisableSecondaryTarget",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 54,
+          "value": 54,
+          "hex": "0x36",
+          "atLiteralHashValue": "0x46D4804C",
+          "name": "DisableSeekDueToLineOfSight",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 59,
+          "value": 59,
+          "hex": "0x3B",
+          "atLiteralHashValue": "0x33684EC7",
+          "name": "DisableTacticalPointsWithoutClearLos",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 60,
+          "value": 60,
+          "hex": "0x3C",
+          "atLiteralHashValue": "0x7BCC295D",
+          "name": "DisableTargetChangesDuringVehiclePursuit",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 61,
+          "value": 61,
+          "hex": "0x3D",
+          "atLiteralHashValue": "0xF364D54F",
+          "name": "DoDrivebys",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 63,
+          "value": 63,
+          "hex": "0x3F",
+          "atLiteralHashValue": "0x3132029F",
+          "name": "EnableTacticalPointsWhenDefensive",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 65,
+          "value": 65,
+          "hex": "0x41",
+          "atLiteralHashValue": "0x4DCF11F1",
+          "name": "FleeWhilstInVehicle",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 66,
+          "value": 66,
+          "hex": "0x42",
+          "atLiteralHashValue": "0x61F200FA",
+          "name": "ForceMountedChase",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 68,
+          "value": 68,
+          "hex": "0x44",
+          "atLiteralHashValue": "0xE9B32C6C",
+          "name": "ForceStrafe",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 72,
+          "value": 72,
+          "hex": "0x48",
+          "atLiteralHashValue": "0x38BFB56A",
+          "name": "JustFollowVehicle",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 75,
+          "value": 75,
+          "hex": "0x4B",
+          "atLiteralHashValue": "0x6AC22CA7",
+          "name": "LeaveVehicles",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 76,
+          "value": 76,
+          "hex": "0x4C",
+          "atLiteralHashValue": "0xCCAE6990",
+          "name": "MaintainMinDistanceToTarget",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 77,
+          "value": 77,
+          "hex": "0x4D",
+          "atLiteralHashValue": "0x0B7B98DD",
+          "name": "MoveToLocationBeforeCoverSearch",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 78,
+          "value": 78,
+          "hex": "0x4E",
+          "atLiteralHashValue": "0x8F9BAC5A",
+          "name": "OpenCombatWhenDefensiveAreaIsReached",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 79,
+          "value": 79,
+          "hex": "0x4F",
+          "atLiteralHashValue": "0xCAC68476",
+          "name": "PerfectAccuracy",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 80,
+          "value": 80,
+          "hex": "0x50",
+          "atLiteralHashValue": "0x6EE3A502",
+          "name": "PermitChargeBeyondDefensiveArea",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 85,
+          "value": 85,
+          "hex": "0x55",
+          "atLiteralHashValue": "0xA479DA37",
+          "name": "PreferMelee",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 91,
+          "value": 91,
+          "hex": "0x5B",
+          "atLiteralHashValue": "0x20E2D98C",
+          "name": "RemoveAreaSetWillAdvanceWhenDefensiveAreaReached",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 96,
+          "value": 96,
+          "hex": "0x60",
+          "atLiteralHashValue": "0xBC9F3687",
+          "name": "SwitchToAdvanceIfCantFindCover",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 97,
+          "value": 97,
+          "hex": "0x61",
+          "atLiteralHashValue": "0x04BF6C74",
+          "name": "SwitchToDefensiveIfInCover",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 102,
+          "value": 102,
+          "hex": "0x66",
+          "atLiteralHashValue": "0xEE273021",
+          "name": "UseCover",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 106,
+          "value": 106,
+          "hex": "0x6A",
+          "atLiteralHashValue": "0xBE6B6A66",
+          "name": "UseEnemyAccuracyScaling",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 107,
+          "value": 107,
+          "hex": "0x6B",
+          "atLiteralHashValue": "0x45269A5B",
+          "name": "UseInfiniteClips",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 111,
+          "value": 111,
+          "hex": "0x6F",
+          "atLiteralHashValue": "0x88A9D5CE",
+          "name": "UseProximityFiringRate",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 115,
+          "value": 115,
+          "hex": "0x73",
+          "atLiteralHashValue": "0x6322ED22",
+          "name": "UseVehicle",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 116,
+          "value": 116,
+          "hex": "0x74",
+          "atLiteralHashValue": "0xF0D3FC18",
+          "name": "UseVehicleAttack",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 117,
+          "value": 117,
+          "hex": "0x75",
+          "atLiteralHashValue": "0x02416494",
+          "name": "UseVehicleAttackIfVehicleHasMountedGuns",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 118,
+          "value": 118,
+          "hex": "0x76",
+          "atLiteralHashValue": "0xE74F8F16",
+          "name": "WillDragInjuredPedsToSafety",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 135,
+          "value": 135,
+          "hex": "0x87",
+          "atLiteralHashValue": "0x6A56EE40",
+          "name": "DisableVehiclePursuit",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 146,
+          "value": 146,
+          "hex": "0x92",
+          "atLiteralHashValue": "0x5CD59ABB",
+          "name": "DisableRamDuringVehicleChase",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 151,
+          "value": 151,
+          "hex": "0x97",
+          "atLiteralHashValue": "0x80BD5251",
+          "name": "BlockBlindFireInCover",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        }
+      ]
+    },
+    "eCombatFloats": {
+      "lit_name_hash": "0x3BD9124C",
+      "data_rva": "0x0690F508",
+      "rdata_rva": "0x062EA430",
+      "count": 85,
+      "valid_range": [
+        0,
+        84
+      ],
+      "bounds_check_proof": "0x0208DB01: cmp esi, 0x54; ja ret (SET_COMBAT_FLOAT) & 0x03CE30BD: cmp esi, 0x55 (GET_COMBAT_FLOAT)",
+      "cracked_count": 17,
+      "verified_entries": [
+        {
+          "index": 0,
+          "value": 0,
+          "hex": "0x0",
+          "atLiteralHashValue": "0x8ED55012",
+          "name": "Invalid",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 2,
+          "value": 2,
+          "hex": "0x2",
+          "atLiteralHashValue": "0x89823FF9",
+          "name": "AttackWindowDistanceForCover",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 3,
+          "value": 3,
+          "hex": "0x3",
+          "atLiteralHashValue": "0x90F5AB20",
+          "name": "AutomobileSpeedModifier",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 4,
+          "value": 4,
+          "hex": "0x4",
+          "atLiteralHashValue": "0x138682F1",
+          "name": "BulletImpactDetectionRange",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 20,
+          "value": 20,
+          "hex": "0x14",
+          "atLiteralHashValue": "0x91887201",
+          "name": "FightProficiency",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 21,
+          "value": 21,
+          "hex": "0x15",
+          "atLiteralHashValue": "0x2635FADA",
+          "name": "HeliSpeedModifier",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 22,
+          "value": 22,
+          "hex": "0x16",
+          "atLiteralHashValue": "0xF86FE7F5",
+          "name": "HomingRocketBreakLockAngle",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 23,
+          "value": 23,
+          "hex": "0x17",
+          "atLiteralHashValue": "0xABAF7CBA",
+          "name": "HomingRocketBreakLockAngleClose",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 24,
+          "value": 24,
+          "hex": "0x18",
+          "atLiteralHashValue": "0x7D73B16B",
+          "name": "HomingRocketBreakLockCloseDistance",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 25,
+          "value": 25,
+          "hex": "0x19",
+          "atLiteralHashValue": "0x825C0B4F",
+          "name": "HomingRocketTurnRateModifier",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 30,
+          "value": 30,
+          "hex": "0x1E",
+          "atLiteralHashValue": "0x5D35A283",
+          "name": "MaxShootingDistance",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 44,
+          "value": 44,
+          "hex": "0x2C",
+          "atLiteralHashValue": "0x5DE6774E",
+          "name": "MinimumDistanceToTarget",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 56,
+          "value": 56,
+          "hex": "0x38",
+          "atLiteralHashValue": "0x43F782A1",
+          "name": "TimeBetweenAggressiveMovesDuringVehicleChase",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 57,
+          "value": 57,
+          "hex": "0x39",
+          "atLiteralHashValue": "0xC62AB73E",
+          "name": "TimeBetweenPeeks",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 58,
+          "value": 58,
+          "hex": "0x3A",
+          "atLiteralHashValue": "0x7252F865",
+          "name": "TimeToInvalidateInjuredTarget",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 66,
+          "value": 66,
+          "hex": "0x42",
+          "atLiteralHashValue": "0x78D8B39E",
+          "name": "WeaponAccuracy",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 81,
+          "value": 81,
+          "hex": "0x51",
+          "atLiteralHashValue": "0x57467B72",
+          "name": "BlindFireChance",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        }
+      ]
+    },
+    "eCombatAbility": {
+      "lit_name_hash": "0xE793438C",
+      "data_rva": "0x0690CF70",
+      "rdata_rva": "0x062E86D0",
+      "count": 4,
+      "entries": [
+        {
+          "index": 0,
+          "value": 0,
+          "bitmask": "0x1",
+          "atLiteralHashValue": "0x67CDB063",
+          "name": "CA_Poor",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 1,
+          "value": 1,
+          "bitmask": "0x2",
+          "atLiteralHashValue": "0x27AECD48",
+          "name": "CA_Average",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 2,
+          "value": 2,
+          "bitmask": "0x4",
+          "atLiteralHashValue": "0xFFBC7392",
+          "name": "CA_Professional",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 3,
+          "value": 3,
+          "bitmask": "0x8",
+          "atLiteralHashValue": "0xA697F2EA",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        }
+      ]
+    },
+    "eRagdollBlockingFlags": {
+      "lit_name_hash": "0x5B94B4B3",
+      "data_rva": "0x06D9E748",
+      "rdata_rva": "0x06338F60",
+      "count": 21,
+      "valid_bitmask": "0x001FFFFF",
+      "bounds_check_proof": "0x04BDF739 & 0x04BEE174: and esi, 0x1FFFFF",
+      "entries": [
+        {
+          "index": 0,
+          "value": 0,
+          "bitmask": "0x1",
+          "atLiteralHashValue": "0x6A9291B4",
+          "name": "RBF_BULLET_IMPACT",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 1,
+          "value": 1,
+          "bitmask": "0x2",
+          "atLiteralHashValue": "0x9664E1A9",
+          "name": "RBF_VEHICLE_IMPACT",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 2,
+          "value": 2,
+          "bitmask": "0x4",
+          "atLiteralHashValue": "0x79DC2A75",
+          "name": "RBF_FIRE",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 3,
+          "value": 3,
+          "bitmask": "0x8",
+          "atLiteralHashValue": "0x2CCA6E54",
+          "name": "RBF_ELECTROCUTION",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 4,
+          "value": 4,
+          "bitmask": "0x10",
+          "atLiteralHashValue": "0xE996E5CA",
+          "name": "RBF_PLAYER_IMPACT",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 5,
+          "value": 5,
+          "bitmask": "0x20",
+          "atLiteralHashValue": "0x1D0AC2B8",
+          "name": "RBF_EXPLOSION",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 6,
+          "value": 6,
+          "bitmask": "0x40",
+          "atLiteralHashValue": "0xF024819D",
+          "name": "RBF_IMPACT_OBJECT",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 7,
+          "value": 7,
+          "bitmask": "0x80",
+          "atLiteralHashValue": "0x92CAE5D4",
+          "name": "RBF_MELEE",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 8,
+          "value": 8,
+          "bitmask": "0x100",
+          "atLiteralHashValue": "0x09404726",
+          "name": "RBF_RUBBER_BULLET",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 9,
+          "value": 9,
+          "bitmask": "0x200",
+          "atLiteralHashValue": "0x52773169",
+          "name": "RBF_FALLING",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 10,
+          "value": 10,
+          "bitmask": "0x400",
+          "atLiteralHashValue": "0x81E6550D",
+          "name": "RBF_WATER_JET",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 11,
+          "value": 11,
+          "bitmask": "0x800",
+          "atLiteralHashValue": "0xBAA15F7F",
+          "name": "RBF_DROWNING",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 12,
+          "value": 12,
+          "bitmask": "0x1000",
+          "atLiteralHashValue": "0x9F52E2C4",
+          "name": "RBF_ALLOW_BLOCK_DEAD_PED",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 13,
+          "value": 13,
+          "bitmask": "0x2000",
+          "atLiteralHashValue": "0x2D2DB182",
+          "name": "RBF_PLAYER_BUMP",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 14,
+          "value": 14,
+          "bitmask": "0x4000",
+          "atLiteralHashValue": "0x80BBF9D4",
+          "name": "RBF_PLAYER_RAGDOLL_BUMP",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 15,
+          "value": 15,
+          "bitmask": "0x8000",
+          "atLiteralHashValue": "0x2632B42D",
+          "name": "RBF_PED_RAGDOLL_BUMP",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 16,
+          "value": 16,
+          "bitmask": "0x10000",
+          "atLiteralHashValue": "0x1BF00C36",
+          "name": "RBF_VEHICLE_GRAB",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 17,
+          "value": 17,
+          "bitmask": "0x20000",
+          "atLiteralHashValue": "0x7D16B7A3",
+          "name": "RBF_SMOKE_GRENADE",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 18,
+          "value": 18,
+          "bitmask": "0x40000",
+          "atLiteralHashValue": "0xE89F4805",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 19,
+          "value": 19,
+          "bitmask": "0x80000",
+          "atLiteralHashValue": "0x30BA6C58",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 20,
+          "value": 20,
+          "bitmask": "0x100000",
+          "atLiteralHashValue": "0xE6DA6AFB",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        }
+      ]
+    },
+    "eRagdollType": {
+      "lit_name_hash": "0x13A96E5D",
+      "data_rva": "0x06C173B8",
+      "rdata_rva": "0x065300F0",
+      "count": 4,
+      "entries": [
+        {
+          "index": 0,
+          "value": 0,
+          "bitmask": "0x1",
+          "atLiteralHashValue": "0x35176648",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 1,
+          "value": 1,
+          "bitmask": "0x2",
+          "atLiteralHashValue": "0xECC1E2CF",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 2,
+          "value": 2,
+          "bitmask": "0x4",
+          "atLiteralHashValue": "0x63147BB6",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 3,
+          "value": 3,
+          "bitmask": "0x8",
+          "atLiteralHashValue": "0xC4FA077F",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        }
+      ]
+    },
+    "eAnimFlags": {
+      "lit_name_hash": "0xD856B7BB",
+      "data_rva": "0x06DED570",
+      "rdata_rva": "0x06338460",
+      "count": 64,
+      "notes": "64-bit anim flag bitfield passed at ScriptedAnimParams+0x38 (rdi+0x30) in TASK::PLAY_ENTITY_SCRIPTED_ANIM"
+    },
+    "eAnimPlayerFlags": {
+      "lit_name_hash": "0x0D67B273",
+      "data_rva": "0x069BE0B8",
+      "rdata_rva": "0x06339070",
+      "count": 32,
+      "verified_entries": [
+        {
+          "index": 0,
+          "value": 0,
+          "hex": "0x0",
+          "atLiteralHashValue": "0xAEDCF964",
+          "name": "APF_USE_SECONDARY_SLOT",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 4,
+          "value": 4,
+          "hex": "0x4",
+          "atLiteralHashValue": "0x1E4C68FC",
+          "name": "APF_ISPLAYING",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 21,
+          "value": 21,
+          "hex": "0x15",
+          "atLiteralHashValue": "0xD318B21D",
+          "name": "APF_UPPERBODYONLY",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 26,
+          "value": 26,
+          "hex": "0x1A",
+          "atLiteralHashValue": "0x49D7CA83",
+          "name": "APF_BLOCK_IK",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        }
+      ]
+    },
+    "eIkControlFlags": {
+      "lit_name_hash": "0x230BFCF8",
+      "data_rva": "0x06DED590",
+      "rdata_rva": "0x06338C50",
+      "count": 64,
+      "notes": "64-bit IK control bitfield passed at ScriptedAnimParams+0x48 (rdi+0x40) in TASK::PLAY_ENTITY_SCRIPTED_ANIM",
+      "verified_entries": [
+        {
+          "index": 0,
+          "value": 0,
+          "hex": "0x0",
+          "atLiteralHashValue": "0x7CA83DA7",
+          "name": "AIK_DISABLE_LEG_IK",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 1,
+          "value": 1,
+          "hex": "0x1",
+          "atLiteralHashValue": "0x9E7C192B",
+          "name": "AIK_DISABLE_ARM_IK",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 2,
+          "value": 2,
+          "hex": "0x2",
+          "atLiteralHashValue": "0x415FA2ED",
+          "name": "AIK_DISABLE_HEAD_IK",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 3,
+          "value": 3,
+          "hex": "0x3",
+          "atLiteralHashValue": "0x3AB0EBA0",
+          "name": "AIK_DISABLE_TORSO_IK",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 4,
+          "value": 4,
+          "hex": "0x4",
+          "atLiteralHashValue": "0x2B84BDEB",
+          "name": "AIK_DISABLE_TORSO_REACT_IK",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 5,
+          "value": 5,
+          "hex": "0x5",
+          "atLiteralHashValue": "0xF5F83084",
+          "name": "AIK_USE_LEG_ALLOW_TAGS",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 6,
+          "value": 6,
+          "hex": "0x6",
+          "atLiteralHashValue": "0xA573AC76",
+          "name": "AIK_USE_LEG_BLOCK_TAGS",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 7,
+          "value": 7,
+          "hex": "0x7",
+          "atLiteralHashValue": "0x20333C21",
+          "name": "AIK_USE_ARM_ALLOW_TAGS",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 8,
+          "value": 8,
+          "hex": "0x8",
+          "atLiteralHashValue": "0xDC2FC81F",
+          "name": "AIK_USE_ARM_BLOCK_TAGS",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 9,
+          "value": 9,
+          "hex": "0x9",
+          "atLiteralHashValue": "0x2C68FF01",
+          "name": "AIK_PROCESS_WEAPON_HAND_GRIP",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 10,
+          "value": 10,
+          "hex": "0xA",
+          "atLiteralHashValue": "0x64BD88A6",
+          "name": "AIK_USE_FP_ARM_LEFT",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 11,
+          "value": 11,
+          "hex": "0xB",
+          "atLiteralHashValue": "0xC7567CB7",
+          "name": "AIK_USE_FP_ARM_RIGHT",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 13,
+          "value": 13,
+          "hex": "0xD",
+          "atLiteralHashValue": "0x95AA1828",
+          "name": "AIK_DISABLE_TORSO_VEHICLE_IK",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        }
+      ]
+    },
+    "eDrivingFlags": {
+      "lit_name_hash": "0x7400946B",
+      "data_rva": "0x06A04208",
+      "rdata_rva": "0x06351730",
+      "count": 31,
+      "default_wander_mask": "0x00104083",
+      "default_wander_proof": "0x01B7E18C / 0x01B7E263 (TASK_VEHICLE_DRIVE_WANDER): bits 0 (DF_StopForCars), 1 (DF_StopForPeds), 7 (DF_StopAtLights), 14 (0x94A8D93D), 20 (DF_ChangeLanes)",
+      "entries": [
+        {
+          "index": 0,
+          "value": 0,
+          "bitmask": "0x1",
+          "atLiteralHashValue": "0x01DB8F35",
+          "name": "DF_StopForCars",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 1,
+          "value": 1,
+          "bitmask": "0x2",
+          "atLiteralHashValue": "0x4C32E4F0",
+          "name": "DF_StopForPeds",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 2,
+          "value": 2,
+          "bitmask": "0x4",
+          "atLiteralHashValue": "0xCD4AB192",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 3,
+          "value": 3,
+          "bitmask": "0x8",
+          "atLiteralHashValue": "0x6BB60D74",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 4,
+          "value": 4,
+          "bitmask": "0x10",
+          "atLiteralHashValue": "0x4C3D2D83",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 5,
+          "value": 5,
+          "bitmask": "0x20",
+          "atLiteralHashValue": "0x4B25B79A",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 6,
+          "value": 6,
+          "bitmask": "0x40",
+          "atLiteralHashValue": "0xBFDA3E52",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 7,
+          "value": 7,
+          "bitmask": "0x80",
+          "atLiteralHashValue": "0x51EF1025",
+          "name": "DF_StopAtLights",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 8,
+          "value": 8,
+          "bitmask": "0x100",
+          "atLiteralHashValue": "0x5F01C3FD",
+          "name": "DF_GoOffRoadWhenAvoiding",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 9,
+          "value": 9,
+          "bitmask": "0x200",
+          "atLiteralHashValue": "0x25EB17E0",
+          "name": "DF_DriveIntoOncomingTraffic",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 10,
+          "value": 10,
+          "bitmask": "0x400",
+          "atLiteralHashValue": "0x3807CF5C",
+          "name": "DF_DriveInReverse",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 11,
+          "value": 11,
+          "bitmask": "0x800",
+          "atLiteralHashValue": "0x7AD3400C",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 12,
+          "value": 12,
+          "bitmask": "0x1000",
+          "atLiteralHashValue": "0x4CF67E5A",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 13,
+          "value": 13,
+          "bitmask": "0x2000",
+          "atLiteralHashValue": "0x4D8771C2",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 14,
+          "value": 14,
+          "bitmask": "0x4000",
+          "atLiteralHashValue": "0x94A8D93D",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 15,
+          "value": 15,
+          "bitmask": "0x8000",
+          "atLiteralHashValue": "0x8E1033C0",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 16,
+          "value": 16,
+          "bitmask": "0x10000",
+          "atLiteralHashValue": "0x9A723E5F",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 17,
+          "value": 17,
+          "bitmask": "0x20000",
+          "atLiteralHashValue": "0xED7476FE",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 18,
+          "value": 18,
+          "bitmask": "0x40000",
+          "atLiteralHashValue": "0x8AF1D454",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 19,
+          "value": 19,
+          "bitmask": "0x80000",
+          "atLiteralHashValue": "0xA65CF4D9",
+          "name": "DF_UseShortCutLinks",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 20,
+          "value": 20,
+          "bitmask": "0x100000",
+          "atLiteralHashValue": "0x2E768F71",
+          "name": "DF_ChangeLanes",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 21,
+          "value": 21,
+          "bitmask": "0x200000",
+          "atLiteralHashValue": "0x0912D4D0",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 22,
+          "value": 22,
+          "bitmask": "0x400000",
+          "atLiteralHashValue": "0x77066721",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 23,
+          "value": 23,
+          "bitmask": "0x800000",
+          "atLiteralHashValue": "0x51D3DD32",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 24,
+          "value": 24,
+          "bitmask": "0x1000000",
+          "atLiteralHashValue": "0xAFEF51CF",
+          "name": "DF_PlaneTaxiMode",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        },
+        {
+          "index": 25,
+          "value": 25,
+          "bitmask": "0x2000000",
+          "atLiteralHashValue": "0xBCD5337F",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 26,
+          "value": 26,
+          "bitmask": "0x4000000",
+          "atLiteralHashValue": "0xEB166D10",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 27,
+          "value": 27,
+          "bitmask": "0x8000000",
+          "atLiteralHashValue": "0x4D63A224",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 28,
+          "value": 28,
+          "bitmask": "0x10000000",
+          "atLiteralHashValue": "0x5470EA8E",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 29,
+          "value": 29,
+          "bitmask": "0x20000000",
+          "atLiteralHashValue": "0x99A635E2",
+          "name": null,
+          "status": "BINARY_HASH_ONLY"
+        },
+        {
+          "index": 30,
+          "value": 30,
+          "bitmask": "0x40000000",
+          "atLiteralHashValue": "0xDCEB2459",
+          "name": "DF_ForceJoinInRoadDirection",
+          "status": "JOAAT32_LITERAL_VERIFIED"
+        }
+      ]
+    }
+  },
+  "ped_flags_and_ragdoll_natives": [
+    {
+      "name": "PED::SET_PED_CONFIG_FLAG",
+      "hash": "0x40BE3B9CE6EC01B3",
+      "stub_rva": "0x04BD8670",
+      "impl_rva": "0x01267310",
+      "core_rva": "0x01267370",
+      "cell_count": 4,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 flagId (0..1115)",
+        "+0x18 BOOL value"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Indexes ePedScriptConfigFlags (0..0x45B = 1115) in CPedECS_C40+0x10. Enforces validator 0x01267470 (5 never-writable, 4 NPC-only, 2 player-only, 1 mission-only) and on-change hook 0x012674E0 (flags 130, 200, 505)."
+    },
+    {
+      "name": "PED::GET_PED_CONFIG_FLAG",
+      "hash": "0x376D4AEC811ACEE7",
+      "stub_rva": "0x04BCC150",
+      "impl_rva": "0x02145910",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 flagId (0..1115)"
+      ],
+      "return": "BOOL",
+      "status": "LIVE",
+      "notes": "Returns true if bit flagId is set in CPedECS_C40+0x10 OR CPedECS_C40+0x9C (3rd GTA V arg doExitIfDead removed!)."
+    },
+    {
+      "name": "PED::_SET_PED_GAMEPLAY_FLAG",
+      "hash": "0x1EA21DD31BB8EA95",
+      "stub_rva": "0x04BD8E60",
+      "impl_rva": "0x021446D0",
+      "core_rva": "0x00C03E50",
+      "cell_count": 5,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 flagId",
+        "+0x18 BOOL value",
+        "+0x20 BOOL slot (0 or 1)"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Writes bit flagId in CPedECS_C20 + (slot ? 0x2F4 : 0x2F0)."
+    },
+    {
+      "name": "PED::_GET_PED_FLAG",
+      "hash": "0x25561F473062A7F5",
+      "stub_rva": "0x04BCC640",
+      "impl_rva": "0x04BE9DC0",
+      "core_rva": "0x01323450",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 flagId"
+      ],
+      "return": "BOOL",
+      "status": "LIVE",
+      "notes": "Returns true if bit flagId is set in CPedECS_C20+0x2F0 OR +0x2F4."
+    },
+    {
+      "name": "PED::_SET_PED_GAMEPLAY_RESPONSE_FLAG",
+      "hash": "0x1E9DC3DD4AF70C88",
+      "stub_rva": "0x04BD8ED0",
+      "impl_rva": "0x04BE11F0",
+      "core_rva": "0x02964CA0",
+      "cell_count": 5,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 flagId",
+        "+0x18 BOOL value",
+        "+0x20 BOOL slot (0 or 1)"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Writes bit flagId in CPedECS_C20 + (slot ? 0x2FC : 0x2F8)."
+    },
+    {
+      "name": "PED::_GET_PED_GAMEPLAY_RESPONSE_FLAG",
+      "hash": "0xA037B6BDB9712179",
+      "stub_rva": "0x04BCC6A0",
+      "impl_rva": "0x04BE9D60",
+      "core_rva": "0x00AA6C70",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 flagId"
+      ],
+      "return": "BOOL",
+      "status": "LIVE",
+      "notes": "Checks CPedECS_C20+0x2F8, +0x2FC, and global fallback bitset at 0x07BB7E44."
+    },
+    {
+      "name": "PED::_SET_BIT_IN_PED_HEALTH_CONFIG_FLAGS",
+      "hash": "0x97A08EC5E58CA267",
+      "stub_rva": "0x04BDD2D0",
+      "impl_rva": "0x04BDD660",
+      "cell_count": 4,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 bitIdx",
+        "+0x18 BOOL value"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Writes bit bitIdx in CPedDamageModifier+0x1C4 (lazily allocated via 0x04BDD5B0)."
+    },
+    {
+      "name": "PED::SET_PED_COMBAT_ATTRIBUTES",
+      "hash": "0xF86A1FE660886B8C",
+      "stub_rva": "0x03CD7A40",
+      "impl_rva": "0x0208D8A0",
+      "cell_count": 4,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 attrId (0..162)",
+        "+0x18 BOOL value"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Writes bit attrId in CPedCombatComponent+0x15C8 (0..0xA2). Setting 0x6B (UseInfiniteClips) true on NPCs also sets CWeaponInventory+0x2BE bit 0; 0x88/0x89 set [0x051CADA0+0x180C]=1."
+    },
+    {
+      "name": "PED::_GET_PED_COMBAT_ATTRIBUTE",
+      "hash": "0x91D61B1C33D4DFA6",
+      "stub_rva": "0x03CD2A40",
+      "impl_rva": "0x03CE1CE0",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 attrId (0..162)"
+      ],
+      "return": "BOOL",
+      "status": "LIVE"
+    },
+    {
+      "name": "PED::SET_PED_COMBAT_ABILITY",
+      "hash": "0xC94D0257389DD3F2",
+      "stub_rva": "0x03CD79C0",
+      "impl_rva": "0x0208D970",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 ability (0=CA_Poor, 1=CA_Average, 2=CA_Professional, 3)"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Writes CPedCombatComponent+0x15E4."
+    },
+    {
+      "name": "PED::SET_PED_COMBAT_MOVEMENT",
+      "hash": "0x65042FA8B2635EFF",
+      "stub_rva": "0x03CD7CC0",
+      "impl_rva": "0x05DAD230",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 movement"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Writes CPedCombatComponent+0x15B0."
+    },
+    {
+      "name": "PED::SET_PED_COMBAT_RANGE",
+      "hash": "0x4DC1B684C39F98B8",
+      "stub_rva": "0x03CD7D40",
+      "impl_rva": "0x05DAD200",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 range"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Writes CPedCombatComponent+0x15E8."
+    },
+    {
+      "name": "PED::SET_COMBAT_FLOAT",
+      "hash": "0xBE1267E300BE4B4E",
+      "stub_rva": "0x03CD6A00",
+      "impl_rva": "0x0208DAD0",
+      "cell_count": 4,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 floatId (0..84)",
+        "+0x18 f32 value"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Writes CPedCombatComponent+0x1628 + floatId*4 (cmp esi, 0x54)."
+    },
+    {
+      "name": "PED::GET_COMBAT_FLOAT",
+      "hash": "0xFAF7F6F5AD20075E",
+      "stub_rva": "0x03CD0FA0",
+      "impl_rva": "0x03CE3090",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 floatId (0..84)"
+      ],
+      "return": "f32",
+      "status": "LIVE"
+    },
+    {
+      "name": "PED::SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE",
+      "hash": "0xE4B883B7859ACA96",
+      "stub_rva": "0x04BF8DA0",
+      "impl_rva": "0x04C034C0",
+      "core_rva": "0x04C03500",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 state (0..4)"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Expanded to 5 states (0..4; cmp edi, 4). Writes state&7 to [0x01B61240(ped)+0xB08] bits 0..2. State 4 also sets flag 37 (PCF_CanActivateRagdollWhenVehicleUpsideDown) on script/mission peds."
+    },
+    {
+      "name": "PED::SET_PED_CAN_RAGDOLL",
+      "hash": "0xA95AB1D54ED7C88F",
+      "stub_rva": "0x04BD83B0",
+      "impl_rva": "0x04BE1B40",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 BOOL toggle"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Transitions CPedECS_C38+0x4AC low nibble via 0x01FD8600 (0=off, 2=on). If disabling while active (state>2), aborts active NM ragdoll via 0x02D8FFD0 with blend 0.75f (0x3F400000) and hash 0x9072A713."
+    },
+    {
+      "name": "PED::SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT",
+      "hash": "0x16F545DA2066C11A",
+      "stub_rva": "0x04BD8330",
+      "impl_rva": "0x04BE1BE0",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 BOOL toggle"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Writes !toggle into CPedECS_C40+0x28 bit 2 = ePedScriptConfigFlags bit 194 (0xC2, hash 0x424AE057)."
+    },
+    {
+      "name": "PED::IS_PED_RAGDOLL",
+      "hash": "0xA7E3A4AAB81B1688",
+      "stub_rva": "0x04BD1410",
+      "impl_rva": "0x02144A90",
+      "cell_count": 2,
+      "args": [
+        "+0x00 Ped(16B)"
+      ],
+      "return": "BOOL",
+      "status": "LIVE",
+      "notes": "Returns (CPedECS_C38+0x4AC & 0xF) == 6."
+    },
+    {
+      "name": "PED::_REQUEST_RAGDOLL_FOR_PED",
+      "hash": "0x54B629567F80CD9A",
+      "stub_rva": "0x04BD49E0",
+      "impl_rva": "0x04BE4600",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 const RagdollParams* params"
+      ],
+      "return": "BOOL",
+      "status": "LIVE",
+      "notes": "1.0.2.1 replacement for removed PED::SET_PED_TO_RAGDOLL. Struct: +0x00 u32 typeHash (0xE7A8CDF1='script', 0x4349E22B='relax', 0xDD91088F='explosion', 0x1D381118, 0xDE96CE13), +0x04 i32 minTimeMs, +0x08 i32 maxTimeMs, +0x0C i32 scriptMode, +0x50 u32 bone/explosion param, +0x70 Entity(16B) sourceEntity (for 0xDE96CE13)."
+    },
+    {
+      "name": "PED::SET_RAGDOLL_BLOCKING_FLAGS",
+      "hash": "0x988D727BD996A138",
+      "stub_rva": "0x04BDB3B0",
+      "impl_rva": "0x04BDF6B0",
+      "core_rva": "0x04BDF700",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 u32 flagsMask (masked & 0x1FFFFF)"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Sets bits in CPedECS_C06 (21 bits from eRagdollBlockingFlags)."
+    },
+    {
+      "name": "PED::CLEAR_RAGDOLL_BLOCKING_FLAGS",
+      "hash": "0x302FF5B42792EFE0",
+      "stub_rva": "0x04BC8860",
+      "impl_rva": "0x04BEE130",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 u32 flagsMask (masked & 0x1FFFFF)"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Clears bits in CPedECS_C06 (21 bits)."
+    },
+    {
+      "name": "PED::_SET_PED_TO_DISABLE_RAGDOLL",
+      "hash": "0xAA6EFD3E734DAAC3",
+      "stub_rva": "0x04BDA8E0",
+      "impl_rva": "0x04BE0090",
+      "core_rva": "0x02D761E0",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 BOOL disable"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Writes byte CPedECS_C38+0x58C = disable."
+    },
+    {
+      "name": "PED::_SET_PED_RAGDOLL_ON_COLLISION",
+      "hash": "0x12D28EC456982957",
+      "stub_rva": "0x04BDA460",
+      "impl_rva": "0x04BE02D0",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 BOOL enable"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Writes !enable to CPedECS_C49+0x10 bit 1 (0x02)."
+    },
+    {
+      "name": "PED::_SET_PED_RAGDOLL_BONE_SCALE",
+      "hash": "0x703C39E53E856B33",
+      "stub_rva": "0x04BDA4E0",
+      "impl_rva": "0x04BE0290",
+      "cell_count": 5,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 i32 boneIdx",
+        "+0x18 Vec3 scale(16B)"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Calls 0x02D77480 on CPedECS_C38 with packed 16B Vec3."
+    },
+    {
+      "name": "PED::_SET_PED_SUPPRESS_LOW_LOD_RAGDOLL",
+      "hash": "0x295DD86469A6A4C9",
+      "stub_rva": "0x04BDBA80",
+      "impl_rva": "0x04BDF340",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 BOOL suppress"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Writes CPedECS_C05+0x12D = suppress, +0x12E = 0."
+    },
+    {
+      "name": "PED::_IS_RAGDOLL_TIMER_ACTIVE_FOR_PED",
+      "hash": "0x65E43BCA5614451F",
+      "stub_rva": "0x04BD2070",
+      "impl_rva": "0x04BE6CE0",
+      "core_rva": "0x02106710",
+      "cell_count": 2,
+      "args": [
+        "+0x00 Ped(16B)"
+      ],
+      "return": "BOOL",
+      "status": "LIVE",
+      "notes": "Returns g_GameTimeMs <= *(u32*)(0x0062EC60(ecsId) + 0x198)."
+    },
+    {
+      "name": "PED::SET_CORPSE_RAGDOLL_FRICTION",
+      "hash": "0x8794E410D8CADCC5",
+      "stub_rva": "0x04BD5ED0",
+      "impl_rva": "0x04BE3800",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 f32 friction"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Writes float CPedECS_C38+0x4B0."
+    }
+  ],
+  "anim_and_task_natives": [
+    {
+      "name": "STREAMING::REQUEST_ANIM_DICT",
+      "hash": "0xCDE06B4B579D5D52",
+      "stub_rva": "0x04469DE0",
+      "impl_rva": "0x0446BE10",
+      "cell_count": 1,
+      "args": [
+        "+0x00 u32 animDictHash (JOAAT32)"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "Takes 32-bit JOAAT32 hash (remapped via 0x00311360), NOT const char* string!"
+    },
+    {
+      "name": "STREAMING::HAS_ANIM_DICT_LOADED",
+      "hash": "0xFF64BF35D8009017",
+      "stub_rva": "0x04469400",
+      "impl_rva": "0x0446CCC0",
+      "cell_count": 1,
+      "args": [
+        "+0x00 u32 animDictHash (JOAAT32)"
+      ],
+      "return": "BOOL",
+      "status": "LIVE",
+      "breaking_change": "Takes 32-bit JOAAT32 hash, NOT const char* string!"
+    },
+    {
+      "name": "STREAMING::REMOVE_ANIM_DICT",
+      "hash": "0xAC5CC2B9B89CEBAF",
+      "stub_rva": "0x04469C50",
+      "impl_rva": "0x0446C130",
+      "cell_count": 1,
+      "args": [
+        "+0x00 u32 animDictHash (JOAAT32)"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "Takes 32-bit JOAAT32 hash (streaming asset type 0x0D), NOT const char* string!"
+    },
+    {
+      "name": "STREAMING::DOES_ANIM_DICT_EXIST",
+      "hash": "0xF280EAF2AC80BB34",
+      "stub_rva": "0x04468BB0",
+      "impl_rva": "0x0446D550",
+      "cell_count": 1,
+      "args": [
+        "+0x00 u32 animDictHash (JOAAT32)"
+      ],
+      "return": "BOOL",
+      "status": "LIVE",
+      "breaking_change": "Takes 32-bit JOAAT32 hash, NOT const char* string!"
+    },
+    {
+      "name": "STREAMING::REQUEST_CLIP_SET",
+      "hash": "0x857DFED91089EE4A",
+      "stub_rva": "0x04469E30",
+      "impl_rva": "0x0446BD10",
+      "cell_count": 1,
+      "args": [
+        "+0x00 u32 clipSetHash (JOAAT32)"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "Takes 32-bit JOAAT32 hash (Swiss-table lookup, asset type 0x27), NOT const char* string!"
+    },
+    {
+      "name": "STREAMING::HAS_CLIP_SET_LOADED",
+      "hash": "0x25E33C4DE0DC2949",
+      "stub_rva": "0x044694C0",
+      "impl_rva": "0x0446CB90",
+      "cell_count": 1,
+      "args": [
+        "+0x00 u32 clipSetHash (JOAAT32)"
+      ],
+      "return": "BOOL",
+      "status": "LIVE",
+      "breaking_change": "Takes 32-bit JOAAT32 hash, NOT const char* string!"
+    },
+    {
+      "name": "STREAMING::REMOVE_CLIP_SET",
+      "hash": "0x1183290F7E805E4E",
+      "stub_rva": "0x04469CA0",
+      "impl_rva": "0x0446C050",
+      "cell_count": 1,
+      "args": [
+        "+0x00 u32 clipSetHash (JOAAT32)"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "Takes 32-bit JOAAT32 hash, NOT const char* string!"
+    },
+    {
+      "name": "ENTITY::IS_ENTITY_PLAYING_ANIM",
+      "hash": "0x593B6EB7211B62A3",
+      "stub_rva": "0x03C0E3E0",
+      "impl_rva": "0x03C2C2E0",
+      "cell_count": 5,
+      "args": [
+        "+0x00 Entity(16B)",
+        "+0x10 u32 animDictHash",
+        "+0x18 u32 animClipHash",
+        "+0x20 i32 taskFlag (bit 0 required!)"
+      ],
+      "return": "BOOL",
+      "status": "LIVE",
+      "breaking_change": "animDict & animClip are 32-bit JOAAT32 hashes (NOT strings!). Also returns false immediately if (taskFlag & 1) == 0 (0x03C2C2E7)!"
+    },
+    {
+      "name": "ENTITY::GET_ENTITY_ANIM_CURRENT_TIME",
+      "hash": "0x61D7758C9D8ADFC7",
+      "stub_rva": "0x03C09840",
+      "impl_rva": "0x03C31080",
+      "cell_count": 4,
+      "args": [
+        "+0x00 Entity(16B)",
+        "+0x10 u32 animDictHash",
+        "+0x18 u32 animClipHash"
+      ],
+      "return": "f32",
+      "status": "LIVE",
+      "breaking_change": "animDict & animClip are 32-bit JOAAT32 hashes, NOT strings!"
+    },
+    {
+      "name": "ENTITY::STOP_ENTITY_ANIM",
+      "hash": "0x79216EA6879A6E26",
+      "stub_rva": "0x03C17410",
+      "impl_rva": "0x03C22710",
+      "cell_count": 5,
+      "args": [
+        "+0x00 Entity(16B)",
+        "+0x10 u32 animDictHash",
+        "+0x18 u32 animClipHash",
+        "+0x20 f32 blendOutDelta"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "animDict & animClip are 32-bit JOAAT32 hashes; arg order is (entity, dictHash, clipHash, blendOut) (reversed from GTA V's animName, animDict!)."
+    },
+    {
+      "name": "TASK::PLAY_ENTITY_SCRIPTED_ANIM",
+      "hash": "0xB818030E885E113A",
+      "stub_rva": "0x044C15B0",
+      "impl_rva": "0x044F2930",
+      "parser_rva": "0x04A4E870",
+      "cell_count": 3,
+      "args": [
+        "+0x00 Entity(16B)",
+        "+0x10 const ScriptedAnimParams* params"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "Replaces removed TASK_PLAY_ANIM / TASK_PLAY_ANIM_ADVANCED. Takes a 0x90-byte struct pointer (ZERO GC type-header check! Write-barrier at 0x044C15D1 skips raw C++ pointers): +0x08 u32 dictHash, +0x0C u32 clipHash, +0x10 f32 startPhase, +0x14 f32 playbackRate, +0x18 f32 weight, +0x1C u32 filterHash, +0x20 f32 blendInDurationSec, +0x24 f32 blendOutDurationSec, +0x28 i32 durationMs (-1 = full/loop; 0 exits on tick 1!), +0x2C u64 syncTimeFlags, +0x34 u32 extraFlags, +0x38 u64 eAnimFlags, +0x40 u64 secondaryFlags, +0x48 u64 eIkControlFlags, +0x50 f32 blendInOverride (-1.0f uses +0x20), +0x54 u32 auxField, +0x58 Vec3 pos, +0x68 Vec3 rot, +0x78 u32 facialClipHash, +0x7C u64 auxData, +0x88 bool bUseClipSet."
+    },
+    {
+      "name": "TASK::STOP_ANIM_TASK",
+      "hash": "0x2BF15FF56800C95E",
+      "stub_rva": "0x044C41A0",
+      "impl_rva": "0x044EC5A0",
+      "cell_count": 5,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 u32 animDictHash",
+        "+0x18 u32 animClipHash",
+        "+0x20 f32 blendOutDelta"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "animDict & animClip are 32-bit JOAAT32 hashes, NOT strings!"
+    },
+    {
+      "name": "TASK::STOP_ANIM_PLAYBACK",
+      "hash": "0x2DC73A2E11F7366D",
+      "stub_rva": "0x044C4140",
+      "impl_rva": "0x044EC740",
+      "cell_count": 4,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 UNUSED (skipped by stub!)",
+        "+0x18 BOOL secondarySlot"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "Cell +0x10 is completely ignored by the stub (0x044C416A reads +0x18 directly)!"
+    },
+    {
+      "name": "TASK::_CREATE_ANIM_CLIP_NODE_FROM_DICTIONARY",
+      "hash": "0x2D63BC57552DFC2E",
+      "stub_rva": "0x04952EA0",
+      "impl_rva": "0x05B17990",
+      "cell_count": 3,
+      "args": [
+        "+0x00 u32 animDictHash",
+        "+0x08 u32 animClipHash",
+        "+0x10 BOOL p2"
+      ],
+      "return": "u64 (AnimNodeHandle)",
+      "status": "LIVE",
+      "notes": "Lock-free binary search in clip dictionary manager (0x01DB6650) using 32-bit dictHash and clipHash."
+    },
+    {
+      "name": "TASK::TASK_START_SCENARIO_IN_PLACE",
+      "hash": "0xD3102DEA56E81C60",
+      "stub_rva": "0x044C8680",
+      "impl_rva": "0x044DD820",
+      "cell_count": 9,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 u64 scenarioPointHandle/Id",
+        "+0x18 UNUSED (skipped!)",
+        "+0x20 scrString* conditionalAnim (managed! pass 0/NULL)",
+        "+0x28 i32 durationMs (<0 infinite)",
+        "+0x30 BOOL playEnterAnim",
+        "+0x38 f32 headingOrOffset",
+        "+0x40 BOOL p6"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "CRITICAL TRAP: +0x10 is a 64-bit Swiss-table key (0x01930A50), +0x18 is skipped, and +0x20 dereferences a managed RAGE 9 scrString header ([ptr+0x14] & 4 / [ptr+0x28])! Raw C++ trainers MUST use TASK_START_SCENARIO_IN_PLACE_HASH instead!"
+    },
+    {
+      "name": "TASK::TASK_START_SCENARIO_IN_PLACE_HASH",
+      "hash": "0xEDD6EAB0ADB4ABC9",
+      "stub_rva": "0x044C85F0",
+      "impl_rva": "0x05E528C0",
+      "cell_count": 8,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 u32 scenarioTypeHash (JOAAT32)",
+        "+0x18 i32 durationMs (<0 infinite)",
+        "+0x20 BOOL playEnterAnim",
+        "+0x28 u32 conditionalAnimHash (0=none)",
+        "+0x30 f32 heading (<0 default)",
+        "+0x38 BOOL p6"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Recommended C++ trainer safe scenario starter \u2014 100% plain-value cells, zero managed strings."
+    },
+    {
+      "name": "TASK::TASK_START_SCENARIO_AT_POSITION",
+      "hash": "0xCB50C32EB2E09E03",
+      "stub_rva": "0x044C8540",
+      "impl_rva": "0x044DDB80",
+      "cell_count": 12,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 u32 scenarioTypeHash (JOAAT32)",
+        "+0x18 Vec3 pos(16B)",
+        "+0x28 f32 heading (radians)",
+        "+0x30 i32 durationMs (<0 infinite)",
+        "+0x38 BOOL sittingScenario",
+        "+0x40 BOOL teleport",
+        "+0x48 u32 conditionalAnimHash",
+        "+0x50 f32 p7",
+        "+0x58 BOOL p8"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "Takes 32-bit scenarioTypeHash (NOT string), packed 16B Vec3 at +0x18, heading in radians at +0x28, and expanded to 12 cells."
+    },
+    {
+      "name": "TASK::TASK_USE_NEAREST_SCENARIO_TO_COORD",
+      "hash": "0x9991D4F1CDD40215",
+      "stub_rva": "0x044C8AD0",
+      "impl_rva": "0x044DCE90",
+      "cell_count": 10,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 Vec3 pos(16B)",
+        "+0x20 f32 radius",
+        "+0x28 i32 durationMs",
+        "+0x30 BOOL p4",
+        "+0x38 BOOL p5",
+        "+0x40 BOOL p6",
+        "+0x48 BOOL p7"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "Packed 16B Vec3 at +0x10 + 4 trailing BOOLs (10 cells total)."
+    },
+    {
+      "name": "TASK::TASK_GO_STRAIGHT_TO_COORD",
+      "hash": "0xB0E190742894A84B",
+      "stub_rva": "0x044C5BE0",
+      "impl_rva": "0x044E7260",
+      "cell_count": 12,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10..+0x5F GoStraightToCoordParams(80B packed C++ struct by value!)"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "CRITICAL PACKED-STRUCT ABI: Cells +0x10..+0x5F (80 bytes / 10 cells) are copied raw via 3 ymm loads as a packed C++ struct: +0x10 Vec3 coord(16B), +0x20 f32 moveBlendRatio(4B), +0x24 i32 timeoutMs(4B, MUST be -1 or >0!), +0x28 u8 stopAtEnd(1B), +0x2C f32 distanceToSlide(4B), +0x30 f32 targetHeading(4B), +0x34 Entity lookAtEnt(16B), +0x50 Vec3 lookAtCoord(16B). Passing separate 8-byte cells puts 0 in +0x24 (timeout) and silently aborts!"
+    },
+    {
+      "name": "TASK::TASK_VEHICLE_DRIVE_TO_COORD",
+      "hash": "0x9A6288581D5D55D0",
+      "stub_rva": "0x044C9120",
+      "impl_rva": "0x044DA7D0",
+      "core_rva": "0x044DA850",
+      "cell_count": 12,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 Vehicle(16B)",
+        "+0x20 Vec3 coord(16B)",
+        "+0x30 f32 speed",
+        "+0x38 i32 mode (2 => ORs 0x400 DF_DriveInReverse)",
+        "+0x40 UNUSED (skipped legacy modelHash cell!)",
+        "+0x48 i32 drivingFlags",
+        "+0x50 f32 stopRange",
+        "+0x58 f32 straightLineDist"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "Packed 16B Vec3 at +0x20 AND cell +0x40 is SKIPPED by the stub! Must still pad +0x40 so drivingFlags sits at +0x48."
+    },
+    {
+      "name": "TASK::_TASK_VEHICLE_DRIVE_TO_COORD_2",
+      "hash": "0x04EFA25D0FEF70FE",
+      "stub_rva": "0x044C9090",
+      "impl_rva": "0x044DAB10",
+      "core_rva": "0x044DA850",
+      "cell_count": 9,
+      "args": [
+        "+0x00 Vehicle(16B)",
+        "+0x10 Vec3 coord(16B)",
+        "+0x20 f32 speed",
+        "+0x28 i32 mode",
+        "+0x30 i32 drivingFlags",
+        "+0x38 f32 stopRange",
+        "+0x40 f32 straightLineDist"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "notes": "Cleaner vehicle-only variant (no Ped arg, no skipped cell, passes usePed=false to 0x044DA850)."
+    },
+    {
+      "name": "TASK::TASK_VEHICLE_DRIVE_WANDER",
+      "hash": "0x62CC82FFB7FEBD6A",
+      "stub_rva": "0x044C9430",
+      "impl_rva": "0x01B7E0E0",
+      "cell_count": 7,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 Vehicle(16B)",
+        "+0x20 f32 speed (clamped <= 256.0f)",
+        "+0x28 i32 drivingFlags (default 0x104083)",
+        "+0x30 BOOL p4"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "7 cells (added BOOL at +0x30); speed clamped to 256.0f ([0x0615B98C])."
+    },
+    {
+      "name": "TASK::TASK_ENTER_VEHICLE",
+      "hash": "0xB92F63573DF1AF55",
+      "stub_rva": "0x04BFA020",
+      "impl_rva": "0x05803700",
+      "core_rva": "0x05803780",
+      "cell_count": 8,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 Vehicle(16B)",
+        "+0x20 i32 timeoutMs (MUST be -1 or >0!)",
+        "+0x28 i32 seatIdx (-1=driver, -2=any, 0+=pass)",
+        "+0x30 f32 speed",
+        "+0x38 i32 enterFlags (bits 0..18 via 0x05803C00)"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "8 cells (7th GTA V arg p6 removed). timeoutMs == 0 silently aborts at 0x058037EF!"
+    },
+    {
+      "name": "TASK::TASK_COMBAT_PED",
+      "hash": "0xF8453B7B0E991B7B",
+      "stub_rva": "0x044C4990",
+      "impl_rva": "0x044EA980",
+      "cell_count": 8,
+      "args": [
+        "+0x00 Ped(16B)",
+        "+0x10 Ped target(16B)",
+        "+0x20 i32 combatFlags",
+        "+0x28 i32 threatResponseFlags",
+        "+0x30 i32 durationMs (scaled * 0.001f)",
+        "+0x38 i32 p5"
+      ],
+      "return": "void",
+      "status": "LIVE",
+      "breaking_change": "Expanded to 8 cells (added durationMs at +0x30 and i32 p5 at +0x38)."
+    }
+  ]
+}

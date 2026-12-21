@@ -1,0 +1,77 @@
+name: Native RE / Unnamed Handler Triage
+description: Report a binary-verified native ABI discrepancy, unnamed _0x... handler identification, or ECS component finding
+title: "[RE]: "
+labels: ["reverse-engineering", "natives"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Finding Category
+      options:
+        - Unnamed _0x... handler identification (HIGH / MEDIUM proof)
+        - ABI / signature discrepancy vs. ragetools/vi-natives
+        - Crash / buffer-overflow hazard (multi-cell return or pointer mismatch)
+        - Binary contradiction against upstream guess
+        - ECS component / engine struct mapping
+        - Other native verification finding
+    validations:
+      required: true
+  - type: input
+    id: target_build
+    attributes:
+      label: Target Build
+      description: Game build version verified against (read-only analysis only; never attach game binaries or dumps).
+      placeholder: "1.0.2.1 (game_scarlett_master.exe)"
+      value: "1.0.2.1"
+    validations:
+      required: true
+  - type: input
+    id: native_identifiers
+    attributes:
+      label: Namespace, Hash(es), and Handler / Impl RVA(s)
+      description: List the namespace, 64-bit native hash, handler RVA, and implementation RVA (or batch reference from docs/re-deep/discovered-unnamed-natives.md).
+      placeholder: "VEHICLE | 0x41281B362479E5A8 | handler 0x02B79070 | impl 0x02B7A160"
+    validations:
+      required: true
+  - type: input
+    id: verified_abi
+    attributes:
+      label: Verified x64 ABI Signature
+      description: Exact argument/return cell layout (e.g. h,v3,f32->b, u64->struct(32B)) and cell counts.
+      placeholder: "h,u64,i32-> (5->0)"
+    validations:
+      required: true
+  - type: dropdown
+    id: proof_channel
+    attributes:
+      label: Primary Binary Proof Channel
+      options:
+        - BINARY_STRING (RIP-relative .rdata/.data string literal)
+        - JOAAT32_CONST (cracked 32-bit immediate hash)
+        - VTABLE_MATCH (shared low-fan-in .rdata vtable)
+        - GETTER_SETTER_TWIN (exact R<->W ECS/struct field twin)
+        - EXCLUSIVE_CALLEE (shared terminal/action callee)
+        - ECS_FIELD_MATCH / ECS_COMPONENT_ID
+        - Direct x64 stub disassembly (arg/ret register verification)
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Disassembly / Binary Evidence
+      description: Summarize the x64 proof (register loads, return stores, vtable RVAs, ECS offsets, or shared anchors). Do NOT paste copyrighted game assets or full binary dumps.
+      placeholder: |
+        - Embedded hash check at handler RVA ...
+        - Arg unpacking: [rax+0x0] = 16B handle (vmovups xmm0), [rax+0x10] = u64 ...
+        - Shared callee / vtable / ECS offset ...
+    validations:
+      required: true
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Verification Checklist
+      options:
+        - label: Verified read-only against the target build with zero game binaries, dumps, or copyrighted assets attached.
+          required: true
+        - label: Checked against profiles/natives.1.0.2.1.json and docs/ragetools-diff-report.md to avoid duplicates.
+          required: true

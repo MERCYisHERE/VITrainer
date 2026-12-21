@@ -1,0 +1,64 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.2.1] - 2026-12-18
+
+### Added
+
+- Added a `pause_menu` setting in `NativeFirstPerson.ini` (defaults to `true`) so you can hide the **Native First Person** entry from the Pause Menu at any time without restarting the game.
+
+### Fixed
+
+- Expanded controller and keyboard support on the Pause Menu settings page across all ports (including PlayStation/DualSense, Xbox, generic controllers, and arrow/WASD keys).
+- Update alert popups now stack neatly instead of overlapping if multiple mods show an update notice at the same time.
+
+## [0.2.0] - 2026-12-18
+
+### Added
+
+- Native Pause Menu entry (**Native First Person**, VISE ABI 1.5 `register_pause_entry`) opening an in-game settings page with live **On-Foot FOV (`70–120`)** and **In-Vehicle FOV (`70–120`)** sliders, **Startup Update Alerts** toggle, and **Reset FOV to Default**, with full gamepad (SDL3 + XInput: D-Pad/stick, LB/RB ±5°, A/B), mouse (hover, click & slider drag), and keyboard support on all ports.
+
+### Fixed
+
+- On-foot vs. in-vehicle FOV separation now checks `PED::IS_PED_IN_ANY_VEHICLE` via VISE natives (with corrected fallback camera class hashes) so `fov_on_foot` and `fov_in_vehicle` remain strictly independent.
+
+## [0.1.2] - 2026-12-17
+
+### Added
+
+- Startup update check (`check_updates = true` in `NativeFirstPerson.ini`) that shows a left-aligned DX12 overlay toast via VISE `register_hud` (with `VISE::_SHOW_HINT` fallback) when a newer GitHub release is available.
+- Unit tests for hook helpers, view-state toggle logic, FOV math, INI sync, update checks, and release scripts, plus a GitHub Actions CI workflow (`fmt`, `clippy`, `test`).
+
+### Changed
+
+- Expanded supported horizontal FOV range to **70–120** (matching vodka's F10 slider) in both `NativeFirstPerson.ini` and `settings.ini`.
+- GitHub Releases ship only `NativeFirstPerson-v{version}.zip` (no loose `.asi` / `.ini` assets).
+
+### Fixed
+
+- Moved runtime initialization out of `DllMain` (avoiding OS loader-lock I/O and thread-spawn hazards) and serialized hook installation so `on_tick` cannot race or deadlock.
+- Pre-validated all hook and patch sites before modifying code, stopping per-tick retry/log spam on incompatible builds or hosts that already hook those sites.
+- Throttled INI mtime polling to 250 ms instead of stat'ing files on every rendered camera frame.
+- Prevented unchanged `settings.ini` values or unrelated F10 setting edits from overriding manual `NativeFirstPerson.ini` edits, and preserved `default` when resetting an invalid sibling key.
+
+## [0.1.1] - 2026-12-16
+
+Same intended ship as `0.1.0`: Windows VISE plugin build with `NativeFirstPerson.asi`, example `NativeFirstPerson.ini`, and `NativeFirstPerson-v0.1.1.zip` release assets.
+
+### Release recovery
+
+The GitHub tag **`v0.1.0` cannot be reused** for publishing: an earlier release was deleted while GitHub immutable releases still reserved the tag name (`gh release create v0.1.0` returns HTTP 422: `tag_name was used by an immutable release`). Ship from **`v0.1.1`** instead (Release workflow → `workflow_dispatch`, tag `v0.1.1`, `force` false).
+
+## [0.1.0] - 2026-12-16
+
+### Added
+
+- Initial public release: VISE plugin for first-person camera toggle and horizontal FOV on supported title builds.
+- First-person camera behavior ported from larpcity larp; credit [@reqlay](https://github.com/reqlay).
+- Example `NativeFirstPerson.ini` and release workflow artifacts (`NativeFirstPerson.asi`).

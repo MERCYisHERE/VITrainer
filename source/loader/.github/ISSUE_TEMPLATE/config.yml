@@ -1,0 +1,14 @@
+blank_issues_enabled: true
+contact_links:
+  - name: VISE Roadmap
+    url: https://github.com/letilav0/VISE/blob/main/ROADMAP.md
+    about: Check planned milestones for v0.3.0 and beyond before opening a new proposal.
+  - name: C ABI Specification
+    url: https://github.com/letilav0/VISE/blob/main/docs/abi.md
+    about: Review versioning, entry points, and handle lifetime rules before proposing ABI changes.
+  - name: Architecture Overview
+    url: https://github.com/letilav0/VISE/blob/main/docs/architecture.md
+    about: Read how core, adapters, native .asi/.so plugins, Luau scripts, and the UI layer fit together.
+  - name: 1.0.2.1 Master ABI Diff Report
+    url: https://github.com/letilav0/VISE/blob/main/docs/ragetools-diff-report.md
+    about: Check already-cataloged 1.0.2.1 native ABI discrepancies before filing a new RE issue.

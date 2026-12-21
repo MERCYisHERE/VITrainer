@@ -1,0 +1,30 @@
+name: SDK / Feature Proposal
+description: Suggest an improvement to the C/C++ SDK, Luau API, host diagnostics, or tooling
+title: "[Proposal]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Motivation
+      description: What problem does this solve for mod authors or host integrators?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed design
+      description: Describe the expected API, behavior, and any constraints.
+    validations:
+      required: true
+  - type: dropdown
+    id: abi_impact
+    attributes:
+      label: Public C ABI impact
+      options:
+        - No ABI change
+        - Backwards-compatible minor addition (append-only)
+        - Breaking major change (requires justification)
+        - Unsure
+    validations:
+      required: true

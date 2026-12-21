@@ -1,0 +1,146 @@
+{
+  "application_id": "1581823566062686361",
+  "poll_interval_sec": 2.5,
+  "process_names": [
+    "game_scarlett_master.exe",
+    "larp.exe",
+    "cnf-larp.exe",
+    "victory.exe",
+    "victory-runtime.exe",
+    "vodka.exe",
+    "vodka-rdna.exe",
+    "xmem",
+    "vesper"
+  ],
+  "paths": {
+    "vise_json": "auto",
+    "larp_data_dir": "auto",
+    "play_log": "auto",
+    "ipc_socket": "auto"
+  },
+  "assets": {
+    "large_image_1": "gtavi_1",
+    "large_label_1": "Full Logo",
+    "large_image_2": "gtavi_2",
+    "large_label_2": "VI Logo",
+    "large_image_3": "gtavi_3",
+    "large_label_3": "Cover Art",
+    "large_image_4": "gtavi_4",
+    "large_label_4": "Mono VI",
+    "large_label_5": "Dynamic Region Postcards",
+    "large_text": "Grand Theft Auto VI",
+    "region_images": {
+      "vice_city": "region_vice_city",
+      "leonida_keys": "region_leonida_keys",
+      "grassrivers": "region_grassrivers",
+      "port_gellhorn": "region_port_gellhorn",
+      "ambrosia": "region_ambrosia",
+      "mount_kalaga": "region_mount_kalaga"
+    },
+    "radio_images": {
+      "afrobank_fm": "radio_afrobank_fm",
+      "back_country_radio": "radio_back_country",
+      "the_chamber_106_6": "radio_the_chamber",
+      "circoloco_records_radio": "radio_circoloco",
+      "cocoteo_fm": "radio_cocoteo_fm",
+      "dirty_south_classics": "radio_dirty_south_classics",
+      "emotion_98_3": "radio_emotion",
+      "flash_fm": "radio_flash_fm",
+      "gloriana_blues_radio": "radio_gloriana_blues",
+      "honey_fm": "radio_honey_fm",
+      "kaleidoscope_fm": "radio_kaleidoscope",
+      "radio_la_ola": "radio_la_ola",
+      "leonida_jazz_radio": "radio_leonida_jazz",
+      "thrillbilly_mud_club_radio": "radio_mudclub",
+      "radio_on_u": "radio_on_u",
+      "stockyard_fm": "radio_stockyard_fm",
+      "symphony_fm": "radio_symphony_fm",
+      "the_vault": "radio_thevault",
+      "the_wipe": "radio_the_wipe",
+      "vcrr": "radio_vcrr",
+      "vice_city_fm": "radio_vice_city_fm",
+      "v_rock": "radio_v_rock",
+      "wktt": "radio_wktt",
+      "worldwide_fm": "radio_worldwide_fm",
+      "media_player": "radio_laperle",
+      "the_sniper_of_la_perle": "radio_laperle"
+    },
+    "character_images": {
+      "jason": "jason",
+      "lucia": "lucia",
+      "together": "together"
+    },
+    "minigame_images": {
+      "tenebrae_lux": "game_tenebrae_lux",
+      "street_trash_3": "game_street_trash_3",
+      "time_jackers": "game_time_jackers"
+    },
+    "fallback_small_image": "",
+    "fallback_small_text": ""
+  },
+  "buttons": [
+    {
+      "label": "Get GTA VI RPC Mod",
+      "url": "https://github.com/michaelpopi1/GTA-VI-Rich-Presence"
+    },
+    {
+      "label": "VISE Script Extender",
+      "url": "https://github.com/letilav0/VISE"
+    }
+  ],
+  "runners": {
+    "larp": {
+      "name": "LarpCity",
+      "image": "runner_larp",
+      "button_label": "LarpCity Runner",
+      "button_url": "https://git.larpcity.xyz/larpcity/larp/releases"
+    },
+    "vodka": {
+      "name": "VODKA",
+      "image": "runner_vodka",
+      "button_label": "VODKA Runner",
+      "button_url": "https://github.com/skuza-oss/vodka"
+    },
+    "vodka_rdna": {
+      "name": "vodka-rdna",
+      "image": "runner_vodka",
+      "button_label": "vodka-rdna Runner",
+      "button_url": "https://github.com/VGLALALA/vodka-rdna"
+    },
+    "revive": {
+      "name": "Project ReVIve",
+      "image": "runner_revive",
+      "button_label": "Project ReVIve",
+      "button_url": "https://github.com/VictoryX-dev/Revive"
+    }
+  },
+  "display": {
+    "enabled": true,
+    "show_mission": true,
+    "show_progress": false,
+    "show_location": true,
+    "show_precise_location": true,
+    "show_character": false,
+    "show_character_icon": true,
+    "icon_option": 1,
+    "show_runner_logo": false,
+    "show_activity": true,
+    "show_vehicle": true,
+    "show_menu_state": true,
+    "show_button_1": true,
+    "show_button_2": false,
+    "button_2_use_runner": true,
+    "show_wanted": true,
+    "show_radio": true,
+    "radio_listening_mode": true,
+    "radio_station_icon": true,
+    "show_clock": false,
+    "use_12h_clock": true,
+    "show_weather": false,
+    "show_speed": false,
+    "show_elapsed": true,
+    "use_mph": true
+  },
+  "prefer_ingame_menu_toggles": true,
+  "check_updates": false
+}

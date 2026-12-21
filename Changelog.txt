@@ -1,0 +1,400 @@
+VITrainer v2.4.45
+- First GitHub release packaging: automatic stable-release update checks in Install-VITrainer.cmd, SHA-256 verified downloads, and offline fallback.
+- Public documentation, credits, licenses, source and Windows release packaging.
+- Trainer version displayed as v2.4.45; gameplay features are carried forward from v2.4.44.
+
+VITrainer v2.4.44
+- Mods phone folder: detects registered mod apps and native phone tiles, including BBC Fappages and Pester. Existing phone apps retain their original launch events. One row of four expands to two or three rows (12 per page); additional registered apps remain accessible on further pages. Native apps keep their home tile until the Mods folder is present, and newly detected native tiles move into the folder on a following home refresh. Original Fappages and Pester icons are included.
+- BBC 0.7.62: merged the updated Body Studio 1.5.0, Wardrobe 1.0.5, VISF 0.1.24 sources and assets, plus the chainsaw updates. Body Studio now supports independent face, hair and body choices, nine categories, and safer appearance and preset restoration. Wardrobe preserves mixed outfits, individual-piece unequip and pinned combinations. Car Trunk Wardrobe, Classic Mode and Lucia Emotes had no source changes between the supplied releases.
+- Physique: Character Customization, directly below Body & Face. Strength, Stamina, Melee Stamina, Grit, Muscle, Body Fat, five build presets, Fine Tune for six regions, Reset Physique, Restore Ranks and Advanced Body Shape. Uses the original attribute and Body_Shapes bindings with build verification.
+- Player > Fly replaces Noclip. Adjustable speed and transparency, camera-relative movement on foot and in vehicles, collision suppression, and landing protection.
+- Vehicle > Customization > Cosmetics > Underglow: Disco Ride projects a cycling RGB light alongside installed neon.
+- Model Changer > Character Swap: Saved Characters is directly below the Character Swap toggle.
+- All Oiled Up: requests a new skin composition when the player or their outfit changes, retaining pending stream updates for bounded retries.
+- Version metadata and installer checksums updated. Existing saved characters, outfits, vehicles and profiles are retained.
+
+VITrainer v2.4.43
+- World > Water Menu: Sea Level and Waves retain their existing choices. Native water height writes update the physical offset and rendered surface; positive flood settings expand the native ocean grid and water culling bounds, with original state restored on Normal or unload. Wave strength uses the game's three-layer ocean parameters.
+- Wind Controls: override the native resolved speed and direction, including Calm, with D-pad adjustment and factory restore.
+- Pause Game: resume through the underlying game function even when the native script dispatcher is paused.
+- Synchronize release version metadata.
+
+VITrainer v2.4.42
+- Vehicle Customization: Wheels > Rim Colors now has Color, the shop's named rim colors (Ice, Pearl, Coffee and the rest). Choosing one swaps the rims' six color pieces the way the mod shop does (taken from a recording of the shop on a Sultan); Stock puts back the rims' original color. Works on cars and motorcycles.
+- Camera: Adaptive First Person is now a submenu with its on/off switch and every setting: Look Range (how far left and right), Look Amount, Turn Speed, Return Speed, Response, Start Angle, Minimum Speed, Spin Cut-Off and Hand Back Delay, plus Reset To Defaults. The defaults are the previous behaviour.
+VITrainer v2.4.41
+- VISE runtime updated from 0.6.2 to 0.9.1. VITrainer's own runtime changes were carried over onto the 0.9.1 source: the core's VITrainer exports (Native First Person status, ped height, wardrobe pieces, controller state), the Native First Person on/off setting, the phone Mods folder, the vitrainer_plugin_init entry and the vitrainer Luau alias, the BBC Mods loader in xinput1_4.dll and mods/vitrainer-bootstrap.dll. VITrainer, VITrainer BBC, VI Emotes, Native First Person, Manual Transmission and Car Trunk Wardrobe keep working as before (the 0.9.1 plugin interface only adds to 0.6.2's).
+- New from VISE 0.9.1: one-folder mod packages (packages/), vise-textures.asi (custom textures from mods/textures), ViceHook 0.20 with 201 exports, script audio banks, fewer open-world and indoor frame stalls, VODKA standby and XInput chaining fixes, and the updated profiles, Luau libraries, SDK and tools.
+VITrainer v2.4.40
+- Vehicle Customization: Respray. Cosmetics > Respray has the shop's colors (Ladybug, Skydiver, Honey... in the game's color order) and finishes (Premium Metallic, Flip, Solid Matte...). A shop color is a recipe in the game's part data: three premixes (primary, secondary, pearlescent), each a color piece and a finish piece; choosing a color fits those six pieces, as the shop does (and takes the curated livery off, as the shop does), and a finish fits its three paint-type pieces. Highlight to preview, A to keep; Stock puts back the paint the vehicle had.
+- Find Vehicle Part Names now follows the rim colors (for Rim Colors).
+VITrainer v2.4.39
+- Find Vehicle Part Names: 2.4.38 found that a color's values are parts (a rim color lists six rim-color pieces, a Respray color three premix parts, a finish three finish parts). It now follows those lists down to the pieces the shop fits and back up from the Sultan's rim and paint pieces, to finish Respray and Rim Colors.
+VITrainer v2.4.38
+- Find Vehicle Part Names: a shop color's six values aren't carried by any paint piece directly (2.4.36's matching found none), so the tool now finds where those values are defined in the game's tag tables and what they list, and matches that to paint and rim pieces.
+VITrainer v2.4.37
+- Vehicle Customization: seats and the other options made of model-specific pieces keep for real now. Your log showed the game swapping the seat pieces each time (the old pieces going, the new ones coming), so any such change now counts as fitted, including options that only take pieces away; and an option whose pieces were already on (nothing to change) counts as fitted after a moment instead of "Unavailable". (The log shows the video was made on a build from before 2.4.35; 2.4.35's fix only counted new pieces, which would still have missed those two cases.)
+VITrainer v2.4.36
+- Find Vehicle Part Names: the color pass is quick now and shows its progress (it checked the same memory regions again every frame, which made it take many minutes with no sign of life).
+VITrainer v2.4.35
+- Vehicle Customization: options the game builds from pieces made for each model (seats, upholstery, window tints, trim, roof attachments and others) can be kept now. The game never reports such an option itself as fitted, only its pieces, so keeping one timed out with "The game didn't confirm the change" although the preview showed it; a change now counts as fitted once the vehicle has the new pieces, and the pieces are remembered so the list shows it as fitted and the next change takes them off.
+- Stock means stock: no part fitted (no roll cage, no tint...), or the game's own stock option where the list has one ("Stock Seat", "Stock Mirrors": shown as the Stock row, not twice). It no longer means "what the vehicle had when you first opened Customization" (Restore Factory Parts still puts that back).
+VITrainer v2.4.34
+- Find Vehicle Part Names works out how each shop color (Respray, rim and interior colors) and finish leads to the paint pieces it sets: a color's tag lists values, and the pieces carrying those values are what the shop fits. It lists every color with the pieces it matches.
+VITrainer v2.4.33
+- Vehicle Customization rebuilt to match the mod shop. The main page lists the shop's groups in its order (Pro Builds, Cosmetics, Bodywork, Performance, Wheels, Interior), showing only what the vehicle offers, and each group its sections and lists the way the shop does (Bodywork > Hood > Style, Material, Hood Catches; Cosmetics > Decals > Front Window, Rear Window; Underglow > Front, Side, Back...). Motorcycles get Two Wheel Fury Motorsports' layout (Handguards, Forks, Mudguards, Gas Cap, Frame Materials, Engine Material; Seats under Bodywork). Where everything goes comes from the game's own slot labels and asset names and from what both shops showed and fitted in your recordings.
+- Every list starts with Stock (the vehicle's own part, or none) and then holds the options the game names, with the game's names, in the game's order; the pieces a choice brings with it (engine-bay pieces, rear wheels, tire presets, bodywork cut-outs) aren't listed any more, and nothing is named by the trainer (no more "Spoiler 3"). Options the game gives one name share a row (D-pad Left / Right picks the version).
+- Engine Swap is under Performance and Stance under Wheels; Edit License Plate, Randomize License Plate, Undo, Redo, Restore Factory Parts and Camera Settings stay on the main page. New: Restore Condition fits the shop's Restore Bodywork / Interior / Wheels / Tires / Engine, as the shop does with every purchase. Random Look and the separate Window Tint and Underglow pages are gone (tints are in Bodywork > Windows, underglow in Cosmetics > Underglow).
+- Not in yet: Respray, Rim Colors and Upholstery Color (a shop color is several paint pieces; working out which, next).
+- Find Vehicle Part Names now only takes a close look at the Respray colors and paint pieces (seconds, not half an hour).
+VITrainer v2.4.32
+- Find Vehicle Part Names also lists, for the Respray colors, the six paint slots the shop sets for a color, the paint finishes and the side skirts, each part's definition and the lists in it, to work out how the shop turns a color into paint (for the Vehicle Customization rebuild).
+VITrainer v2.4.31
+- Find Vehicle Part Names also lists each part's shop category and the game's item categories (where the shop's own menu groups come from), and the pieces each part's record lists, for the Vehicle Customization rebuild.
+VITrainer v2.4.30
+- Find Vehicle Part Names: found how the game names a part. Each part has a record in the item database (it holds the part's ID), and the database's name lists, under that record's key, give the part's name label; all eight test names from your recording were found that way. The tool now follows that chain for every part and lists each one with its category, name label and name (the name's text is shown when the game has it loaded).
+VITrainer v2.4.29
+- Find Vehicle Part Names reads the item database's name lists. 2.4.28 showed vehicle parts aren't among the database's main records. The database also keeps, for each item, lists of text labels by kind (the game's own item-name look-up reads them); the tool now reads those for every part, and finds where eight names the shop showed in your recordings (Ladybug, Honey, Acid, Neon Storm, Ruff-Weld 3, Cifer Long, CSI, Dori) are kept, so the log shows exactly how a part leads to its name. Still reads only, a little each frame.
+VITrainer v2.4.28
+- Find Vehicle Part Names now reads the game's item database. 2.4.27 ran cleanly but showed that a part's display name isn't kept with the part itself (only its category, whose name it did find). The game's shop gets the name from a separate item database (the one its item-info look-up searches); the tool now reads each part's record there and looks up every value in it in the game's text table, so the log lists every part with its name. Still reads only, a little each frame.
+VITrainer v2.4.27
+- Find Vehicle Part Names: fixed the game freezing and closing when it started. 2.4.26 read the whole part table in one go, checking each of tens of thousands of reads with Windows first, which most likely stalled the game until it was closed (the log stayed empty, so it never got past that read). The table is now read a chunk per frame, each memory region is checked once per frame (at most 64 checks a frame), and the log gets a line before any reading and progress as it goes, so if anything still goes wrong the log shows where.
+VITrainer v2.4.26
+- Debug > Find Vehicle Part Names: a one-time tool for the Vehicle Customization rebuild. It finds where the game keeps a vehicle part's display name (for a spread sample of the game's part definitions it looks up every value in the definition, and in the blocks it points to, in the game's text table; the field giving the most different texts is the name) and then lists every part in the game with its name and shop category in VITrainer-PartNames.log. It only reads memory (through the guarded reader) and looks up text, a little each frame. It also finds where a part keeps the companion pieces the shop puts on with it (from eight parts whose companions the shop recordings showed, e.g. Small Winged Skirts and its bodywork piece, the Stage 3 engine and its engine-bay pieces) and logs where they sit, so the menu can fit them the way the shop does. The part table is read the way the game's own look-up reads it, with no limit on its size (the first version refused any table of more than 32,768 parts, and also refused when the build stamp it was given didn't match; the build is now confirmed from the game's own code as well), and if it still can't be read the notification and the log say exactly why.
+VITrainer v2.4.25
+- Record Vehicle Snapshot finishes now. Each part took about a quarter of a second of paced work, nearly all in two game look-ups that returned nothing on this build (a display name for 1 of 5,590 parts, physical parts for none), while previewing kept adding newly compatible options about as fast as they were captured, so "all parts captured" never came. Those look-ups are gone (from previews too); each part is a few table look-ups, captured hundreds at a time within a millisecond per step, and new options are picked up as they appear. The cash check (it always read 0) is gone too; purchases show in the fitted list.
+VITrainer v2.4.24
+- Record Vehicle Snapshot captures each part once per vehicle. Previews change the fitted parts, and every catalog refresh after that re-listed thousands of the same options, which were captured again (a 25-minute recording counted 13,620 parts for a bike with 8,698 and wrote a 100 MB log).
+VITrainer v2.4.23
+- Record Vehicle Snapshot: no longer calls any of the shop's game functions itself (2.4.21-2.4.22 froze the game twice: the shop passes those functions values whose meaning a recording of its calls can't show, and the shop-types one crashed when given an item). It only watches again, as in 2.4.20: the whole parts catalog, the shop's calls, what each preview takes off and puts on, plus MONEY (cash changes) and FITTED_ALL (the full fitted list every 30 s and at the stop). New, and safe: NAME lines. The shop shows a name by looking up an item's info and handing a label to the game's text system; the recorder turns those labels into the visible text with the trainer's own text-table read, alongside the items the shop had just looked up. Open each category and scroll its items to record their names.
+VITrainer v2.4.22
+- Record Vehicle Snapshot: fixed the game freezing when recording started outside a mod shop. The first question 2.4.21 asked the game, a category's item list, crashed inside the game (it reads shop state that isn't there outside the shop, and takes an argument the trace can't show); VISE caught the crash but the game was left frozen. That call and the dependent-parts call (same unknown argument) are gone; category contents come from the parts catalog. The remaining questions (item info and names, items that come with it, linked items, which shops sell it) are each asked only once the shop has asked it itself during the recording, with the same arguments, and only while the shop is open; capture waits for the shop (a notification says so), and if any call ever fails the probes stop for the rest of the recording.
+VITrainer v2.4.21
+- Record Vehicle Snapshot now asks the game what its shop asks, for every part and category, and logs the answers (the shop's own calls, looked up by name through the VISE core; each writes its answer into a buffer the recorder passes, and the recorder logs what the game wrote):
+  - PROBE lines, one per part: the game's item info, any text-table names found in it (the in-game name), the items that come with it, linked items, which shops sell it, and the parts it depends on for this vehicle.
+  - SLOT lines, one per category (the catalog's and any the shop opens): the items the game lists for it, as the shop asks.
+  - MONEY lines whenever the player's cash changes (a purchase), FITTED_ALL with the full fitted list every 30 s and at the stop, so what was bought is plain.
+  Still paced to about a tenth of the game thread's time.
+VITrainer v2.4.20
+- Record Vehicle Snapshot captures every part the vehicle can take on its own: no need to hover each item. Each catalog item is logged in full (OPTION ... source=catalog: name, slot, the physical parts the game fits, their asset packs), one at a time and paced to about a tenth of the game thread's time (after an item that took t, the next waits 9t, at least 20 ms), so the game doesn't stall. Notifications show progress at each quarter and when the whole vehicle is done (CATALOG_DONE in the log); SLOW_LOOKUP lines note any item over 20 ms and which lookup took the time. Items hovered in the shop are still logged at once, with the shop's own calls, which only appear when the shop shows them.
+VITrainer v2.4.19
+- Record Vehicle Snapshot no longer lags the game. Alongside the items you hover, it listed the vehicle's whole shop catalog (about 1,650 options) in the background, 12 every 0.35 s, resolving each to the physical parts the game fits for it, all on the game's thread; that resolution stalled the game for seconds at a time (your log showed polls 0.5 s apart on average and up to 4.7 s). Items you hover in the shop are still logged at once in full (OPTION lines: name, slot, parts, asset packs), with a SLOW_LOOKUP note if one takes over 20 ms. The rest of the catalog is now listed by name and slot only (CATALOG lines), with at most 2 ms of each poll, and the catalog is re-read only for a new vehicle or after the fitted parts change (at most every 15 s) instead of every 15 s regardless.
+VITrainer v2.4.18
+- Native First Person works again after Reload plug-ins. On shutdown it switched itself off but left its game patches pointing into the old copy, so the reloaded copy found those calls already changed, refused to install, and first person stayed off until the game restarted. It now puts back every game call it changed when it shuts down (leaving alone any another mod has changed since), so the reloaded copy installs as on a fresh start.
+- Hold-DOWN view: CAR GAUGE no longer sits on top of FIRST PERSON. FIRST PERSON is one of the game's own rows, always directly above CINEMATIC, where Manual Transmission drew CAR GAUGE; while Native First Person's row is in the list, CAR GAUGE now goes one row higher (CAR GAUGE, FIRST PERSON, CINEMATIC, MARKERS, CAMERA).
+VITrainer v2.4.17
+- Manual Transmission: fixed being stuck in 1st with no shifting or clutch. The new player-control check (2.4.16) said the game had taken control away while you drove, so the shift and clutch buttons went to the game while the mod still held the gear. Now the check only counts once it has said you have control, it is ignored for the rest of the session if it says otherwise while you're plainly driving (moving, trigger down), and whenever it does say no control the gearbox runs automatic instead of holding a gear you can't change. vise.log now records its first answer and every change.
+- Car Trunk Wardrobe: opens now. It looked for the game's script thread data in Windows TLS slot 0, but VODKA keeps it in another slot (17 on this setup, as the BBC host already found), so it never saw the freeroam script and every open timed out ("last step 1"). It now finds the slot itself the first time freeroam's script runs (logs/car-wardrobe.log says which).
+- Saved outfits keep their shoes (and any other piece) after Undress took them off. Undress keeps pieces you took off with the CLOTHES wheel off until you change at a safehouse wardrobe or store; a VITrainer outfit didn't count, so Undress took the shoes off again a second later. Any outfit change from VITrainer now counts as changing at a wardrobe: what it puts on stays on.
+VITrainer v2.4.16
+- Manual Transmission 0.2.0:
+  - Shops and cutscenes: while the game has taken control away from you (PLAYER::IS_PLAYER_CONTROL_ON, looked up by name), the shift and clutch buttons are the game's. In a car, a quick tap of B was always taken as an upshift and kept from the game (it only got B if you held it a quarter of a second), so backing out of a mod shop took several presses.
+  - LB + RB + Right Stick click switches the whole mod off (automatic, every button the game's) and back on, with a short MANUAL TRANSMISSION ON / OFF note where the gauge sits.
+  - Stopped (under about 2 mph) in 2nd or higher, a downshift goes straight to reverse; an upshift from reverse goes to first.
+  - Fixed the gauge vanishing for a second or two mid-drive and automatic picking a different gear. The mod finds your car by its throttle following your trigger; whenever the game eased the throttle on its own (traction control, a drift) it lost your car, sometimes took a nearby AI car for yours (vise.log showed other gearboxes being found and then yours again), and your car ran automatic until it was found again. While you sit in a car it now stays your car; only getting out, or another car following a partly pressed trigger while yours doesn't (warping into another car), changes it. After getting in, the car is picked once you touch the throttle.
+  - NEW: Clutch kick (on by default, Mods > Manual Transmission > Clutch Kick / Clutch Kick Strength). With the throttle held, hold the clutch to rev the engine, then let go sharply: as in a real car, the revs the flywheel stored hit the driven wheels as a short burst of torque that breaks the tyres loose, starting a drift or keeping one going. The burst is worked out from the flywheel energy above the revs the engine has to drop to (the road speed through the gear you're in, learnt while driving; idle from a standstill, so a clutch dump spins the tyres), peaks at up to 3.5x the engine's torque and fades out within a second. Lifting off the throttle ends it. VITrainer applies it through its engine torque hook (the one Engine Swap uses), to your car's engine only.
+  - Builds with MinGW as well as MSVC.
+VITrainer v2.4.15
+- Unlocked Photomode works during VISF scenes. VISF locked every control and drove its own scene camera each frame while a scene played, and Live Photo Mode doesn't pause the game, so Photo Mode's free camera got no input and its view was overwritten. While Photo Mode is open VISF now leaves the controls and the camera alone, reads none of its own keys or buttons and hides its prompts (as when the game is paused); the scene keeps playing and VISF takes back over when you leave Photo Mode. Photo Mode tells the other BBC mods it's open through the embedded host, so any of them can do the same.
+- Fixed VI Emotes doing nothing when switched on: its menu page shared a number with VI Body's skin page, so VI Body took the toggle. Also fixed Teleport > Locations sharing a page number with the weapon categories.
+- Removed Steering Hands. Realistic Steering Wheel (540 degrees lock to lock) stays.
+- World: Clear Area, Clear Ambient Traffic & Peds and City Controls are now in World > NPCs, above the NPC clothing options.
+- Car Trunk Wardrobe opens again. It waited for a pre-loaded clothing catalog that never matched and timed out after 12 seconds; after 3 seconds it now opens the wardrobe and lets the game build the catalog (as Car Trunk Wardrobe itself does), and the warm-up wait is capped at 6 seconds. logs/car-wardrobe.log says what it is waiting for.
+- NEW: Player > All Oiled Up (under Always Wet, off by default): a glossy, oiled-up skin sheen on the character you're playing instead of looking wet. It uses VI Body's own Body Oil film at full strength and doesn't change your saved body presets; turning it off goes back to your preset's Body Oil.
+VITrainer v2.4.14
+
+- BBC Mods updated to BBC Mods 0.7.58 (vitrainer-bbc.asi 2.4.9). Only the BBC mods already in the menu were updated, plus VISF on request: VI CBBE Body Studio 1.4.4 (fixes Safehouse Wardrobe outfits that couldn't be saved, the padlock, and hair / beard / makeup / skin tone reverting when you change clothes or save and load), and Classic Mode's club-stage climbing for VISF's strip club job. Undress 1.0.4, Mandy & Vicki Wardrobe, Chainsaw 0.1.6, Lucia Emotes 0.1.1 and Car Trunk Wardrobe were already current; Salon Plus and Custom Radio were not added.
+
+- Fixed the loadout wheel's CLOTHES tab (Undress) never appearing, and the EMOTES tab (Lucia Emotes) showing but being skipped over by RB / Q. Both only act on the wheel inside the game's script thread, which they recognise through the title's TLS slot; under VODKA that slot isn't always the one read at startup (0), so every wheel refresh was ignored. The embedded host now confirms the live slot on the script thread (the one whose thread block names the natives lock's owner) and Undress, Lucia Emotes, Chainsaw and Body Studio all use it. logs/vitrainer-bbc.log says which slot was confirmed.
+
+- NEW: VISF - VI Sex Framework 0.1.21 (BBC Mods > VISF - VI Sex Framework, on by default): built into vitrainer-bbc.asi exactly as bbc_mods.dll runs it, with all 14 animation packs (149 files, installed to plugins/intimacy/packs), the phone apps (WhatUp!, Fappages, Pester), Mandy's sink scene and booty calls, flirting, companions, pole dancing, street twerking, the strip club job, scene camera, physics and outfits. All 50 of its settings are in the menu (keyboard keys and controller buttons on their own pages) and are saved by VITrainer. Its own key file is intimacy-keys.ini beside the game, as in BBC's build.
+
+VITrainer v2.4.13
+- Engine Sound (experimental): swaps a car's engine sound through the game's own vehicle audio. The game's loader for vehicle sound settings is hooked so a swapped car is always set up with the donor's settings. To apply a change, the car's audio entity is released the way the game does when a car drives out of range, and the game sets up a fresh one on its next pass, as when the car comes back. The release runs on the game's audio thread at the start of its audio entity update, before it walks its entity table (changing entities inside that walk is what crashed v2.4.9 and the first v2.4.13 build; reloading the entity in place left the car silent). A rebuilt entity starts with its sound state switches off, and switch 0 is its output volume, which was why swapped cars went silent; the switches the old entity had on (engine running, driver and the rest) are turned back on through the game's own setter as soon as the fresh entity exists. The swap stays on whenever the game sets the car's audio up again. Cars only for now.
+- Removed the engine sound research logging from v2.4.12.
+
+VITrainer v2.4.12
+- Engine Sound: GTA VI has no script command for changing a vehicle's sound (AUDIO::FORCE_USE_AUDIO_GAME_OBJECT is not in this build), so the sound swap is being built on the game's own vehicle audio. Choosing an Engine Sound now also writes read-only research data to the log once per session (where vehicle models keep their sound and which audio entity belongs to your car). Nothing in the game is changed by it.
+
+VITrainer v2.4.11
+- Crash fix (v2.4.9 engine sound): the forced vehicle audio rebuild emptied the vehicle's slot in the game's audio entity table while the game's audio thread was walking it, and the game read a null object (access violation at game 0x5050062, reached from 0xfd7810). Engine Swap no longer hooks or rebuilds vehicle audio.
+- Realistic Steering Wheel (Camera, on by default): cars' steering wheels turn 540 degrees lock to lock (270 each way, as in Forza Horizon) instead of the game's 270 (135 each way, measured in game). The game turns a car's wheel through its vehicle part rotation (part 0x80 about axis 4); the menu doubles that angle on its way in. Motorcycle handlebars and the steering itself are unchanged.
+- Steering Hands (Camera, on by default): while you drive a car, your hands stay on the steering wheel's rim and turn with it. When a hand has gone as far round as it comfortably can (165 degrees from the top on its own side, 35 past the top), it lets go, lifts toward you and takes a new grip further back while the other hand holds on (hand over hand); if the other hand is still regripping, it holds on a little further and then slides along the rim until it can. Once the wheel has been still for a moment, the hands go back to the wheel's sides one at a time. Only the drawn pose is changed: each hand is the animation's own grip, turned round the wheel's axis to its place on the rim, with the elbow solved from the shoulder and everything below each joint (forearm twist, fingers) moving with it. The wheel's axis is measured from the car's own wheel the first time it turns (the first build threw its starting pose away every frame it waited, so it never measured it and the hands never moved); the wheel's pose is worked out from its local transform and its parent's, as the game's skeleton update does. Which way round the wheel turns is set by the driver's shoulders (the right shoulder is on the wheel's right); the second build guessed it from the character's forward direction, got it mirrored, gave each hand the other side's reach and sent the arms across the wheel. A hand the animation takes off the wheel (to shift, or reach for something) is handed back to the animation. The render hooks are shared with the body physics and stay in place while either uses them.
+- Adaptive First Person (Camera, on by default): in a vehicle's first-person view your character looks toward where the vehicle is travelling while it drifts or slides, and back ahead as it straightens out. It turns the game's own first-person view (no new camera). The slide angle comes from the vehicle's velocity along its own axes, is smoothed, fades in past a few degrees, and turns the view up to 75 degrees. The turn is applied where the game's first-person camera builds each frame, after the game's own look, and eased on every rendered frame, so it is smooth and never fights the game's look controls; it is checked once against the rendered view, with the look input as a fallback. First person is recognised by the game's active camera being its first-person camera or by the rendered camera being at the player, either one; a frame where neither holds leaves the turn exactly as it is (it used to snap the view straight for that frame at speed and low frame rates), and only a gap of a quarter of a second eases it away. Turning the view yourself (look stick or mouse) takes over at once, and 1.5 seconds after you let go Adaptive First Person takes the view back.
+- Induction Volume (Engine Swap > Induction): Turbo Sound, Turbo Blowoff Sound and Supercharger Sound sliders turn the turbo spool, the turbo blowoff (dump valve) and the supercharger whine up or down on the vehicle you're in, from muted to four times as loud; selecting a slider returns it to the factory level. The game's turbo and supercharger sound parts set each sound's volume from the part's own volume plus the car's audio volume offset; the menu adds the chosen change to that offset around each sound's step only, so other sounds are untouched. Saved and remembered with the vehicle.
+- Engine swaps are remembered per vehicle across game sessions: the exact car (its model and license plate, which personal vehicles and saved cars keep) gets its engine sound, torque and horsepower back the first time you sit in it after loading. Restore Factory Engine forgets it.
+- Coal Roll (Engine Swap > Induction) can be switched on and off on any vehicle, diesel or not. The menu fits the game's own coal-rolling exhaust upgrade even where the shop does not list it, and confirms the game kept it.
+- Removed the engine sound test logging.
+- Engine Swap menus: the Equipped mark on the Factory row and in the vehicle lists updates live, so only the part in use shows Equipped.
+- Engine Swap is split into Engine Sound, Engine Torque and Engine Horsepower, each chosen separately from the 219 catalog engines, plus Induction and Restore Factory Engine. Each part has a Factory choice and lists vehicles in the spawner's categories (Super, Sports, Muscle, SUVs, Pickups, Motorcycles and so on), A-Z. Lists show each engine's peak torque, horsepower and rev limit. All three parts save with the vehicle; older saves load as one vehicle for all three.
+- Engine Sound is requested once per vehicle through the game's own vehicle sound command (AUDIO::FORCE_USE_AUDIO_GAME_OBJECT, resolved by name through the VISE core). If this game build has no such command, the menu says so and the vehicle keeps its sound.
+- Engine Torque sets the torque curve. Engine Horsepower sets peak power: power is torque times RPM, so the chosen torque curve's rev range is stretched or shortened (0.5x-2x, rev limit at most 18,000 RPM) to reach it, and the menu reports the resulting horsepower and rev limit.
+- Engine catalog cleanup: 219 engines. Merged 11 vehicles that were listed twice (one entry under the manufacturer name only, e.g. "Bravado", "MTL", "Vapid"), fixed the mis-encoded Übermacht names, gave the Bison 900 its own model and sound, and removed the Whiffler Bus damage/fragment variants that repeated the bus's name. Every engine now has its audio name, checked against its audio hash. tools/index-engine-catalog.py rebuilds engine_catalog.rs from engine-catalog.txt.
+- Still open: weight and top speed transfer, cylinder layout groups, induction sound choice, and limiting Coal Roll to diesels.
+
+VITrainer v2.4.10
+- Emergency crash fix: restore the previously working engine torque/RPM implementation and remove the donor audio initializer hook and forced audio reinitialization after engine and induction selection. Retain native shop induction controls and the corrected transmission binding migration. Donor audio remains pending.
+
+VITrainer v2.4.9
+- Engine Swap requests the native vehicle audio refresh and substitutes the matching donor vehicle audio record at native graph initialization. Restoring the factory engine queues the same native refresh. Confirmed shop induction changes refresh vehicle audio. Independent induction sound donor selection remains in progress.
+- Manual Transmission migrates the legacy X-up/B-down controller pair on Windows CRLF INI files, preserving custom bindings and other settings.
+
+VITrainer v2.4.8
+- Debug > Record Vehicle Snapshot captures game-script native calls, arguments, return values, UI and script context, part/slot IDs, installed-state changes, game item labels, linked parts and matching archive asset IDs in VITrainer-VehicleSnapshot.log.
+- Vehicle > Customization > Engine Swap adds 232 game-data-derived donor torque profiles, RPM limits, native torque readback, factory restore, session-specific vehicle selection, and saved-vehicle profile persistence. Torque interpolation is linear. The complete engine audio, weight and cylinder/fuel-family swap still needs native validation. Vehicle transfers keep the recipient chassis and drivetrain.
+- Induction fits the compatible native mod-shop turbo and supercharger upgrades, removes the current shop boost, and offers Coal Roll when supported. Factory-built induction and donor-specific sounds require the remaining audio/engine work.
+- Native First Person loads by default and switches live through its original view-state restoration path. FOV, pause-menu settings, and update alerts use the original plugin's configuration watcher.
+- Manual Transmission reloads its own plugin after settings edits. Fresh defaults use controller B upshift and X downshift. Existing custom bindings are preserved.
+- Discord RPC enables by default on fresh profiles, watches actual game telemetry, recognizes the running translation-layer executable and captures companion output. Existing explicit disable settings are preserved.
+
+VITrainer v2.4.7
+- Car Trunk Wardrobe: prewarm as soon as the active player is available; defer cold-catalog opening until the native background request has had time to load, and cancel pending requests when the player walks away. Existing verified catalog and script-thread checks remain in use.
+- Mods replaces BBC Mods. Scripts & Mods is inside More Features, including Quick Access routing.
+- Native First Person v0.2.1: supplied ASI, independent restart-persistent On/Off, foot/vehicle FOV, startup alerts and optional native pause menu. Gameplay FOV scale yields during the native first-person view.
+- Manual Transmission v0.1.0: built from supplied source against VISE 0.6.2; independent enable, start mode, all keyboard/controller bindings, over-rev limit, gauge size/position, prompt position, speed unit, diagnostics and menu-input protection. Settings that the native plugin reads at initialization require restart; the gauge's position/size/unit controls use its live ini watcher.
+- Discord RPC: supplied telemetry script, companion binary, configuration, map regions, places, vehicles and radio tracks. All original display and preset controls in Mods > Discord RPC. Starts the companion only when enabled, avoids duplicate existing processes, and owns its lifecycle through a Windows job. Existing config is preserved. Disabled telemetry avoids native polling.
+- Lucia Emotes v0.1.1: original native wheel, all six animation/pose categories, choose/stop from VITrainer, facial mood, move-to-cancel, custom-pose physics, hot reload and supplied pose assets. A preexisting external Lucia Emotes module retains its native hook ownership.
+- BBC Mod Manager 0.3.53 identifies BBC mod release 0.7.53. The currently integrated modules already match the applicable 0.7.53 release; Lucia Emotes is newly integrated.
+- Installer packages all new modules and preserves existing config/presets. Native First Person/Manual Transmission/Discord RPC/Lucia Emotes start disabled on new VITrainer installations.
+- Runtime and UI compiled and package validated. Live in-game verification remains pending.
+
+VITrainer v2.4.6
+- BBC 0.7.53: updated embedded Chainsaw 0.1.6, Undress/Wardrobe 1.0.4, VI Body Studio 1.4.3, body-core and 14 starter presets. Preserved separate Character Swap and external BBC ownership.
+- Car Trunk Wardrobe: initialize idempotently from the VISE runtime even when the legacy title loader skips its DLL pass. Log to the runner root.
+- Body Studio: expose additional calf, skin, hair, and NPC preset settings through the existing menu.
+- Mods phone folder: list registered custom applications, dispatch through VISE open_app, preserve native stock clones, and paginate the folder itself.
+- Restored the showroom extractor and its reproducible build step.
+- Body Preset Installer 1.4.3: rebuilt from source; resolves both embedded VITrainer and external BBC Body Studio preset folders. Existing edited presets are preserved on update.
+- Classic Mode already matches the applicable 0.7.53 behavior; the additional club-stage movement unlock requires the separate club-stage module. VITrainer continues to use its own Character Swap and emote runtime.
+- Saved outfit checks match item and variant exactly; reduced closed-menu body polling frequency.
+- VISE runtime 0.6.2, ABI 1.7, existing installer profiles and stored user settings.
+
+================================================================================
+VITRAINER v2.4.5 - COMPLETE CHANGELOG
+================================================================================
+
+
+--------------------------------------------------------------------------------
+MAJOR NEW FEATURES
+--------------------------------------------------------------------------------
+
+1. EMBEDDED BBC MODS INTEGRATION ("BBC Mods" Menu)
+
+   - Added a dedicated "BBC Mods" main menu section (positioned above Menu
+     Settings) with full submenus, working toggles, and detailed descriptions.
+     Works completely standalone without BBC Mod Manager installed.
+
+   - Automatic BBC Mod Manager Compatibility:
+     Automatically detects when external bbc_mods.dll (BBC Mod Manager) is
+     loaded and yields cleanly (greying out embedded BBC toggles as
+     overridden) so both can run side-by-side with zero conflicts across all
+     translation layers (LARP, VODKA, etc.).
+
+   - Included BBC Mods:
+       * Classic Mode
+         (Free Combat, Steal Any Car, Kill Essential Characters, Kill Mission
+         Allies, Free Karma, Reset Karma & Relationship to Positive Max)
+       * Undress Wheel
+         (Adds the in-game CLOTHES tab to the loadout wheel)
+       * Mandy & Vicki Wardrobe Tab
+         (Adds the mix-and-match Mandy & Vicki wardrobe tab with live previews
+         in safehouse wardrobes)
+       * Chainsaw Weapon (WIP)
+         (Playable gas chainsaw with embedded native icon, GTA Vice City
+         audio, IK, and gore VFX)
+       * VI CBBE - Body Studio & Naked Wardrobe
+         (Live body morphs, hyper-bones, starter presets, Wardrobe Body Studio
+         slider/preset tab, and Naked outfit tab)
+
+   - BBC Jiggle Physics Toggle:
+     Added a "BBC Jiggle Physics" toggle under Jiggle Physics so you can
+     switch cleanly between BBC Physics (ON) and VITrainer Physics (OFF).
+
+
+2. UNLOCKED PHOTOMODE (BBC Mods > Unlocked Photomode)
+
+   - Unlocked Photomode (On/Off):
+       * Boundless Photo Studio Free Camera ported from
+         GTA-VI-Free-Camera-Photo-Studio. Fly freely through walls, cars,
+         floors, and beyond the default character radius.
+       * Full native Orbit Camera and Free Camera controls including LT/RT
+         zoom, Left/Right stick movement & look, RT/LT vertical elevation,
+         Y to hide UI + D-pad Up/Down zoom & Left/Right roll, L3 reset,
+         native Speed slider, and automatic camera lock when positioning
+         added lights.
+       * Unlocks camera movement while naked (removes "Currently Unavailable").
+
+   - Live (On/Off):
+       * Keeps the game world, traffic, cloth, hair, and body physics running
+         live while Photo Mode is open instead of freezing time.
+       * Eliminates body/hair distortion and fixes the freeze/not-responding
+         hang when entering Photo Studio from the Pause Menu (on foot or in a
+         vehicle).
+
+   - Walk Around (On/Off, default Off):
+       * When both Live and Walk Around are ON, the Photo Mode camera stays
+         locked in place while you walk or drive around freely.
+       * When Walk Around is OFF, only the player's gameplay controls are
+         locked while all Photo Mode camera controls work identically to
+         normal Photo Mode.
+
+
+3. CHARACTER CUSTOMIZATION FULL REWORK (ModMee Catalog & Engine)
+
+   - Renamed "Clothes & Customization" to "Character Customization".
+
+   - Replaced the clothing browser natively inside VITrainer's menu (no
+     separate UI) with the complete ModMee Character Editor catalog:
+     6,964 items across 43 exact categories (all 6,311 catalog pieces, 649
+     supplemental masks/tints/backpacks/mascot items, and Lucia's Own Hair).
+
+   - Reorganized Character Customization into ModMee's exact tabs and order:
+       * Clothes (22 categories):
+         T-Shirts & Tops, Shirts, Sweatshirts, Hoodies, Jackets & Coats,
+         Vests & Gilets, Bras & Bikini Tops, Bodysuits & Swimsuits,
+         Dresses & Jumpsuits, Coveralls & Unitards, Outfits & Uniforms,
+         Pants, Shorts, Skirts, Bikini Bottoms & Leggings, Leggings, Shoes,
+         Socks, Gloves, Bags, Body Armor, Other
+       * Jewellery & Accessories (12 categories):
+         Hats & Caps, Helmets, Masks, Glasses, Headphones & Earbuds,
+         Necklaces & Chains, Watches, Bracelets, Rings, Piercings & Earrings,
+         Grills, Other
+       * Hair & Beard (6 categories):
+         Hairstyles, Hair Color, Facial Hair, Facial Hair & Brow Color,
+         Eyebrows, Chest Hair
+       * Makeup & Nails (2 categories):
+         Makeup, Nails
+       * Tattoos:
+         Tattoo Studio updated with ModMee tattoo names and variants
+       * Body & Face:
+         Body shapes, nipples, genitals, heads & faces, eyes, teeth, skin,
+         and effects
+
+   - Added ModMee's content-tag unlock (ct_allow), cropped-shirt state fix,
+     smart category layering/conflict rules (jackets & vests layer cleanly
+     over tops/hoodies/bras; dresses replace tops+bottoms; hats & helmets
+     replace each other; jewelry/makeup/nails/piercings stack), and live
+     preview auto-uncover (temporarily hides jackets/dresses/shoes while
+     previewing shirts/bras/pants/socks underneath).
+
+   - Added direct D-pad Left/Right color and style cycling right on category
+     lists with live preview.
+
+
+4. PHONE "vitrainer-apps" FOLDER (Replaced Legacy Mods App)
+
+   - Replaced the old phone_mods.luau with a full vitrainer-apps port of
+     vise-apps 0.1.5 rendered natively on the 3D phone screen while keeping
+     VITrainer's original Mods app logo.
+
+   - Auto-sorts all modded phone apps into a clean selectable list (with icon
+     and name), handles seamless app launch/handover, and displays
+     "No Modded Apps Installed" when none are present.
+
+   - Blocked the retired legacy vitrainer_phone_mods tile in vitrainer_core.dll
+     and added automatic cleanup of stale scripts\phone_mods.luau to
+     Install-VITrainer.cmd so only a single folder icon appears on the phone.
+
+
+5. PLAYER, WORLD & VEHICLE ADDITIONS
+
+   - Player > Always Wet (positioned above Wanted Level, default Off):
+     Keeps your character permanently wet until toggled off, after which they
+     dry naturally.
+
+   - World > Time & Physics > Time > Set Custom Time:
+     Added at the top of the Time menu with a live HH:MM readout and an
+     interactive text prompt accepting 24-hour Hour:Minute format
+     (e.g. 08:30, 14:45, 23:00).
+
+   - Ready-Made Outfits:
+     Now wearable on any character-swapped character.
+
+   - Search Button on Searchable Lists:
+     Added a dedicated search button at the top of searchable lists that locks
+     all keyboard input exclusively for typing/searching (preventing character
+     movement or Shift/R from backing out of the menu).
+
+
+--------------------------------------------------------------------------------
+CHARACTER SWAP & WARDROBE FIXES
+--------------------------------------------------------------------------------
+
+- Categorized Character Swap ("Play As" for Jason & Lucia):
+  Organized characters into Story Characters, Ambient NPCs, Gangs, Service &
+  Workers, etc., and removed duplicate NPC entries from Model Changer.
+
+- Multi-Outfit Variant Selection:
+  Characters with multiple outfit variants in Character Swap now open the
+  variant picker instead of immediately applying only one look.
+
+- Swapped Character Persistence on Restart:
+  Saves the active swapped character and exact equipped outfit (including
+  spawned/unbought hair and clothes) on shutdown and protects against GTA VI's
+  post-load save-file dress resetting the character back to default NPC
+  clothes on boot.
+
+- Auto-Detection Between VITrainer & BBC Character Swap:
+  Yields to BBC on default leads (Jason/Lucia) and takes over cleanly when
+  playing as a swapped NPC.
+
+- Restore Original Character / "Plays As Herself" Fixes:
+    * Restores your last worn Jason/Lucia outfit instead of resetting to
+      default clothes or switching into Activewear Casual.
+    * Fixed the wardrobe identity desync where visiting a clothing store or
+      safehouse wardrobe after restoring Lucia reverted back into the
+      boot-loaded swapped NPC.
+
+- In-Game Wardrobe & Clothing Store Support on Swapped Characters:
+  Fixed equipping clothes and accessories inside safehouse wardrobes and shops
+  while playing as swapped or saved characters.
+
+- Swapped Character Anatomy:
+  Fixed missing nipples and genitalia on swapped characters so adult models
+  spawn with matching anatomy and skin tones.
+
+- Saved Characters & Saved Outfits:
+    * Loading a Saved Character now acts like "Play As" without spawning extra
+      weapons or overwriting your phone/money, works while already playing as
+      another swapped character, and no longer resets to default clothes 2
+      seconds later.
+    * Applying a Saved Outfit saved on another character applies ONLY the
+      outfit without forcing a model swap.
+    * Fixed missing hair on saved characters and saved outfits.
+    * Fixed "Put Clothes Back" so it restores your last worn/saved outfit
+      instead of resetting to default clothes or failing with "Couldn't
+      restore the look".
+
+- In-Game ITEMS Tab Stability:
+  Upgraded BodyKeeper to detect and repair body-mesh stripping when toggling
+  masks, hats, or glasses in the in-game ITEMS wheel without breaking saved
+  outfits.
+
+- VI CBBE Naked Guard Fix:
+  Restoring original character or applying saved outfits from VITrainer now
+  cleanly clears the wardrobe Naked lock so clothes can be equipped normally
+  again.
+
+
+--------------------------------------------------------------------------------
+GENERAL BUG FIXES & PERFORMANCE
+--------------------------------------------------------------------------------
+
+- No More Unwanted Menu Kick-Backs:
+  Selecting items across menus (Character Swap, filters, customization, etc.)
+  keeps you on your current menu instead of kicking you back a level.
+
+- Closed-Menu Microstutter Fix:
+  Eliminated background polling overhead when the menu is closed.
+
+- Stance Camber Sliders Fixed:
+  Corrected inverted Front and Rear Camber values/sliders so Left is negative
+  camber and Right is positive camber.
+
+- Installer Auto-Detection & Showroom Assets:
+    * Install-VITrainer.cmd now auto-detects translation layer builds across
+      G:\ (including G:\Games\Grand Theft Auto VI\Translation Layers) and
+      automatically locates data.rpf for showroom previews without requiring
+      manual VITRAINER_GAME_ROOT setup.
+    * Updated installer to seed Body Studio presets cleanly and automatically
+      retire superseded legacy scripts during upgrades.

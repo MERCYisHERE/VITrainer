@@ -1,0 +1,11 @@
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.md text eol=lf
+*.png binary
+*.bin binary
+*.gfx binary
+*.swf binary
+*.rgba binary
+*.wav binary
+*.panim binary

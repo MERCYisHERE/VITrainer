@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/letilav0/VISE/raw/main/profiles/schema.json",
+  "title": "VISE build profile",
+  "description": "Identifies a GTA VI executable build and records which host adapter, if any, has been verified against it. Signature and native tables belong in later optional fields; this schema starts with identity only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "build",
+    "executable",
+    "sha256",
+    "pe_image_size",
+    "coff_timestamp",
+    "validation",
+    "host",
+    "capabilities"
+  ],
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "vise.profile.v1"
+    },
+    "build": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-facing build id, e.g. 1.0.2.1."
+    },
+    "executable": {
+      "type": "string",
+      "minLength": 1,
+      "description": "File name of the game image this profile describes."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "Lowercase SHA-256 of the executable file."
+    },
+    "pe_image_size": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "PE SizeOfImage, in bytes."
+    },
+    "coff_timestamp": {
+      "type": "string",
+      "pattern": "^0x[0-9A-Fa-f]+$",
+      "description": "PE TimeDateStamp as a hex string, e.g. 0x6AF783D4."
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identity", "integration"],
+      "properties": {
+        "identity": {
+          "type": "string",
+          "enum": ["local_file_verified", "unverified"],
+          "description": "Whether the hash and PE metadata were checked against a local copy of the executable."
+        },
+        "integration": {
+          "type": "string",
+          "enum": ["verified", "not_verified"],
+          "description": "Whether a host adapter has actually been tested against a runner loading this build."
+        }
+      }
+    },
+    "host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["adapter", "approved_runner_builds"],
+      "properties": {
+        "adapter": {
+          "type": ["string", "null"],
+          "description": "Adapter id under adapters/, or null if none is approved yet."
+        },
+        "approved_runner_builds": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Runner build identifiers that have been tested with this profile."
+        }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "uniqueItems": true,
+      "description": "Named features this profile can offer (script_tick, overlay, natives, …). Empty until integration work lands."
+    },
+    "notes": {
+      "type": "string"
+    }
+  }
+}

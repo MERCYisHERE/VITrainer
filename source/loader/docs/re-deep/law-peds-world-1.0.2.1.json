@@ -1,0 +1,1111 @@
+{
+  "schema": "vise.re-deep.law-peds-world.v1",
+  "build": "1.0.2.1",
+  "binary": {
+    "filename": "game_scarlett_master.exe",
+    "image_base": "0x140000000",
+    "size_of_image": "0x0B06D000",
+    "timestamp": "0x6AF783D4",
+    "verification_standard": "Direct static x64 Capstone disassembly and .rdata/.data/.pdata inspection (read-only)"
+  },
+  "wanted_and_law_system": {
+    "max_wanted_level_proof": {
+      "max_stars": 6,
+      "star_range": [0, 6],
+      "clamp_function_rva": "0x03E960C0",
+      "clamp_instructions": "0x03E960C0: cmp ecx, 6; 0x03E960C3: mov eax, 6; 0x03E960C8: cmovge ecx, eax; 0x03E960CB: jmp 0x0582F070",
+      "score_to_level_rva": "0x009B1490",
+      "score_to_level_proof": "Explicitly evaluates thresholds 6, 5, 4, 3, 2, 1 in descending order via GetWantedLevelThreshold (0x009B1520)",
+      "set_wanted_core_rva": "0x02367480",
+      "set_wanted_level_guard": "0x02367673: cmp r12d, 5; jg 0x023676B5 (skips score delta when already at 6 stars)",
+      "auto_raises_max_wanted_level": "0x023674FC: cmp eax, edi; jl 0x023675B2 -> calls 0x0582F070(wantedLevel) if target > g_MaxWantedLevel",
+      "parenum_rva": "0x06D30FA8",
+      "parenum_values_rva": "0x061BFFB0",
+      "parenum_name": "eWantedLevel",
+      "parenum_count": 7
+    },
+    "engine_globals": {
+      "g_MaxWantedScore": "0x0A0206C8",
+      "g_MaxWantedLevel": "0x0A0206CC",
+      "g_DefaultMaxWantedScore": "0x09E44CBC",
+      "g_WantedLevelTuningTable_Count": "0x0A020540",
+      "g_WantedLevelTuningTable_Buckets": "0x0A020548",
+      "g_IncidentPool": "0x0A02CEB8",
+      "g_LawGlobalFlags": "0x0A1E8940",
+      "g_WantedResponseMode": "0x08EFE7D8",
+      "g_LawDispatchMgr": "0x0A9515F0",
+      "g_PlayerStoryMgr": "0x0A94B7A8",
+      "g_GameTimeMs": "0x0ABBEF40"
+    },
+    "engine_functions": {
+      "SetWantedLevel_Core": "0x02367480",
+      "SetWantedLevel_ZeroBranch": "0x02367780",
+      "SetMaxWantedLevel_Core": "0x0582F080",
+      "GetMaxWantedLevel_Core": "0x00E6B1B0",
+      "SetMaxWantedScore_Core": "0x0599C200",
+      "WantedScoreToLevel": "0x009B1490",
+      "GetWantedLevelThreshold": "0x009B1520",
+      "GetWantedLevelTuning": "0x00F4BCE0",
+      "CPedECS_C4A_Get_A": "0x00D01E10",
+      "CPedECS_C4A_Get_B": "0x04F68B80",
+      "CPedECS_C4A_TryGetPoolIndex": "0x007E0720",
+      "CPedECS_C4A_HasComponent": "0x04FD55E0",
+      "PedToC4A_A": "0x0053C150",
+      "PedToC4A_B": "0x020A0320",
+      "FindIncidentById": "0x01397390",
+      "ResolveIncidentHandle": "0x052FB8A0",
+      "GetActiveIncidentForPed": "0x00E4F330",
+      "ClearWanted_Core": "0x05828B60",
+      "FindPlayerStoryRecord": "0x051CCAF0",
+      "SetPlayerStoryIgnoreFlag": "0x01A33B30",
+      "ClearPlayerStoryIgnoreFlag": "0x01171240"
+    },
+    "cped_ecs_c4a_layout": {
+      "component_tag": "CPedECS_C4A",
+      "domain_tag": "0x60000",
+      "local_component_id": "0x4A",
+      "getters": ["0x00D01E10", "0x04F68B80"],
+      "pool_index_getter": "0x007E0720",
+      "presence_check": "0x04FD55E0",
+      "fields": [
+        {"offset": "+0x0008", "type": "uint64_t", "name": "taggedOwnerPedPtr", "proof": "0x05828C9E (and rcx, ~0xF)"},
+        {"offset": "+0x0010", "type": "uint32_t", "name": "m_lawFlags", "proof": "12 verified bitflags (bits 4,5,6,11,18,20,22,23,24,25,26,27)"},
+        {"offset": "+0x0014", "type": "uint32_t", "name": "m_lawStateFlags", "proof": "0x000EA544 (bit 5 / 0x20 disables wanted level)"},
+        {"offset": "+0x0F70", "type": "struct", "name": "m_crimeSuppressionTracker", "proof": "0x03E94F6A (SUPPRESS_CRIME_THIS_FRAME), 0x03E9A4F1 (NUM_CRIMES_SUPPRESSED)"},
+        {"offset": "+0x1760", "type": "struct", "name": "m_lawResponseController", "proof": "0x03EB9731 (_END_LAW_RESPONSE_FOR_PED invokes vtable+0x08)"},
+        {"offset": "+0x56E0", "type": "uint32_t", "name": "m_wantedDifficultyResetTime", "proof": "0x03E9720C (written from g_GameTimeMs 0x0ABBEF40)"},
+        {"offset": "+0x56E4", "type": "float", "name": "m_wantedDifficulty", "proof": "0x03E95310 ([0.0, 1.0] clamped by _SET_WANTED_LEVEL_DIFFICULTY_FOR_PED; reset to -1.0f at 0x03E97212)"},
+        {"offset": "+0x56F0", "type": "uint32_t[3] (stride 0x1E0)", "name": "m_activeIncidentHandles", "proof": "0x00E4F349 (+0x56F0, +0x58D0, +0x5AB0 resolved via g_IncidentPool 0x0A02CEB8)"},
+        {"offset": "+0x5DD9", "type": "uint8_t", "name": "m_numLawPursuers", "proof": "0x03EB0CBE (LAW::_GET_NUM_LAW_PURSUERS)"},
+        {"offset": "+0x5DE0", "type": "uint8_t", "name": "m_bForceLawIgnorePed", "proof": "0x03E96521 (LAW::_SET_FORCE_LAW_IGNORE_PED)"},
+        {"offset": "+0x5F28", "type": "int32_t", "name": "m_wantedScore", "proof": "0x03EAF35E (LAW::GET_WANTED_SCORE), 0x02367566 (SetWantedLevel_Core)"},
+        {"offset": "+0x5F2C", "type": "int32_t", "name": "m_wantedLevel", "proof": "0x0053C127 (GET_PLAYER_WANTED_LEVEL), 0x020A09F7 (IS_PLAYER_WANTED_LEVEL_GREATER)"},
+        {"offset": "+0x5F38", "type": "uint32_t", "name": "m_wantedSuppressCountA", "proof": "0x000EA54A (WantedDisabledCheck)"},
+        {"offset": "+0x5F40", "type": "uint32_t", "name": "m_wantedSuppressCountB", "proof": "0x000EA552 (WantedDisabledCheck)"},
+        {"offset": "+0xCC00", "type": "uint32_t", "name": "m_currentJurisdictionOrFaction", "proof": "0x05828B6E, 0x03EB6735, 0x00081A58"},
+        {"offset": "+0xCC64", "type": "uint8_t", "name": "m_wantedMiscFlags", "proof": "bit 1 (0x02) set by REPORT_CRIME 0x03E99CA2; bit 2 (0x04) checked by _IS_WANTED_LEVEL_DISABLED 0x020A0A40"},
+        {"offset": "+0xCC80", "type": "int32_t", "name": "m_threatState", "proof": "0x00BAA07B (LAW::_GET_THREAT_STATE_OF_PED)"}
+      ],
+      "law_flags_at_0x10": [
+        {"bit": 4,  "mask": "0x00000010", "name": "AmbientLawIgnorePed", "setter_native": "LAW::_SET_AMBIENT_LAW_IGNORE_PED", "proof_rva": "0x03E96E15"},
+        {"bit": 5,  "mask": "0x00000020", "name": "CannotBeArrestedByLaw (inverted)", "setter_native": "LAW::_SET_CAN_LAW_ARREST_PED", "proof_rva": "0x03E968F4"},
+        {"bit": 6,  "mask": "0x00000040", "name": "EveryoneIgnorePed (NPC fallback)", "setter_native": "PLAYER::SET_EVERYONE_IGNORE_PLAYER", "proof_rva": "0x03E9669A"},
+        {"bit": 11, "mask": "0x00000800", "name": "PoliceIgnorePed (NPC fallback)", "setter_native": "PLAYER::SET_POLICE_IGNORE_PLAYER", "proof_rva": "0x03E95CFF"},
+        {"bit": 18, "mask": "0x00040000", "name": "AllLawIgnorePed", "setter_native": "LAW::_SET_ALL_LAW_IGNORE_PED", "proof_rva": "0x03E96F4C"},
+        {"bit": 20, "mask": "0x00100000", "name": "AllPoliceIgnorePed", "setter_native": "LAW::_SET_ALL_POLICE_IGNORE_PED", "proof_rva": "0x03E96EBC"},
+        {"bit": 22, "mask": "0x00400000", "name": "SuppressLawReactions", "setter_native": "LAW::_SUPPRESS_LAW_REACTIONS_TO_PED", "proof_rva": "0x03E94EC3"},
+        {"bit": 23, "mask": "0x00800000", "name": "SuppressLawDetection", "setter_native": "LAW::_SUPPRESS_LAW_DETECTION_FOR_PED", "proof_rva": "0x03E94F23"},
+        {"bit": 24, "mask": "0x01000000", "name": "SuppressWitnessReports", "setter_native": "LAW::_SUPPRESS_WITNESS_REPORTS_FOR_PED", "proof_rva": "0x03E94E63"},
+        {"bit": 25, "mask": "0x02000000", "name": "SuppressWitnesses", "setter_native": "LAW::_SUPPRESS_WITNESSES_FOR_PED", "proof_rva": "0x03E94E03"},
+        {"bit": 26, "mask": "0x04000000", "name": "LawIgnorePed", "setter_native": "LAW::_SET_LAW_IGNORE_PED", "proof_rva": "0x03E960FC"},
+        {"bit": 27, "mask": "0x08000000", "name": "AllPedsIgnorePedCrimes", "setter_native": "LAW::_SET_ALL_PEDS_IGNORE_PED_CRIMES", "proof_rva": "0x03E96EFC"}
+      ]
+    },
+    "cincident_layout": {
+      "pool_global_rva": "0x0A02CEB8",
+      "lookup_by_id_rva": "0x01397390",
+      "lookup_by_handle_rva": "0x052FB8A0",
+      "fields": [
+        {"offset": "+0x2A78", "type": "uint32_t", "name": "m_suspectPedHandle", "proof": "0x02367518, 0x05828CFA"},
+        {"offset": "+0x2AA0", "type": "void*", "name": "m_dispatchSubObject", "proof": "0x02F52345 (+0x4017 = bDispatchCops)"},
+        {"offset": "+0x2B58", "type": "int32_t", "name": "m_incidentType", "proof": "0x03E966E1, 0x03E953D1 (== 1 for wanted/law incident)"},
+        {"offset": "+0x2C20", "type": "uint8_t", "name": "m_dispatchFlags", "proof": "0x03E962D1 (bit 1 / 0x02 inverted by _SET_INCIDENT_DISPATCH_ENABLED)"},
+        {"offset": "+0x2C24", "type": "uint8_t", "name": "m_bChaseEnabled", "proof": "0x03E954F1 (_SET_WANTED_CHASE_ENABLED)"},
+        {"offset": "+0x2C2C", "type": "int32_t", "name": "m_incidentId", "proof": "0x013973CB (FindIncidentById), 0x020A172D (_GET_WANTED_INCIDENT_FOR_PED)"},
+        {"offset": "+0xAC24", "type": "uint32_t", "name": "m_lastSawLawPedHandle", "proof": "0x03EB0D73 (_GET_LAW_PED_THAT_LAST_SAW_PED)"},
+        {"offset": "+0xACA0", "type": "uint32_t", "name": "m_dispatchSearchHandle", "proof": "0x02F52357 (resolved via 0x02F51AC0; +0x1AC4 written with 0x01010101*toggle)"},
+        {"offset": "+0xACC0", "type": "float", "name": "m_timeSinceLastSeenByLaw", "proof": "0x05DC394E (_GET_TIME_SINCE_LAST_SEEN_BY_LAW)"},
+        {"offset": "+0xB1F0", "type": "int32_t", "name": "m_incidentWantedScore", "proof": "0x0236757C, 0x02367688"},
+        {"offset": "+0xB224", "type": "int32_t", "name": "m_incidentWantedLevel", "proof": "0x023674EB"},
+        {"offset": "+0xB22C", "type": "int32_t", "name": "m_evasionState", "proof": "0x0135A82E (_GET_EVASION_STATE_FOR_PED)"},
+        {"offset": "+0xB240", "type": "uint64_t", "name": "m_wantedIncidentFlags", "proof": "bit 43 = bMissionDispatchEnabled (0x03E9601E); byte+0xB244 bit 1 = inactive (0x052FB904); byte+0xB245 bit 5 = bForceMaxResponse (0x03E95358)"},
+        {"offset": "+0xB271", "type": "uint8_t", "name": "m_dispatchCopFlags", "proof": "0x02F52325 (bit 7 / 0x80 toggled by SET_DISPATCH_COPS_FOR_PLAYER)"}
+      ]
+    },
+    "par_enum_data": {
+      "struct_size": "0x20",
+      "value_entry_size": "0x0C",
+      "hash_algorithm": "atLiteralHashValue (case-sensitive JOAAT32)",
+      "note": "Master build strips string name tables (names == NULL); all 3,669 parEnumData tables in .data retain literal hash + signed value arrays in .rdata.",
+      "enums": [
+        {
+          "name": "eWantedLevel",
+          "name_hash": "0xA39BE1FE",
+          "data_rva": "0x06D30FA8",
+          "values_rdata_rva": "0x061BFFB0",
+          "count": 7,
+          "flags": "0x0009",
+          "values": [
+            {"value": 0, "hash": "0xF9A85C87", "name": "WANTED_CLEAN"},
+            {"value": 1, "hash": "0xFDD3F37C", "name": "WANTED_LEVEL1"},
+            {"value": 2, "hash": "0x8E8194D9", "name": "WANTED_LEVEL2"},
+            {"value": 3, "hash": "0xA0CAB96B", "name": "WANTED_LEVEL3"},
+            {"value": 4, "hash": "0xB30C5DEE", "name": "WANTED_LEVEL4"},
+            {"value": 5, "hash": "0x9CCF3178", "name": "WANTED_LEVEL5"},
+            {"value": 6, "hash": "0xAE91D4FD", "name": "WANTED_LEVEL6"}
+          ]
+        },
+        {
+          "name": "DispatchType",
+          "name_hash": "0xC1FB74DB",
+          "data_rva": "0x06BA7710",
+          "values_rdata_rva": "0x06397D10",
+          "count": 14,
+          "flags": "0x0009",
+          "values": [
+            {"value": 0,  "hash": "0x01FB4DED", "name": "DT_Invalid"},
+            {"value": 1,  "hash": "0x93DB01C6", "name": "DT_PoliceAutomobile"},
+            {"value": 2,  "hash": "0x65501A0A", "name": "DT_PoliceHelicopter"},
+            {"value": 3,  "hash": "0x62E5CC7D", "name": "DT_FireDepartment"},
+            {"value": 4,  "hash": "0x69356A01", "name": "DT_SwatAutomobile"},
+            {"value": 5,  "hash": "0x5A4E7016", "name": "DT_AmbulanceDepartment"},
+            {"value": 6,  "hash": "0xDCE96974", "name": "DT_PoliceRiders"},
+            {"value": 7,  "hash": "0x2A767B8B", "name": "DT_PoliceRoadBlock"},
+            {"value": 8,  "hash": "0x95F3252A", "name": "DT_SwatHelicopter"},
+            {"value": 9,  "hash": "0x3A1591F6", "name": "DT_PoliceBoat"},
+            {"value": 10, "hash": "0x2D5733F9", "name": "DT_OnFoot"},
+            {"value": 11, "hash": "0x771B7149", "name": "DT_PoliceDogs"},
+            {"value": 12, "hash": "0x9B56F32E", "name": null},
+            {"value": 13, "hash": "0xB479043D", "name": "DT_PolicePlane"}
+          ]
+        },
+        {
+          "name": "eEvasionState",
+          "name_hash": "0x0B54BFFD",
+          "data_rva": "0x0686E138",
+          "values_rdata_rva": "0x061C0010",
+          "count": 7,
+          "flags": "0x0009",
+          "values": [
+            {"value": 0, "hash": "0xAB5F8D86", "name": null},
+            {"value": 1, "hash": "0xA83EB6CE", "name": null},
+            {"value": 2, "hash": "0x04A1BA29", "name": null},
+            {"value": 3, "hash": "0x4536CAD1", "name": null},
+            {"value": 4, "hash": "0x3395FF15", "name": null},
+            {"value": 5, "hash": "0x93A91410", "name": null},
+            {"value": 6, "hash": "0xBF1C2BE4", "name": null}
+          ]
+        },
+        {
+          "name": null,
+          "role": "Wanted / Incident Lifecycle State",
+          "name_hash": "0x6C452BD1",
+          "data_rva": "0x06849D48",
+          "values_rdata_rva": "0x06195C70",
+          "count": 7,
+          "flags": "0x0009",
+          "values": [
+            {"value": 0, "hash": "0x181AE0C8", "name": "INACTIVE"},
+            {"value": 1, "hash": "0xA7336F9A", "name": "ACTIVE"},
+            {"value": 2, "hash": "0x04F06EB3", "name": "REPORTED"},
+            {"value": 3, "hash": "0x67FE2B02", "name": "WANTED"},
+            {"value": 4, "hash": "0xA65DE537", "name": "ESCAPING"},
+            {"value": 5, "hash": "0x8C10F99F", "name": "ESCAPED"},
+            {"value": 6, "hash": "0xB61A9737", "name": null}
+          ]
+        }
+      ]
+    },
+    "player_wanted_natives": [
+      {
+        "name": "PLAYER::SET_PLAYER_WANTED_LEVEL",
+        "hash": "0x88C97E5E37D82C5F",
+        "stub_rva": "0x03E91DB0",
+        "impl_rva": "0x03E952C0 -> 0x02367480",
+        "status": "CHANGED_FROM_GTAV_TAKES_PED_GUID_IMMEDIATE",
+        "return_type": "void",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "int32_t", "name": "wantedLevel (0..6)"}
+        ],
+        "notes": "Replaces both GTA V SET_PLAYER_WANTED_LEVEL and SET_PLAYER_WANTED_LEVEL_NOW (absent in 1.0.2.1). Calls 0x02367480 with immediate flags (1,1,1); auto-raises g_MaxWantedLevel if target > current max; level==0 clears wanted via 0x02367780."
+      },
+      {
+        "name": "PLAYER::GET_PLAYER_WANTED_LEVEL",
+        "hash": "0xF6740262543ACD06",
+        "stub_rva": "0x03E885A0",
+        "impl_rva": "0x0053C100",
+        "status": "CHANGED_FROM_GTAV_TAKES_PED_GUID",
+        "return_type": "int32_t (0..6)",
+        "total_cells": 2,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"}
+        ],
+        "notes": "Reads CPedECS_C4A + 0x5F2C (returns 0 if primary incident vtable+0x88 reports suppressed/inactive)."
+      },
+      {
+        "name": "PLAYER::CLEAR_PLAYER_WANTED_LEVEL",
+        "hash": "0x6D738559B1B46693",
+        "stub_rva": "0x03E83400",
+        "impl_rva": "0x03EB8530 -> 0x05828B60",
+        "status": "CHANGED_FROM_GTAV_TAKES_PED_GUID",
+        "return_type": "void",
+        "total_cells": 2,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"}
+        ],
+        "notes": "Clears all 3 incident slots (+0x56F0, +0x58D0, +0x5AB0) and resets CPedECS_C4A wanted score/records."
+      },
+      {
+        "name": "PLAYER::SET_MAX_WANTED_LEVEL",
+        "hash": "0x11DC91E6D75B42D3",
+        "stub_rva": "0x03E90B70",
+        "impl_rva": "0x03E960C0 -> 0x0582F080",
+        "status": "WORKING_CLAMPED_AT_6",
+        "return_type": "void",
+        "total_cells": 1,
+        "args": [
+          {"offset": "+0x00", "size": 8, "type": "int32_t", "name": "maxWantedLevel (0..6)"}
+        ],
+        "notes": "Upper-clamped to 6 via cmp ecx, 6; cmovge ecx, 6 @ 0x03E960C0. Updates g_MaxWantedLevel (0x0A0206CC) and g_MaxWantedScore (0x0A0206C8)."
+      },
+      {
+        "name": "PLAYER::GET_MAX_WANTED_LEVEL",
+        "hash": "0x1D4867B52FB3052E",
+        "stub_rva": "0x03E86760",
+        "impl_rva": "0x03EB0D10 -> 0x00E6B1B0",
+        "status": "WORKING",
+        "return_type": "int32_t (0..6)",
+        "total_cells": 0,
+        "args": [],
+        "notes": "Returns *(int32_t*)(base + 0x0A0206CC)."
+      },
+      {
+        "name": "PLAYER::_SET_MAX_WANTED_SCORE",
+        "hash": "0xEA51341D15921F32",
+        "stub_rva": "0x03E90BC0",
+        "impl_rva": "0x03E960B0 -> 0x0599C200",
+        "status": "WORKING",
+        "return_type": "void",
+        "total_cells": 1,
+        "args": [
+          {"offset": "+0x00", "size": 8, "type": "int32_t", "name": "maxScore (<0 resets to g_DefaultMaxWantedScore)"}
+        ],
+        "notes": "Stores score in 0x0A0206C8 and recomputes g_MaxWantedLevel (0x0A0206CC) via WantedScoreToLevel (0x009B1490)."
+      },
+      {
+        "name": "PLAYER::GET_WANTED_LEVEL_THRESHOLD",
+        "hash": "0x708270F8E4E5C4CA",
+        "stub_rva": "0x03E88540",
+        "impl_rva": "0x05DC3920 -> 0x009B1520",
+        "status": "WORKING",
+        "return_type": "int32_t",
+        "total_cells": 1,
+        "args": [
+          {"offset": "+0x00", "size": 8, "type": "int32_t", "name": "wantedLevel (1..6)"}
+        ],
+        "notes": "Queries Swiss-table 0x0A020540/0x0A020548 (entry stride 0x2D8) via 0x00F4BCE0 and returns *(int32_t*)(entry + 0x2B0)."
+      },
+      {
+        "name": "PLAYER::IS_PLAYER_WANTED_LEVEL_GREATER",
+        "hash": "0xDBCDB3C91E3F52B3",
+        "stub_rva": "0x03E8C860",
+        "impl_rva": "0x020A09D0",
+        "status": "CHANGED_FROM_GTAV_TAKES_PED_GUID",
+        "return_type": "BOOL",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "int32_t", "name": "wantedLevel"}
+        ]
+      },
+      {
+        "name": "PLAYER::_IS_WANTED_LEVEL_DISABLED",
+        "hash": "0x607BEC74A4846816",
+        "stub_rva": "0x03E8C7E0",
+        "impl_rva": "0x020A0A20",
+        "status": "WORKING",
+        "return_type": "BOOL",
+        "total_cells": 2,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"}
+        ],
+        "notes": "True if C4A+0x14 bit 5 (0x20), C4A+0x5F38!=0, C4A+0x5F40!=0, or C4A+0xCC64 bit 2 (0x04)."
+      },
+      {
+        "name": "PLAYER::SET_POLICE_IGNORE_PLAYER",
+        "hash": "0x3CDC5451252F7504",
+        "stub_rva": "0x03E90FF0",
+        "impl_rva": "0x03E95C70",
+        "status": "CHANGED_FROM_GTAV_TAKES_PED_GUID",
+        "return_type": "void",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "BOOL", "name": "toggle"}
+        ],
+        "notes": "For player records in g_PlayerStoryMgr (0x0A94B7A8), toggles flag index 6 (source hash 0x48391B87) via 0x01A33B30/0x01171240; for non-player peds, toggles CPedECS_C4A+0x10 bit 11 (0x800)."
+      },
+      {
+        "name": "PLAYER::SET_EVERYONE_IGNORE_PLAYER",
+        "hash": "0x76DA47ADCB9CF589",
+        "stub_rva": "0x03E90490",
+        "impl_rva": "0x03E96610",
+        "status": "CHANGED_FROM_GTAV_TAKES_PED_GUID",
+        "return_type": "void",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "BOOL", "name": "toggle"}
+        ],
+        "notes": "For player records in g_PlayerStoryMgr (0x0A94B7A8), toggles flag index 7 (source hash 0x48391B87) via 0x01A33B30/0x01171240; for non-player peds, toggles CPedECS_C4A+0x10 bit 6 (0x40)."
+      },
+      {
+        "name": "PLAYER::SET_DISPATCH_COPS_FOR_PLAYER",
+        "hash": "0x7042B9CCAD69C9EC",
+        "stub_rva": "0x03E90440",
+        "impl_rva": "0x03E966D0 -> 0x02F52320",
+        "status": "CHANGED_FROM_GTAV_TAKES_INCIDENT_ID",
+        "return_type": "void",
+        "total_cells": 2,
+        "args": [
+          {"offset": "+0x00", "size": 8, "type": "int32_t", "name": "incidentId (NOT playerIndex!)"},
+          {"offset": "+0x08", "size": 8, "type": "BOOL", "name": "toggle"}
+        ],
+        "notes": "CRITICAL: Arg0 is looked up in g_IncidentPool (0x0A02CEB8) via FindIncidentById (0x01397390 matching incident+0x2C2C). Obtain incidentId from LAW::_GET_WANTED_INCIDENT_FOR_PED."
+      },
+      {
+        "name": "PLAYER::GET_WANTED_LEVEL_RADIUS",
+        "hash": "0x3D2CC1941DB023F0",
+        "stub_rva": "0x04502430",
+        "impl_rva": "0x04515F80",
+        "status": "WORKING_USES_PLAYER_INDEX",
+        "return_type": "float",
+        "total_cells": 1,
+        "args": [
+          {"offset": "+0x00", "size": 8, "type": "uint8_t", "name": "playerIndex (0)"}
+        ],
+        "notes": "Reads *(float*)(*(void**)(CPedECS_C33 + 0x10A8) + 0xCA4) — same field written by PLAYER::SET_WANTED_LEVEL_DIFFICULTY (0x0450F890); returns -1.0f if invalid."
+      },
+      {
+        "name": "PLAYER::SET_WANTED_LEVEL_DIFFICULTY",
+        "hash": "0xB916583434FD0762",
+        "stub_rva": "0x04509060",
+        "impl_rva": "0x0450F890",
+        "status": "WORKING_USES_PLAYER_INDEX",
+        "return_type": "void",
+        "total_cells": 2,
+        "args": [
+          {"offset": "+0x00", "size": 8, "type": "uint8_t", "name": "playerIndex (0)"},
+          {"offset": "+0x08", "size": 8, "type": "float", "name": "value"}
+        ],
+        "notes": "Writes *(float*)(*(void**)(CPedECS_C33 + 0x10A8) + 0xCA4) with no clamp. For per-ped [0.0, 1.0] law difficulty on CPedECS_C4A+0x56E4, use LAW::_SET_WANTED_LEVEL_DIFFICULTY_FOR_PED."
+      },
+      {
+        "name": "PLAYER::RESET_WANTED_LEVEL_DIFFICULTY",
+        "hash": "0x7174F351F9D2EB0E",
+        "stub_rva": "0x03E8FBD0",
+        "impl_rva": "0x03E971F0",
+        "status": "CHANGED_FROM_GTAV_TAKES_PED_GUID",
+        "return_type": "void",
+        "total_cells": 2,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"}
+        ],
+        "notes": "Resets CPedECS_C4A+0x56E0 = g_GameTimeMs and C4A+0x56E4 = -1.0f."
+      },
+      {
+        "name": "PLAYER::REPORT_POLICE_SPOTTED_PLAYER",
+        "hash": "0x05963394343308C0",
+        "stub_rva": "0x03E8F3C0",
+        "impl_rva": "0x03E99A80",
+        "status": "CHANGED_FROM_GTAV_TAKES_PED_GUID",
+        "return_type": "void",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "int32_t", "name": "incidentSlotOrType"}
+        ]
+      },
+      {
+        "name": "PLAYER::IS_PLAYER_BEING_ARRESTED",
+        "hash": "0x9C3A7C8B37E7C516",
+        "stub_rva": "0x03E8BB00",
+        "impl_rva": "0x020A0A80",
+        "status": "CHANGED_FROM_GTAV_TAKES_PED_GUID",
+        "return_type": "BOOL",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "BOOL", "name": "bAtArresting (checks task 0x53 on CPedECS_C46+0x650)"}
+        ]
+      },
+      {
+        "name": "PLAYER::RESET_PLAYER_ARREST_STATE",
+        "hash": "0x3CE0E8AFED6E86CE",
+        "stub_rva": "0x03E8F900",
+        "impl_rva": "0x03E97460 -> 0x02DC3B00",
+        "status": "CHANGED_FROM_GTAV_TAKES_PED_GUID",
+        "return_type": "void",
+        "total_cells": 2,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"}
+        ]
+      }
+    ],
+    "law_namespace_summary": {
+      "total_natives": 158,
+      "stubbed_natives": [
+        {
+          "name": "LAW::_BLOCK_LAW_RESPONSE_FOR_ENTITY",
+          "hash": "0x21066F23131802B8",
+          "stub_rva": "0x03E82CB0",
+          "behavior": "Inline no-op stub: writes 0 to ctx->result and releases script lock without reading any arguments."
+        }
+      ],
+      "key_natives": [
+        {
+          "name": "LAW::GET_WANTED_SCORE",
+          "hash": "0xB7E09B7422A029FE",
+          "stub_rva": "0x03E88620",
+          "impl_rva": "0x03EAF350",
+          "return_type": "int32_t (-1 if invalid)",
+          "args": [{"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"}],
+          "notes": "Reads CPedECS_C4A + 0x5F28."
+        },
+        {
+          "name": "LAW::REPORT_CRIME",
+          "hash": "0xF787567009FC7988",
+          "stub_rva": "0x03E8F370",
+          "impl_rva": "0x03E99BC0",
+          "return_type": "void",
+          "args": [{"offset": "+0x00", "size": 8, "type": "const void* crimeStruct", "name": "crimeReportStruct"}],
+          "notes": "Takes a pointer to a crime report struct (deserialized from ptr+0x08 via 0x05BB2D70), unlike GTA V's flat (Player, crimeType, wantedValue) signature."
+        },
+        {
+          "name": "LAW::SUPPRESS_CRIME_THIS_FRAME",
+          "hash": "0x2A828C7687AE881B",
+          "stub_rva": "0x03E926E0",
+          "impl_rva": "0x03E94F40",
+          "return_type": "void",
+          "args": [
+            {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+            {"offset": "+0x10", "size": 8, "type": "uint32_t", "name": "crimeHash"},
+            {"offset": "+0x18", "size": 8, "type": "int32_t", "name": "maxSeverity (< 9)"},
+            {"offset": "+0x20", "size": 8, "type": "int32_t", "name": "minSeverity (<= maxSeverity)"},
+            {"offset": "+0x28", "size": 8, "type": "int32_t", "name": "flags"}
+          ],
+          "notes": "Rejects if arg2 >= 9 or arg3 > arg2; writes to CPedECS_C4A + 0xF70 via 0x03020200."
+        },
+        {
+          "name": "LAW::NUM_CRIMES_SUPPRESSED",
+          "hash": "0x6E0B837F3F717FB3",
+          "stub_rva": "0x03E8E710",
+          "impl_rva": "0x03E9A4E0",
+          "return_type": "int32_t",
+          "args": [
+            {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+            {"offset": "+0x10", "size": 8, "type": "uint32_t", "name": "crimeHash (0 for all)"}
+          ]
+        },
+        {
+          "name": "LAW::ARE_WITNESSES_ACTIVE",
+          "hash": "0xD7790B74961E7E88",
+          "stub_rva": "0x03E82BD0",
+          "impl_rva": "0x00FC5FB0",
+          "return_type": "BOOL",
+          "args": [{"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"}]
+        },
+        {
+          "name": "LAW::IS_LAW_INCIDENT_ACTIVE",
+          "hash": "0xEA75345552BFE39C",
+          "stub_rva": "0x03E8BD00",
+          "impl_rva": "0x009DDEE0",
+          "return_type": "BOOL",
+          "args": [
+            {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+            {"offset": "+0x10", "size": 8, "type": "int32_t", "name": "incidentSlotOrJurisdiction"},
+            {"offset": "+0x18", "size": 8, "type": "BOOL", "name": "includeInactive"}
+          ]
+        },
+        {
+          "name": "LAW::_GET_WANTED_INCIDENT_FOR_PED",
+          "hash": "0xC6083B9EAAA46238",
+          "stub_rva": "0x03E88160",
+          "impl_rva": "0x020A16F0",
+          "return_type": "int32_t (-1 if none)",
+          "args": [
+            {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+            {"offset": "+0x10", "size": 8, "type": "int32_t", "name": "slotOrJurisdiction"},
+            {"offset": "+0x18", "size": 8, "type": "BOOL", "name": "includeInactive"}
+          ],
+          "notes": "Returns CIncident::m_incidentId (+0x2C2C), which is the exact ID accepted by SET_DISPATCH_COPS_FOR_PLAYER and incident-level LAW:: natives."
+        },
+        {
+          "name": "LAW::_GET_EVASION_STATE_FOR_PED",
+          "hash": "0x336FF3B161B9577A",
+          "stub_rva": "0x03E85610",
+          "impl_rva": "0x0135A820",
+          "return_type": "int32_t (eEvasionState 0..6)",
+          "args": [
+            {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+            {"offset": "+0x10", "size": 8, "type": "int32_t", "name": "slotOrJurisdiction"},
+            {"offset": "+0x18", "size": 8, "type": "BOOL", "name": "includeInactive"}
+          ],
+          "notes": "Reads CIncident + 0xB22C."
+        },
+        {
+          "name": "LAW::_GET_THREAT_STATE_OF_PED",
+          "hash": "0xD12B57E626BBC4B2",
+          "stub_rva": "0x03E87EA0",
+          "impl_rva": "0x03EAF5C0 -> 0x00BAA060",
+          "return_type": "int32_t",
+          "args": [{"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"}],
+          "notes": "Reads CPedECS_C4A + 0xCC80."
+        },
+        {
+          "name": "LAW::_GET_TIME_SINCE_LAST_SEEN_BY_LAW",
+          "hash": "0xE206F7AA8E825DD7",
+          "stub_rva": "0x03E87F20",
+          "impl_rva": "0x05DC3940",
+          "return_type": "float",
+          "args": [
+            {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+            {"offset": "+0x10", "size": 8, "type": "int32_t", "name": "slotOrJurisdiction"},
+            {"offset": "+0x18", "size": 8, "type": "BOOL", "name": "includeInactive"}
+          ],
+          "notes": "Reads CIncident + 0xACC0."
+        },
+        {
+          "name": "LAW::_GET_NUM_LAW_PURSUERS",
+          "hash": "0x6CD3654A4EA32D06",
+          "stub_rva": "0x03E868C0",
+          "impl_rva": "0x03EB0CB0",
+          "return_type": "uint32_t",
+          "args": [{"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"}],
+          "notes": "Reads *(uint8_t*)(CPedECS_C4A + 0x5DD9)."
+        },
+        {
+          "name": "LAW::_GET_RECOGNITION_STATE_FOR_PED_APPEARANCE",
+          "hash": "0x13862361F7FDA81F",
+          "stub_rva": "0x03E871C0",
+          "impl_rva": "0x03EB0310 -> 0x00081A30",
+          "return_type": "uint32_t (1=unrecognized, 3=recognized >= 0.5f)",
+          "args": [
+            {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+            {"offset": "+0x10", "size": 8, "type": "uint32_t", "name": "jurisdictionHash (0 = ped current)"},
+            {"offset": "+0x18", "size": 8, "type": "BOOL", "name": "flagA"},
+            {"offset": "+0x20", "size": 8, "type": "UNUSED", "name": "skippedCell (not read by stub)"},
+            {"offset": "+0x28", "size": 8, "type": "BOOL", "name": "flagB"},
+            {"offset": "+0x30", "size": 8, "type": "BOOL", "name": "flagC"}
+          ],
+          "notes": "Same 7-cell ABI (with skipped +0x20 cell) applies to _GET_RECOGNITION_STATE_FOR_PED_IDENTITY (0x03E87270) and _GET_RECOGNITION_STATE_FOR_PED_VEHICLE (0x03E87320)."
+        },
+        {
+          "name": "LAW::_SET_WANTED_SUPPRESSED",
+          "hash": "0xBD98CF676638B3A1",
+          "stub_rva": "0x03E91E30",
+          "impl_rva": "0x03E952A0",
+          "return_type": "void",
+          "args": [{"offset": "+0x00", "size": 8, "type": "BOOL", "name": "suppressed"}],
+          "notes": "Sets bit 7 (0x80) of global byte g_LawGlobalFlags @ 0x0A1E8940."
+        },
+        {
+          "name": "LAW::_SET_WANTED_LEVEL_DIFFICULTY_FOR_PED",
+          "hash": "0x6A7ECA88BD1256CE",
+          "stub_rva": "0x03E91D20",
+          "impl_rva": "0x03E952E0",
+          "return_type": "void",
+          "args": [
+            {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+            {"offset": "+0x10", "size": 8, "type": "float", "name": "difficulty ([0.0, 1.0]; out-of-range ignored)"}
+          ],
+          "notes": "Rejects values < 0.0f or > 1.0f (0x05FC6ED8); writes CPedECS_C4A + 0x56E4."
+        },
+        {
+          "name": "LAW::_SET_WANTED_RESPONSE_MODE",
+          "hash": "0x701688175A848643",
+          "stub_rva": "0x03CD8C60",
+          "impl_rva": "0x03CDC730 -> 0x036E3F70",
+          "return_type": "void",
+          "args": [{"offset": "+0x00", "size": 8, "type": "int32_t", "name": "mode"}],
+          "notes": "Writes global g_WantedResponseMode @ 0x08EFE7D8."
+        },
+        {
+          "name": "LAW::_REQUEST_POLICE_SPAWN_AT_COORDS",
+          "hash": "0x40EE23F48CCDCC65",
+          "stub_rva": "0x03E8F7F0",
+          "impl_rva": "0x03E974A0 -> 0x02F38E10",
+          "return_type": "BOOL",
+          "args": [
+            {"offset": "+0x00", "size": 16, "type": "Vector3 (16B packed)", "name": "spawnCoords"},
+            {"offset": "+0x10", "size": 16, "type": "Vector3 (16B packed)", "name": "targetOrDirCoords"},
+            {"offset": "+0x20", "size": 8,  "type": "uint32_t", "name": "dispatchTypeOrHash"},
+            {"offset": "+0x28", "size": 16, "type": "Ped (16B scrGuid)", "name": "targetPed"},
+            {"offset": "+0x38", "size": 8,  "type": "int32_t", "name": "incidentSlot"},
+            {"offset": "+0x40", "size": 8,  "type": "BOOL", "name": "flag"}
+          ],
+          "notes": "Submits dispatch spawn request to g_LawDispatchMgr @ 0x0A9515F0."
+        }
+      ]
+    }
+  },
+  "sandbox_natives_audit": {
+    "removed_from_gtav": [
+      {
+        "gtav_native": "PLAYER::SET_PLAYER_WANTED_LEVEL_NOW",
+        "status": "ABSENT_IN_1.0.2.1",
+        "replacement": "PLAYER::SET_PLAYER_WANTED_LEVEL (0x88C97E5E37D82C5F) now applies immediately (passes r8b=1, r9b=1, [rsp+0x20]=1 to 0x02367480)."
+      },
+      {
+        "gtav_native": "MISC::SET_GRAVITY_LEVEL",
+        "status": "ABSENT_IN_1.0.2.1",
+        "replacement": "Per-entity gravity toggles: ENTITY::SET_ENTITY_HAS_GRAVITY (0x5EF7C058F31248D7), PED::SET_PED_GRAVITY (0x495269F5600BB849), VEHICLE::SET_VEHICLE_GRAVITY (0x588ADBCC60B33179), and PED::CREATE_GRAVITY_WELL (0xCF8DF71A16CBEA4C)."
+      },
+      {
+        "gtav_native": "MISC::GET_GROUND_Z_FOR_3D_COORD",
+        "status": "ABSENT_IN_1.0.2.1",
+        "replacement": "MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD (0x9CE61954D5D63565; pass nullptr or alignas(16) Vector3* for outNormal) or MISC::_GET_GROUND_Z_AND_MATERIAL_FOR_3D_COORD (0x004F7197441A49C1)."
+      },
+      {
+        "gtav_native": "PED::SET_PED_TO_RAGDOLL",
+        "status": "ABSENT_IN_1.0.2.1",
+        "replacement": "PED::_REQUEST_RAGDOLL_FOR_PED (0x54B629567F80CD9A) taking (Ped(16B), const RagdollParams* structPtr) keyed by JOAAT32 request type ('script'=0xE7A8CDF1, 'relax'=0x4349E22B, 'explosion'=0xDD91088F, 0x1D381118, 0xDE96CE13)."
+      },
+      {
+        "gtav_native": "PED::ADD_ARMOUR_TO_PED",
+        "status": "ABSENT_IN_1.0.2.1",
+        "replacement": "6-zone body-part armour API: PED::_FORCE_SET_PED_ARMOUR_ON_BODY_PART (0xD4074D363491668F), PED::_SET_PED_ARMOUR_ZONE_HEALTH (0xC3357AF4A6E5DEC9), PED::_GET_PED_TOTAL_ARMOUR (0x6FC6758E4241EB7C), PED::_GET_PED_ARMOUR_ON_BODY_PART (0x8A0D044446E8FB87)."
+      }
+    ],
+    "critical_abi_traps": [
+      {
+        "native": "PED::SET_PED_ARMOUR",
+        "hash": "0x344739AAF8F29535",
+        "finding": "MISNAMED / REPURPOSED: Does NOT modify body armour (CPedECS_C4B). Operates on CPedECS_C3E (0x024D7FB0): when arg1 > 0 computes g_GameTimeMs (0x0ABBEF40) + arg1 * 1000 and stores max into C3E+0x10; when arg1 <= 0 sets byte C3E+0x14 = 1. Use PED::_FORCE_SET_PED_ARMOUR_ON_BODY_PART or PED::_SET_PED_ARMOUR_ZONE_HEALTH for actual ped armour."
+      },
+      {
+        "native": "ENTITY::SET_ENTITY_HEALTH",
+        "hash": "0x742054EA53D89812",
+        "finding": "7-cell ABI (Entity 16B, i32 health, Entity instigator 16B, BOOL p3, BOOL p4). Silently returns as a NO-OP on Vehicles (entity+0x30 == 2 @ 0x03C2742F). Same vehicle no-op in ENTITY::SET_ENTITY_MAX_HEALTH (0x05DAA88A)."
+      },
+      {
+        "native": "ENTITY::GET_ENTITY_VELOCITY",
+        "hash": "0x27306B56B7FA2D4E",
+        "finding": "Takes a 3rd cell (+0x10 int32_t componentOrBoneIdx). Must pass -1 (0xFFFFFFFF) for root entity velocity (0x00A9D620: cmp edi, -1); passing 0 queries bone/component 0 instead."
+      },
+      {
+        "native": "MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD",
+        "hash": "0x9CE61954D5D63565",
+        "finding": "Lock-free stub (no script lock). Packed 16B Vector3 at +0x00, float* outZ at +0x10, Vector3* outNormal at +0x18. outNormal MUST be alignas(16) or nullptr because 0x00039B18/0x00039B38 emit aligned vmovaps."
+      },
+      {
+        "native": "MISC::SET_TIME_SCALE",
+        "hash": "0xAF7AB7A9697D509F",
+        "finding": "Writes g_ScriptTimeScale (0x06DD88F4) with no explicit lower clamp, then aggregates 7 channels (0x06DD88F0..0x06DD8908, defaults 1.0f) via vminss into g_EffectiveTimeScale (0x06DF5B80) when [0x0AB778B0]==0 -> effectively upper-clamped at 1.0f. Passing 0.0f can trigger g_TimeScaleLocked (0x098F8278=1) via 0x028BB490."
+      },
+      {
+        "native": "ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS",
+        "hash": "0xACCB24C8CE258313",
+        "finding": "9-cell ABI where cell +0x28 is completely skipped/unused between Vector3 force (+0x18..+0x27) and the three trailing BOOLs (+0x30, +0x38, +0x40)."
+      }
+    ],
+    "natives": [
+      {
+        "name": "MISC::SET_TIME_SCALE",
+        "hash": "0xAF7AB7A9697D509F",
+        "stub_rva": "0x03E91720",
+        "impl_rva": "0x03E957B0",
+        "status": "WORKING_UPPER_CAPPED_AT_1_IN_MIN_MODE",
+        "return_type": "void",
+        "total_cells": 1,
+        "args": [
+          {"offset": "+0x00", "size": 8, "type": "float", "name": "timeScale (recommended (0.0, 1.0])"}
+        ],
+        "clamp_range": "No explicit lower clamp in 0x03E957B0; upper-capped at 1.0f by vminss against sibling 1.0f channels (0x06DD88F0..0x06DD8908) when [0x0AB778B0]==0; vmaxss when [0x0AB778B0]!=0; blocked if g_TimeScaleLocked (0x098F8278)!=0."
+      },
+      {
+        "name": "MISC::_GET_SCRIPT_TIME_SCALE",
+        "hash": "0xAC6FA54338A21472",
+        "stub_rva": "0x03E87A10",
+        "impl_rva": "0x03EAF9A0",
+        "status": "WORKING",
+        "return_type": "float",
+        "total_cells": 0,
+        "args": [],
+        "notes": "Returns *(float*)(base + 0x06DD88F4)."
+      },
+      {
+        "name": "MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD",
+        "hash": "0x9CE61954D5D63565",
+        "stub_rva": "0x03E85910",
+        "impl_rva": "0x019AFE80 -> 0x00039840",
+        "status": "WORKING_LOCK_FREE_ALIGN16_OUTNORMAL",
+        "return_type": "BOOL",
+        "total_cells": 4,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Vector3 (16B packed)", "name": "coords"},
+          {"offset": "+0x10", "size": 8,  "type": "float*", "name": "outGroundZ"},
+          {"offset": "+0x18", "size": 8,  "type": "Vector3* (alignas(16) or nullptr)", "name": "outNormal"}
+        ],
+        "notes": "Rejects NaN/Inf coords via vcmplt_oqps (0x019AFEA5). Emits aligned vmovaps to outNormal at 0x00039B18 & 0x00039B38."
+      },
+      {
+        "name": "MISC::_GET_GROUND_Z_AND_MATERIAL_FOR_3D_COORD",
+        "hash": "0x004F7197441A49C1",
+        "stub_rva": "0x03E858B0",
+        "impl_rva": "0x03EB1B70",
+        "status": "WORKING_LOCK_FREE",
+        "return_type": "BOOL",
+        "total_cells": 7,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Vector3 (16B packed)", "name": "coords"},
+          {"offset": "+0x10", "size": 8,  "type": "uint32_t", "name": "includeFlags (bit 7 = check water)"},
+          {"offset": "+0x18", "size": 8,  "type": "uint32_t", "name": "excludeFlags"},
+          {"offset": "+0x20", "size": 8,  "type": "float*", "name": "outGroundZ"},
+          {"offset": "+0x28", "size": 8,  "type": "uint32_t*", "name": "outMaterialHash (JOAAT32)"},
+          {"offset": "+0x30", "size": 8,  "type": "uint32_t*", "name": "outSurfaceOrWaterFlags"}
+        ]
+      },
+      {
+        "name": "ENTITY::SET_ENTITY_HAS_GRAVITY",
+        "hash": "0x5EF7C058F31248D7",
+        "stub_rva": "0x03C13B20",
+        "impl_rva": "0x03C277B0",
+        "status": "WORKING",
+        "return_type": "void",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Entity (16B scrGuid)", "name": "entity"},
+          {"offset": "+0x10", "size": 8,  "type": "BOOL", "name": "toggle"}
+        ],
+        "notes": "Writes inverted bit 6 (0x40) of *(uint8_t*)(*(void**)(entity + 0x38) + 0x18)."
+      },
+      {
+        "name": "PED::SET_PED_GRAVITY",
+        "hash": "0x495269F5600BB849",
+        "stub_rva": "0x04BD8F40",
+        "impl_rva": "0x04BE1190",
+        "status": "WORKING",
+        "return_type": "void",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "BOOL", "name": "toggle"}
+        ],
+        "notes": "Toggles bit 28 (0x10000000) of CPedECS_C32+0x234 (0x04E63D10)."
+      },
+      {
+        "name": "VEHICLE::SET_VEHICLE_GRAVITY",
+        "hash": "0x588ADBCC60B33179",
+        "stub_rva": "0x04A934E0",
+        "impl_rva": "0x04A9D5B0 -> 0x011D9480",
+        "status": "WORKING",
+        "return_type": "void",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Vehicle (16B scrGuid)", "name": "vehicle"},
+          {"offset": "+0x10", "size": 8,  "type": "BOOL", "name": "toggle"}
+        ],
+        "notes": "Passes 9.8f (0x0615D670) when true or 0.0f when false to 0x011D9480."
+      },
+      {
+        "name": "PED::SET_PED_CAN_RAGDOLL",
+        "hash": "0xA95AB1D54ED7C88F",
+        "stub_rva": "0x04BD83B0",
+        "impl_rva": "0x04BE1B40",
+        "status": "WORKING",
+        "return_type": "void",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "BOOL", "name": "toggle"}
+        ],
+        "notes": "Accesses ragdoll component via 0x050F21C0; transitions low nibble of +0x4AC (0=disabled, 2=enabled, 6=active ragdoll in IS_PED_RAGDOLL @ 0x02144AD2)."
+      },
+      {
+        "name": "PED::_REQUEST_RAGDOLL_FOR_PED",
+        "hash": "0x54B629567F80CD9A",
+        "stub_rva": "0x04BD49E0",
+        "impl_rva": "0x04BE4600",
+        "status": "WORKING_STRUCT_PTR_ABI",
+        "return_type": "BOOL",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "const RagdollRequestParams*", "name": "params (+0x00 u32 typeHash, +0x04 i32 minTime, +0x08 i32 maxTime, +0x0C i32 scriptMode)"}
+        ],
+        "notes": "Replaces GTA V SET_PED_TO_RAGDOLL. Supported JOAAT32 typeHash values: 0xE7A8CDF1 ('script'), 0x4349E22B ('relax'), 0xDD91088F ('explosion'), 0x1D381118, 0xDE96CE13."
+      },
+      {
+        "name": "PED::SET_PED_ARMOUR",
+        "hash": "0x344739AAF8F29535",
+        "stub_rva": "0x04BD7A70",
+        "impl_rva": "0x04BE2430",
+        "status": "MISNAMED_TIMER_ON_CPEDECS_C3E",
+        "return_type": "void",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "int32_t", "name": "durationSeconds"}
+        ],
+        "notes": "Does NOT set body armour! Sets timer CPedECS_C3E+0x10 = max(cur, g_GameTimeMs + arg1*1000) when >0, else sets C3E+0x14 = 1."
+      },
+      {
+        "name": "PED::_GET_PED_TOTAL_ARMOUR",
+        "hash": "0x6FC6758E4241EB7C",
+        "stub_rva": "0x04BCDA20",
+        "impl_rva": "0x05E8F2C0 -> 0x00FE08B0",
+        "status": "WORKING",
+        "return_type": "float",
+        "total_cells": 2,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"}
+        ],
+        "notes": "Sums armour across all 6 body zones (r9d=6) and returns float."
+      },
+      {
+        "name": "PED::_FORCE_SET_PED_ARMOUR_ON_BODY_PART",
+        "hash": "0xD4074D363491668F",
+        "stub_rva": "0x04BCA200",
+        "impl_rva": "0x04BE2490",
+        "status": "WORKING",
+        "return_type": "void",
+        "total_cells": 5,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "float", "name": "armourValue"},
+          {"offset": "+0x18", "size": 8,  "type": "int32_t", "name": "bodyPartZone"},
+          {"offset": "+0x20", "size": 8,  "type": "BOOL", "name": "applyAsDamageWhenLower"}
+        ]
+      },
+      {
+        "name": "PED::_SET_PED_ARMOUR_ZONE_HEALTH",
+        "hash": "0xC3357AF4A6E5DEC9",
+        "stub_rva": "0x04BD79E0",
+        "impl_rva": "0x04BE2480 -> 0x04BE2490",
+        "status": "WORKING",
+        "return_type": "void",
+        "total_cells": 4,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "float", "name": "armourValue"},
+          {"offset": "+0x18", "size": 8,  "type": "int32_t", "name": "bodyPartZone"}
+        ],
+        "notes": "Wrapper calling 0x04BE2490 with applyAsDamageWhenLower=true."
+      },
+      {
+        "name": "PED::SET_PED_MAX_HEALTH",
+        "hash": "0xB0CBE62C0A09C873",
+        "stub_rva": "0x04BD9830",
+        "impl_rva": "0x01A448E0 -> 0x01A448F0",
+        "status": "WORKING",
+        "return_type": "void",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "int32_t", "name": "maxHealth (converted to float)"}
+        ],
+        "notes": "Shared core 0x01A448F0 with ENTITY::SET_ENTITY_MAX_HEALTH for peds."
+      },
+      {
+        "name": "PED::GET_PED_MAX_HEALTH",
+        "hash": "0x17CDB10CB8FF5BE9",
+        "stub_rva": "0x04BCD2C0",
+        "impl_rva": "0x05E8F380 -> 0x0088B860",
+        "status": "WORKING",
+        "return_type": "int32_t",
+        "total_cells": 2,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"}
+        ]
+      },
+      {
+        "name": "TASK::CLEAR_PED_TASKS_IMMEDIATELY",
+        "hash": "0x834CDF67555CB075",
+        "stub_rva": "0x044BD5C0",
+        "impl_rva": "0x01C97670 -> 0x01C976C0",
+        "status": "CHANGED_FROM_GTAV_EXTRA_BOOLS",
+        "return_type": "void",
+        "total_cells": 4,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "BOOL", "name": "bClearSecondaryOrKeepAttachments (passed to 0x01C97B40 r9d)"},
+          {"offset": "+0x18", "size": 8,  "type": "BOOL", "name": "bResetMotionState (triggers 0x009C4A90 on CPedECS_C2C)"}
+        ]
+      },
+      {
+        "name": "TASK::CLEAR_PED_TASKS",
+        "hash": "0xE9500D321E10C3ED",
+        "stub_rva": "0x044BD630",
+        "impl_rva": "0x044F7490 -> 0x044F74C0",
+        "status": "CHANGED_FROM_GTAV_EXTRA_BOOL",
+        "return_type": "void",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "BOOL", "name": "bClearImmediatelyOrSecondary"}
+        ]
+      },
+      {
+        "name": "TASK::TASK_WARP_PED_INTO_VEHICLE",
+        "hash": "0xEE3A097B6582F6EB",
+        "stub_rva": "0x04BFA240",
+        "impl_rva": "0x02145EF0",
+        "status": "WORKING_SAME_SEAT_CONVENTION",
+        "return_type": "void",
+        "total_cells": 5,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 16, "type": "Vehicle (16B scrGuid)", "name": "vehicle"},
+          {"offset": "+0x20", "size": 8,  "type": "int32_t", "name": "seatIndex (-1=driver, 0+=passenger, -2=any free seat)"}
+        ],
+        "notes": "0x02145F80 executes inc edi: -1 -> 0 (driver), -2 -> -1 (find free seat @ 0x021460A4)."
+      },
+      {
+        "name": "TASK::TASK_LEAVE_ANY_VEHICLE",
+        "hash": "0xC090DDB8AFB2AB20",
+        "stub_rva": "0x044C7440",
+        "impl_rva": "0x044E2330 -> 0x044E1F00",
+        "status": "WORKING",
+        "return_type": "void",
+        "total_cells": 4,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 8,  "type": "int32_t", "name": "delayMs"},
+          {"offset": "+0x18", "size": 8,  "type": "int32_t", "name": "exitFlags"}
+        ]
+      },
+      {
+        "name": "TASK::TASK_LEAVE_VEHICLE",
+        "hash": "0x5B6F41FD2C24319E",
+        "stub_rva": "0x044C74A0",
+        "impl_rva": "0x044E1EA0 -> 0x044E1F00",
+        "status": "CHANGED_FROM_GTAV_9_CELLS",
+        "return_type": "void",
+        "total_cells": 9,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Ped (16B scrGuid)", "name": "ped"},
+          {"offset": "+0x10", "size": 16, "type": "Vehicle (16B scrGuid)", "name": "vehicle"},
+          {"offset": "+0x20", "size": 8,  "type": "int32_t", "name": "exitFlags"},
+          {"offset": "+0x28", "size": 16, "type": "Entity/Vec3 (16B)", "name": "targetOrPos"},
+          {"offset": "+0x38", "size": 8,  "type": "uint64_t", "name": "p4"},
+          {"offset": "+0x40", "size": 8,  "type": "int32_t", "name": "delayMs"}
+        ]
+      },
+      {
+        "name": "ENTITY::SET_ENTITY_HEALTH",
+        "hash": "0x742054EA53D89812",
+        "stub_rva": "0x03C13BE0",
+        "impl_rva": "0x03C273D0",
+        "status": "CHANGED_FROM_GTAV_7_CELLS_VEHICLE_NOOP",
+        "return_type": "void",
+        "total_cells": 7,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Entity (16B scrGuid)", "name": "entity"},
+          {"offset": "+0x10", "size": 8,  "type": "int32_t", "name": "health (>= 0)"},
+          {"offset": "+0x18", "size": 16, "type": "Entity (16B scrGuid)", "name": "instigator (pass 0,0 if none)"},
+          {"offset": "+0x28", "size": 8,  "type": "BOOL", "name": "respectInvincible"},
+          {"offset": "+0x30", "size": 8,  "type": "BOOL", "name": "p4"}
+        ],
+        "notes": "Rejects negative health; NO-OP on Vehicles (entity+0x30 == 2). Peds route to 0x04BEFAE0; Objects route to 0x040B5C90."
+      },
+      {
+        "name": "ENTITY::GET_ENTITY_HEALTH",
+        "hash": "0x158C3F087DC97878",
+        "stub_rva": "0x03C09F50",
+        "impl_rva": "0x05DAB190 -> 0x002BA4E0",
+        "status": "WORKING",
+        "return_type": "int32_t",
+        "total_cells": 2,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Entity (16B scrGuid)", "name": "entity"}
+        ],
+        "notes": "Clamps fractional (0.0, 1.0) health up to 1 so living entities never report 0."
+      },
+      {
+        "name": "ENTITY::SET_ENTITY_MAX_HEALTH",
+        "hash": "0x7A68274AE9918309",
+        "stub_rva": "0x03C14790",
+        "impl_rva": "0x05DAA840",
+        "status": "WORKING_VEHICLE_NOOP",
+        "return_type": "void",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Entity (16B scrGuid)", "name": "entity"},
+          {"offset": "+0x10", "size": 8,  "type": "int32_t", "name": "maxHealth (>= 0)"}
+        ],
+        "notes": "Rejects negative values; NO-OP on Vehicles (entity+0x30 == 2). Peds call 0x01A448F0; Objects call 0x040B5C80."
+      },
+      {
+        "name": "ENTITY::GET_ENTITY_MAX_HEALTH",
+        "hash": "0x92E8F3C3EA28A89F",
+        "stub_rva": "0x03C0A3E0",
+        "impl_rva": "0x03C2FDF0 -> 0x002BA4E0",
+        "status": "WORKING",
+        "return_type": "int32_t",
+        "total_cells": 2,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Entity (16B scrGuid)", "name": "entity"}
+        ],
+        "notes": "Checks entity+0x30 in bitmask 0x1C (types 2=Vehicle, 3=Ped, 4=Object)."
+      },
+      {
+        "name": "ENTITY::APPLY_FORCE_TO_ENTITY",
+        "hash": "0xCCC0F63B0EA170A2",
+        "stub_rva": "0x03C05850",
+        "impl_rva": "0x03C36D50",
+        "status": "CHANGED_FROM_GTAV_PACKED_VEC3",
+        "return_type": "void",
+        "total_cells": 13,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Entity (16B scrGuid)", "name": "entity"},
+          {"offset": "+0x10", "size": 8,  "type": "int32_t", "name": "forceType"},
+          {"offset": "+0x18", "size": 16, "type": "Vector3 (16B packed)", "name": "force"},
+          {"offset": "+0x28", "size": 16, "type": "Vector3 (16B packed)", "name": "offset"},
+          {"offset": "+0x38", "size": 8,  "type": "int32_t", "name": "boneOrComponentIndex"},
+          {"offset": "+0x40", "size": 8,  "type": "BOOL", "name": "isDirectionRel"},
+          {"offset": "+0x48", "size": 8,  "type": "BOOL", "name": "ignoreUpVecOrRagdoll"},
+          {"offset": "+0x50", "size": 8,  "type": "BOOL", "name": "isForceRel"},
+          {"offset": "+0x58", "size": 8,  "type": "BOOL", "name": "p8"},
+          {"offset": "+0x60", "size": 8,  "type": "BOOL", "name": "p9"}
+        ]
+      },
+      {
+        "name": "ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS",
+        "hash": "0xACCB24C8CE258313",
+        "stub_rva": "0x03C057C0",
+        "impl_rva": "0x03C37270 -> 0x03C2B200",
+        "status": "CHANGED_FROM_GTAV_PACKED_VEC3_SKIPPED_CELL",
+        "return_type": "void",
+        "total_cells": 9,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Entity (16B scrGuid)", "name": "entity"},
+          {"offset": "+0x10", "size": 8,  "type": "int32_t", "name": "forceType"},
+          {"offset": "+0x18", "size": 16, "type": "Vector3 (16B packed)", "name": "force"},
+          {"offset": "+0x28", "size": 8,  "type": "UNUSED", "name": "skippedCell (not read by stub)"},
+          {"offset": "+0x30", "size": 8,  "type": "BOOL", "name": "isDirectionRel"},
+          {"offset": "+0x38", "size": 8,  "type": "BOOL", "name": "isForceRel"},
+          {"offset": "+0x40", "size": 8,  "type": "BOOL", "name": "highForce"}
+        ]
+      },
+      {
+        "name": "ENTITY::SET_ENTITY_VELOCITY",
+        "hash": "0x91692E90E3664484",
+        "stub_rva": "0x03C14F10",
+        "impl_rva": "0x05DAA7E0 -> 0x001E3B80",
+        "status": "CHANGED_FROM_GTAV_PACKED_VEC3",
+        "return_type": "void",
+        "total_cells": 4,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Entity (16B scrGuid)", "name": "entity"},
+          {"offset": "+0x10", "size": 16, "type": "Vector3 (16B packed)", "name": "velocity (m/s)"}
+        ]
+      },
+      {
+        "name": "ENTITY::GET_ENTITY_VELOCITY",
+        "hash": "0x27306B56B7FA2D4E",
+        "stub_rva": "0x03C0AAB0",
+        "impl_rva": "0x00A9D5A0",
+        "status": "CHANGED_FROM_GTAV_REQUIRES_BONE_ARG",
+        "return_type": "Vector3 (16B packed)",
+        "total_cells": 3,
+        "args": [
+          {"offset": "+0x00", "size": 16, "type": "Entity (16B scrGuid)", "name": "entity"},
+          {"offset": "+0x10", "size": 8,  "type": "int32_t", "name": "boneOrComponentIndex (-1 for root velocity)"}
+        ]
+      }
+    ]
+  }
+}

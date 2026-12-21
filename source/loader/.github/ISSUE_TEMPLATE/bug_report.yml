@@ -1,0 +1,53 @@
+name: Bug Report
+description: Report a defect in the SDK, core runtime, adapters, trainer menu, Luau runtime, CLI, or offline hosts
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Exact CMake flags, commands, runner setup, or minimal plugin/Luau snippet.
+      placeholder: |
+        1. Configure / launch with ...
+        2. Run ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Public SDK / C ABI (sdk/)
+        - Core Runtime (core/)
+        - Windows xinput1_4 Adapter (adapters/xinput1_4/)
+        - Linux LD_PRELOAD Adapter (adapters/linux_preload/)
+        - VISE Menu Trainer (plugins/vise-menu/)
+        - Luau Runtime & Scripts (plugins/luau/, scripts/)
+        - CLI & Tooling (scripts/vise-manage.py, validate-luau-scripts.py)
+        - Native Catalog & Profiles (profiles/)
+        - Offline Hosts & DX12 Fixture (hosts/)
+        - Packaging / CMake / CI
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: "OS, runner (if applicable: CNF-Larp, ReVIctory, Vesper, xmem), compiler/CMake version, and VISE version or commit hash."
+      placeholder: "Windows 11 x64 / ReVIctory, MSVC 19.44, CMake 3.30, VISE v0.2.0"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output or vise.log
+      render: shell

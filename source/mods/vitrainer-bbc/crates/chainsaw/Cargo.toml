@@ -1,0 +1,27 @@
+[package]
+name = "chainsaw"
+version = "0.1.6"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "GTA 6 Native Playable Chainsaw Weapon (embedded in VITrainer)"
+
+[lib]
+name = "chainsaw"
+crate-type = ["rlib"]
+
+[dependencies]
+bbc-mods = { path = "../bbc-host" }
+tracing = "0.1"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_Multimedia",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Input_XboxController",
+    "Win32_UI_WindowsAndMessaging",
+] }

@@ -1,0 +1,1443 @@
+{
+  "schema": "vise.re_inventory_weapons_combat.v1",
+  "license": "MIT",
+  "binary": {
+    "filename": "game_scarlett_master.exe",
+    "build": "1.0.2.1",
+    "platform": "Xbox Series (Scarlett)",
+    "image_base": "0x140000000",
+    "size_of_image": "0x0B06D000",
+    "time_date_stamp": "0x6AF783D4",
+    "sha256": "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993"
+  },
+  "namespace_native_counts": {
+    "INVENTORY": 97,
+    "MONEY": 0,
+    "WEAPON": 169,
+    "PLAYER": 460,
+    "MISC": 867,
+    "PED": 878,
+    "ITEMDATABASE": 85
+  },
+  "inventory_architecture": {
+    "ecs_anchor": {
+      "component": "CPedECS_C26",
+      "component_index": "0x26",
+      "component_getter_rva": "0x004DD490",
+      "get_inventory_from_entity_id_rva": "0x004DD470",
+      "inventory_ptr_offset": "0x18",
+      "get_local_player_inventory_rva": "0x02EDE700",
+      "local_player_ped_global_rva": "0x0AB56E38",
+      "entity_ecs_id_offset": "0x9C"
+    },
+    "c_inventory_manager": {
+      "singleton_rva": "0x0A922BD8",
+      "size_bytes": "0x7C80",
+      "init_rva": "0x02EDDC70",
+      "find_by_id_rva": "0x00B44D50",
+      "hash_table_offsets": {
+        "mask_or_buckets": "0x77C8",
+        "entries_ptr": "0x77D0",
+        "lock_offset": "0x7800"
+      }
+    },
+    "inventory_id_domains": [
+      {
+        "mask": "0xFF000000",
+        "prefix": "0xC0000000",
+        "domain": "CHARACTER_PROTAGONIST",
+        "carry_limits_enforced": true,
+        "known_ids": {
+          "0xC0000001": "SPECIAL_PROTAGONIST_SLOT",
+          "0xC0000002": "LUCIA_INVENTORY",
+          "0xC0000003": "JASON_INVENTORY"
+        },
+        "proof_rvas": [
+          "0x04FD5F10",
+          "0x04FD5F50",
+          "0x020A0CE0"
+        ]
+      },
+      {
+        "mask": "0xFF000000",
+        "prefix": "0xD0000000",
+        "domain": "MISSION_RESTRICTED",
+        "carry_limits_enforced": true,
+        "proof_rvas": [
+          "0x00B7CB40",
+          "0x04FD5F10",
+          "0x03EA7220"
+        ],
+        "notes": "INVENTORY::_INVENTORY_IS_RESTRICTED_INVENTORY_ID checks (id & 0xFF000000) == 0xD0000000; mission inventories only expose PATHSET_PLAYER_CURRENCY for cash."
+      },
+      {
+        "mask": "0xFF000000",
+        "prefix": "0xB0000000",
+        "domain": "PERSISTENT_STORAGE_OR_CAMP",
+        "carry_limits_enforced": false,
+        "proof_rvas": [
+          "0x00B7CBA0"
+        ]
+      },
+      {
+        "mask": "0xFF000000",
+        "prefix": "0xA3000000",
+        "domain": "WORLD_OBJECT",
+        "carry_limits_enforced": false,
+        "proof_rvas": [
+          "0x02EDE792",
+          "0x020A0D90"
+        ]
+      }
+    ],
+    "c_inventory_layout": {
+      "ctor_rva": "0x00CDF980",
+      "dtor_rva": "0x010C2800",
+      "vtable_rva": "0x06393B60",
+      "fields": [
+        {
+          "offset": "0x08",
+          "type": "int32_t",
+          "name": "inventory_id",
+          "default": -1
+        },
+        {
+          "offset": "0x0C",
+          "type": "uint32_t",
+          "name": "default_slot_hash",
+          "default": "0xA1212100 (SLOTID_NONE)"
+        },
+        {
+          "offset": "0x10",
+          "type": "CInventoryData*",
+          "name": "data",
+          "notes": "Allocated from g_InvDataPool @ 0x07ED55F0 (stride 0xD8); item lookup @ 0x05416470 / 0x00C59A70, tx queue @ 0x00DAAE00"
+        },
+        {
+          "offset": "0x70",
+          "type": "CInventoryItem*[13]",
+          "name": "root_slots",
+          "notes": "13 root containers (indices 0..12, bounds checked cmp edi, 0xC in 0x03EABA6E); char root byte @ 0x098F78B4, weapon root byte @ 0x08EFED94"
+        },
+        {
+          "offset": "0xE8",
+          "type": "void*[4]",
+          "name": "sub_handlers",
+          "notes": "Points to embedded sub-handlers at +0x138, +0x158, +0x190 (CWeaponInventory), +0x4E0"
+        },
+        {
+          "offset": "0x130",
+          "type": "CEntity*",
+          "name": "owner_entity"
+        },
+        {
+          "offset": "0x190",
+          "type": "CWeaponInventory",
+          "name": "weapon_inventory",
+          "notes": "Ctor 0x00CDFBB0, vtable 0x06396D00"
+        }
+      ]
+    },
+    "weapon_carry_limits": {
+      "init_fn_rva": "0x00CDFDB0",
+      "defaults_rdata_rva": "0x0616ED20",
+      "enforcement_predicate_rva": "0x04FD5F10",
+      "space_check_rva": "0x01614B50",
+      "tx_validate_rva": "0x02EE4920",
+      "tx_submit_rva": "0x02EE4C60",
+      "set_longarm_limit_rva": "0x01AAC8D0",
+      "set_shortarm_limit_rva": "0x01AACA00",
+      "weapon_info_carry_class_offset": "CWeaponInfo->+0x10 + 0x30",
+      "carry_classes": {
+        "1": "CLASS_1_CARRY_LIMITED (counted only when CheckClass1Item 0x01138050 returns true, i.e., item lacks flag bit 0x81)",
+        "2": "SHORTARM_SIDEARM",
+        "3": "LONGARM"
+      },
+      "fields": [
+        {
+          "c_weapon_inv_offset": "0x234",
+          "c_inventory_offset": "0x3C4",
+          "type": "uint32_t",
+          "name": "active_longarm_limit",
+          "default_value": 2,
+          "hard_clamp_max": 50,
+          "setter_native": "INVENTORY::_SET_LONGARM_CARRY_LIMIT",
+          "reset_native": "INVENTORY::_RESET_LONGARM_CARRY_LIMIT"
+        },
+        {
+          "c_weapon_inv_offset": "0x238",
+          "c_inventory_offset": "0x3C8",
+          "type": "uint32_t",
+          "name": "active_shortarm_limit",
+          "default_value": 2,
+          "hard_clamp_max": 50,
+          "setter_native": null,
+          "setter_internal_rva": "0x01AACA00"
+        },
+        {
+          "c_weapon_inv_offset": "0x23C",
+          "c_inventory_offset": "0x3CC",
+          "type": "uint32_t",
+          "name": "default_longarm_limit",
+          "default_value": 2
+        },
+        {
+          "c_weapon_inv_offset": "0x240",
+          "c_inventory_offset": "0x3D0",
+          "type": "uint32_t",
+          "name": "default_shortarm_limit",
+          "default_value": 2
+        },
+        {
+          "c_weapon_inv_offset": "0x244",
+          "c_inventory_offset": "0x3D4",
+          "type": "uint32_t",
+          "name": "active_class1_limit",
+          "default_value": 1
+        },
+        {
+          "c_weapon_inv_offset": "0x248",
+          "c_inventory_offset": "0x3D8",
+          "type": "uint32_t",
+          "name": "default_class1_limit",
+          "default_value": 1
+        },
+        {
+          "c_weapon_inv_offset": "0x24C",
+          "c_inventory_offset": "0x3DC",
+          "type": "uint32_t",
+          "name": "hard_max_longarm_clamp",
+          "default_value": 50,
+          "notes": "Loaded from .rdata:0x0616ED20; enforced by SetLongarmCarryLimit (0x01AAC8D0)"
+        },
+        {
+          "c_weapon_inv_offset": "0x250",
+          "c_inventory_offset": "0x3E0",
+          "type": "uint32_t",
+          "name": "hard_max_shortarm_clamp",
+          "default_value": 50,
+          "notes": "Immediate mov dword ptr [rcx+0x20], 0x32 at 0x00CDFDBF; enforced by SetShortarmCarryLimit (0x01AACA00)"
+        },
+        {
+          "c_weapon_inv_offset": "0x2BC",
+          "c_inventory_offset": "0x44C",
+          "type": "sysObfuscated<bool> (2B: +0x2BC val, +0x2BD key)",
+          "name": "infinite_ammo_all_weapons",
+          "notes": "Written by 0x01DB4130, read by 0x014F2070"
+        },
+        {
+          "c_weapon_inv_offset": "0x2BE",
+          "c_inventory_offset": "0x44E",
+          "type": "uint8_t (bit 0)",
+          "name": "infinite_ammo_clip",
+          "notes": "Written by 0x02EE5150, read by 0x0213C7D0"
+        },
+        {
+          "c_weapon_inv_offset": "0x2C0",
+          "c_inventory_offset": "0x450",
+          "type": "uint32_t",
+          "name": "inline_slot_count",
+          "default_value": 8,
+          "notes": "8-slot inline array at CWeaponInventory+0x2E0..+0x33F initialized from .rdata:0x05F43820"
+        }
+      ]
+    },
+    "slot_hashes": [
+      {
+        "hash": "0xA1212100",
+        "name": "SLOTID_NONE",
+        "status": "JOAAT32_VERIFIED",
+        "proof_rvas": [
+          "0x00CDF980",
+          "0x02EE4920",
+          "0x02EBDC40"
+        ],
+        "role": "Invalid / unspecified slot sentinel in CInventory+0x0C and WeaponAcquireRequest+0x78"
+      },
+      {
+        "hash": "0xC4DE1C03",
+        "name": "SLOTID_TOOL",
+        "status": "JOAAT32_VERIFIED",
+        "proof_rvas": [
+          "0x02EBDE70",
+          "0x02EBDF10",
+          "0x01450340"
+        ],
+        "role": "Single-slot tool container selector"
+      },
+      {
+        "hash": "0x7A78C04D",
+        "name": null,
+        "status": "BINARY_HASH_ONLY",
+        "proof_rvas": [
+          "0x02EBD1A0",
+          "0x02EBDC40"
+        ],
+        "role": "Single-slot weapon selector list when bpl == 1 in 0x02EBDC40"
+      },
+      {
+        "hash": "0x1D2757A5",
+        "name": null,
+        "status": "BINARY_HASH_ONLY",
+        "proof_rvas": [
+          "0x02EBE080",
+          "0x02EBDC40"
+        ],
+        "role": "Primary entry of 2-slot weapon selector list when bpl == 0 in 0x02EBDC40"
+      },
+      {
+        "hash": "0x2AE8F328",
+        "name": null,
+        "status": "BINARY_HASH_ONLY",
+        "proof_rvas": [
+          "0x02EBE080",
+          "0x02EBDC40"
+        ],
+        "role": "Secondary entry of 2-slot weapon selector list when bpl == 0 in 0x02EBDC40"
+      }
+    ],
+    "physical_attach_points": {
+      "enum_name": "eWeaponAttachPoint",
+      "par_enum_rva": "0x06DED5F0",
+      "max_attach_points": 18,
+      "get_current_ped_weapon_valid_mask": "0x60F",
+      "get_current_ped_weapon_valid_indices": [
+        0,
+        1,
+        2,
+        3,
+        9,
+        10
+      ],
+      "attach_point_slot_table_rva": "0x0670EC90",
+      "notes": "CPedWeaponComponent+0x88 stores active weapon attach slots (stride 40 bytes). Full 18-entry enum proven in explosions-radio-weapons-1.0.2.1.md (includes WEAPON_ATTACH_POINT_WAISTBAND = 13)."
+    },
+    "sixty_eight_weapon_dump_overflow_root_cause": [
+      {
+        "layer": 1,
+        "name": "Carry-Limit Rejection & Drop/Eviction Storm",
+        "proof_rvas": [
+          "0x00CDFDB0",
+          "0x0616ED20",
+          "0x01614B50",
+          "0x02EE4AFD",
+          "0x05D192E0",
+          "0x05BB2730",
+          "0x02EC0C50"
+        ],
+        "detail": "Default protagonist limits are 2 longarms + 2 shortarms + 1 class-1 weapon (even maxed via _SET_LONGARM_CARRY_LIMIT it hard-clamps at 50 = 0x32). Dumping 68 weapons triggers OnNoWeaponSpace (0x05D192E0) on overflow, spawning world weapon pickups (0x05BB2730) or cascading remove transactions (0x02EC0C50)."
+      },
+      {
+        "layer": 2,
+        "name": "Fixed-Size fwPool Exhaustion",
+        "proof_rvas": [
+          "0x02EDDCBD",
+          "0x02EC2484",
+          "0x07ED1608",
+          "0x07ED5618",
+          "0x0ABBE2E8"
+        ],
+        "detail": "All 23 CInventoryManager pools are fixed-size fwPools configured via fwConfigManager (0x0ABBEEF0 -> 0x050CEF40). Every WeaponTxSubmit (0x02EE4C60) allocates a 0x180-byte tx from 0x07ED1608 (PoolHash 0xA9CC1A47; returns NULL when free_head == 0x1FFFE), weapon items from 0x07ED5618 (PoolHash 0x4DD307D3, stride 0xB0), and physical CObjects from 0x0ABBE2E8 (stride 0x110)."
+      },
+      {
+        "layer": 3,
+        "name": "Async Queue & Streaming Cascade + Stack _alloca Risk",
+        "proof_rvas": [
+          "0x00DAAE00",
+          "0x04AB3AA9",
+          "0x05647140"
+        ],
+        "detail": "Transactions execute asynchronously through CInventoryTransactionQueue (0x00DAAE00); flooding 68 requests in a single tick exhausts transaction/item/object pools, the 18-point ped attach table, and weapon model streaming slots. Additionally, WEAPON::_GET_CARRIED_WEAPONS (0x04AB3AA9) allocates [CInventory+0x3B4] * 40 bytes on the stack via _alloca (0x05647140)."
+      }
+    ],
+    "inventory_pools_23": [
+      {
+        "init_rva": "0x05D18D40",
+        "pool_hash": "0xDF261E39",
+        "default_cap_fallback": 1,
+        "stride": "0x0048",
+        "global_ptr_rva": "0x07ED55E8"
+      },
+      {
+        "init_rva": "0x05D18DC0",
+        "pool_hash": "0x4DD307D3",
+        "default_cap_fallback": 1,
+        "stride": "0x00B0",
+        "global_ptr_rva": "0x07ED5618",
+        "notes": "Weapon inventory item pool"
+      },
+      {
+        "init_rva": "0x05D18E40",
+        "pool_hash": "0x26A8A803",
+        "default_cap_fallback": 1,
+        "stride": "0x0048",
+        "global_ptr_rva": "0x07ED55D0"
+      },
+      {
+        "init_rva": "0x05D18EC0",
+        "pool_hash": "0x4FB9004E",
+        "default_cap_fallback": 1,
+        "stride": "0x0058",
+        "global_ptr_rva": "0x07ED55E0"
+      },
+      {
+        "init_rva": "0x05D18F40",
+        "pool_hash": "0x01ACA70E",
+        "default_cap_fallback": 1,
+        "stride": "0x0050",
+        "global_ptr_rva": "0x07ED5620"
+      },
+      {
+        "init_rva": "0x05D18FC0",
+        "pool_hash": "0xA422A6CF",
+        "default_cap_fallback": 1,
+        "stride": "0x0090",
+        "global_ptr_rva": "0x07ED55D8"
+      },
+      {
+        "init_rva": "0x05D19040",
+        "pool_hash": "0xC5CAFB2C",
+        "default_cap_fallback": 1,
+        "stride": "0x0088",
+        "global_ptr_rva": "0x07ED5610"
+      },
+      {
+        "init_rva": "0x05D18300",
+        "pool_hash": "0x46EC9CB9",
+        "default_cap_fallback": 1,
+        "stride": "0x0188",
+        "global_ptr_rva": "0x07ED15A0"
+      },
+      {
+        "init_rva": "0x05D18380",
+        "pool_hash": "0x34D4637E",
+        "default_cap_fallback": 1,
+        "stride": "0x0AF0",
+        "global_ptr_rva": "0x07ED15A8"
+      },
+      {
+        "init_rva": "0x05D18400",
+        "pool_hash": "0x61E068DF",
+        "default_cap_fallback": 1,
+        "stride": "0x0320",
+        "global_ptr_rva": "0x07ED15B0"
+      },
+      {
+        "init_rva": "0x05D18480",
+        "pool_hash": "0x76529583",
+        "default_cap_fallback": 1,
+        "stride": "0x0190",
+        "global_ptr_rva": "0x07ED15B8"
+      },
+      {
+        "init_rva": "0x05D18500",
+        "pool_hash": "0xC2ED5A52",
+        "default_cap_fallback": 1,
+        "stride": "0x0190",
+        "global_ptr_rva": "0x07ED15C0"
+      },
+      {
+        "init_rva": "0x05D18580",
+        "pool_hash": "0x0C35DA6E",
+        "default_cap_fallback": 1,
+        "stride": "0x0190",
+        "global_ptr_rva": "0x07ED15C8"
+      },
+      {
+        "init_rva": "0x05D18600",
+        "pool_hash": "0x33535186",
+        "default_cap_fallback": 1,
+        "stride": "0x0200",
+        "global_ptr_rva": "0x07ED15D0"
+      },
+      {
+        "init_rva": "0x05D18680",
+        "pool_hash": "0x97039A97",
+        "default_cap_fallback": 1,
+        "stride": "0x01F0",
+        "global_ptr_rva": "0x07ED15D8"
+      },
+      {
+        "init_rva": "0x05D18700",
+        "pool_hash": "0xB5AE6C17",
+        "default_cap_fallback": 1,
+        "stride": "0x0198",
+        "global_ptr_rva": "0x07ED15E0"
+      },
+      {
+        "init_rva": "0x05D18780",
+        "pool_hash": "0x8ACFDFCA",
+        "default_cap_fallback": 1,
+        "stride": "0x0188",
+        "global_ptr_rva": "0x07ED15E8"
+      },
+      {
+        "init_rva": "0x05D18900",
+        "pool_hash": "0x1D458290",
+        "default_cap_fallback": 1,
+        "stride": "0x01B8",
+        "global_ptr_rva": "0x07ED1600"
+      },
+      {
+        "init_rva": "0x05D18800",
+        "pool_hash": "0xF42D568A",
+        "default_cap_fallback": 1,
+        "stride": "0x0178",
+        "global_ptr_rva": "0x07ED15F0"
+      },
+      {
+        "init_rva": "0x05D18880",
+        "pool_hash": "0x55565CD5",
+        "default_cap_fallback": 1,
+        "stride": "0x0170",
+        "global_ptr_rva": "0x07ED15F8"
+      },
+      {
+        "init_rva": "0x05D18980",
+        "pool_hash": "0xA9CC1A47",
+        "default_cap_fallback": 1,
+        "stride": "0x0180",
+        "global_ptr_rva": "0x07ED1608",
+        "notes": "Weapon acquire transaction pool (WeaponTxSubmit 0x02EE4C60 -> 0x02EC2484)"
+      },
+      {
+        "init_rva": "0x05D18A00",
+        "pool_hash": "0x37B232D5",
+        "default_cap_fallback": 1,
+        "stride": "0x0248",
+        "global_ptr_rva": "0x07ED1610"
+      },
+      {
+        "init_rva": "0x05D18A80",
+        "pool_hash": "0x0AD3BD82",
+        "default_cap_fallback": 1,
+        "stride": "0x0178",
+        "global_ptr_rva": "0x07ED1618"
+      }
+    ],
+    "inventory_natives_audit": {
+      "total": 97,
+      "live": 96,
+      "stubbed": 1,
+      "stubbed_list": [
+        {
+          "name": "INVENTORY::_APPLY_INVENTORY_UPDATES",
+          "hash": "0x1CBAF3CD83359F0E",
+          "stub_rva": "0x03E82AB0",
+          "impl_rva": null,
+          "status": "STUBBED",
+          "abi": "void()",
+          "notes": "Acquires and immediately releases script lock at 0x0AAD44E0 with no implementation call."
+        }
+      ],
+      "key_safe_natives": [
+        {
+          "name": "INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED",
+          "hash": "0x5C09919CEC2DCB5D",
+          "stub_rva": "0x03E8A2D0",
+          "impl_rva": "0x03EA8150",
+          "status": "LIVE",
+          "abi": "int32_t(Ped[16B])",
+          "notes": "Resolves ped to its CInventory.inventory_id (e.g. 0xC0000002/0xC0000003)."
+        },
+        {
+          "name": "INVENTORY::_INVENTORY_GET_CHARACTER_INVENTORY_ID",
+          "hash": "0x1D700EA3D8997483",
+          "stub_rva": "0x03E8A020",
+          "impl_rva": "0x03EA84F0",
+          "status": "LIVE",
+          "abi": "int32_t(int32_t charIndex)",
+          "notes": "Returns protagonist inventory ID directly."
+        },
+        {
+          "name": "INVENTORY::_INVENTORY_GET_ITEM_QUANTITY_IN_PATHSET",
+          "hash": "0xF130826A5222E183",
+          "stub_rva": "0x03E8A700",
+          "impl_rva": "0x03EA7A00",
+          "status": "LIVE",
+          "abi": "int64_t(int32_t invId, uint32_t itemHash, uint32_t pathsetHash)",
+          "notes": "Safe 64-bit quantity query (used for wallet/bank/stash cash with itemHash=0x7C407083)."
+        },
+        {
+          "name": "INVENTORY::_INVENTORY_GET_ITEM_QUANTITY_WITH_ITEMID",
+          "hash": "0x0368842118780FA2",
+          "stub_rva": "0x03E8A820",
+          "impl_rva": "0x03EA75E0",
+          "status": "LIVE",
+          "abi": "int64_t(int32_t invId, uint32_t itemHash, bool includeDisabled)",
+          "notes": "Safe item count across inventory."
+        },
+        {
+          "name": "INVENTORY::_INVENTORY_GET_ITEM_QUANTITY_WITH_GUID",
+          "hash": "0xFDC7DDEE3681F2DC",
+          "stub_rva": "0x03E8A760",
+          "impl_rva": "0x03EA7960",
+          "status": "LIVE",
+          "abi": "int64_t(int32_t invId, Guid* itemGuid, bool includeDisabled)",
+          "notes": "Safe item count by 16-byte GUID."
+        },
+        {
+          "name": "INVENTORY::INVENTORY_GET_GUID_FROM_ITEMID",
+          "hash": "0xE7A37576779202C1",
+          "stub_rva": "0x03E8A200",
+          "impl_rva": "0x03EA81B0",
+          "status": "LIVE",
+          "abi": "bool(int32_t invId, Guid* parentGuid, uint32_t itemHash, uint32_t slotHash, Guid* outGuid)",
+          "notes": "Finds child item GUID under parent/slot."
+        },
+        {
+          "name": "INVENTORY::_INVENTORY_FIND_GUID_FROM_ITEMID",
+          "hash": "0xAAD84E6D43647EEB",
+          "stub_rva": "0x03E89E90",
+          "impl_rva": "0x03EABA00",
+          "status": "LIVE",
+          "abi": "Guid[16B](int32_t invId, uint32_t itemHash)",
+          "notes": "Returns 16B Guid directly via xmm0."
+        },
+        {
+          "name": "INVENTORY::_INVENTORY_FIND_GUID_AT_SLOT",
+          "hash": "0x1CBF7518D855D957",
+          "stub_rva": "0x03E89E30",
+          "impl_rva": "0x03EABA50",
+          "status": "LIVE",
+          "abi": "bool(int32_t invId, int32_t rootSlotIdx[0..12], Guid* outGuid)",
+          "notes": "Reads root_slots[0..12] at CInventory+0x70."
+        },
+        {
+          "name": "INVENTORY::INVENTORY_GET_CHILDREN_IN_SLOT_COUNT",
+          "hash": "0x60C53ABAFCC11B47",
+          "stub_rva": "0x03E8A0D0",
+          "impl_rva": "0x03EA83F0",
+          "status": "LIVE",
+          "abi": "int32_t(int32_t invId, Guid* parentGuid, uint32_t slotHash)",
+          "notes": "Safe count of children in slot."
+        },
+        {
+          "name": "INVENTORY::_INVENTORY_GET_CHILDREN_IN_SLOT_ITEM",
+          "hash": "0x4DA0A53541FEDA8E",
+          "stub_rva": "0x03E8A130",
+          "impl_rva": "0x03EA8280",
+          "status": "LIVE",
+          "abi": "bool(int32_t invId, Guid* parentGuid, uint32_t slotHash, int32_t index, void* outItemData)",
+          "notes": "Enumerates children in slot."
+        },
+        {
+          "name": "INVENTORY::_INVENTORY_EQUIP_ITEM_WITH_GUID",
+          "hash": "0x7AD89F2F8CBCEE1D",
+          "stub_rva": "0x03E89DC0",
+          "impl_rva": "0x03EABAB0",
+          "status": "LIVE",
+          "abi": "bool(int32_t invId, Guid* itemGuid, bool equip, uint32_t slotHash)",
+          "notes": "Safe plain-arg equip by GUID."
+        },
+        {
+          "name": "INVENTORY::_REMOVE_INVENTORY_ITEM_BY_GUID",
+          "hash": "0x3785B81DE362C478",
+          "stub_rva": "0x04A8BFA0",
+          "impl_rva": "0x04AA6030",
+          "status": "LIVE",
+          "abi": "int32_t(int32_t invId, Guid* itemGuid)",
+          "notes": "Safe plain-arg removal by GUID."
+        },
+        {
+          "name": "INVENTORY::_SET_LONGARM_CARRY_LIMIT",
+          "hash": "0x8534B36C6846E0EF",
+          "stub_rva": "0x04A90490",
+          "impl_rva": "0x04AA1460",
+          "status": "LIVE",
+          "abi": "bool(int32_t invId, uint32_t newLimit)",
+          "notes": "Calls 0x01AAC8D0; clamps newLimit to [0, 50] (CWeaponInv+0x24C)."
+        },
+        {
+          "name": "INVENTORY::_RESET_LONGARM_CARRY_LIMIT",
+          "hash": "0xE099B0504524EC04",
+          "stub_rva": "0x04A8D840",
+          "impl_rva": "0x04AA4B00",
+          "status": "LIVE",
+          "abi": "bool(int32_t invId)",
+          "notes": "Restores CWeaponInv+0x234 from default (+0x23C = 2)."
+        },
+        {
+          "name": "INVENTORY::_ADD_INVENTORY_ITEM_TO_PED",
+          "hash": "0xCB938A84ADA7AA53",
+          "stub_rva": "0x03E829C0",
+          "impl_rva": "0x03EB9110",
+          "status": "LIVE",
+          "abi": "bool(Ped[16B], uint32_t itemHash, uint32_t slotHash, uint32_t addReason)",
+          "notes": "Safe ped-based item add (note: 16B Ped handle occupies +0x00..+0x0F)."
+        }
+      ],
+      "script_managed_object_natives_warning": {
+        "affected_natives": [
+          "INVENTORY::_INVENTORY_ADD_ITEM_BY_GUID",
+          "INVENTORY::_INVENTORY_UNEQUIP_ITEM",
+          "INVENTORY::_INVENTORY_SPEND_ITEM",
+          "INVENTORY::_INVENTORY_SELL_ITEM",
+          "INVENTORY::_INVENTORY_MOVE_INVENTORY_ITEM",
+          "INVENTORY::_INVENTORY_SWAP_INVENTORY_ITEM",
+          "INVENTORY::_INVENTORY_COMMIT_ITEMS",
+          "INVENTORY::_INVENTORY_COMMIT_ITEM_CHANGE",
+          "INVENTORY::_INVENTORY_COMMIT_ITEM_REQUEST"
+        ],
+        "reason": "These natives validate a script-VM GC-managed request/descriptor object header via type-hash check (cmp qword ptr [rcx+0x10], typeHash); passing raw C++ structs from a native trainer without constructing a valid script GC object will fail validation or crash."
+      }
+    }
+  },
+  "money_wallet_bank_system": {
+    "money_namespace_removed": true,
+    "money_namespace_native_count": 0,
+    "legacy_gtav_rdr2_money_hashes_in_binary": false,
+    "storage_architecture": "All player cash/bank/stash balances are stored as InventoryItem records with itemHash = 0x7C407083 (CURRENCY_CASH) and int64_t quantity at InventoryItem+0x18 inside CInventory, segmented by PATHSET_* container hashes.",
+    "currency_item": {
+      "hash": "0x7C407083",
+      "name": "CURRENCY_CASH",
+      "status": "JOAAT32_VERIFIED",
+      "quantity_offset_in_item": "0x18",
+      "quantity_type": "int64_t"
+    },
+    "pathset_buckets": [
+      {
+        "hash": "0x96F2DE61",
+        "name": "PATHSET_PLAYER_CURRENCY",
+        "status": "JOAAT32_VERIFIED",
+        "role": "Wallet / On-Hand Cash (sole bucket queried for mission inventories 0xD0xxxxxx; matches scarlett_runtime.cpp direct wallet path)",
+        "proof_rvas": [
+          "0x00B7C940",
+          "0x00B7CAA0",
+          "0x02ECAD00",
+          "0x00B1EF00"
+        ]
+      },
+      {
+        "hash": "0x545AA73A",
+        "name": "PATHSET_PLAYER_CURRENCY_BANK",
+        "status": "JOAAT32_VERIFIED",
+        "role": "Bank Account Cash",
+        "proof_rvas": [
+          "0x00B7C950",
+          "0x02ECAE7C"
+        ]
+      },
+      {
+        "hash": "0xA1768710",
+        "name": "PATHSET_PLAYER_CURRENCY_STASH",
+        "status": "JOAAT32_VERIFIED",
+        "role": "Stash / Safehouse Cash",
+        "proof_rvas": [
+          "0x00B7C9CA",
+          "0x02ECAEAA"
+        ]
+      },
+      {
+        "hash": "0x3CC9BCDC",
+        "name": null,
+        "status": "BINARY_HASH_ONLY",
+        "role": "Secondary bank sub-bucket summed with PATHSET_PLAYER_CURRENCY_BANK in 0x00B7C940",
+        "proof_rvas": [
+          "0x00B7C940"
+        ]
+      },
+      {
+        "hash": "0x060676CB",
+        "name": null,
+        "status": "BINARY_HASH_ONLY",
+        "role": "Secondary balance bucket summed with PATHSET_PLAYER_CURRENCY_BANK in 0x02ECAE9D and total cash in 0x00B7CAA0",
+        "proof_rvas": [
+          "0x02ECAE9D",
+          "0x00B7CAA0"
+        ]
+      }
+    ],
+    "internal_query_pipeline": {
+      "query_fn_rva": "0x00B1EF00",
+      "signature": "int64_t QueryItemQuantityInPathset(CInventory* inv, uint32_t itemHash, uint32_t pathsetHash)",
+      "pathset_resolver_rva": "0x03338D40",
+      "item_info_manager_rva": "0x0ABB75A0",
+      "inventory_foreach_rva": "0x02EB7360",
+      "script_read_native": "INVENTORY::_INVENTORY_GET_ITEM_QUANTITY_IN_PATHSET"
+    },
+    "non_wallet_money_natives_warning": [
+      {
+        "name": "PED::GET_PED_MONEY",
+        "hash": "0x45784518C096EBA4",
+        "stub_rva": "0x04BCD440",
+        "impl_rva": "0x04BE9680",
+        "status": "LIVE",
+        "abi": "int32_t(Ped[16B])",
+        "notes": "Reads ONLY NPC loot-drop uint16_t at CPedECS_C20+0x54. Does NOT read player wallet!"
+      },
+      {
+        "name": "PED::SET_PED_MONEY",
+        "hash": "0x797B3E4A563769F1",
+        "stub_rva": "0x04BDA140",
+        "impl_rva": "0x04BE03F0",
+        "status": "LIVE",
+        "abi": "void(Ped[16B], uint16_t amount)",
+        "notes": "Writes ONLY NPC loot-drop uint16_t at CPedECS_C20+0x54 and sets byte[+0x56]=1. Does NOT modify player wallet!"
+      },
+      {
+        "name": "ENTITY::_GET_LEFTOVER_LOOT_CASH_AMOUNT",
+        "hash": "0xFAEE8DE190FD4A1A",
+        "stub_rva": "0x03E866B0",
+        "impl_rva": "0x05EFF4F0",
+        "status": "LIVE",
+        "abi": "int32_t(Entity[16B])",
+        "notes": "Reads int32_t at GlobalECS_G22+0x1F0 (world loot container cash), NOT player wallet."
+      },
+      {
+        "name": "ENTITY::_SET_LOOT_CASH_AMOUNT",
+        "hash": "0xBBBABB267446647A",
+        "stub_rva": "0x03E90AC0",
+        "impl_rva": "0x0582A390",
+        "status": "LIVE",
+        "abi": "bool(Entity[16B], int32_t amount)",
+        "notes": "Writes int32_t at GlobalECS_G22+0x1F0 (world loot container cash), NOT player wallet."
+      }
+    ]
+  },
+  "combat_and_weapon_toggles": {
+    "removed_gtav_rdr2_natives": [
+      {
+        "legacy_name": "WEAPON::REMOVE_ALL_PED_WEAPONS",
+        "legacy_hash": "0xF25DF915FA38C5F3",
+        "in_binary": false,
+        "replacement_1_0_2_1": "WEAPON::_REMOVE_ALL_PED_WEAPONS_OF_CATEGORY (categories 1, 2, 3) or WEAPON::_REMOVE_WEAPON_FROM_PED_BY_GUID"
+      },
+      {
+        "legacy_name": "PLAYER::SET_PLAYER_WEAPON_DAMAGE_MODIFIER",
+        "legacy_hash": "0xCE07B9F7817AADA3",
+        "in_binary": false,
+        "replacement_1_0_2_1": "PED::_SET_DAMAGE_MODIFIER_FOR_DAMAGE_TYPE(playerPed, 0..18, mult) or PED::_SET_DAMAGE_MODIFIER_FOR_WEAPON / _WEAPON_GROUP"
+      },
+      {
+        "legacy_name": "PLAYER::SET_PLAYER_MELEE_WEAPON_DAMAGE_MODIFIER",
+        "legacy_hash": "0x4A3DC7ECCC321032",
+        "in_binary": false,
+        "replacement_1_0_2_1": "PED::_SET_DAMAGE_MODIFIER_FOR_DAMAGE_TYPE(playerPed, 2 /*MELEE*/, mult)"
+      },
+      {
+        "legacy_name": "MISC::SET_EXPLOSIVE_AMMO_THIS_FRAME",
+        "legacy_hash": "0xA66C71C98D5F2CFB",
+        "in_binary": false,
+        "replacement_1_0_2_1": "PLAYER::_SET_EXPLOSIVE_AMMO_CHEAT(playerIdx, true) \u2014 persistent bit 0 (0x01) in CPlayerInfo+0x10A"
+      },
+      {
+        "legacy_name": "MISC::SET_FIRE_AMMO_THIS_FRAME",
+        "legacy_hash": "0x11879CDD803D30F4",
+        "in_binary": false,
+        "replacement_1_0_2_1": "PLAYER::_SET_FORCE_PLAYER_CHEAT_FLAG(playerIdx, true) \u2014 persistent bit 1 (0x02) in CPlayerInfo+0x10A!"
+      },
+      {
+        "legacy_name": "MISC::SET_EXPLOSIVE_MELEE_THIS_FRAME",
+        "legacy_hash": "0xFF1BED81BFDC0FE0",
+        "in_binary": false,
+        "replacement_1_0_2_1": "NO script native; engine bit 2 (0x04) at CPlayerInfo+0x10A is LIVE \u2014 write ObfuscatedByte directly!"
+      },
+      {
+        "legacy_name": "MISC::SET_SUPER_JUMP_THIS_FRAME",
+        "legacy_hash": "0x57FFF03E423A4C0B",
+        "in_binary": false,
+        "replacement_1_0_2_1": "NO script native; engine bit 3 (0x08) at CPlayerInfo+0x10A is LIVE (14 callers via 0x00845A20) \u2014 write ObfuscatedByte directly!"
+      }
+    ],
+    "player_cheat_bitfield": {
+      "c_player_info_chain": "GetPlayerPedByIndex(0x004B0330) -> entity+0x9C -> CPedECS_Cxx(0x04DA6540) -> *(void**)(comp + 0x1080)",
+      "struct_offset_in_player_info": "0x108",
+      "layout": {
+        "+0x108": "uint8_t per_frame_obf_val (checked by 0x00845A80)",
+        "+0x109": "uint8_t per_frame_obf_key",
+        "+0x10A": "uint8_t persistent_obf_val (checked by 0x00845B30, written by 0x03E96530 & 0x03E96430)",
+        "+0x10B": "uint8_t persistent_obf_key"
+      },
+      "lcg_state_rva": "0x06DD59CC",
+      "validator_rva": "0x00845B10",
+      "anti_tamper_warning": "ValidateObfByte (0x00845B10) decodes byte and asserts decoded >= 0xF0 (top nibble MUST be 0xF, i.e., active-low 4-bit field where 0 = enabled, 1 = disabled). Corrupting the top nibble hits int3 at 0x00845B07 / 0x00845BB8!",
+      "decode_formula": "k = ror8(key, 1); shift = (k & 3) + 1; decoded = rol8(rol8(val ^ k, 4), shift); bit_enabled = ((decoded & bitmask) == 0)",
+      "encode_formula": "k = ror8(key, 1); shift = (k & 3) + 1; raw = rol8(ror8(decoded, shift), 4) ^ k; // keep (decoded & 0xF0) == 0xF0!",
+      "bits": [
+        {
+          "bit": 0,
+          "mask": "0x01",
+          "name": "CHEAT_EXPLOSIVE_AMMO",
+          "script_native": "PLAYER::_SET_EXPLOSIVE_AMMO_CHEAT",
+          "script_native_hash": "0xFC2FB742A0E6A6F3",
+          "script_native_rva": "0x03E90510",
+          "impl_rva": "0x03E96530",
+          "persistent": true,
+          "engine_readers": [
+            "0x0251C4C2/0x0251C4D3 (bullet impact 0x0251C140 -> spawns explosion tag 0x0C via 0x01C58180 / 0x0251C902)"
+          ]
+        },
+        {
+          "bit": 1,
+          "mask": "0x02",
+          "name": "CHEAT_FIRE_AMMO",
+          "script_native": "PLAYER::_SET_FORCE_PLAYER_CHEAT_FLAG",
+          "script_native_hash": "0x080FFE81EDA3499E",
+          "script_native_rva": "0x03E905E0",
+          "impl_rva": "0x03E96430",
+          "persistent": true,
+          "engine_readers": [
+            "0x01401E4E/0x01401E5F (bullet world/entity hit 0x01401460 -> ignites via 0x01B27E30 / 0x03A10830 / 0x03A10980)",
+            "0x02520D9C/0x02520DAD (bullet ped hit 0x0251F450 -> ignites ped bone via 0x01B27E30)"
+          ],
+          "notes": "Named _SET_FORCE_PLAYER_CHEAT_FLAG in community native DB, but disassembly proves it persistently toggles Bit 1 (Fire Ammo)!"
+        },
+        {
+          "bit": 2,
+          "mask": "0x04",
+          "name": "CHEAT_EXPLOSIVE_MELEE",
+          "script_native": null,
+          "persistent": true,
+          "engine_readers": [
+            "0x0251C733/0x0251C748 (melee impact branch of 0x0251C140 -> checks target CEntity+0x30 in {2,3,4} Vehicle/Ped/Object -> spawns explosion tag 0x0C via 0x01C58180)",
+            "0x0379D150/0x0379D169 (melee weapon/fist combat check 0x0379D0D0)"
+          ]
+        },
+        {
+          "bit": 3,
+          "mask": "0x08",
+          "name": "CHEAT_SUPER_JUMP",
+          "script_native": null,
+          "persistent": true,
+          "helper_rva": "0x00845A20",
+          "engine_readers_count": 14,
+          "engine_readers_sample": [
+            "0x028383E8 (jump scalar selector)",
+            "0x0296601D (reads super-jump scalar [rsi+0xCB8])",
+            "0x02FDD07E & 0x02FE3DCD (skips fall-damage/stagger)",
+            "0x040D8D88 & 0x040D996E (locomotion jump)"
+          ]
+        }
+      ]
+    },
+    "weapon_natives": [
+      {
+        "name": "WEAPON::SET_PED_INFINITE_AMMO",
+        "hash": "0x293DE5FCF74F740B",
+        "stub_rva": "0x04A90B70",
+        "impl_rva": "0x04AA08E0",
+        "status": "LIVE",
+        "abi": "void(Ped[16B], bool toggle, uint32_t weaponHash)",
+        "notes": "If [CWeaponInfo->+0x10 + 0x208] != 0, falls back to SetInfiniteAmmoAll (0x01DB4130); else looks up ammo type (0x05A8C920) in 0x0A922F80 and updates CWeaponInv+0x290 per-ammo-type array via 0x02EC8410."
+      },
+      {
+        "name": "WEAPON::_SET_PED_INFINITE_AMMO_ALL",
+        "hash": "0xB97496400434A90C",
+        "stub_rva": "0x04A90BD0",
+        "impl_rva": "0x04AA0880",
+        "status": "LIVE",
+        "abi": "void(Ped[16B], bool toggle)",
+        "notes": "Writes obfuscated bool CWeaponInventory+0x2BC/+0x2BD via 0x01DB4130."
+      },
+      {
+        "name": "WEAPON::_SET_PED_INFINITE_AMMO_CLIP",
+        "hash": "0x494358BE0455E1F9",
+        "stub_rva": "0x04A90C30",
+        "impl_rva": "0x04AA0800",
+        "status": "LIVE",
+        "abi": "void(Ped[16B], bool toggle)",
+        "notes": "Sets bit 0 at CWeaponInventory+0x2BE (0x02EE5150) AND bit 11 (0x800) at CPedCombatComponent+0x15D4 (CombatAttribute 0x6B = 107). True No-Reload toggle!"
+      },
+      {
+        "name": "WEAPON::_GET_PED_UNLIMITED_AMMO_ALL_WEAPONS",
+        "hash": "0xBA8D5AFA8221D032",
+        "stub_rva": "0x04A851E0",
+        "impl_rva": "0x04AAE8A0",
+        "status": "LIVE",
+        "abi": "bool(Ped[16B])",
+        "notes": "Reads obfuscated bool CWeaponInventory+0x2BC/+0x2BD via 0x014F2070."
+      },
+      {
+        "name": "WEAPON::_GET_PED_UNLIMITED_AMMO_CLIP",
+        "hash": "0xA4B340BDB0255DE6",
+        "stub_rva": "0x04A85240",
+        "impl_rva": "0x0213C7D0",
+        "status": "LIVE",
+        "abi": "bool(Ped[16B])",
+        "notes": "Returns true if (CInventory+0x44E & 1) OR (CPedCombatComponent+0x15D5 & 8)."
+      },
+      {
+        "name": "WEAPON::SET_AMMO_IN_CLIP",
+        "hash": "0x29A34B68232D56CB",
+        "stub_rva": "0x04A8E1C0",
+        "impl_rva": "0x04AA3F50",
+        "status": "LIVE",
+        "abi": "bool(Ped[16B], Guid* weaponGuid[8B], int32_t ammo)",
+        "notes": "BREAKING ABI CHANGE vs GTA V: arg1 at +0x10 is a 64-bit Guid* unpacked via 0x010FF7B0, NOT a u32 weaponHash! Passing a u32 weaponHash crashes!"
+      },
+      {
+        "name": "WEAPON::_REFILL_AMMO_IN_CURRENT_PED_WEAPON",
+        "hash": "0x543FAA0BF5D54848",
+        "stub_rva": "0x04A8CA20",
+        "impl_rva": "0x04AA5560",
+        "status": "LIVE",
+        "abi": "bool(Ped[16B])",
+        "notes": "Calls 0x0254ABA0 -> refills currently equipped weapon clip via 0x012E1F80."
+      },
+      {
+        "name": "WEAPON::MAKE_PED_RELOAD",
+        "hash": "0x008104EC861E1AEE",
+        "stub_rva": "0x04A8BDA0",
+        "impl_rva": "0x04AA6150",
+        "status": "LIVE",
+        "abi": "bool(Ped[16B])",
+        "notes": "Checks reload eligibility (0x050AA7C0) and sets bit 3 (0x08) at [CPedECS+0x44]."
+      },
+      {
+        "name": "WEAPON::GET_CURRENT_PED_WEAPON",
+        "hash": "0x465FE2ABC5781BB4",
+        "stub_rva": "0x04A82950",
+        "impl_rva": "0x0213CCD0",
+        "status": "LIVE",
+        "abi": "bool(Ped[16B], uint32_t* outWeaponHash, int32_t attachPoint, bool checkSecondary)",
+        "notes": "Valid attachPoint bitmask = 0x60F (0,1,2,3,9,10) mapped via 0x0670EC90 into CPedWeaponComponent+0x88 (stride 40)."
+      },
+      {
+        "name": "WEAPON::_GET_CURRENT_PED_WEAPON_GUID",
+        "hash": "0xC498B5E24B6DE1D7",
+        "stub_rva": "0x04A828E0",
+        "impl_rva": "0x05E8C0F0",
+        "status": "LIVE",
+        "abi": "bool(Ped[16B], Guid* outGuid)",
+        "notes": "Outputs 16B Guid of primary equipped weapon (CPedWeaponComponent+0x88) via 0x01079700."
+      },
+      {
+        "name": "WEAPON::GET_SELECTED_PED_WEAPON",
+        "hash": "0xA8FED2547BDA3A0F",
+        "stub_rva": "0x04A85C40",
+        "impl_rva": "0x0213C790",
+        "status": "LIVE",
+        "abi": "uint32_t(Ped[16B])",
+        "notes": "Reads [CPedWeaponComponent+0x90] -> +0x28 weapon hash."
+      },
+      {
+        "name": "WEAPON::_GET_WIELDED_PED_WEAPON",
+        "hash": "0x16960EE3286DA07D",
+        "stub_rva": "0x04A87D80",
+        "impl_rva": "0x04AA9850",
+        "status": "LIVE",
+        "abi": "uint32_t(Ped[16B], bool bParam1)",
+        "notes": "Queries wielded weapon item via 0x02565FB0 -> [item+0x78]+0x20."
+      },
+      {
+        "name": "WEAPON::SET_CURRENT_PED_WEAPON",
+        "hash": "0xAB6883F352096D4D",
+        "stub_rva": "0x04A8ECA0",
+        "impl_rva": "0x04AA2E50",
+        "status": "LIVE",
+        "abi": "void(Ped[16B], uint32_t weaponHash, bool forceInHand, int32_t attachPoint, bool b4, bool b5, int32_t i6)",
+        "notes": "7 args (+0x00..+0x3B); resolves weaponHash via 0x01AEEA70 and routes to 0x04AA2F10."
+      },
+      {
+        "name": "WEAPON::SET_CURRENT_PED_WEAPON_BY_GUID",
+        "hash": "0xC2A86DC7ED046A01",
+        "stub_rva": "0x04A8EBE0",
+        "impl_rva": "0x04AA3160",
+        "status": "LIVE",
+        "abi": "void(Ped[16B], Guid* weaponGuid[8B], bool forceInHand, int32_t attachPoint, bool b4, bool b5, int32_t i6)",
+        "notes": "7 args (+0x00..+0x3B); unpacks Guid* via 0x010FF7B0, looks up in CInventoryData (0x00C59A70), and routes to 0x04AA2F10."
+      },
+      {
+        "name": "WEAPON::_REMOVE_ALL_PED_WEAPONS_OF_CATEGORY",
+        "hash": "0xB6BD7F776A5B4AEC",
+        "stub_rva": "0x04A8BE80",
+        "impl_rva": "0x05F33DC0",
+        "status": "LIVE",
+        "abi": "void(Ped[16B], int32_t carryClass)",
+        "notes": "Calls 0x02EE6D30; removes all weapons whose [CWeaponInfo->+0x10 + 0x30] == carryClass (1=class1, 2=shortarm, 3=longarm)."
+      },
+      {
+        "name": "WEAPON::_REMOVE_PED_WEAPONS_OF_TYPE",
+        "hash": "0xEA2BB98924C11E6C",
+        "stub_rva": "0x04A8C060",
+        "impl_rva": "0x04AA5F00",
+        "status": "LIVE",
+        "abi": "void(Ped[16B], int32_t carryClass)",
+        "notes": "Calls 0x02EE6AD0; same carry-class filter (+0x30 == carryClass) plus requires item+0x38 != NULL."
+      },
+      {
+        "name": "WEAPON::_REMOVE_WEAPON_FROM_PED_BY_GUID",
+        "hash": "0x6E7EEB7AAE3C48EA",
+        "stub_rva": "0x04A8D3D0",
+        "impl_rva": "0x04AA4F90",
+        "status": "LIVE",
+        "abi": "int32_t(Ped[16B], Guid* weaponGuid[8B], uint32_t removeReason)",
+        "notes": "Submits remove transaction via 0x0114A4C0 -> 0x0114A590."
+      },
+      {
+        "name": "WEAPON::_MAKE_PED_DROP_ALL_WEAPONS",
+        "hash": "0x1ACCEB7BC3D619F5",
+        "stub_rva": "0x04A8BBB0",
+        "impl_rva": "0x04AA64F0",
+        "status": "LIVE",
+        "abi": "void(Ped[16B], bool b1, bool b2)",
+        "notes": "Drops carried weapons to world via 0x02556890."
+      }
+    ],
+    "damage_modifier_architecture": {
+      "ecs_component": "CPedECS_C20 (index 0x20, getter 0x04EDA820)",
+      "struct_ptr_offset": "0x110",
+      "struct_name": "CPedDamageModifier",
+      "ctor_rva": "0x0578F9F0",
+      "get_or_create_rva": "0x04BDD5B0 -> 0x0578F8A0",
+      "get_only_rva": "0x04BDD700",
+      "master_damage_apply_rva": "0x03BA5340",
+      "victim_defense_apply_rva": "0x03BA5860",
+      "global_difficulty_multipliers_fn_rva": "0x01A8D7D0",
+      "global_difficulty_struct_rva": "0x076D2040",
+      "global_ai_melee_dmg_rva": "0x06DD58B8",
+      "global_ai_weapon_dmg_rva": "0x06D31B54",
+      "fields": [
+        {
+          "offset": "0x00",
+          "type": "float",
+          "direction": "INCOMING_DEFENSE",
+          "default": 1.0,
+          "notes": "Victim incoming dmg vs AI attacker (PLAYER::_SET_AI_PLAYER_DEFENSE_MODIFIER_AGAINST_AI, read at 0x03BA552C)"
+        },
+        {
+          "offset": "0x04",
+          "type": "float",
+          "direction": "INCOMING_DEFENSE",
+          "default": 1.0,
+          "notes": "Victim incoming dmg vs Player attacker (read at 0x03BA553D)"
+        },
+        {
+          "offset": "0x08",
+          "type": "float",
+          "direction": "OUTGOING_ATTACK",
+          "default": 1.0,
+          "notes": "Attacker outgoing dmg vs Player victim (PED::SET_PED_TO_PLAYER_WEAPON_DAMAGE_MODIFIER, read at 0x03BA5425)"
+        },
+        {
+          "offset": "0x0C",
+          "type": "float",
+          "direction": "OUTGOING_ATTACK",
+          "default": 1.0,
+          "notes": "Attacker outgoing dmg vs non-Player (NPC) victim (read at 0x03BA5431)"
+        },
+        {
+          "offset": "0x20",
+          "type": "float",
+          "direction": "INCOMING_DEFENSE",
+          "default": 1.0,
+          "notes": "CRITICAL: PED::_SET_TOTAL_PED_DAMAGE_MODIFIER! Read ONLY on victim ped in 0x01A40880 -> 0x01A40BF0. Setting high values on player causes INSTANT PLAYER DEATH, NOT one-hit kill!"
+        },
+        {
+          "offset": "0x2C",
+          "type": "float",
+          "direction": "INCOMING_DEFENSE",
+          "default": 1.0,
+          "notes": "PLAYER::SET_PLAYER_VEHICLE_DEFENSE_MODIFIER"
+        },
+        {
+          "offset": "0x44",
+          "type": "uint32_t",
+          "direction": "PROFILE",
+          "default": 0,
+          "notes": "PED::_SET_PED_DAMAGE_MODIFIER_PROFILE hash"
+        },
+        {
+          "offset": "0xA0",
+          "type": "atArray<Entry16B>",
+          "direction": "BOTH (+0x04 OUTGOING, +0x08 INCOMING)",
+          "notes": "Per-weapon sorted array ({u32 weaponHash, f32 attackMod, f32 defenseMod, u8 flags}); PED::_SET_DAMAGE_MODIFIER_FOR_WEAPON writes +0x04 (read on attacker at 0x03BA5453)"
+        },
+        {
+          "offset": "0xB8",
+          "type": "atArray<Entry16B>",
+          "direction": "BOTH (+0x04 OUTGOING, +0x08 INCOMING)",
+          "notes": "Per-weapon-group sorted array; PED::_SET_DAMAGE_MODIFIER_FOR_WEAPON_GROUP writes +0x04 (read on attacker at 0x03BA5477)"
+        },
+        {
+          "offset": "0xE0",
+          "type": "DamageTypeEntry12B[19]",
+          "direction": "BOTH (+0x00 OUTGOING, +0x04 INCOMING)",
+          "notes": "19 damage types (0..18, cmp edx, 0x12). +0x00 = outgoing attack mod (PED::_SET_DAMAGE_MODIFIER_FOR_DAMAGE_TYPE, read at 0x03BA5400); +0x04 = incoming defense mod (PLAYER::_SET_PLAYER_DEFENSE_TYPE_MODIFIER & PED::_SET_PED_DAMAGE_TYPE_MODIFIER, read at 0x03BA5947)"
+        },
+        {
+          "offset": "0x1C8",
+          "type": "bool",
+          "direction": "FLAG",
+          "default": false,
+          "notes": "PED::_SET_ALLOW_PED_DAMAGE_MODIFIER_OVERRIDE"
+        }
+      ],
+      "natives": [
+        {
+          "name": "PED::_SET_DAMAGE_MODIFIER_FOR_DAMAGE_TYPE",
+          "hash": "0x382010F8E2E729CB",
+          "stub_rva": "0x04BD5FB0",
+          "impl_rva": "0x04BE37B0",
+          "status": "LIVE",
+          "abi": "void(Ped[16B], int32_t damageType[0..18], float mult)",
+          "notes": "OUTGOING damage! Loop damageType 0..18 with mult=100.0f on playerPed for true One-Hit Kill across all guns/melee/explosives."
+        },
+        {
+          "name": "PED::_GET_DAMAGE_MODIFIER_FOR_DAMAGE_TYPE",
+          "hash": "0xF5F81D30CBD8EC18",
+          "stub_rva": "0x04BCAAA0",
+          "impl_rva": "0x04BEB7D0",
+          "status": "LIVE",
+          "abi": "float(Ped[16B], int32_t damageType[0..18])",
+          "notes": "Reads attacker outgoing damage modifier at +0xE0 + type*12."
+        },
+        {
+          "name": "PED::_SET_DAMAGE_MODIFIER_FOR_WEAPON",
+          "hash": "0x8260873322470EBB",
+          "stub_rva": "0x04BD60D0",
+          "impl_rva": "0x04BE3710",
+          "status": "LIVE",
+          "abi": "void(Ped[16B], uint32_t weaponHash, float mult)",
+          "notes": "OUTGOING damage! Inserts/updates +0x04 in sorted array at CPedDamageModifier+0xA0."
+        },
+        {
+          "name": "PED::_SET_DAMAGE_MODIFIER_FOR_WEAPON_GROUP",
+          "hash": "0x4D29D2CF663C93A0",
+          "stub_rva": "0x04BD6040",
+          "impl_rva": "0x04BE3770",
+          "status": "LIVE",
+          "abi": "void(Ped[16B], uint32_t weaponGroupHash, float mult)",
+          "notes": "OUTGOING damage! Inserts/updates +0x04 in sorted array at CPedDamageModifier+0xB8."
+        },
+        {
+          "name": "PED::_SET_TOTAL_PED_DAMAGE_MODIFIER",
+          "hash": "0xF14EF1058EFF53D6",
+          "stub_rva": "0x04BDBBF0",
+          "impl_rva": "0x04BDF250",
+          "status": "LIVE",
+          "abi": "void(Ped[16B], float mult)",
+          "notes": "INCOMING damage taken by target ped (+0x20)! Do NOT set >1.0 on player; set 0.0 for god-like incoming scaling or >1.0 on enemies."
+        },
+        {
+          "name": "PED::SET_PED_TO_PLAYER_WEAPON_DAMAGE_MODIFIER",
+          "hash": "0xEE484EF528851B79",
+          "stub_rva": "0x04BDD460",
+          "impl_rva": "0x04BDD5E0",
+          "status": "LIVE",
+          "abi": "void(Ped[16B], float mult)",
+          "notes": "Clamps >=0.0f; writes attacker->+0x08 (outgoing dmg when attacking a Player)."
+        },
+        {
+          "name": "PED::GET_PED_TO_PLAYER_WEAPON_DAMAGE_MODIFIER",
+          "hash": "0xF51D11EB6C918352",
+          "stub_rva": "0x04BDD050",
+          "impl_rva": "0x04BDD770",
+          "status": "LIVE",
+          "abi": "float(Ped[16B])",
+          "notes": "Reads +0x08 (defaults to 1.0f)."
+        },
+        {
+          "name": "PED::SET_AI_MELEE_WEAPON_DAMAGE_MODIFIER",
+          "hash": "0x22BE8DAB99B9F212",
+          "stub_rva": "0x04BDD200",
+          "impl_rva": "0x04BDD6D0",
+          "status": "LIVE",
+          "abi": "void(float mult)",
+          "notes": "Writes global float 0x06DD58B8; applied only when attacker is AI and damageType==2 (MELEE)."
+        },
+        {
+          "name": "PED::RESET_AI_MELEE_WEAPON_DAMAGE_MODIFIER",
+          "hash": "0x2E29C3C0B91A9583",
+          "stub_rva": "0x04BDD150",
+          "impl_rva": "0x04BDD730",
+          "status": "LIVE",
+          "abi": "void()",
+          "notes": "Resets global float 0x06DD58B8 to 1.0f."
+        },
+        {
+          "name": "PED::_SET_ALLOW_PED_DAMAGE_MODIFIER_OVERRIDE",
+          "hash": "0x88C196C67D49FB05",
+          "stub_rva": "0x04BDD250",
+          "impl_rva": "0x04BDD6B0",
+          "status": "LIVE",
+          "abi": "void(Ped[16B], bool allow)",
+          "notes": "Writes byte +0x1C8."
+        },
+        {
+          "name": "PED::_SET_PED_DAMAGE_TYPE_MODIFIER",
+          "hash": "0x3E81CFC1C0233E07",
+          "stub_rva": "0x04BD62E0",
+          "impl_rva": "0x04BE3640",
+          "status": "LIVE",
+          "abi": "void(Ped[16B], int32_t damageType[0..18], float mult)",
+          "notes": "INCOMING defense multiplier (+0xE4 + type*12) via 0x03BA44C0."
+        },
+        {
+          "name": "PLAYER::_SET_PLAYER_DEFENSE_TYPE_MODIFIER",
+          "hash": "0x1AC032FA6C0B6635",
+          "stub_rva": "0x04507DB0",
+          "impl_rva": "0x04510D10",
+          "status": "LIVE",
+          "abi": "void(uint8_t playerIdx, int32_t damageType[0..18], float mult)",
+          "notes": "INCOMING defense multiplier (+0xE4 + type*12) via 0x03BA44C0; takes 1-byte player index."
+        },
+        {
+          "name": "PLAYER::SET_PLAYER_VEHICLE_DEFENSE_MODIFIER",
+          "hash": "0x3D243633C505CAE3",
+          "stub_rva": "0x045085D0",
+          "impl_rva": "0x04510150",
+          "status": "LIVE",
+          "abi": "void(uint8_t playerIdx, float mult)",
+          "notes": "Clamps >=0.0f; writes +0x2C."
+        },
+        {
+          "name": "PLAYER::_SET_AI_PLAYER_DEFENSE_MODIFIER_AGAINST_AI",
+          "hash": "0x6C50D96D6EBF8E00",
+          "stub_rva": "0x04505F10",
+          "impl_rva": "0x04512CF0",
+          "status": "LIVE",
+          "abi": "void(uint8_t playerIdx, float mult)",
+          "notes": "Clamps >=0.0f; writes +0x00."
+        },
+        {
+          "name": "PLAYER::_SET_MODIFIER_FOR_AI_WEAPON_DAMAGE",
+          "hash": "0x78EDA3613BACC1C1",
+          "stub_rva": "0x04506CE0",
+          "impl_rva": "0x04512250",
+          "status": "LIVE",
+          "abi": "void(float mult)",
+          "notes": "Calls 0x03B6E460; silently ignores values outside [0.0f, 1.0f] and writes global float 0x06D31B54."
+        },
+        {
+          "name": "PLAYER::_GET_MODIFIER_FOR_AI_WEAPON_DAMAGE",
+          "hash": "0x5EB85DCA9490F214",
+          "stub_rva": "0x04500690",
+          "impl_rva": "0x045175F0",
+          "status": "LIVE",
+          "abi": "float()",
+          "notes": "Reads global float 0x06D31B54 (default 1.0f)."
+        },
+        {
+          "name": "PLAYER::SET_PLAYER_INVINCIBLE",
+          "hash": "0x7FB384F8DD8F14DF",
+          "stub_rva": "0x04508020",
+          "impl_rva": "0x045109E0",
+          "status": "LIVE",
+          "abi": "void(uint8_t playerIdx, bool toggle)",
+          "notes": "Resolves CPedECS(0x04DA6540) -> *(void**)(+0x1078) -> writes byte[+0x14C] = toggle."
+        },
+        {
+          "name": "STATS::STAT_SET_CHEAT_IS_ACTIVE",
+          "hash": "0xFB5814D79144F589",
+          "stub_rva": "0x04464940",
+          "impl_rva": "0x0447BF60",
+          "status": "LIVE",
+          "abi": "void()",
+          "notes": "Calls 0x01C9ADE0(*(void**)0x0A922F98, true) to flag cheat active in stats."
+        }
+      ]
+    },
+    "ped_combat_component": {
+      "resolver_from_ped_rva": "0x052DA260",
+      "resolver_from_ecs_id_rva": "0x04EDB7B0",
+      "fields": [
+        {
+          "offset": "0x15B0",
+          "type": "int32_t",
+          "name": "combat_movement",
+          "native": "PED::SET_PED_COMBAT_MOVEMENT"
+        },
+        {
+          "offset": "0x15C8",
+          "type": "uint32_t[6]",
+          "name": "combat_attributes_bitfield",
+          "valid_range": [
+            0,
+            162
+          ],
+          "native": "PED::SET_PED_COMBAT_ATTRIBUTES",
+          "notes": "163 attributes (0..0xA2). Bit 0x6B (107) = +0x15D4 bit 11 (0x800) = CA_INFINITE_AMMO_CLIP (synced with WEAPON::_SET_PED_INFINITE_AMMO_CLIP!). Bits 0x88/0x89 set [CPedECS+0x180C]=1."
+        },
+        {
+          "offset": "0x15E4",
+          "type": "int32_t",
+          "name": "combat_ability",
+          "native": "PED::SET_PED_COMBAT_ABILITY"
+        },
+        {
+          "offset": "0x15E8",
+          "type": "int32_t",
+          "name": "combat_range",
+          "native": "PED::SET_PED_COMBAT_RANGE"
+        },
+        {
+          "offset": "0x1628",
+          "type": "float[85]",
+          "name": "combat_floats",
+          "valid_range": [
+            0,
+            84
+          ],
+          "native": "PED::SET_COMBAT_FLOAT"
+        }
+      ],
+      "natives": [
+        {
+          "name": "PED::SET_PED_COMBAT_ATTRIBUTES",
+          "hash": "0xF86A1FE660886B8C",
+          "stub_rva": "0x03CD7A40",
+          "impl_rva": "0x0208D8A0",
+          "status": "LIVE",
+          "abi": "void(Ped[16B], int32_t attrIdx[0..162], bool enabled)",
+          "notes": "Sets/clears bit in CPedCombatComponent+0x15C8[attr>>5]. Attr 0x6B (107) also triggers CWeaponInv::SetInfiniteAmmoClip(0x02EE5150) for non-player peds."
+        },
+        {
+          "name": "PED::_GET_PED_COMBAT_ATTRIBUTE",
+          "hash": "0x91D61B1C33D4DFA6",
+          "stub_rva": "0x03CD2A40",
+          "impl_rva": "0x03CE1CE0",
+          "status": "LIVE",
+          "abi": "bool(Ped[16B], int32_t attrIdx[0..162])",
+          "notes": "Bounds checks attrIdx < 0xA3; reads via 0x04FA1860 -> 0x04EDB730."
+        },
+        {
+          "name": "PED::SET_COMBAT_FLOAT",
+          "hash": "0xBE1267E300BE4B4E",
+          "stub_rva": "0x03CD6A00",
+          "impl_rva": "0x0208DAD0",
+          "status": "LIVE",
+          "abi": "void(Ped[16B], int32_t floatIdx[0..84], float value)",
+          "notes": "Writes float at CPedCombatComponent+0x1628 + idx*4."
+        },
+        {
+          "name": "PED::SET_PED_COMBAT_ABILITY",
+          "hash": "0xC94D0257389DD3F2",
+          "stub_rva": "0x03CD79C0",
+          "impl_rva": "0x0208D970",
+          "status": "LIVE",
+          "abi": "void(Ped[16B], int32_t ability)",
+          "notes": "Writes int32_t at CPedCombatComponent+0x15E4."
+        },
+        {
+          "name": "PED::SET_PED_COMBAT_MOVEMENT",
+          "hash": "0x65042FA8B2635EFF",
+          "stub_rva": "0x03CD7CC0",
+          "impl_rva": "0x05DAD230",
+          "status": "LIVE",
+          "abi": "void(Ped[16B], int32_t movement)",
+          "notes": "Writes int32_t at CPedCombatComponent+0x15B0."
+        },
+        {
+          "name": "PED::SET_PED_COMBAT_RANGE",
+          "hash": "0x4DC1B684C39F98B8",
+          "stub_rva": "0x03CD7D40",
+          "impl_rva": "0x05DAD200",
+          "status": "LIVE",
+          "abi": "void(Ped[16B], int32_t range)",
+          "notes": "Writes int32_t at CPedCombatComponent+0x15E8."
+        },
+        {
+          "name": "PED::_SET_PED_MELEE_ABILITY",
+          "hash": "0x0B0B2E48F90A640D",
+          "stub_rva": "0x04BD9AE0",
+          "impl_rva": "0x04BE0AF0",
+          "status": "LIVE",
+          "abi": "void(Ped[16B], int32_t ability)",
+          "notes": "Applies melee ability via 0x058A9110/0x04EDA700 -> 0x00D5D590 -> 0x00A7C530."
+        }
+      ]
+    }
+  }
+}

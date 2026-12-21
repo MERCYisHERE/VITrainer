@@ -1,0 +1,1396 @@
+#include "fidevice_hook.hpp"
+#include "runtime_shutdown.hpp"
+#include "stream_hook.hpp"
+#include "stream_index.hpp"
+#include "vfs_config.hpp"
+#include "vfs_index.hpp"
+
+#include <vise.hpp>
+#include <vise_startup_vfs.h>
+#include <vise_vfs_anim.h>
+
+static vise_vfs::AnimStreamCatalog g_anim_catalog{};
+
+namespace {
+
+uint64_t VISE_CALL vfs_anim_catalog_generation(void) {
+    return g_anim_catalog.generation();
+}
+
+size_t VISE_CALL vfs_anim_catalog_copy_json(char* out_buf, size_t out_cap) {
+    return g_anim_catalog.copy_snapshot_json(out_buf, out_cap);
+}
+
+} // namespace
+
+static const vise_vfs_anim_catalog_v1 g_anim_catalog_abi = {
+    sizeof(vise_vfs_anim_catalog_v1),
+    VISE_VFS_ANIM_CATALOG_ABI_MAJOR,
+    VISE_VFS_ANIM_CATALOG_ABI_MINOR,
+    &vfs_anim_catalog_generation,
+    &vfs_anim_catalog_copy_json,
+};
+
+extern "C" VISE_PLUGIN_EXPORT const vise_vfs_anim_catalog_v1* VISE_CALL vise_vfs_get_anim_catalog_v1(void) {
+    return &g_anim_catalog_abi;
+}
+
+#ifdef _WIN32
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <Windows.h>
+#  include "native_probe_1021.hpp"
+#  include <fstream>
+#endif
+
+#include <atomic>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <thread>
+#include <unordered_set>
+
+namespace {
+
+// Optional vise-menu.asi C11 extension ABI v1.0 (matches sdk/examples/custom_menu_plugin.cpp)
+constexpr uint16_t kMenuExtAbiMajor = 1u;
+
+using vise_menu_ext_handle_t = uint64_t;
+using vise_menu_action_fn = void (VISE_CALL *)(void* user);
+using vise_menu_toggle_fn = void (VISE_CALL *)(void* user, int32_t enabled);
+
+struct vise_menu_ext_v1 {
+    uint32_t size;
+    uint16_t abi_major;
+    uint16_t abi_minor;
+
+    vise_status_t (VISE_CALL *register_submenu)(
+        const char* page_id,
+        const char* title,
+        const char* description,
+        vise_menu_ext_handle_t* out_handle);
+
+    vise_status_t (VISE_CALL *unregister_submenu)(
+        vise_menu_ext_handle_t handle);
+
+    vise_status_t (VISE_CALL *register_action)(
+        const char* page_id,
+        const char* label,
+        const char* description,
+        vise_menu_action_fn fn,
+        void* user,
+        vise_menu_ext_handle_t* out_handle);
+
+    vise_status_t (VISE_CALL *register_toggle)(
+        const char* page_id,
+        const char* label,
+        const char* description,
+        int32_t initial_value,
+        vise_menu_toggle_fn fn,
+        void* user,
+        vise_menu_ext_handle_t* out_handle);
+
+    vise_status_t (VISE_CALL *unregister_item)(
+        vise_menu_ext_handle_t handle);
+
+    vise_status_t (VISE_CALL *set_toggle_state)(
+        vise_menu_ext_handle_t handle,
+        int32_t enabled);
+};
+
+using vise_menu_get_ext_v1_fn = const vise_menu_ext_v1* (VISE_CALL *)(void);
+
+bool menu_ext_compatible(const vise_menu_ext_v1* ext) noexcept {
+    return ext != nullptr &&
+           ext->size >= sizeof(vise_menu_ext_v1) &&
+           ext->abi_major == kMenuExtAbiMajor;
+}
+
+constexpr const char* kMenuPageId = "vise_vfs";
+
+struct VfsRuntime {
+    const vise_host_api_v1* host = nullptr;
+    vise_handle_t tick_handle{};
+    std::filesystem::path plugin_dir;
+    std::filesystem::path base_dir;
+    std::filesystem::path mods_dir;
+    std::filesystem::path stream_dir;
+    vise_vfs::VfsConfig config{};
+    vise_vfs::VfsIndex index{};
+    vise_vfs::FiDeviceHook hook{};
+    vise_vfs::StreamIndex stream_index{};
+    vise_vfs::StreamHook stream_hook{};
+
+    std::atomic<bool> verbose_log{false};
+    std::atomic<bool> log_first_hits{true};
+    std::atomic<bool> rescan_requested{false};
+    bool stream_rescan_pending = false;
+    std::atomic<bool> status_dump_requested{false};
+    std::atomic<bool> stream_sync_needed{false};
+    std::atomic<uint64_t> tick_counter{0u};
+    const std::chrono::steady_clock::time_point startup = std::chrono::steady_clock::now();
+    std::string last_readiness{};
+    // Atomic: written by the early-attach watcher thread, read by the tick/menu thread.
+    std::atomic<bool> hook_permanently_failed{false};
+    std::atomic<bool> stream_hook_permanently_failed{false};
+    std::mutex hook_install_mutex{};
+
+    // Early-attach watcher: polls for fiDeviceLocal::sm_Instance and RawStreamer from plugin load
+    // instead of waiting for script ticks, which start only after the game has read startup data.
+    std::thread attach_watcher{};
+    std::atomic<bool> attach_watcher_active{false};
+    std::atomic<bool> attach_watcher_stop{false};
+
+    std::mutex hook_log_mutex{};
+    bool hook_log_enabled = true;
+    std::mutex logged_hits_mutex{};
+    std::unordered_set<std::string> logged_first_hits{};
+
+    // Optional vise-menu extension handles
+    const vise_menu_ext_v1* menu_ext = nullptr;
+    vise_menu_ext_handle_t submenu_handle = 0u;
+    vise_menu_ext_handle_t enable_toggle_handle = 0u;
+    vise_menu_ext_handle_t stream_enable_toggle_handle = 0u;
+    vise_menu_ext_handle_t rescan_action_handle = 0u;
+    vise_menu_ext_handle_t verbose_toggle_handle = 0u;
+    vise_menu_ext_handle_t status_action_handle = 0u;
+    vise_menu_ext_handle_t l1_stats_handle = 0u;
+    vise_menu_ext_handle_t l2_stats_handle = 0u;
+    std::string last_l1_stats_label{};
+    std::string last_l2_stats_label{};
+    std::atomic<bool> menu_stats_dirty{false};
+    uint64_t last_anim_catalog_gen = 0u;
+    // Title thread only. One headroom line after the stream hook is live.
+    bool streaming_pool_headroom_logged = false;
+
+    VfsRuntime() = default;
+    VfsRuntime(const VfsRuntime&) = delete;
+    VfsRuntime& operator=(const VfsRuntime&) = delete;
+};
+
+// The host invokes explicit shutdown. Process exit reclaims an active runtime
+// without running a static destructor while its watcher can still use it.
+VfsRuntime* g_rt = nullptr;
+std::mutex lifecycle_mutex;
+
+void log_msg(const vise_host_api_v1* host, vise_log_level_t level, std::string_view msg) noexcept {
+    if (host == nullptr) {
+        return;
+    }
+    try {
+        vise::Host(host).log(level, msg);
+    } catch (...) {
+    }
+}
+
+void log_hook_event(VfsRuntime& rt, vise_log_level_t level, std::string_view message) {
+    std::lock_guard lock(rt.hook_log_mutex);
+    if (rt.hook_log_enabled) {
+        log_msg(rt.host, level, message);
+    }
+}
+
+void on_redirect_hit(const char* vfs_path, const char* local_path, void* user) {
+    auto* rt = static_cast<VfsRuntime*>(user);
+    if (rt == nullptr || rt->host == nullptr || vfs_path == nullptr || local_path == nullptr) {
+        return;
+    }
+    const bool verbose = rt->verbose_log.load(std::memory_order_relaxed);
+    const bool first_only = rt->log_first_hits.load(std::memory_order_relaxed);
+    if (!verbose && !first_only) {
+        return;
+    }
+
+    if (!verbose) {
+        std::lock_guard lock(rt->logged_hits_mutex);
+        if (rt->logged_first_hits.size() >= 512u ||
+            !rt->logged_first_hits.emplace(vfs_path).second) {
+            return;
+        }
+    }
+
+    std::string line = "[vise-vfs] redirect ";
+    line.append(vfs_path);
+    line.append(" -> ");
+    line.append(local_path);
+    log_hook_event(*rt, VISE_LOG_INFO, line);
+}
+
+bool host_can_emit_event(const vise_host_api_v1* host) noexcept {
+    if (host == nullptr || host->abi_major != 1u || host->abi_minor < 3u || host->emit_event == nullptr) {
+        return false;
+    }
+    constexpr uint32_t kEmitEnd = static_cast<uint32_t>(offsetof(vise_host_api_v1, emit_event) +
+                                                        sizeof(host->emit_event));
+    return host->size >= kEmitEnd;
+}
+
+void emit_vfs_event(const vise_host_api_v1* host, const char* name, const std::string& payload) noexcept {
+    if (!host_can_emit_event(host) || name == nullptr) {
+        return;
+    }
+    try {
+        const vise_str_view_t name_view{name, std::char_traits<char>::length(name)};
+        const vise_str_view_t payload_view{payload.data(), payload.size()};
+        (void)host->emit_event(host->ctx, name_view, payload_view, VISE_EVENT_EMIT_DEFERRED);
+    } catch (...) {
+    }
+}
+
+std::string_view path_extension(std::string_view path) noexcept {
+    const auto slash = path.find_last_of("/\\");
+    const std::string_view base = (slash == std::string_view::npos) ? path : path.substr(slash + 1u);
+    const auto dot = base.rfind('.');
+    if (dot == std::string_view::npos || dot + 1u >= base.size()) {
+        return {};
+    }
+    return base.substr(dot + 1u);
+}
+
+bool extension_is_anim(std::string_view ext) noexcept {
+    auto lower_eq = [](std::string_view text, std::string_view expect) noexcept {
+        if (text.size() != expect.size()) {
+            return false;
+        }
+        for (std::size_t i = 0u; i < text.size(); ++i) {
+            char ch = text[i];
+            if (ch >= 'A' && ch <= 'Z') {
+                ch = static_cast<char>(ch + ('a' - 'A'));
+            }
+            if (ch != expect[i]) {
+                return false;
+            }
+        }
+        return true;
+    };
+    return lower_eq(ext, "zcd") || lower_eq(ext, "mrf") || lower_eq(ext, "zfd") || lower_eq(ext, "zmmd");
+}
+
+void note_anim_registration(VfsRuntime& rt, vise_vfs::StreamEventKind kind, const char* asset_path) {
+    if (asset_path == nullptr ||
+        (kind != vise_vfs::StreamEventKind::RegisteredAddon &&
+         kind != vise_vfs::StreamEventKind::InterceptedAtMount &&
+         kind != vise_vfs::StreamEventKind::ReplacedLate)) {
+        return;
+    }
+    if (!extension_is_anim(path_extension(asset_path))) {
+        return;
+    }
+    const auto entries = rt.stream_index.snapshot_entries();
+    for (const auto& entry : entries) {
+        if (entry.local_utf8_path != asset_path) {
+            continue;
+        }
+        if (!vise_vfs::is_animation_stream_type(entry.file_type_id) &&
+            !vise_vfs::is_animation_loose_ext(entry.ext)) {
+            return;
+        }
+        g_anim_catalog.record(entry.file_type_id, entry.ext, entry.stem, entry.hash32, entry.str_index,
+                              kind == vise_vfs::StreamEventKind::RegisteredAddon, entry.local_utf8_path);
+        const auto stored = g_anim_catalog.entries();
+        for (const auto& item : stored) {
+            if (item.path == entry.local_utf8_path) {
+                const std::string payload = g_anim_catalog.entry_json(item);
+                emit_vfs_event(rt.host, "vise.vfs.anim_registered", payload);
+                if (vise_vfs::should_emit_animgraph_registered(kind, item.file_type_id, entry.ext)) {
+                    emit_vfs_event(rt.host, vise_vfs::kAnimGraphRegisteredEvent, payload);
+                }
+                break;
+            }
+        }
+        rt.menu_stats_dirty.store(true, std::memory_order_release);
+        return;
+    }
+}
+
+void publish_anim_catalog(VfsRuntime& rt) {
+    const uint64_t gen = g_anim_catalog.generation();
+    if (gen == rt.last_anim_catalog_gen) {
+        return;
+    }
+    const auto counts = g_anim_catalog.counts();
+    std::string payload = "{\"generation\":";
+    payload += std::to_string(gen);
+    payload += ",\"clip_dicts\":";
+    payload += std::to_string(counts.clip_dicts);
+    payload += ",\"network_defs\":";
+    payload += std::to_string(counts.network_defs);
+    payload += ",\"frame_filters\":";
+    payload += std::to_string(counts.frame_filters);
+    payload += "}";
+    emit_vfs_event(rt.host, "vise.vfs.anim_catalog_updated", payload);
+    rt.last_anim_catalog_gen = gen;
+    rt.menu_stats_dirty.store(true, std::memory_order_release);
+}
+
+void on_stream_event(vise_vfs::StreamEventKind kind,
+                     const char* asset_path,
+                     const char* detail,
+                     void* user) {
+    auto* rt = static_cast<VfsRuntime*>(user);
+    if (rt == nullptr || rt->host == nullptr) {
+        return;
+    }
+    note_anim_registration(*rt, kind, asset_path);
+
+    const bool verbose = rt->verbose_log.load(std::memory_order_relaxed);
+    const bool first_only = rt->log_first_hits.load(std::memory_order_relaxed);
+    const bool is_warn = (kind == vise_vfs::StreamEventKind::BindFailed ||
+                          kind == vise_vfs::StreamEventKind::SyncError ||
+                          kind == vise_vfs::StreamEventKind::SkippedLoaded);
+
+    if (kind == vise_vfs::StreamEventKind::Bound && !verbose) {
+        return;
+    }
+    if (!is_warn && !verbose && !first_only) {
+        return;
+    }
+    if (!is_warn && !verbose && asset_path != nullptr) {
+        std::lock_guard lock(rt->logged_hits_mutex);
+        std::string key = "stream:";
+        key.append(vise_vfs::stream_event_kind_name(kind));
+        key.push_back(':');
+        key.append(asset_path);
+        if (rt->logged_first_hits.size() >= 1024u ||
+            !rt->logged_first_hits.emplace(std::move(key)).second) {
+            return;
+        }
+    }
+
+    std::string line = "[vise-vfs] [stream:";
+    line.append(vise_vfs::stream_event_kind_name(kind));
+    line.append("] ");
+    if (asset_path != nullptr) {
+        line.append(asset_path);
+    }
+    if (detail != nullptr && detail[0] != '\0') {
+        line.append(" (");
+        line.append(detail);
+        line.append(")");
+    }
+    log_hook_event(*rt, is_warn ? VISE_LOG_WARN : VISE_LOG_INFO, line);
+}
+
+void format_stream_scan_summary(VfsRuntime& rt, const vise_vfs::StreamScanStats& st, const char* reason) {
+    const auto u8_root = rt.stream_dir.u8string();
+    const std::string root_str(reinterpret_cast<const char*>(u8_root.data()), u8_root.size());
+
+    if (!st.root_exists) {
+        log_msg(rt.host, VISE_LOG_INFO,
+                "[vise-vfs] " + std::string(reason) + ": stream folder not present at '" +
+                root_str + "' (drop single streaming assets into mods/stream/)");
+        return;
+    }
+
+    char buf[512];
+    std::snprintf(buf, sizeof(buf),
+                  "[vise-vfs] %s: %zu stream asset(s) (%llu KB, ignored=%zu)",
+                  reason,
+                  st.file_count,
+                  static_cast<unsigned long long>(st.total_bytes / 1024u),
+                  st.skipped_ignored);
+    log_msg(rt.host, VISE_LOG_INFO, buf);
+
+    if (st.skipped_long_paths > 0u) {
+        char warn[256];
+        std::snprintf(warn, sizeof(warn),
+                      "[vise-vfs] skipped %zu stream file(s) exceeding RAGE local path limit (%zu bytes)",
+                      st.skipped_long_paths, vise_vfs::kStreamMaxPathBytes);
+        log_msg(rt.host, VISE_LOG_WARN, warn);
+    }
+    if (st.skipped_symlinks > 0u) {
+        char warn[192];
+        std::snprintf(warn, sizeof(warn),
+                      "[vise-vfs] skipped %zu symlink(s) in mods/stream/ for safety",
+                      st.skipped_symlinks);
+        log_msg(rt.host, VISE_LOG_WARN, warn);
+    }
+    if (st.skipped_stem_collisions > 0u) {
+        char warn[192];
+        std::snprintf(warn, sizeof(warn),
+                      "[vise-vfs] skipped %zu duplicate stream stem(s); first sorted path wins",
+                      st.skipped_stem_collisions);
+        log_msg(rt.host, VISE_LOG_WARN, warn);
+        for (const auto& note : st.stem_collisions) {
+            log_msg(rt.host, VISE_LOG_WARN, "[vise-vfs] stem collision: " + note);
+        }
+    }
+}
+
+void log_streaming_pool_headroom_once(VfsRuntime& rt) noexcept {
+    if (rt.streaming_pool_headroom_logged || !rt.stream_hook.installed()) {
+        return;
+    }
+    rt.streaming_pool_headroom_logged = true;
+    try {
+        const std::vector<vise_vfs::StreamingPoolEntry> pools = vise_vfs::snapshot_streaming_pools_1021();
+        const std::string summary = vise_vfs::format_addon_pool_headroom_summary(pools);
+        if (summary.empty()) {
+            return;
+        }
+        const bool low = summary.find("[LOW]") != std::string::npos;
+        log_msg(rt.host, low ? VISE_LOG_WARN : VISE_LOG_INFO,
+                std::string("[vise-vfs] streaming pool headroom: ") + summary);
+    } catch (...) {
+    }
+}
+
+void log_stream_sync_summary(VfsRuntime& rt, const vise_vfs::StreamSyncSummary& s) {
+    if (s.bound_now == 0u && s.addons_registered == 0u &&
+        s.late_replacements == 0u && s.skipped_loaded == 0u && s.failures == 0u) {
+        return;
+    }
+    char buf[384];
+    std::snprintf(buf, sizeof(buf),
+                  "[vise-vfs] stream sync: bound=%zu addons=%zu late_replacements=%zu skipped_loaded=%zu failures=%zu",
+                  s.bound_now,
+                  s.addons_registered,
+                  s.late_replacements,
+                  s.skipped_loaded,
+                  s.failures);
+    log_msg(rt.host, (s.failures > 0u || s.skipped_loaded > 0u) ? VISE_LOG_WARN : VISE_LOG_INFO, buf);
+}
+
+void format_scan_summary(VfsRuntime& rt, const vise_vfs::ScanStats& st, const char* reason) {
+    const auto u8_root = rt.mods_dir.u8string();
+    const std::string root_str(reinterpret_cast<const char*>(u8_root.data()), u8_root.size());
+
+    if (!st.root_exists) {
+        log_msg(rt.host, VISE_LOG_INFO,
+                "[vise-vfs] " + std::string(reason) + ": mods folder not present at '" +
+                root_str + "' (create mods/<mount>/<path>, e.g. mods/common/data/...)");
+        return;
+    }
+
+    std::string mounts_str;
+    for (std::size_t i = 0u; i < st.mounts.size(); ++i) {
+        if (i > 0u) {
+            mounts_str.append(", ");
+        }
+        mounts_str.append(st.mounts[i]);
+        mounts_str.append(":/");
+    }
+    if (mounts_str.empty()) {
+        mounts_str = "none";
+    }
+
+    char buf[512];
+    std::snprintf(buf, sizeof(buf),
+                  "[vise-vfs] %s: %zu loose override(s) across %zu mount(s) [%s] (%llu KB)",
+                  reason,
+                  st.file_count,
+                  st.mount_count,
+                  mounts_str.c_str(),
+                  static_cast<unsigned long long>(st.total_bytes / 1024u));
+    log_msg(rt.host, VISE_LOG_INFO, buf);
+
+    if (st.skipped_long_paths > 0u) {
+        char warn[256];
+        std::snprintf(warn, sizeof(warn),
+                      "[vise-vfs] skipped %zu file(s) exceeding RAGE local path limit (%zu bytes)",
+                      st.skipped_long_paths, vise_vfs::kRageLocalMaxPathBytes);
+        log_msg(rt.host, VISE_LOG_WARN, warn);
+    }
+    if (st.skipped_symlinks > 0u) {
+        char warn[192];
+        std::snprintf(warn, sizeof(warn),
+                      "[vise-vfs] skipped %zu symlink(s) in mods/ for safety",
+                      st.skipped_symlinks);
+        log_msg(rt.host, VISE_LOG_WARN, warn);
+    }
+    if (st.skipped_case_collisions > 0u) {
+        char warn[192];
+        std::snprintf(warn, sizeof(warn),
+                      "[vise-vfs] skipped %zu case-folded mount collision(s); first sorted path wins",
+                      st.skipped_case_collisions);
+        log_msg(rt.host, VISE_LOG_WARN, warn);
+        for (const auto& note : st.case_collisions) {
+            log_msg(rt.host, VISE_LOG_WARN, "[vise-vfs] mount collision: " + note);
+        }
+    }
+}
+
+void log_status_snapshot(VfsRuntime& rt) {
+    const auto st = rt.index.stats();
+    const auto cnt = rt.index.counters();
+    const auto stream_st = rt.stream_index.stats();
+    const auto stream_sc = rt.stream_index.state_counts();
+    const auto stream_cnt = rt.stream_index.counters();
+    char buf[768];
+    std::snprintf(buf, sizeof(buf),
+                  "[vise-vfs] status: hook=%s enabled=%s files=%zu mounts=%zu lookups=%llu hits=%llu rewrites=%llu | "
+                  "stream_hook=%s stream_enabled=%s stream_files=%zu stream_bound=%zu stream_failed=%zu "
+                  "mount_intercepts=%llu addons=%llu late_replacements=%llu skipped_loaded=%llu",
+                  rt.hook.installed() ? "active" : (rt.hook_permanently_failed ? "failed" : "deferred"),
+                  rt.index.enabled() ? "on" : "off",
+                  st.file_count,
+                  st.mount_count,
+                  static_cast<unsigned long long>(cnt.lookups_total),
+                  static_cast<unsigned long long>(cnt.redirect_hits),
+                  static_cast<unsigned long long>(cnt.device_calls_rewritten),
+                  rt.stream_hook.installed() ? "active" : (rt.stream_hook_permanently_failed.load(std::memory_order_acquire) ? "failed" : "deferred"),
+                  rt.stream_index.enabled() ? "on" : "off",
+                  stream_st.file_count,
+                  stream_sc.active_bound(),
+                  stream_sc.failed,
+                  static_cast<unsigned long long>(stream_cnt.mount_intercepts),
+                  static_cast<unsigned long long>(stream_cnt.addons_registered),
+                  static_cast<unsigned long long>(stream_cnt.late_replacements),
+                  static_cast<unsigned long long>(stream_cnt.skipped_loaded));
+    log_msg(rt.host, VISE_LOG_INFO, buf);
+}
+
+#ifdef _WIN32
+std::filesystem::path current_module_dir() {
+    HMODULE mod = nullptr;
+    if (!GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(&current_module_dir),
+            &mod) || mod == nullptr) {
+        return std::filesystem::current_path();
+    }
+    wchar_t path_buf[MAX_PATH * 4u]{};
+    const DWORD len = GetModuleFileNameW(mod, path_buf, static_cast<DWORD>(std::size(path_buf)));
+    if (len == 0u || len >= std::size(path_buf)) {
+        return std::filesystem::current_path();
+    }
+    return std::filesystem::path(path_buf).parent_path();
+}
+#else
+std::filesystem::path current_module_dir() {
+    return std::filesystem::current_path();
+}
+#endif
+
+std::filesystem::path utf8_to_path(std::string_view utf8) {
+    return std::filesystem::path(
+        std::u8string_view(reinterpret_cast<const char8_t*>(utf8.data()), utf8.size()));
+}
+
+std::filesystem::path resolve_base_dir(const std::filesystem::path& plugin_dir) {
+    const auto u8_leaf = plugin_dir.filename().u8string();
+    const std::string_view leaf(
+        reinterpret_cast<const char*>(u8_leaf.data()), u8_leaf.size());
+    const std::string lower = vise_vfs::detail::to_lower_ascii(leaf);
+    if (lower == "plugins" && plugin_dir.has_parent_path()) {
+        return plugin_dir.parent_path();
+    }
+    return plugin_dir;
+}
+
+void VISE_CALL menu_on_toggle_enabled(void* user, int32_t enabled) {
+    auto* rt = static_cast<VfsRuntime*>(user);
+    if (rt == nullptr) {
+        return;
+    }
+    const bool on = (enabled != 0);
+    rt->index.set_enabled(on);
+    rt->menu_stats_dirty.store(true, std::memory_order_release);
+    log_msg(rt->host, VISE_LOG_INFO,
+            std::string("[vise-vfs] loose-file redirection ") + (on ? "ENABLED" : "DISABLED"));
+}
+
+void VISE_CALL menu_on_toggle_stream_enabled(void* user, int32_t enabled) {
+    auto* rt = static_cast<VfsRuntime*>(user);
+    if (rt == nullptr) {
+        return;
+    }
+    const bool on = (enabled != 0);
+    rt->stream_index.set_enabled(on);
+    if (on) {
+        rt->stream_sync_needed.store(true, std::memory_order_release);
+    }
+    rt->menu_stats_dirty.store(true, std::memory_order_release);
+    log_msg(rt->host, VISE_LOG_INFO,
+            std::string("[vise-vfs] stream overrides (mods/stream/) ") + (on ? "ENABLED" : "DISABLED"));
+}
+
+void VISE_CALL menu_on_rescan(void* user) {
+    auto* rt = static_cast<VfsRuntime*>(user);
+    if (rt != nullptr) {
+        rt->rescan_requested.store(true, std::memory_order_release);
+    }
+}
+
+void VISE_CALL menu_on_toggle_verbose(void* user, int32_t enabled) {
+    auto* rt = static_cast<VfsRuntime*>(user);
+    if (rt == nullptr) {
+        return;
+    }
+    const bool on = (enabled != 0);
+    rt->verbose_log.store(on, std::memory_order_release);
+    log_msg(rt->host, VISE_LOG_INFO,
+            std::string("[vise-vfs] verbose redirect logging ") + (on ? "ON" : "OFF"));
+}
+
+void VISE_CALL menu_on_dump_status(void* user) {
+    auto* rt = static_cast<VfsRuntime*>(user);
+    if (rt != nullptr) {
+        rt->status_dump_requested.store(true, std::memory_order_release);
+    }
+}
+
+void refresh_vise_menu_stats(VfsRuntime& rt, bool force = false) {
+    if (rt.menu_ext == nullptr) {
+        return;
+    }
+    const auto st = rt.index.stats();
+    const auto cnt = rt.index.counters();
+    const auto stream_st = rt.stream_index.stats();
+    const auto stream_sc = rt.stream_index.state_counts();
+    const auto stream_cnt = rt.stream_index.counters();
+
+    const std::string l1_label = vise_vfs::format_layer1_menu_status(
+        st, cnt, rt.hook.installed(), rt.hook_permanently_failed, rt.index.enabled());
+    const auto anim_counts = g_anim_catalog.counts();
+    const std::string l2_label = vise_vfs::format_layer2_menu_status(
+        stream_st, stream_sc, rt.stream_hook.installed(),
+        rt.stream_hook_permanently_failed.load(std::memory_order_acquire),
+        rt.stream_index.enabled(),
+        anim_counts.clip_dicts,
+        anim_counts.network_defs);
+
+    if (!force &&
+        l1_label == rt.last_l1_stats_label &&
+        l2_label == rt.last_l2_stats_label) {
+        return;
+    }
+
+    if (rt.l1_stats_handle != 0u) {
+        (void)rt.menu_ext->unregister_item(rt.l1_stats_handle);
+        rt.l1_stats_handle = 0u;
+    }
+    if (rt.l2_stats_handle != 0u) {
+        (void)rt.menu_ext->unregister_item(rt.l2_stats_handle);
+        rt.l2_stats_handle = 0u;
+    }
+
+    char l1_desc[240]{};
+    std::snprintf(l1_desc, sizeof(l1_desc),
+                  "Layer 1 fiDevice VFS (mods/): %zu loose mount(s), %zu override file(s), "
+                  "%llu lookup(s), %llu hit(s). Press Enter to log full stats.",
+                  st.mount_count,
+                  st.file_count,
+                  static_cast<unsigned long long>(cnt.lookups_total),
+                  static_cast<unsigned long long>(cnt.redirect_hits));
+
+    char l2_desc[240]{};
+    std::snprintf(l2_desc, sizeof(l2_desc),
+                  "Layer 2 RawStreamer (mods/stream/): %zu bound, %zu failed, %llu mount intercept(s), "
+                  "%llu add-on(s), %llu late replace(s). Press Enter to log full stats.",
+                  stream_sc.active_bound(),
+                  stream_sc.failed,
+                  static_cast<unsigned long long>(stream_cnt.mount_intercepts),
+                  static_cast<unsigned long long>(stream_cnt.addons_registered),
+                  static_cast<unsigned long long>(stream_cnt.late_replacements));
+
+    (void)rt.menu_ext->register_action(
+        kMenuPageId,
+        l1_label.c_str(),
+        l1_desc,
+        &menu_on_dump_status,
+        &rt,
+        &rt.l1_stats_handle);
+
+    (void)rt.menu_ext->register_action(
+        kMenuPageId,
+        l2_label.c_str(),
+        l2_desc,
+        &menu_on_dump_status,
+        &rt,
+        &rt.l2_stats_handle);
+
+    rt.last_l1_stats_label = l1_label;
+    rt.last_l2_stats_label = l2_label;
+}
+
+void try_attach_vise_menu(VfsRuntime& rt) {
+    if (rt.menu_ext != nullptr) {
+        return;
+    }
+#ifdef _WIN32
+    HMODULE menu_mod = GetModuleHandleW(L"vise-menu.asi");
+    if (menu_mod == nullptr) {
+        return;
+    }
+    auto getter = reinterpret_cast<vise_menu_get_ext_v1_fn>(
+        GetProcAddress(menu_mod, "vise_menu_get_ext_v1"));
+    if (getter == nullptr) {
+        return;
+    }
+    const vise_menu_ext_v1* ext = getter();
+    if (!menu_ext_compatible(ext)) {
+        return;
+    }
+
+    if (ext->register_submenu(
+            kMenuPageId,
+            "VISE VFS (mods/ & stream/)",
+            "Layer 1 loose mount overrides (mods/) and Layer 2 single streaming assets (mods/stream/) with zero RPF edits.",
+            &rt.submenu_handle) != VISE_OK) {
+        return;
+    }
+
+    (void)ext->register_toggle(
+        kMenuPageId,
+        "Enable Loose-File Redirection",
+        "Toggle live mods/ loose-file overrides on or off without restarting.",
+        rt.index.enabled() ? 1 : 0,
+        &menu_on_toggle_enabled,
+        &rt,
+        &rt.enable_toggle_handle);
+
+    (void)ext->register_toggle(
+        kMenuPageId,
+        "Enable Stream Overrides (mods/stream/)",
+        "Toggle Layer 2 mods/stream/ single-file streaming overrides and add-on assets.",
+        rt.stream_index.enabled() ? 1 : 0,
+        &menu_on_toggle_stream_enabled,
+        &rt,
+        &rt.stream_enable_toggle_handle);
+
+    (void)ext->register_action(
+        kMenuPageId,
+        "Rescan mods/ & mods/stream/",
+        "Hot-reload both mods/ loose overrides and mods/stream/ streaming assets.",
+        &menu_on_rescan,
+        &rt,
+        &rt.rescan_action_handle);
+
+    (void)ext->register_toggle(
+        kMenuPageId,
+        "Verbose Redirect Logging",
+        "Log every redirected VFS file open and Layer 2 stream event to vise.log.",
+        rt.verbose_log.load(std::memory_order_relaxed) ? 1 : 0,
+        &menu_on_toggle_verbose,
+        &rt,
+        &rt.verbose_toggle_handle);
+
+    (void)ext->register_action(
+        kMenuPageId,
+        "Log VFS Status & Hit Stats",
+        "Write active mounts, loose overrides, stream asset stats, and hit counters to vise.log.",
+        &menu_on_dump_status,
+        &rt,
+        &rt.status_action_handle);
+
+    rt.menu_ext = ext;
+    refresh_vise_menu_stats(rt, true);
+    log_msg(rt.host, VISE_LOG_INFO, "[vise-vfs] registered submenu inside vise-menu Extensions");
+#else
+    (void)rt;
+#endif
+}
+
+void detach_vise_menu(VfsRuntime& rt) noexcept {
+    if (rt.menu_ext == nullptr) {
+        return;
+    }
+    try {
+        if (rt.l1_stats_handle != 0u) {
+            (void)rt.menu_ext->unregister_item(rt.l1_stats_handle);
+        }
+        if (rt.l2_stats_handle != 0u) {
+            (void)rt.menu_ext->unregister_item(rt.l2_stats_handle);
+        }
+        if (rt.enable_toggle_handle != 0u) {
+            (void)rt.menu_ext->unregister_item(rt.enable_toggle_handle);
+        }
+        if (rt.stream_enable_toggle_handle != 0u) {
+            (void)rt.menu_ext->unregister_item(rt.stream_enable_toggle_handle);
+        }
+        if (rt.rescan_action_handle != 0u) {
+            (void)rt.menu_ext->unregister_item(rt.rescan_action_handle);
+        }
+        if (rt.verbose_toggle_handle != 0u) {
+            (void)rt.menu_ext->unregister_item(rt.verbose_toggle_handle);
+        }
+        if (rt.status_action_handle != 0u) {
+            (void)rt.menu_ext->unregister_item(rt.status_action_handle);
+        }
+        if (rt.submenu_handle != 0u) {
+            (void)rt.menu_ext->unregister_submenu(rt.submenu_handle);
+        }
+    } catch (...) {
+    }
+    rt.l1_stats_handle = 0u;
+    rt.l2_stats_handle = 0u;
+    rt.last_l1_stats_label.clear();
+    rt.last_l2_stats_label.clear();
+    rt.enable_toggle_handle = 0u;
+    rt.stream_enable_toggle_handle = 0u;
+    rt.rescan_action_handle = 0u;
+    rt.verbose_toggle_handle = 0u;
+    rt.status_action_handle = 0u;
+    rt.submenu_handle = 0u;
+    rt.menu_ext = nullptr;
+}
+
+void try_install_hook(VfsRuntime& rt, bool is_init) {
+    std::lock_guard lock(rt.hook_install_mutex);
+    if (rt.hook.installed() || rt.hook_permanently_failed.load(std::memory_order_acquire)) {
+        return;
+    }
+    std::string detail;
+    const auto res = rt.hook.install(&rt.index, &on_redirect_hit, &rt, &detail);
+    const std::string readiness = std::string(vise_vfs::hook_result_name(res)) + ": " + detail;
+    if (rt.last_readiness != readiness) {
+        rt.last_readiness = readiness;
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::steady_clock::now() - rt.startup)
+                            .count();
+        log_msg(rt.host, VISE_LOG_INFO,
+                "[vise-vfs] startup_ms=" + std::to_string(ms) +
+                    " tick=" + std::to_string(rt.tick_counter.load()) + " device check " + readiness);
+    }
+    if (res == vise_vfs::HookInstallResult::Installed) {
+        rt.menu_stats_dirty.store(true, std::memory_order_release);
+        log_msg(rt.host, VISE_LOG_INFO, "[vise-vfs] " + detail);
+    } else if (res == vise_vfs::HookInstallResult::PrologueMismatch ||
+               res == vise_vfs::HookInstallResult::ProtectFailed ||
+               res == vise_vfs::HookInstallResult::UnsupportedPlatform) {
+        rt.hook_permanently_failed.store(true, std::memory_order_release);
+        rt.menu_stats_dirty.store(true, std::memory_order_release);
+        log_msg(rt.host, VISE_LOG_WARN,
+                std::string("[vise-vfs] hook inactive (") +
+                vise_vfs::hook_result_name(res) + "): " + detail);
+    } else if (is_init) {
+        log_msg(rt.host, VISE_LOG_INFO,
+                std::string("[vise-vfs] deferring fiDevice hook (") +
+                vise_vfs::hook_result_name(res) + "); will attach when 1.0.2.1 initializes");
+    }
+}
+
+void try_install_stream_hook(VfsRuntime& rt, bool is_init);
+
+bool needs_early_l1_attach(const VfsRuntime& rt) noexcept {
+    return rt.index.size() > 0u &&
+           !rt.hook.installed() &&
+           !rt.hook_permanently_failed.load(std::memory_order_acquire);
+}
+
+bool needs_early_l2_attach(const VfsRuntime& rt) noexcept {
+    return rt.stream_index.size() > 0u &&
+           !rt.stream_hook.installed() &&
+           !rt.stream_hook_permanently_failed.load(std::memory_order_acquire);
+}
+
+// Polls for the game's local file device and RawStreamer from a background thread and attaches
+// Layer 1 (GetDevice) and/or Layer 2 (RegisterStreamingFile) as soon as each exists, so startup
+// common.rpf data and early RPF stream mounts are intercepted as soon as possible.
+// Gives up after kAttachWatchLimit; the tick-based retry keeps trying after that.
+constexpr auto kAttachWatchPoll = std::chrono::milliseconds(1);
+constexpr auto kAttachWatchLimit = std::chrono::minutes(10);
+
+void attach_watcher_main(VfsRuntime* rt) noexcept {
+    try {
+        const auto started = std::chrono::steady_clock::now();
+        bool logged_l1 = rt->hook.installed();
+        bool logged_l2 = rt->stream_hook.installed();
+        while (!rt->attach_watcher_stop.load(std::memory_order_acquire)) {
+            const bool want_l1 = needs_early_l1_attach(*rt);
+            const bool want_l2 = needs_early_l2_attach(*rt);
+            if (!want_l1 && !want_l2) {
+                break;
+            }
+            if (want_l1) {
+                try_install_hook(*rt, false);
+                if (!logged_l1 && rt->hook.installed()) {
+                    logged_l1 = true;
+                    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - started).count();
+                    log_msg(rt->host, VISE_LOG_INFO,
+                            "[vise-vfs] early-attach watcher: fiDevice hook attached " +
+                            std::to_string(ms) + " ms after plugin load");
+                }
+            }
+            if (want_l2) {
+                try_install_stream_hook(*rt, false);
+                if (!logged_l2 && rt->stream_hook.installed()) {
+                    logged_l2 = true;
+                    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - started).count();
+                    log_msg(rt->host, VISE_LOG_INFO,
+                            "[vise-vfs] early-attach watcher: stream hook attached " +
+                            std::to_string(ms) + " ms after plugin load");
+                }
+            }
+            if (!needs_early_l1_attach(*rt) && !needs_early_l2_attach(*rt)) {
+                break;
+            }
+            if (std::chrono::steady_clock::now() - started > kAttachWatchLimit) {
+                log_msg(rt->host, VISE_LOG_WARN,
+                        "[vise-vfs] early-attach watcher: gave up after 10 min; tick retry continues");
+                break;
+            }
+            std::this_thread::sleep_for(kAttachWatchPoll);
+        }
+    } catch (...) {
+    }
+    rt->attach_watcher_active.store(false, std::memory_order_release);
+}
+
+void start_attach_watcher(VfsRuntime& rt) noexcept {
+    try {
+        if ((!needs_early_l1_attach(rt) && !needs_early_l2_attach(rt)) ||
+            rt.attach_watcher.joinable()) {
+            return;
+        }
+        rt.attach_watcher_stop.store(false, std::memory_order_release);
+        rt.attach_watcher_active.store(true, std::memory_order_release);
+        rt.attach_watcher = std::thread(&attach_watcher_main, &rt);
+        log_msg(rt.host, VISE_LOG_INFO,
+                "[vise-vfs] early-attach watcher started (polls every 1 ms for fiDeviceLocal / RawStreamer)");
+    } catch (...) {
+        rt.attach_watcher_active.store(false, std::memory_order_release);
+        log_msg(rt.host, VISE_LOG_WARN,
+                "[vise-vfs] early-attach watcher unavailable; falling back to script ticks");
+    }
+}
+
+void stop_attach_watcher(VfsRuntime& rt) noexcept {
+    rt.attach_watcher_stop.store(true, std::memory_order_release);
+    if (rt.attach_watcher.joinable()) {
+        try {
+            rt.attach_watcher.join();
+        } catch (...) {
+        }
+    }
+    rt.attach_watcher_active.store(false, std::memory_order_release);
+}
+
+void try_install_stream_hook(VfsRuntime& rt, bool is_init) {
+    std::lock_guard lock(rt.hook_install_mutex);
+    if (rt.stream_hook.installed() || rt.stream_hook_permanently_failed.load(std::memory_order_acquire)) {
+        return;
+    }
+    std::string detail;
+    const auto res = rt.stream_hook.install(&rt.stream_index, &on_stream_event, &rt, &detail);
+    if (res == vise_vfs::StreamHookInstallResult::Installed) {
+        rt.stream_sync_needed.store(true, std::memory_order_release);
+        rt.menu_stats_dirty.store(true, std::memory_order_release);
+        log_msg(rt.host, VISE_LOG_INFO, "[vise-vfs] [stream] " + detail);
+    } else if (res == vise_vfs::StreamHookInstallResult::PrologueMismatch ||
+               res == vise_vfs::StreamHookInstallResult::TrampolineAllocFailed ||
+               res == vise_vfs::StreamHookInstallResult::ProtectFailed ||
+               res == vise_vfs::StreamHookInstallResult::UnsupportedPlatform) {
+        rt.stream_hook_permanently_failed.store(true, std::memory_order_release);
+        rt.menu_stats_dirty.store(true, std::memory_order_release);
+        log_msg(rt.host, VISE_LOG_WARN,
+                std::string("[vise-vfs] stream hook inactive (") +
+                vise_vfs::stream_hook_result_name(res) + "): " + detail);
+    } else if (is_init) {
+        log_msg(rt.host, VISE_LOG_INFO,
+                std::string("[vise-vfs] deferring stream hook (") +
+                vise_vfs::stream_hook_result_name(res) + "); will attach when RawStreamer initializes");
+    }
+}
+
+#ifdef _WIN32
+// Private mount / settings probes. A matching control file consumes tick 1 so
+// the title thread can publish the relative device before later retries.
+bool consume_private_startup_controls(VfsRuntime& rt, uint64_t tick) {
+    if (tick != 1u) {
+        return false;
+    }
+    wchar_t source[1024]{};
+    auto n = GetEnvironmentVariableW(L"VISE_PRIVATE_XML_CONTROL", source, 1024);
+    const bool shared = n != 0;
+    if (!shared) {
+        n = GetEnvironmentVariableW(L"VISE_PRIVATE_MOUNT_CONTROL", source, 1024);
+    }
+    if (n > 0u && n < 1024u) {
+        using namespace vise_vfs;
+        try {
+            std::ifstream input(std::filesystem::path(source), std::ios::binary);
+            char bytes[1896]{};
+            input.read(bytes, sizeof bytes);
+            auto image = verified_title_base();
+            ProviderSession guard;
+            if (image && input.eof() && input.gcount() == (shared ? 1895 : 48) &&
+                guard.begin_publication()) {
+                NativeProbe1021 backend(image, nullptr);
+                Phase2Probe<NativeProbe1021> probe{
+                    guard, backend, std::string(bytes, static_cast<std::size_t>(input.gcount()))};
+                log_msg(rt.host, VISE_LOG_INFO,
+                        "mount control script tick, constructing relative device");
+                auto error = backend.publish_control(shared);
+                guard.finish_publication(error == nullptr);
+                auto result = error != nullptr ? ProbeResult::unavailable
+                                                : (shared ? probe.xml_control() : probe.published_control());
+                if (shared && result == ProbeResult::passed) {
+                    auto lease = guard.acquire();
+                    const auto root = std::filesystem::path(source).parent_path().parent_path();
+                    for (const char* name : {"forge_kestrel.zft", "forge_kestrel_hi.zft", "forge_kestrel_mid.zft"}) {
+                        const auto ref = root / "sdk_example" / name;
+                        const auto path = std::string("common:/sdk_example/") + name;
+                        std::ifstream input_zft(ref, std::ios::binary);
+                        char header[16]{};
+                        std::error_code ec;
+                        const auto size = std::filesystem::file_size(ref, ec);
+                        const bool match = lease && !ec && input_zft.read(header, sizeof header) &&
+                                           backend.resource_matches(path.c_str(), header,
+                                                                    static_cast<std::uint64_t>(size));
+                        const auto msg = path + (match ? " native descriptor matches " : " descriptor failed ") +
+                                         std::to_string(size);
+                        log_msg(rt.host, match ? VISE_LOG_INFO : VISE_LOG_WARN, msg);
+                    }
+                }
+                guard.stop_acquisitions();
+                char line[180]{};
+                std::snprintf(line, sizeof line,
+                              "%s mount=%s device=%p thread=%lu result=%d expected=%d drained=%d",
+                              shared ? "common XML" : "visetest",
+                              error != nullptr ? error : "published", backend.provider(),
+                              static_cast<unsigned long>(GetCurrentThreadId()),
+                              static_cast<int>(result), static_cast<int>(input.gcount()),
+                              static_cast<int>(guard.adapter_drained()));
+                log_msg(rt.host, VISE_LOG_INFO, line);
+            } else {
+                log_msg(rt.host, VISE_LOG_WARN,
+                        "mount control requires verified image and matching reference size");
+            }
+        } catch (...) {
+            log_msg(rt.host, VISE_LOG_WARN, "visetest control failed");
+        }
+        return true;
+    }
+
+    // Borrow the title-owned settings mount only during a live script tick.
+    n = GetEnvironmentVariableW(L"VISE_SETTINGS_CONTROL", source, 1024);
+    if (n > 0u && n < 1024u) {
+        try {
+            using namespace vise_vfs;
+            std::ifstream input(std::filesystem::path(source), std::ios::binary);
+            char bytes[129]{};
+            input.read(bytes, sizeof bytes);
+            const auto count = input.gcount();
+            auto image = verified_title_base();
+            ProviderSession guard;
+            if (image && input.eof() && count > 0 && guard.begin_publication()) {
+                NativeProbe1021 backend(image, reinterpret_cast<void*>(image + 0x74533e0u));
+                Phase2Probe<NativeProbe1021> probe{
+                    guard, backend, std::string(bytes, static_cast<std::size_t>(count))};
+                guard.finish_publication(true);
+                auto result = probe.settings_control();
+                if (result == ProbeResult::passed) {
+                    auto lease = guard.acquire();
+                    auto ref = std::filesystem::path(source).parent_path() / "forge_kestrel.zft";
+                    std::ifstream zft(ref, std::ios::binary);
+                    char header[16]{};
+                    if (lease && zft.read(header, 16)) {
+                        std::error_code ec;
+                        const auto size = std::filesystem::file_size(ref, ec);
+                        log_msg(rt.host, VISE_LOG_INFO,
+                                !ec && backend.settings_resource(header, static_cast<std::uint64_t>(size))
+                                    ? "settings ZFT header/version/length match"
+                                    : "settings ZFT mismatch");
+                    }
+                }
+                guard.stop_acquisitions();
+                char msg[128]{};
+                std::snprintf(msg, sizeof msg, "settings control result=%d expected=%d drained=%d",
+                              static_cast<int>(result), static_cast<int>(count),
+                              static_cast<int>(guard.adapter_drained()));
+                log_msg(rt.host, VISE_LOG_INFO, msg);
+            } else {
+                log_msg(rt.host, VISE_LOG_WARN, "settings control unavailable");
+            }
+        } catch (...) {
+            log_msg(rt.host, VISE_LOG_WARN, "settings control failed");
+        }
+    }
+    return false;
+}
+#endif
+
+void VISE_CALL on_tick(void* user, double /*dt_seconds*/) {
+    auto* rt = static_cast<VfsRuntime*>(user);
+    if (rt == nullptr) {
+        return;
+    }
+    const uint64_t tick = rt->tick_counter.fetch_add(1u, std::memory_order_relaxed) + 1u;
+
+#ifdef _WIN32
+    if (consume_private_startup_controls(*rt, tick)) {
+        return;
+    }
+#endif
+
+    // Retry deferred Layer 1 hook attachment only when loose overrides exist (zero hook overhead when empty).
+    // The early-attach watcher owns attachment while it runs; after it stops this keeps retrying
+    // (no 600-tick cutoff, so a slow boot can't leave the hook permanently deferred).
+    if (!rt->hook.installed() && !rt->hook_permanently_failed.load(std::memory_order_acquire) &&
+        !rt->attach_watcher_active.load(std::memory_order_acquire) &&
+        rt->index.size() > 0u &&
+        (tick % 30u) == 0u) {
+        try_install_hook(*rt, false);
+    }
+
+    // Retry deferred Layer 2 stream hook attachment only when mods/stream/ assets exist
+    if (!rt->stream_hook.installed() && !rt->stream_hook_permanently_failed.load(std::memory_order_acquire) &&
+        !rt->attach_watcher_active.load(std::memory_order_acquire) &&
+        rt->stream_index.size() > 0u &&
+        (tick % 30u) == 0u) {
+        try_install_stream_hook(*rt, false);
+    }
+
+    // Retry vise-menu extension registration if vise-vfs loaded before vise-menu
+    if (rt->menu_ext == nullptr && tick <= 300u && (tick % 30u) == 0u) {
+        try_attach_vise_menu(*rt);
+    }
+
+    if (rt->rescan_requested.exchange(false, std::memory_order_acq_rel)) {
+        {
+            std::lock_guard lock(rt->logged_hits_mutex);
+            rt->logged_first_hits.clear();
+        }
+        const auto st = rt->index.scan(
+            rt->mods_dir, rt->config.max_files, rt->config.allow_rpf_overrides);
+        format_scan_summary(*rt, st, "hot-rescan");
+        if (st.file_count > 0u && !rt->hook.installed() &&
+            !rt->hook_permanently_failed.load(std::memory_order_acquire) &&
+            !rt->attach_watcher_active.load(std::memory_order_acquire)) {
+            try_install_hook(*rt, false);
+        }
+
+        rt->stream_rescan_pending = true;
+        rt->menu_stats_dirty.store(true, std::memory_order_release);
+    }
+
+    // Defer a rescan if the mount thread is using this generation for native
+    // registration. The mount thread never waits for filesystem scanning.
+    if (rt->stream_rescan_pending) {
+        const auto sync = rt->stream_index.try_sync();
+        if (sync) {
+            g_anim_catalog.reset();
+            const auto stream_st = rt->stream_index.scan(rt->stream_dir, rt->config.max_files);
+            format_stream_scan_summary(*rt, stream_st, "hot-rescan stream");
+            if (stream_st.file_count > 0u && !rt->stream_hook.installed() &&
+                !rt->stream_hook_permanently_failed.load(std::memory_order_acquire) &&
+                !rt->attach_watcher_active.load(std::memory_order_acquire)) {
+                try_install_stream_hook(*rt, false);
+            }
+            rt->stream_rescan_pending = false;
+            rt->stream_sync_needed.store(true, std::memory_order_release);
+            rt->menu_stats_dirty.store(true, std::memory_order_release);
+        }
+    }
+
+    // Reconcile pending/bound Layer 2 stream overrides & add-ons safely on the title thread
+    if (rt->stream_hook.installed() && rt->stream_index.enabled()) {
+        const bool forced_sync = rt->stream_sync_needed.exchange(false, std::memory_order_acq_rel);
+        const bool periodic_sync = ((tick % 60u) == 0u);
+        if (forced_sync || periodic_sync) {
+            const auto sc = rt->stream_index.state_counts();
+            if (sc.pending > 0u || sc.bound_to_raw > 0u || sc.pending_map_types > 0u) {
+                const auto sync_res = rt->stream_hook.sync_pending_on_main_thread();
+                log_stream_sync_summary(*rt, sync_res);
+                rt->menu_stats_dirty.store(true, std::memory_order_release);
+            }
+        }
+    }
+
+    if (rt->menu_ext != nullptr &&
+        (rt->menu_stats_dirty.exchange(false, std::memory_order_acq_rel) || (tick % 60u) == 0u)) {
+        refresh_vise_menu_stats(*rt, false);
+    }
+
+    if (rt->status_dump_requested.exchange(false, std::memory_order_acq_rel)) {
+        log_status_snapshot(*rt);
+    }
+    log_streaming_pool_headroom_once(*rt);
+    publish_anim_catalog(*rt);
+}
+
+bool stop_runtime(std::unique_ptr<VfsRuntime> rt, const vise_host_api_v1* host,
+                  bool log_status = false) noexcept {
+    return vise_vfs::shutdown_runtime(std::move(rt), [host, log_status](VfsRuntime& runtime) {
+        stop_attach_watcher(runtime);
+        g_anim_catalog.reset();
+        {
+            std::lock_guard lock(runtime.hook_log_mutex);
+            runtime.hook_log_enabled = false;
+        }
+        detach_vise_menu(runtime);
+        if (host != nullptr && vise_handle_valid(runtime.tick_handle)) {
+            vise::Host(host).unregister_tick(runtime.tick_handle);
+            runtime.tick_handle = {};
+        }
+        if (log_status && (runtime.hook.installed() || runtime.stream_hook.installed())) {
+            try {
+                log_status_snapshot(runtime);
+            } catch (...) {
+            }
+        }
+        const bool stream_drained = runtime.stream_hook.uninstall();
+        const bool device_drained = runtime.hook.uninstall();
+        return stream_drained && device_drained;
+    });
+}
+
+} // namespace
+
+VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
+    std::unique_ptr<VfsRuntime> rt;
+    try {
+        {
+            std::lock_guard lifetime(lifecycle_mutex);
+            if (g_rt != nullptr) {
+                return VISE_ERR_ALREADY_REGISTERED;
+            }
+        }
+        vise::Host api(host);
+        if (const auto st = api.check(); st != VISE_OK) {
+            return st;
+        }
+        if (const auto st = vise::fill_info(info, "vise-vfs", "0.1.0", "VISE"); st != VISE_OK) {
+            return st;
+        }
+
+        rt = std::make_unique<VfsRuntime>();
+        rt->host = host;
+        rt->plugin_dir = current_module_dir();
+        rt->base_dir = resolve_base_dir(rt->plugin_dir);
+
+        // Load optional vise-vfs.ini from base_dir or plugin_dir
+        bool found_cfg = false;
+        rt->config = vise_vfs::load_config_file(rt->base_dir / "vise-vfs.ini", &found_cfg);
+        if (!found_cfg) {
+            rt->config = vise_vfs::load_config_file(rt->plugin_dir / "vise-vfs.ini", &found_cfg);
+        }
+
+        const std::filesystem::path mods_rel = utf8_to_path(rt->config.mods_dir);
+        rt->mods_dir = mods_rel.is_absolute() ? mods_rel : (rt->base_dir / mods_rel);
+
+        const std::filesystem::path stream_rel = utf8_to_path(rt->config.stream_dir);
+        rt->stream_dir = stream_rel.is_absolute() ? stream_rel : (rt->base_dir / stream_rel);
+
+        rt->index.set_enabled(rt->config.enabled);
+        rt->stream_index.set_enabled(rt->config.enable_stream_overrides);
+        rt->verbose_log.store(rt->config.log_redirects, std::memory_order_relaxed);
+        rt->log_first_hits.store(rt->config.log_first_hits, std::memory_order_relaxed);
+
+        const auto scan_stats = rt->index.scan(
+            rt->mods_dir, rt->config.max_files, rt->config.allow_rpf_overrides);
+        format_scan_summary(*rt, scan_stats, "initial scan");
+
+        const auto stream_stats = rt->stream_index.scan(rt->stream_dir, rt->config.max_files);
+        format_stream_scan_summary(*rt, stream_stats, "initial stream scan");
+
+        if (scan_stats.file_count > 0u) {
+            try_install_hook(*rt, true);
+        } else {
+            log_msg(rt->host, VISE_LOG_INFO,
+                    "[vise-vfs] standby: 0 loose overrides (fiDevice hook stays unpatched for zero I/O overhead until Rescan)");
+        }
+        if (stream_stats.file_count > 0u) {
+            rt->stream_hook.register_addons_at_next_mount();
+            try_install_stream_hook(*rt, true);
+        } else {
+            log_msg(rt->host, VISE_LOG_INFO,
+                    "[vise-vfs] standby: 0 stream assets (RawStreamer hook stays unpatched until Rescan)");
+        }
+        try_attach_vise_menu(*rt);
+
+        const auto tick_status = api.register_tick(&on_tick, rt.get(), &rt->tick_handle);
+        if (tick_status != VISE_OK) {
+            (void)stop_runtime(std::move(rt), host);
+            return tick_status;
+        }
+
+        {
+            std::lock_guard lifetime(lifecycle_mutex);
+            if (g_rt != nullptr) {
+                (void)stop_runtime(std::move(rt), host);
+                return VISE_ERR_ALREADY_REGISTERED;
+            }
+            g_rt = rt.release();
+            start_attach_watcher(*g_rt);
+        }
+        return VISE_OK;
+    } catch (...) {
+        (void)stop_runtime(std::move(rt), host);
+        return VISE_ERR_INTERNAL;
+    }
+}
+
+VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host) {
+    try {
+        std::unique_ptr<VfsRuntime> rt;
+        const vise_host_api_v1* active_host = host;
+        {
+            std::lock_guard lifetime(lifecycle_mutex);
+            if (g_rt == nullptr) {
+                return;
+            }
+            if (active_host == nullptr) {
+                active_host = g_rt->host;
+            }
+            rt.reset(std::exchange(g_rt, nullptr));
+        }
+        const bool freed = stop_runtime(std::move(rt), active_host, true);
+        if (freed) {
+            log_msg(active_host, VISE_LOG_INFO, "[vise-vfs] unloaded cleanly");
+        } else {
+            log_msg(active_host, VISE_LOG_WARN,
+                    "[vise-vfs] hook retirement did not complete; runtime kept alive");
+        }
+    } catch (...) {
+    }
+}
+
+// Private 1.0.2.1 development entry. Independent of the public v1 global
+// resolver barrier. Called under the core startup lease, before script ticks.
+// No override installation, file readback, script callbacks or VISE logging.
+extern "C" VISE_PLUGIN_EXPORT int VISE_CALL
+vise_vfs_private_mount_1021(std::uintptr_t image) noexcept {
+    if (image == 0u) {
+        return 0;
+    }
+    vise_vfs::NativeProbe1021 native(image, nullptr);
+    if (native.publish_control(true) != nullptr) {
+        return 0;
+    }
+    wchar_t opt[2]{};
+    if (GetEnvironmentVariableW(L"VISE_PRIVATE_EARLY_FRAGMENTS", opt, 2) == 1 && opt[0] == L'1') {
+        const bool registered = vise_vfs::register_startup_fragments_1021(image, native.provider());
+        std::fprintf(stderr, "VISE_EARLY_FRAGMENTS complete=%d\n", static_cast<int>(registered));
+    }
+    return 1;
+}
+
+extern "C" VISE_PLUGIN_EXPORT vise_vfs_startup_result VISE_CALL
+vise_vfs_on_filesystem_ready_v1(void) {
+    try {
+        std::lock_guard lifetime(lifecycle_mutex);
+        if (g_rt == nullptr) {
+            return VISE_VFS_NO_RUNTIME;
+        }
+        if (!g_rt->index.has_active_overrides()) {
+            return VISE_VFS_NO_OVERRIDES;
+        }
+        try_install_hook(*g_rt, false);
+        return g_rt->hook.installed() ? VISE_VFS_ACTIVE : VISE_VFS_UNAVAILABLE;
+    } catch (...) {
+        return VISE_VFS_UNAVAILABLE;
+    }
+}
+
+extern "C" VISE_PLUGIN_EXPORT const vise_vfs_startup_api_v1* VISE_CALL
+vise_vfs_query_startup_v1(void) {
+    static const vise_vfs_startup_api_v1 api{
+        sizeof(vise_vfs_startup_api_v1), 1u, &vise_vfs_on_filesystem_ready_v1};
+    return &api;
+}

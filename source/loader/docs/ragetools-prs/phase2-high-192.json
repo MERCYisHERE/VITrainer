@@ -1,0 +1,2988 @@
+{
+  "schema": "vise.vi-natives-pr-phase.v1",
+  "phase": 2,
+  "slug": "phase2-high-192",
+  "title": "Phase 2 — High-Severity ABI & Naming Fixes (192 Natives)",
+  "pr_title": "fix(abi): correct 192 high-severity u64, AVX2 struct, packed vec2, partial return, and naming mismatches (1.0.2.1)",
+  "game_build": "xboxsx-930 (1.0.2.1)",
+  "binary": {
+    "name": "game_scarlett_master.exe",
+    "image_base": "0x140000000"
+  },
+  "source_schema": "vise.vi-natives-abi-audit.v1",
+  "source_audit": {
+    "shards_audited": 15,
+    "diff_report": "docs/ragetools-diff-report.md",
+    "hash_and_rva_mismatches": 0
+  },
+  "severities": [
+    "high_abi_mismatch"
+  ],
+  "summary": {
+    "total_patches": 192,
+    "by_severity": {
+      "high_abi_mismatch": 192
+    },
+    "by_primary_category": {
+      "unzeroed_partial_return": 10,
+      "misnamed_or_misattributed": 4,
+      "u64_width_mismatch": 118,
+      "avx2_byval_struct_param": 48,
+      "packed_vec2_or_u8_pair_abi": 12
+    },
+    "by_category_tag": {
+      "unzeroed_partial_return": 10,
+      "misnamed_or_misattributed": 4,
+      "u64_width_mismatch": 119,
+      "avx2_byval_struct_param": 48,
+      "packed_vec2_or_u8_pair_abi": 14,
+      "noop_or_const_stub": 3,
+      "skipped_internal_slot": 1,
+      "hard_scalar_or_vector_type_mismatch": 1,
+      "unused_trailing_params": 4,
+      "scenario_point_16b_low_qword": 1,
+      "any_concrete_type_upgrade": 12
+    },
+    "by_namespace": {
+      "AICOVERPOINT": 1,
+      "AUDIO": 1,
+      "CLOCK": 1,
+      "COLLECTABLE": 1,
+      "ENTITY": 13,
+      "EVENT": 1,
+      "GRAPHICS": 4,
+      "HUD": 1,
+      "INVENTORY": 5,
+      "ITEMDATABASE": 2,
+      "LAW": 2,
+      "MAP": 3,
+      "MISC": 18,
+      "MOBILE": 1,
+      "NETWORK": 4,
+      "OBJECT": 6,
+      "PAD": 4,
+      "PATH": 4,
+      "PED": 9,
+      "PERSCHAR": 2,
+      "PLAYER": 19,
+      "POPULATION": 1,
+      "PROPSET": 1,
+      "SCRIPT": 13,
+      "STATS": 6,
+      "STREAMING": 12,
+      "TASK": 19,
+      "TXD": 6,
+      "UIAPPS": 2,
+      "VEHICLE": 27,
+      "WATER": 2,
+      "WEAPON": 1
+    }
+  },
+  "patches": [
+    {
+      "hash": "0xAFA09F8BEEEE7FB7",
+      "rva": "0x03E84BB0",
+      "namespace": "MISC",
+      "name": "_GET_APPEARANCE_OF_OUTFIT_COLLECTION",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "unzeroed_partial_return"
+      ],
+      "upstream_sig": "(int outfitCollection) -> Entity",
+      "verified_x64_sig": "i32->s12B",
+      "impl_va": "0x143EB31A0",
+      "note": "Return writes 12B (`qword [ret] + dword [ret+8]`, leaving bytes 12..15 untouched) to 2-cell `[ctx+8]`, whereas vi-natives lists `-> Entity`."
+    },
+    {
+      "hash": "0x9FB536C1F4096ED3",
+      "rva": "0x03E85170",
+      "namespace": "MISC",
+      "name": "_GET_DEFAULT_OUTFIT_COLLECTION_FOR_PERSCHAR",
+      "upstream_confidence": "verified-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "unzeroed_partial_return"
+      ],
+      "upstream_sig": "(Hash perschar, Hash outfit, Any* outEntryHash) -> int",
+      "verified_x64_sig": "u32,u32,u64->u32",
+      "impl_va": "0x143EB2DA0",
+      "note": "Return executes `mov dword ptr [ret], eax` (32-bit store) WITHOUT zero-clearing upper 32 bits of `[ctx+8]`; vi-natives declares `int`."
+    },
+    {
+      "hash": "0x89DBDF4C7826D5EE",
+      "rva": "0x0445E2F0",
+      "namespace": "MISC",
+      "name": "_GET_LOT_INDEX_OF_ESTATE",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "unzeroed_partial_return"
+      ],
+      "upstream_sig": "(Hash p0, BOOL p1) -> int",
+      "verified_x64_sig": "u32,b->u16",
+      "impl_va": "0x144484880",
+      "note": "Return executes `mov word ptr [ret], ax` (16-bit store) WITHOUT clearing upper 48 bits of `[ctx+8]`; vi-natives declares `int`."
+    },
+    {
+      "hash": "0xF3C87E2F9F2FF6B1",
+      "rva": "0x03E8F4A0",
+      "namespace": "MISC",
+      "name": "_REQUEST_OUTFIT_COLLECTION",
+      "upstream_confidence": "verified-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "unzeroed_partial_return"
+      ],
+      "upstream_sig": "() -> int",
+      "verified_x64_sig": "->u32",
+      "impl_va": "0x143E99A40",
+      "note": "Return executes `mov dword ptr [ret], eax` (32-bit store) WITHOUT zero-clearing upper 32 bits of `[ctx+8]`; vi-natives declares `int`."
+    },
+    {
+      "hash": "0xF2713A2FA9ED06EC",
+      "rva": "0x03E8F780",
+      "namespace": "MISC",
+      "name": "_REQUEST_OUTFIT_PRELOAD",
+      "upstream_confidence": "verified-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "unzeroed_partial_return"
+      ],
+      "upstream_sig": "(int outfitHash) -> Entity",
+      "verified_x64_sig": "i32->s12B",
+      "impl_va": "0x143E975A0",
+      "note": "Return writes 12B (`qword [ret] + dword [ret+8]`, leaving bytes 12..15 untouched) to 2-cell `[ctx+8]`, whereas vi-natives lists `-> Entity`."
+    },
+    {
+      "hash": "0x55BA386B4D608246",
+      "rva": "0x03E92560",
+      "namespace": "MISC",
+      "name": "_START_POOL_TABLE_SIMULATION",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "unzeroed_partial_return"
+      ],
+      "upstream_sig": "() -> int",
+      "verified_x64_sig": "->u32",
+      "impl_va": "0x143E94FF0",
+      "note": "Return executes `mov dword ptr [ret], eax` (32-bit store) WITHOUT zero-clearing upper 32 bits of `[ctx+8]`; vi-natives declares `int`."
+    },
+    {
+      "hash": "0xFCF521ABE199E7EF",
+      "rva": "0x04BC6130",
+      "namespace": "PAD",
+      "name": "_ADD_CONTROL_REQUEST",
+      "upstream_confidence": "verified-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "unzeroed_partial_return",
+        "packed_vec2_or_u8_pair_abi"
+      ],
+      "upstream_sig": "(Hash presetHash, int mode, int layer) -> int",
+      "verified_x64_sig": "u32,i32,u32->i32",
+      "impl_va": "0x144BEFAA0",
+      "note": "Unpacks 2-byte ControlLayerHandle {u8, u8} from a single 8-byte cell at +0x10/+0x11 (mov r9b, byte ptr [rax + 0x10]; mov cl, byte ptr [rax + 0x11]). Return written via `mov dword ptr [rax], ecx` (upper 32 bits untouched)."
+    },
+    {
+      "hash": "0x57C08508BA6108A5",
+      "rva": "0x04BC60C0",
+      "namespace": "PAD",
+      "name": "_ADD_CONTROL_REQUEST_THIS_FRAME",
+      "upstream_confidence": "verified-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "unzeroed_partial_return",
+        "packed_vec2_or_u8_pair_abi"
+      ],
+      "upstream_sig": "(Hash presetHash, int layer) -> int",
+      "verified_x64_sig": "u32,u32->i32",
+      "impl_va": "0x145E8F690",
+      "note": "Unpacks 2-byte ControlLayerHandle {u8, u8} from a single 8-byte cell at +0x8/+0x9 (mov r8b, byte ptr [rax + 8]; mov r9b, byte ptr [rax + 9]). Return written via `mov dword ptr [rax], ecx` (upper 32 bits untouched)."
+    },
+    {
+      "hash": "0xBB1B5FAE4489DB07",
+      "rva": "0x04BCADB0",
+      "namespace": "PAD",
+      "name": "_GET_GAMEPLAY_PRESET_LAYER",
+      "upstream_confidence": "verified-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "unzeroed_partial_return"
+      ],
+      "upstream_sig": "(Hash layerHash) -> int",
+      "verified_x64_sig": "u32->u32",
+      "impl_va": "0x142145B00",
+      "note": "Writes 16-bit ControlLayerHandle via `mov word ptr [rax], cx` into [rsi+8] WITHOUT zeroing upper 48 bits; paired with packed {u8, u8} inputs in PAD::_GET_INPUT_LAYER_PRESET / _ADD_CONTROL_REQUEST[_THIS_FRAME]."
+    },
+    {
+      "hash": "0x0E21C2761D0FB0EB",
+      "rva": "0x03E85A00",
+      "namespace": "PERSCHAR",
+      "name": "_GET_HANDLE_OF_PERSCHAR_OUTFIT",
+      "upstream_confidence": "verified-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "unzeroed_partial_return"
+      ],
+      "upstream_sig": "(Hash perschar, Hash outfit) -> int",
+      "verified_x64_sig": "u32,u32->u32",
+      "impl_va": "0x143EB1980",
+      "note": "Stub stores 32-bit out-struct result via `mov dword ptr [rcx], eax` WITHOUT zero-clearing upper 32 bits of `[rsi+8]` (unlike all 9 sibling out-u32 stubs)."
+    },
+    {
+      "hash": "0x2DD645A598C57886",
+      "rva": "0x044C1DF0",
+      "namespace": "AUDIO",
+      "name": "PLAY_SOUND",
+      "upstream_confidence": "rage.tools context+layout",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "misnamed_or_misattributed",
+        "skipped_internal_slot"
+      ],
+      "upstream_sig": "(Ped p0, Vector3 p1, BOOL p2, BOOL p3) -> void",
+      "verified_x64_sig": "h,v3,b,b->",
+      "impl_va": "0x1444F22A0",
+      "note": "Located in HUD/MAP TU at 0x044C1DF0 (between HUD::_PLAY_HUD_MESSAGE_12 and PED::_REACT_TO_PED), NOT AUDIO TU (0x04BFxxxx). Unpacks 16B Ped [rax] + 16B Vector3 [rax+0x10], SKIPS middle cell [rax+0x20] (p2), reads BOOL [rax+0x28] (p3), calls 0x1444F22A0 (resolves CPed* via 0x14526E340 -> 0x1444F2180)."
+    },
+    {
+      "hash": "0x97A994169AF43049",
+      "rva": "0x03C094E0",
+      "namespace": "PLAYER",
+      "name": "GET_DEADEYE_ABILITY_DEPLETION_DELAY",
+      "upstream_confidence": "rage.tools context+layout",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "misnamed_or_misattributed"
+      ],
+      "upstream_sig": "() -> int",
+      "verified_x64_sig": "->u32",
+      "impl_va": "0x143C31240",
+      "note": "vi-natives names this GET_DEADEYE_ABILITY_DEPLETION_DELAY (-> int) via context+layout, but callee 0x143C31240 literally executes `mov dword ptr [rcx], 0x31b22b23; ret` (constant 32-bit hash 0x31B22B23, not a float delay)."
+    },
+    {
+      "hash": "0x34C4F8991623E404",
+      "rva": "0x04468CD0",
+      "namespace": "STREAMING",
+      "name": "_EVICT_IPL_HASH",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "misnamed_or_misattributed",
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x14446BBF0",
+      "note": "vi-natives names this STREAMING::_EVICT_IPL_HASH (estimate low), but stub 0x04469FB0 jumps to 0x14446BBF0 -> 0x1423D7590 (xor edx, edx; jmp 0x1423D72A0, state=0 REQUEST), identical to STREAMING::REQUEST_IPL_HASH (0x85651925A68983A5)! Calling it REQUESTS the IPL instead of evicting it. vi-natives declares 32-bit Hash/int/const char*/Any* for a 64-bit asset/model/IPL/navmesh hash, but x64 stub loads full 64-bit qwor..."
+    },
+    {
+      "hash": "0x20040CD6E8318D64",
+      "rva": "0x04A8C300",
+      "namespace": "VEHICLE",
+      "name": "_OVERRIDE_NITROUS_CAPACITY",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "misnamed_or_misattributed"
+      ],
+      "upstream_sig": "(Vehicle p0, float p1) -> void",
+      "verified_x64_sig": "h,f32->",
+      "impl_va": "0x144AA5B50",
+      "note": "Resolves conflict between earlier openrage/vehicles.json (_SET_FUEL_CONSUMPTION_SCALE) and vi-natives.json (_OVERRIDE_NITROUS_CAPACITY, iter1-medium): impl 0x144AA5B50 writes float [comp+0xA8] on 0x1450572A0, which _SET_NITROUS_LEVEL (0x144AA0F10) multiplies by fraction and stores to [comp+0xA4]. Upgrades _OVERRIDE_NITROUS_CAPACITY to verified_disasm."
+    },
+    {
+      "hash": "0xB1C45259EB284998",
+      "rva": "0x03CCF340",
+      "namespace": "COLLECTABLE",
+      "name": "_COLLECTABLE_GET_SPAWN_MODEL",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> Hash",
+      "verified_x64_sig": "u32->u64",
+      "impl_va": "0x14208DE80",
+      "note": "Return writes full 64-bit `qword` (`mov qword [ret], rax`, no `cdqe`/`movzx`/`mov eax,eax`), whereas vi-natives declares 32-bit `Hash`."
+    },
+    {
+      "hash": "0x04C3BBD9F967B74C",
+      "rva": "0x03C06BC0",
+      "namespace": "ENTITY",
+      "name": "CREATE_MODEL_HIDE",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Vector3 p0, float p1, Hash p2, BOOL p3, BOOL p4) -> void",
+      "verified_x64_sig": "v3,f32,u64,b,b->",
+      "impl_va": "0x143C35920",
+      "note": "[u64_hash_vs_32bit] p2@+0x18: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov r8, qword ptr [rax + 0x18]`)"
+    },
+    {
+      "hash": "0x65554E822EC9F6F5",
+      "rva": "0x03C06B50",
+      "namespace": "ENTITY",
+      "name": "CREATE_MODEL_HIDE_EXCLUDING_SCRIPT_OBJECTS",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Vector3 p0, float p1, Hash p2, BOOL p3) -> void",
+      "verified_x64_sig": "v3,f32,u64,b->",
+      "impl_va": "0x143C35A10",
+      "note": "[u64_hash_vs_32bit] p2@+0x18: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov r8, qword ptr [rax + 0x18]`)"
+    },
+    {
+      "hash": "0xDF490A53EF4DDE7C",
+      "rva": "0x03C06C30",
+      "namespace": "ENTITY",
+      "name": "CREATE_MODEL_SWAP",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Vector3 p0, float p1, Hash p2, Hash p3, BOOL p4) -> void",
+      "verified_x64_sig": "v3,f32,u64,u64,b->",
+      "impl_va": "0x143C358A0",
+      "note": "[u64_hash_vs_32bit] p2@+0x18: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov r8, qword ptr [rax + 0x18]`); p3@+0x20: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov r9, qword ptr [rax + 0x20]`)"
+    },
+    {
+      "hash": "0xD6BD37C27B33065E",
+      "rva": "0x03C0B950",
+      "namespace": "ENTITY",
+      "name": "GET_MATCHING_ENTITIES",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Volume p0, ItemSet p1, int p2, int p3, Hash p4, const char* p5) -> int",
+      "verified_x64_sig": "i32,i32,i32,i32,u64,u64->i32",
+      "impl_va": "0x145B81710",
+      "note": "[u64_hash_vs_32bit] p4@+0x20: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov r11, qword ptr [rax + 0x20]`)"
+    },
+    {
+      "hash": "0x21468974D51C1437",
+      "rva": "0x03C0E610",
+      "namespace": "ENTITY",
+      "name": "IS_ENTITY_TOUCHING_MODEL",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Entity p0, Hash p1) -> BOOL",
+      "verified_x64_sig": "h,u64->b",
+      "impl_va": "0x143C2BF30",
+      "note": "[u64_hash_vs_32bit] p1@+0x10: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov rdx, qword ptr [rax + 0x10]`)"
+    },
+    {
+      "hash": "0x75B661AD90CF97DA",
+      "rva": "0x03C0FA70",
+      "namespace": "ENTITY",
+      "name": "PIN_CLOSEST_MAP_ENTITY",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, Vector3 p1, int p2) -> int",
+      "verified_x64_sig": "u64,v3,i32->i32",
+      "impl_va": "0x1419F44C0",
+      "note": "[u64_hash_vs_32bit] p0@+0x0: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov rcx, qword ptr [rax]`)"
+    },
+    {
+      "hash": "0x8909DEC5C0C7567A",
+      "rva": "0x03C11140",
+      "namespace": "ENTITY",
+      "name": "REMOVE_MODEL_HIDE",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Vector3 p0, float p1, Hash p2, BOOL p3) -> void",
+      "verified_x64_sig": "v3,f32,u64,b->",
+      "impl_va": "0x143C299B0",
+      "note": "[u64_hash_vs_32bit] p2@+0x18: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov r8, qword ptr [rax + 0x18]`)"
+    },
+    {
+      "hash": "0x5EB347E87DB1E3D9",
+      "rva": "0x03C111B0",
+      "namespace": "ENTITY",
+      "name": "REMOVE_MODEL_SWAP",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Vector3 p0, float p1, Hash p2, Hash p3, BOOL p4) -> void",
+      "verified_x64_sig": "v3,f32,u64,u64,b->",
+      "impl_va": "0x143C29970",
+      "note": "[u64_hash_vs_32bit] p2@+0x18: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov r8, qword ptr [rax + 0x18]`); p3@+0x20: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov r9, qword ptr [rax + 0x20]`)"
+    },
+    {
+      "hash": "0x6C00D67ECAB9054D",
+      "rva": "0x03C18650",
+      "namespace": "ENTITY",
+      "name": "WOULD_ENTITY_BE_OCCLUDED",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch",
+        "unused_trailing_params"
+      ],
+      "upstream_sig": "(Hash p0, Vector3 p1, BOOL p2) -> BOOL",
+      "verified_x64_sig": "u64,v3,b->b",
+      "impl_va": "0x141DC2AE0",
+      "note": "[unused_trailing_params] Trailing parameter slot(s) unread/ignored by 1.0.2.1 x64 stub: p2(BOOL)@+0x18. [u64_hash_vs_32bit] p0@+0x0: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov rcx, qword ptr [rax]`)"
+    },
+    {
+      "hash": "0x87A9219D7F7F889B",
+      "rva": "0x03C09BC0",
+      "namespace": "ENTITY",
+      "name": "_GET_ENTITY_CARRYING_FLAG",
+      "upstream_confidence": "rage.tools listing-guess",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Entity p0, int p1) -> BOOL",
+      "verified_x64_sig": "h,u64->b",
+      "impl_va": "0x143C30AC0",
+      "note": "[u64_hash_vs_32bit] p1@+0x10: vi-natives declares 32-bit `int` but stub reads 64-bit `q64` (`mov rdx, qword ptr [rax + 0x10]`)"
+    },
+    {
+      "hash": "0x3FB8B0D662E10230",
+      "rva": "0x03C10410",
+      "namespace": "ENTITY",
+      "name": "_REGISTER_ENTITY_VISUAL_STATE_MODEL",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x143C2A400",
+      "note": "[u64_hash_vs_32bit] p0@+0x0: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov rcx, qword ptr [rax]`)"
+    },
+    {
+      "hash": "0x30B8EEA2E700CEEF",
+      "rva": "0x03C13410",
+      "namespace": "ENTITY",
+      "name": "_SET_ENTITY_CARRYING_FLAG",
+      "upstream_confidence": "rage.tools listing-guess",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Entity p0, int p1, BOOL p2) -> void",
+      "verified_x64_sig": "h,u64,b->",
+      "impl_va": "0x142083540",
+      "note": "[u64_hash_vs_32bit] p1@+0x10: vi-natives declares 32-bit `int` but stub reads 64-bit `q64` (`mov rdx, qword ptr [rax + 0x10]`)"
+    },
+    {
+      "hash": "0xC98DB4FF5D1D01DF",
+      "rva": "0x03C18410",
+      "namespace": "ENTITY",
+      "name": "_UPDATE_VISUAL_STATE_ON_ENTITY",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Entity p0, Hash p1, BOOL p2) -> void",
+      "verified_x64_sig": "h,u64,b->",
+      "impl_va": "0x143C217B0",
+      "note": "[u64_hash_vs_32bit] p1@+0x10: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov rsi, qword ptr [rax + 0x10]`)"
+    },
+    {
+      "hash": "0x9BB568019F752C95",
+      "rva": "0x03C04A70",
+      "namespace": "EVENT",
+      "name": "_ADD_OBJECT_MODEL_MONITOR",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, BOOL p1, BOOL p2) -> void",
+      "verified_x64_sig": "u64,b,b->",
+      "impl_va": "0x141BBA720",
+      "note": "p0 (`Hash p0` @ +0x0) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `Hash`."
+    },
+    {
+      "hash": "0xFC04985D630E7C93",
+      "rva": "0x03C11690",
+      "namespace": "GRAPHICS",
+      "name": "REMOVE_VEG_MODIFIER_SPHERE",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(int p0, BOOL p1) -> void",
+      "verified_x64_sig": "u64,b->",
+      "impl_va": "0x143C29660",
+      "note": "p0 (`int p0` @ +0x0) is loaded as 64-bit `qword` (`u64` pointer/64-bit hash/ID) in 1.0.2.1, not 32-bit `int`."
+    },
+    {
+      "hash": "0xBB2B5BD41887D70D",
+      "rva": "0x03C0C3F0",
+      "namespace": "GRAPHICS",
+      "name": "_GET_RENDERTARGET_NUM_OF_MODEL",
+      "upstream_confidence": "rage.tools exe-ghidra-adjudicated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash model) -> int",
+      "verified_x64_sig": "u64->u32",
+      "impl_va": "0x14171F5B0",
+      "note": "vi-natives declares 32-bit Hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash model."
+    },
+    {
+      "hash": "0x8355B9036B837360",
+      "rva": "0x03C17F30",
+      "namespace": "GRAPHICS",
+      "name": "_UPDATE_BINK_MOVIE_ON_MODEL",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash modelHash, int slot, int binkMovie) -> BOOL",
+      "verified_x64_sig": "u64,i32,i32->b",
+      "impl_va": "0x143C21A90",
+      "note": "vi-natives declares 32-bit Hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash modelHash."
+    },
+    {
+      "hash": "0x4FC0409EFDA5E4E0",
+      "rva": "0x03E8A5D0",
+      "namespace": "INVENTORY",
+      "name": "_INVENTORY_GET_ITEM_DATA_WITH_GUID",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch",
+        "any_concrete_type_upgrade"
+      ],
+      "upstream_sig": "(int p0, int p1) -> Any",
+      "verified_x64_sig": "i32,u64->u64",
+      "impl_va": "0x143EA7C00",
+      "note": "p1 (`int p1` @ +0x8) is loaded as 64-bit `qword` (`u64` pointer/hash/i64) in 1.0.2.1, not 32-bit `int`. Return (`Any`) confirmed as full 64-bit `u64` (`mov qword [rcx], rax`)."
+    },
+    {
+      "hash": "0xF130826A5222E183",
+      "rva": "0x03E8A700",
+      "namespace": "INVENTORY",
+      "name": "_INVENTORY_GET_ITEM_QUANTITY_IN_PATHSET",
+      "upstream_confidence": "rage.tools iter1-high",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(int p0, Hash p1, Hash p2) -> int",
+      "verified_x64_sig": "i32,u32,u32->u64",
+      "impl_va": "0x143EA7A00",
+      "note": "return (int): vi-natives declares 32-bit int, x64 stores full raw 64-bit rax (`mov qword ptr [rcx], rax`)."
+    },
+    {
+      "hash": "0xFDC7DDEE3681F2DC",
+      "rva": "0x03E8A760",
+      "namespace": "INVENTORY",
+      "name": "_INVENTORY_GET_ITEM_QUANTITY_WITH_GUID",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(int p0, Any* p1, BOOL p2) -> int",
+      "verified_x64_sig": "i32,u64,b->u64",
+      "impl_va": "0x143EA7960",
+      "note": "return (int): vi-natives declares 32-bit int, x64 stores full raw 64-bit rax (`mov qword ptr [rcx], rax`)."
+    },
+    {
+      "hash": "0x0368842118780FA2",
+      "rva": "0x03E8A820",
+      "namespace": "INVENTORY",
+      "name": "_INVENTORY_GET_ITEM_QUANTITY_WITH_ITEMID",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(int p0, Hash p1, BOOL p2) -> int",
+      "verified_x64_sig": "i32,u32,b->u64",
+      "impl_va": "0x143EA75E0",
+      "note": "Return writes full 64-bit `qword` (`mov qword [rcx], rax`, no `cdqe`/`movzx`) in 1.0.2.1; vi-natives lists `int`."
+    },
+    {
+      "hash": "0x439300A7595560A9",
+      "rva": "0x03E8B850",
+      "namespace": "INVENTORY",
+      "name": "_INVENTORY_USE_MISSION_INVENTORY",
+      "upstream_confidence": "rage.tools listing-guess",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(BOOL p0, Any* p1, BOOL p2) -> BOOL",
+      "verified_x64_sig": "b,u64,u64->b",
+      "impl_va": "0x143EA4B90",
+      "note": "p2 (`BOOL p2` @ +0x10) is loaded as 64-bit `qword` (`u64` pointer/hash/i64) in 1.0.2.1, not 32-bit `BOOL`."
+    },
+    {
+      "hash": "0xB49974A8A2B75881",
+      "rva": "0x03E8D760",
+      "namespace": "ITEMDATABASE",
+      "name": "_ITEMDATABASE_GET_BUNDLE_ITEM_INFO",
+      "upstream_confidence": "rage.tools listing-guess",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(int p0, Any* p1, int p2, int p3) -> BOOL",
+      "verified_x64_sig": "i32,u64,u64,i32->b",
+      "impl_va": "0x143E9C100",
+      "note": "p2 (int p2)@+0x10: vi-natives declares 32-bit int, x64 loads full 64-bit u64 (mov r8, qword ptr [rax + 0x10])."
+    },
+    {
+      "hash": "0xF787567009FC7988",
+      "rva": "0x03E8F370",
+      "namespace": "LAW",
+      "name": "REPORT_CRIME",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(int crimeReport) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x143E99BC0",
+      "note": "p0 (`int crimeReport` @ +0x0) is loaded as 64-bit `qword` (`u64` pointer/hash/i64) in 1.0.2.1, not 32-bit `int`."
+    },
+    {
+      "hash": "0xCA2799013784FA60",
+      "rva": "0x03C1AC00",
+      "namespace": "LAW",
+      "name": "_GENERATE_WANTED_INCIDENT_ID",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus-3",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(int seed) -> int",
+      "verified_x64_sig": "i32->u64",
+      "impl_va": "0x143C1C000",
+      "note": "Return writes full 64-bit `qword` (`mov qword [rcx], rax`, no `cdqe`/`movzx`) in 1.0.2.1; vi-natives lists `int`."
+    },
+    {
+      "hash": "0x57744004EC6DEFA2",
+      "rva": "0x044BCA70",
+      "namespace": "MAP",
+      "name": "_ADD_PROP_TO_MINIMAP",
+      "upstream_confidence": "rage.tools listing-guess",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, float p1, float p2, int p3, int p4) -> void",
+      "verified_x64_sig": "u64,f32,f32,i32,i32->",
+      "impl_va": "0x1444F8230",
+      "note": "vi-natives declares 32-bit Hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0x5DD14C111FA80156",
+      "rva": "0x044C2170",
+      "namespace": "MAP",
+      "name": "_REMOVE_PROP_FROM_MINIMAP",
+      "upstream_confidence": "rage.tools listing-guess",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x1444F1F70",
+      "note": "vi-natives declares 32-bit Hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0x2FAB58182347222A",
+      "rva": "0x03E867B0",
+      "namespace": "MISC",
+      "name": "GET_MODEL_DIMENSIONS",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, Vector3* p1, Vector3* p2) -> void",
+      "verified_x64_sig": "u64,u64,u64->",
+      "impl_va": "0x1420A1740",
+      "note": "p0 (`Hash p0` @ +0x0) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `Hash`."
+    },
+    {
+      "hash": "0x1AF16A33F5E8CA9A",
+      "rva": "0x03E82DF0",
+      "namespace": "MISC",
+      "name": "_CHECK_LOOT_TABLE_FOR_ENTITY",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch",
+        "any_concrete_type_upgrade"
+      ],
+      "upstream_sig": "(Hash p0, Ped p1, Entity p2) -> Any",
+      "verified_x64_sig": "u64,h,h->u64",
+      "impl_va": "0x143EB8AA0",
+      "note": "p0 (`Hash p0` @ +0x0) is loaded as 64-bit `qword` (`u64` pointer/64-bit hash/ID) in 1.0.2.1, not 32-bit `Hash`. Return (`Any`) confirmed as full 64-bit `u64` (`mov qword [rcx], rax`)."
+    },
+    {
+      "hash": "0xC681A377D032AD75",
+      "rva": "0x03E833B0",
+      "namespace": "MISC",
+      "name": "_CLEAR_VOLUME_AREA",
+      "upstream_confidence": "rage.tools listing-guess",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Volume p0, int p1) -> void",
+      "verified_x64_sig": "i32,u64->",
+      "impl_va": "0x143EB8590",
+      "note": "p1 (`int p1` @ +0x8) is loaded as 64-bit `qword` (`u64` pointer/64-bit hash/ID) in 1.0.2.1, not 32-bit `int`."
+    },
+    {
+      "hash": "0x88F0FDBEF5048BA8",
+      "rva": "0x04A82EE0",
+      "namespace": "MISC",
+      "name": "_GET_DYNAMIC_PRIORITY_FOR_GUID",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Entity p0) -> int",
+      "verified_x64_sig": "h->u64",
+      "impl_va": "0x144AB2920",
+      "note": "Return writes full 64-bit `qword` (`mov qword [ret], rax`, no `cdqe`/`movzx`/`mov eax,eax`), whereas vi-natives declares 32-bit `int`."
+    },
+    {
+      "hash": "0x144D456E691F7AD6",
+      "rva": "0x03C0BD90",
+      "namespace": "MISC",
+      "name": "_GET_OVERRIDE_ITEM_ID",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> Hash",
+      "verified_x64_sig": "u64->u64",
+      "impl_va": "0x143C2E220",
+      "note": "Return writes full 64-bit `qword` (`mov qword [ret], rax`, no `cdqe`/`movzx`/`mov eax,eax`), whereas vi-natives declares 32-bit `Hash`. p0 (`Hash p0` @ +0x0) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `Hash`."
+    },
+    {
+      "hash": "0x78C1E91A6EC215A7",
+      "rva": "0x0445F4B0",
+      "namespace": "MISC",
+      "name": "_GET_TABLE_INDEX_OF_HASH",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> int",
+      "verified_x64_sig": "u32->u64",
+      "impl_va": "0x144483080",
+      "note": "Return writes full 64-bit `qword` (`mov qword [ret], rax`, no `cdqe`/`movzx`/`mov eax,eax`), whereas vi-natives declares 32-bit `int`."
+    },
+    {
+      "hash": "0x525936EE924FE9ED",
+      "rva": "0x0445F890",
+      "namespace": "MISC",
+      "name": "_IS_ESTATE_ENTRY_ENTITY_MODEL",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, Hash p1) -> BOOL",
+      "verified_x64_sig": "u32,u64->b",
+      "impl_va": "0x144482E00",
+      "note": "p1 (`Hash p1` @ +0x8) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `Hash`."
+    },
+    {
+      "hash": "0xDBE365C142E3A6C4",
+      "rva": "0x04465680",
+      "namespace": "MISC",
+      "name": "_SYNC_GET_DATA_FOR_MODEL",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, Hash p1, Hash* p2) -> BOOL",
+      "verified_x64_sig": "u32,u64,u64->b",
+      "impl_va": "0x14447B030",
+      "note": "p1 (`Hash p1` @ +0x8) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `Hash`."
+    },
+    {
+      "hash": "0x69BA2F8A74D8585D",
+      "rva": "0x03E92AE0",
+      "namespace": "MISC",
+      "name": "_TRY_GET_LOCATION_ASSET",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(int p0, Any* p1) -> BOOL",
+      "verified_x64_sig": "u64,u64->b",
+      "impl_va": "0x143E94A90",
+      "note": "p0 (`int p0` @ +0x0) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `int`."
+    },
+    {
+      "hash": "0xC9C4698B309482AE",
+      "rva": "0x04C18300",
+      "namespace": "MOBILE",
+      "name": "_GET_MOBILE_PHONE_MODEL_FOR_PED",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Ped p0) -> Hash",
+      "verified_x64_sig": "h->u64",
+      "impl_va": "0x144C18550",
+      "note": "Return writes full 64-bit `qword` (`mov qword [ret], rax`, no `cdqe`/`movzx`/`mov eax,eax`), whereas vi-natives declares 32-bit `Hash`."
+    },
+    {
+      "hash": "0x29E1A3B35F02DE41",
+      "rva": "0x04C14D40",
+      "namespace": "NETWORK",
+      "name": "NETWORK_HANDLE_FROM_MEMBER_ID",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(const char* p0, int p1) -> void",
+      "verified_x64_sig": "u64,u64->",
+      "impl_va": "0x144C1DEF0",
+      "note": "p1 (`int p1` @ +0x8) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `int`."
+    },
+    {
+      "hash": "0x078513A3232AE227",
+      "rva": "0x04C14E70",
+      "namespace": "NETWORK",
+      "name": "NETWORK_HANDLE_FROM_USER_ID",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(const char* p0, int p1) -> void",
+      "verified_x64_sig": "u64,u64->",
+      "impl_va": "0x144C1DE30",
+      "note": "p1 (`int p1` @ +0x8) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `int`."
+    },
+    {
+      "hash": "0x086F87AEE620131E",
+      "rva": "0x04C15BA0",
+      "namespace": "NETWORK",
+      "name": "_NETWORK_SPAWN_CONFIG_SET_UNIT_SIZE_FROM_ITEM",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x144C1D400",
+      "note": "p0 (`Hash p0` @ +0x0) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `Hash`."
+    },
+    {
+      "hash": "0x4F3FC8D791D557F4",
+      "rva": "0x03CD1970",
+      "namespace": "OBJECT",
+      "name": "_GET_DOOR_ENTITY_FLAG",
+      "upstream_confidence": "rage.tools exe-behaviour-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, int p1) -> BOOL",
+      "verified_x64_sig": "u64,i32->b",
+      "impl_va": "0x143CE2AF0",
+      "note": "p0 (Hash p0)@+0x0: vi-natives declares 32-bit Hash, x64 loads full 64-bit u64 (mov rcx, qword ptr [rax])."
+    },
+    {
+      "hash": "0xCE5A199ACE0F5739",
+      "rva": "0x03CD3440",
+      "namespace": "OBJECT",
+      "name": "_GET_SUB_ENTITY_OF_DOOR",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> Entity",
+      "verified_x64_sig": "u64->h",
+      "impl_va": "0x143CE1850",
+      "note": "p0 (Hash p0)@+0x0: vi-natives declares 32-bit Hash, x64 loads full 64-bit u64 (mov rdx, qword ptr [rax])."
+    },
+    {
+      "hash": "0xBF05E2EF908F9B47",
+      "rva": "0x03CD4CD0",
+      "namespace": "OBJECT",
+      "name": "_OVERRIDE_DOOR_SPEED",
+      "upstream_confidence": "rage.tools iter2-stub",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch",
+        "unused_trailing_params"
+      ],
+      "upstream_sig": "(int p0, int p1) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x143CE0F60",
+      "note": "Stub reads only 1 of 2 passed script arg cells; completely ignores trailing p1 (int p1)@+0x8. p0 (int p0)@+0x0: vi-natives declares 32-bit int, x64 loads full 64-bit u64 (mov rcx, qword ptr [rax])."
+    },
+    {
+      "hash": "0xF0959BCF3DE80019",
+      "rva": "0x03CD5960",
+      "namespace": "OBJECT",
+      "name": "_REGISTER_ON_DOOR_ENTITY_CHANGED",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch",
+        "any_concrete_type_upgrade"
+      ],
+      "upstream_sig": "(int p0, Any p1) -> void",
+      "verified_x64_sig": "u64,u64->",
+      "impl_va": "0x143CDF8C0",
+      "note": "p0 (int p0)@+0x0: vi-natives declares 32-bit int, x64 loads full 64-bit u64 (mov rcx, qword ptr [rax]). Upgrades vi-natives `Any` slot(s) to concrete x64 types: p1 (p1)@+0x8: Any -> u64 (mov rdx, qword ptr [rax + 8])."
+    },
+    {
+      "hash": "0x8D486C72956C89A0",
+      "rva": "0x03CD59B0",
+      "namespace": "OBJECT",
+      "name": "_REGISTER_ON_DOOR_EVENT",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch",
+        "any_concrete_type_upgrade"
+      ],
+      "upstream_sig": "(int p0, Any p1) -> void",
+      "verified_x64_sig": "u64,u64->",
+      "impl_va": "0x143CDF8A0",
+      "note": "p0 (int p0)@+0x0: vi-natives declares 32-bit int, x64 loads full 64-bit u64 (mov rcx, qword ptr [rax]). Upgrades vi-natives `Any` slot(s) to concrete x64 types: p1 (p1)@+0x8: Any -> u64 (mov rdx, qword ptr [rax + 8])."
+    },
+    {
+      "hash": "0x26DEA6ED83CCB00B",
+      "rva": "0x04BD29B0",
+      "namespace": "PATH",
+      "name": "_NAVMESH_SWAP_ACTIVATE",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch",
+        "noop_or_const_stub"
+      ],
+      "upstream_sig": "(const char* p0) -> int",
+      "verified_x64_sig": "u64->i32",
+      "impl_va": "0x144BE6810",
+      "note": "vi-natives declares 32-bit Hash/int/const char*/Any* for a 64-bit asset/model/IPL/navmesh hash, but x64 stub loads full 64-bit qword via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 64-bit hash (mov rcx, qword ptr [rax]) vs vn=const char* p0. Stub invokes impl 0x144BE6810 and then unconditionally writes hardcoded constant 1 (`mov qword ptr [rax], 1`) to [rsi+8]."
+    },
+    {
+      "hash": "0xFC4479F9AD84683D",
+      "rva": "0x04BD2A10",
+      "namespace": "PATH",
+      "name": "_NAVMESH_SWAP_DEACTIVATE",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch",
+        "noop_or_const_stub"
+      ],
+      "upstream_sig": "(const char* p0) -> int",
+      "verified_x64_sig": "u64->i32",
+      "impl_va": "0x144BE6800",
+      "note": "vi-natives declares 32-bit Hash/int/const char*/Any* for a 64-bit asset/model/IPL/navmesh hash, but x64 stub loads full 64-bit qword via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 64-bit hash (mov rcx, qword ptr [rax]) vs vn=const char* p0. Stub invokes impl 0x144BE6800 and then unconditionally writes hardcoded constant 1 (`mov qword ptr [rax], 1`) to [rsi+8]."
+    },
+    {
+      "hash": "0xEA91A0BBA53F6BB3",
+      "rva": "0x04BD2A70",
+      "namespace": "PATH",
+      "name": "_NAVMESH_SWAP_IS_ACTIVE",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(const char* p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x144BE67F0",
+      "note": "vi-natives declares 32-bit Hash/int/const char*/Any* for a 64-bit asset/model/IPL/navmesh hash, but x64 stub loads full 64-bit qword via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 64-bit hash (mov rcx, qword ptr [rax]) vs vn=const char* p0."
+    },
+    {
+      "hash": "0xCA75A408362AA4E5",
+      "rva": "0x04BD11A0",
+      "namespace": "PED",
+      "name": "IS_PED_MODEL",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Ped p0, Hash p1) -> BOOL",
+      "verified_x64_sig": "h,u64->b",
+      "impl_va": "0x144BE74D0",
+      "note": "[u64_hash_vs_32bit] p1@+0x10: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov rdi, qword ptr [rax + 0x10]`)"
+    },
+    {
+      "hash": "0xD0524070845C8EA8",
+      "rva": "0x04BC61A0",
+      "namespace": "PED",
+      "name": "_ADD_LISTENER_TO_PED_BLACKBOARD_KEY",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Ped p0, Hash key, Any* callback) -> int",
+      "verified_x64_sig": "h,u32,u64->u64",
+      "impl_va": "0x144BEF9A0",
+      "note": "[u64_hash_vs_32bit] return: vi-natives declares 32-bit `int` but x64 stub writes full 64-bit `u64` (u64 (raw 64-bit mov [ret], rax))"
+    },
+    {
+      "hash": "0x30F42CC01F24E325",
+      "rva": "0x04BD3EA0",
+      "namespace": "PED",
+      "name": "_REMOVE_FROM_PED_BLACKBOARD_KEY_LISTENERS",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Ped p0, int p1) -> void",
+      "verified_x64_sig": "h,u64->",
+      "impl_va": "0x141BED850",
+      "note": "[u64_hash_vs_32bit] p1@+0x10: vi-natives declares 32-bit `int` but stub reads 64-bit `q64` (`mov rdx, qword ptr [rax + 0x10]`)"
+    },
+    {
+      "hash": "0x06CF752F2E7B4B9C",
+      "rva": "0x04BF8120",
+      "namespace": "PED",
+      "name": "_REQUEST_PED_TIMED_STATE",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus-3",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Ped p0, Hash state_hash, int duration) -> void",
+      "verified_x64_sig": "h,u64,i32->",
+      "impl_va": "0x144C04330",
+      "note": "[u64_hash_vs_32bit] state_hash@+0x10: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov rcx, qword ptr [rax + 0x10]`)"
+    },
+    {
+      "hash": "0x39FE8C2E5FF208F9",
+      "rva": "0x04BCDF30",
+      "namespace": "PERSCHAR",
+      "name": "_GET_PERSCHAR_MODEL_NAME",
+      "upstream_confidence": "rage.tools listing-guess",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> Hash",
+      "verified_x64_sig": "u32->u64",
+      "impl_va": "0x145887170",
+      "note": "return (Hash): vi-natives declares 32-bit Hash, x64 stores full raw 64-bit rax (`mov qword ptr [rcx], rax`)."
+    },
+    {
+      "hash": "0x895CEAF912BFC7FF",
+      "rva": "0x044FCDC0",
+      "namespace": "PLAYER",
+      "name": "SET_PLAYER_MODEL",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(int p0, Hash p1, BOOL p2) -> void",
+      "verified_x64_sig": "i32,u64,b->",
+      "impl_va": "0x14451BDA0",
+      "note": "[u64_hash_vs_32bit] p1@+0x8: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov rdx, qword ptr [rax + 8]`)"
+    },
+    {
+      "hash": "0xDC3E99DC717BEE65",
+      "rva": "0x03C095F0",
+      "namespace": "PLAYER",
+      "name": "_GET_DISCOVERABLE_NAME_HASH_FOR_CHARACTER",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash modelName, int index, Hash perscharName) -> Hash",
+      "verified_x64_sig": "u64,i32,u32->u32",
+      "impl_va": "0x143C31170",
+      "note": "p0 (`Hash modelName` @ +0x0) is loaded as 64-bit `qword` (`u64` pointer/hash/i64) in 1.0.2.1, not 32-bit `Hash`."
+    },
+    {
+      "hash": "0xCE0179A02562841D",
+      "rva": "0x04501E70",
+      "namespace": "PLAYER",
+      "name": "_GET_STANDARD_NAME_HASH_FOR_PED_MODEL",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, int p1, int p2) -> Hash",
+      "verified_x64_sig": "u64,i32,i32->i32",
+      "impl_va": "0x144516470",
+      "note": "[u64_hash_vs_32bit] p0@+0x0: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov rcx, qword ptr [rax]`)"
+    },
+    {
+      "hash": "0xE41ABC868C0EEA17",
+      "rva": "0x045057D0",
+      "namespace": "PLAYER",
+      "name": "_REQUEST_INTERACTION_ENTITY_MODEL_RELEASE",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x141626650",
+      "note": "[u64_hash_vs_32bit] p0@+0x0: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov rcx, qword ptr [rax]`)"
+    },
+    {
+      "hash": "0x5FA7F3EA1E9AB816",
+      "rva": "0x0450A540",
+      "namespace": "PLAYER",
+      "name": "_UNMARK_ACTIVE_MODEL",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x14450D340",
+      "note": "[u64_hash_vs_32bit] p0@+0x0: vi-natives declares 32-bit `Hash` but stub reads full 64-bit `q64` (`mov rcx, qword ptr [rax]`)"
+    },
+    {
+      "hash": "0xCC48EC61C1505E3A",
+      "rva": "0x04500A30",
+      "namespace": "POPULATION",
+      "name": "GET_PED_MODEL_NAME_IN_POPULATION_SET",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, int p1) -> Hash",
+      "verified_x64_sig": "u32,i32->u64",
+      "impl_va": "0x145E53EC0",
+      "note": "Stub writes full 64-bit rax to [rsi+8] (mov qword ptr [rcx], rax), but vi-natives declares 32-bit -> Hash."
+    },
+    {
+      "hash": "0x9F01F96A8C7D8E49",
+      "rva": "0x044FF160",
+      "namespace": "PROPSET",
+      "name": "_GET_ENTITIES_FROM_PROP_SET",
+      "upstream_confidence": "rage.tools listing-guess",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Entity p0, ItemSet p1, Hash p2, BOOL p3, BOOL p4) -> int",
+      "verified_x64_sig": "h,i32,u64,b,b->i32",
+      "impl_va": "0x144518940",
+      "note": "p2 (`Hash p2` @ +0x18) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `Hash`."
+    },
+    {
+      "hash": "0xE39FA1BCB7FD8F66",
+      "rva": "0x044653D0",
+      "namespace": "SCRIPT",
+      "name": "_SYNC_GET_DATA_AS_OBJECT_OF_TYPE",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(int tag, Hash type, Any* out_data) -> BOOL",
+      "verified_x64_sig": "i32,u64,u64->b",
+      "impl_va": "0x14447B2D0",
+      "note": "p1 (`Hash type` @ +0x8) is loaded as 64-bit `qword` (`u64` pointer/64-bit hash/ID) in 1.0.2.1, not 32-bit `Hash`."
+    },
+    {
+      "hash": "0x64582A4F8B3D4155",
+      "rva": "0x04463BA0",
+      "namespace": "STATS",
+      "name": "_STAT_HUNTER_ITEM_SOLD",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, Ped p1, int p2, int p3) -> void",
+      "verified_x64_sig": "u32,h,u64,i32->",
+      "impl_va": "0x14447CC30",
+      "note": "p2 (int p2)@+0x18: vi-natives declares 32-bit int, x64 loads full 64-bit u64 (mov r8, qword ptr [rax + 0x18])."
+    },
+    {
+      "hash": "0x0D26F145E9363803",
+      "rva": "0x04463C00",
+      "namespace": "STATS",
+      "name": "_STAT_HUNTER_PED_SOLD",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Ped p0, Ped p1, int p2, int p3) -> void",
+      "verified_x64_sig": "h,h,u64,i32->",
+      "impl_va": "0x14447CA90",
+      "note": "p2 (int p2)@+0x20: vi-natives declares 32-bit int, x64 loads full 64-bit u64 (mov r8, qword ptr [rax + 0x20])."
+    },
+    {
+      "hash": "0x591D551A3AEFC4CC",
+      "rva": "0x044641C0",
+      "namespace": "STATS",
+      "name": "_STAT_LOG_MONEY_EARNED",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, int p1) -> void",
+      "verified_x64_sig": "u32,u64->",
+      "impl_va": "0x14447C4C0",
+      "note": "p1 (`int p1` @ +0x8) is loaded as 64-bit `qword` (`u64` pointer/hash/i64) in 1.0.2.1, not 32-bit `int`."
+    },
+    {
+      "hash": "0xC9DF3FBD9F04C379",
+      "rva": "0x04464420",
+      "namespace": "STATS",
+      "name": "_STAT_PAID_FOR_ITEM",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, int p1, int p2) -> void",
+      "verified_x64_sig": "u32,u64,i32->",
+      "impl_va": "0x14447C450",
+      "note": "p1 (int p1)@+0x8: vi-natives declares 32-bit int, x64 loads full 64-bit u64 (mov rdx, qword ptr [rax + 8])."
+    },
+    {
+      "hash": "0x7DD4B79896E5E480",
+      "rva": "0x04464470",
+      "namespace": "STATS",
+      "name": "_STAT_PAID_IN_CASH",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, int p1) -> void",
+      "verified_x64_sig": "u32,u64->",
+      "impl_va": "0x14447C440",
+      "note": "p1 (`int p1` @ +0x8) is loaded as 64-bit `qword` (`u64` pointer/hash/i64) in 1.0.2.1, not 32-bit `int`."
+    },
+    {
+      "hash": "0x54A63D96614B0E50",
+      "rva": "0x044644C0",
+      "namespace": "STATS",
+      "name": "_STAT_PAID_VALUE",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, int p1) -> void",
+      "verified_x64_sig": "u32,u64->",
+      "impl_va": "0x14447C430",
+      "note": "p1 (int p1)@+0x8: vi-natives declares 32-bit int, x64 loads full 64-bit u64 (mov rdx, qword ptr [rax + 8])."
+    },
+    {
+      "hash": "0x622A2E49ED7C4747",
+      "rva": "0x044695E0",
+      "namespace": "STREAMING",
+      "name": "HAS_MODEL_LOADED",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x141B95E00",
+      "note": "vi-natives declares 32-bit Hash/int/const char*/Any* for a 64-bit asset/model/IPL/navmesh hash, but x64 stub loads full 64-bit qword via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 (mov rcx, qword ptr [rax]) vs vn=Hash p0."
+    },
+    {
+      "hash": "0xEF42C48328864646",
+      "rva": "0x044698F0",
+      "namespace": "STREAMING",
+      "name": "IS_IPL_ACTIVE_HASH",
+      "upstream_confidence": "rage.tools hash-proven",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Any* p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x14243CB70",
+      "note": "vi-natives declares 32-bit Hash/int/const char*/Any* for a 64-bit asset/model/IPL/navmesh hash, but x64 stub loads full 64-bit qword via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 64-bit hash (mov rcx, qword ptr [rax]) vs vn=Any* p0."
+    },
+    {
+      "hash": "0x292E82253C0F6216",
+      "rva": "0x044604E0",
+      "namespace": "STREAMING",
+      "name": "IS_MODEL_A_PED",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x1420F31C0",
+      "note": "vi-natives declares 32-bit Hash/int/const char*/Any* for a 64-bit asset/model/IPL/navmesh hash, but x64 stub loads full 64-bit qword via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 (mov rcx, qword ptr [rax]) vs vn=Hash p0."
+    },
+    {
+      "hash": "0xD21824F5CAB09D98",
+      "rva": "0x04460540",
+      "namespace": "STREAMING",
+      "name": "IS_MODEL_A_VEHICLE",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x145E523C0",
+      "note": "vi-natives declares 32-bit Hash/int/const char*/Any* for a 64-bit asset/model/IPL/navmesh hash, but x64 stub loads full 64-bit qword via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 (mov rcx, qword ptr [rax]) vs vn=Hash p0."
+    },
+    {
+      "hash": "0x8E930071290C4928",
+      "rva": "0x044699E0",
+      "namespace": "STREAMING",
+      "name": "IS_MODEL_IN_CDIMAGE",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x14446C870",
+      "note": "vi-natives declares 32-bit Hash/int/const char*/Any* for a 64-bit asset/model/IPL/navmesh hash, but x64 stub loads full 64-bit qword via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 (mov rcx, qword ptr [rax]) vs vn=Hash p0."
+    },
+    {
+      "hash": "0xF848F103C6D37271",
+      "rva": "0x0445F9B0",
+      "namespace": "STREAMING",
+      "name": "IS_MODEL_VALID",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x14166AE10",
+      "note": "vi-natives declares 32-bit Hash/int/const char*/Any* for a 64-bit asset/model/IPL/navmesh hash, but x64 stub loads full 64-bit qword via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 (mov rcx, qword ptr [rax]) vs vn=Hash p0."
+    },
+    {
+      "hash": "0x4BFEB469A5C1A308",
+      "rva": "0x04469D40",
+      "namespace": "STREAMING",
+      "name": "REMOVE_IPL_HASH",
+      "upstream_confidence": "rage.tools hash-proven",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(const char* p0) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x14446BF50",
+      "note": "vi-natives declares 32-bit Hash/int/const char*/Any* for a 64-bit asset/model/IPL/navmesh hash, but x64 stub loads full 64-bit qword via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 64-bit hash (mov rcx, qword ptr [rax]) vs vn=const char* p0."
+    },
+    {
+      "hash": "0x85651925A68983A5",
+      "rva": "0x04469F30",
+      "namespace": "STREAMING",
+      "name": "REQUEST_IPL_HASH",
+      "upstream_confidence": "rage.tools hash-proven",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x14446BBE0",
+      "note": "vi-natives declares 32-bit Hash/int/const char*/Any* for a 64-bit asset/model/IPL/navmesh hash, but x64 stub loads full 64-bit qword via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 (mov rcx, qword ptr [rax]) vs vn=Hash p0."
+    },
+    {
+      "hash": "0x9DB903CF05D701C5",
+      "rva": "0x04461060",
+      "namespace": "STREAMING",
+      "name": "REQUEST_MODEL",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch",
+        "unused_trailing_params"
+      ],
+      "upstream_sig": "(Hash p0, BOOL p1) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x1419477F0",
+      "note": "vi-natives declares 32-bit Hash/int/const char*/Any* for a 64-bit asset/model/IPL/navmesh hash, but x64 stub loads full 64-bit qword via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 (mov rcx, qword ptr [rax]) vs vn=Hash p0. Stub only unpacks 1 cell(s), ignoring 1 trailing cell(s) passed by scripts (handlers.tsv=2 cells, vi-natives=2 cells)."
+    },
+    {
+      "hash": "0xD742B065B5269106",
+      "rva": "0x04460770",
+      "namespace": "STREAMING",
+      "name": "SET_MODEL_AS_NO_LONGER_NEEDED",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x144482280",
+      "note": "vi-natives declares 32-bit Hash/int/const char*/Any* for a 64-bit asset/model/IPL/navmesh hash, but x64 stub loads full 64-bit qword via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 (mov rcx, qword ptr [rax]) vs vn=Hash p0."
+    },
+    {
+      "hash": "0xF3059961D8B11E46",
+      "rva": "0x044605A0",
+      "namespace": "STREAMING",
+      "name": "_IS_THIS_MODEL_AN_OBJECT",
+      "upstream_confidence": "rage.tools iter1-high",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x144482590",
+      "note": "vi-natives declares 32-bit Hash/int/const char*/Any* for a 64-bit asset/model/IPL/navmesh hash, but x64 stub loads full 64-bit qword via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 (mov rcx, qword ptr [rax]) vs vn=Hash p0."
+    },
+    {
+      "hash": "0x7B50C4B17652077A",
+      "rva": "0x0445E920",
+      "namespace": "TASK",
+      "name": "GET_PROP_FOR_SCENARIO_POINT",
+      "upstream_confidence": "rage.tools exe-ghidra-official",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch",
+        "scenario_point_16b_low_qword"
+      ],
+      "upstream_sig": "(Entity scenarioPoint, Hash modelHash) -> Entity",
+      "verified_x64_sig": "h,u64->h",
+      "impl_va": "0x145BBD3C0",
+      "note": "p0 (`Entity scenarioPoint` @ +0x0, 2 cells) reads only low 8B `qword [args+0x0]` in 1.0.2.1 stub (high 8B at +0x8 unread). p1 (`Hash modelHash` @ +0x10) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `Hash`."
+    },
+    {
+      "hash": "0x20A33A96C5D5DF8E",
+      "rva": "0x044C4A10",
+      "namespace": "TASK",
+      "name": "TASK_CONFRONT",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Ped p0, int p1) -> BOOL",
+      "verified_x64_sig": "h,u64->b",
+      "impl_va": "0x145E52C50",
+      "note": "p1 (`int p1` @ +0x10) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `int`."
+    },
+    {
+      "hash": "0x40B49B1BA7BD7DB7",
+      "rva": "0x044C5010",
+      "namespace": "TASK",
+      "name": "TASK_FLEE_COORD",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Ped p0, Vector3 p1, int p2, int p3) -> void",
+      "verified_x64_sig": "h,v3,i32,u64->",
+      "impl_va": "0x1444E9440",
+      "note": "p3 (`int p3` @ +0x28) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `int`."
+    },
+    {
+      "hash": "0x9202831602BAE8A5",
+      "rva": "0x044C5260",
+      "namespace": "TASK",
+      "name": "TASK_FLEE_PED",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Ped p0, Ped p1, int p2, int p3) -> void",
+      "verified_x64_sig": "h,h,i32,u64->",
+      "impl_va": "0x1444E8D00",
+      "note": "p3 (`int p3` @ +0x28) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `int`."
+    },
+    {
+      "hash": "0x310515848865D005",
+      "rva": "0x044C67F0",
+      "namespace": "TASK",
+      "name": "TASK_GRAPPLE",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch",
+        "noop_or_const_stub"
+      ],
+      "upstream_sig": "(int p0) -> int",
+      "verified_x64_sig": "u64->i32",
+      "impl_va": "0x1444E5030",
+      "note": "1.0.2.1 handler calls impl `0x1444E5030`, discards its return value, and unconditionally writes hardcoded constant `1` to `[ctx+8]`. p0 (`int p0` @ +0x0) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `int`."
+    },
+    {
+      "hash": "0x776285A45FA0C0DF",
+      "rva": "0x044C7D80",
+      "namespace": "TASK",
+      "name": "TASK_PUT_PED_DIRECTLY_INTO_GRAPPLE",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(int p0) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x1444E0090",
+      "note": "p0 (`int p0` @ +0x0) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `int`."
+    },
+    {
+      "hash": "0x789001C6E3932EB5",
+      "rva": "0x044C7DD0",
+      "namespace": "TASK",
+      "name": "TASK_PUT_PED_DIRECTLY_INTO_MELEE",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(int p0) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x1444DFC50",
+      "note": "p0 (`int p0` @ +0x0) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `int`."
+    },
+    {
+      "hash": "0xD081442414BA38CE",
+      "rva": "0x04BF4680",
+      "namespace": "TASK",
+      "name": "_GET_PED_FLAG_FOR_ITEM_INTERACTION",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus-3",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(int item_interaction, int flag) -> BOOL",
+      "verified_x64_sig": "i32,u64->b",
+      "impl_va": "0x144C07FF0",
+      "note": "p1 (`int flag` @ +0x8) is loaded as full 64-bit `qword` (`u64` pointer/64-bit hash/ID), not 32-bit `int`."
+    },
+    {
+      "hash": "0x9C1989D664F3805F",
+      "rva": "0x04A8F470",
+      "namespace": "TASK",
+      "name": "_SET_FISHING_BAIT",
+      "upstream_confidence": "rage.tools listing-guess",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Ped p0, int p1, BOOL p2) -> BOOL",
+      "verified_x64_sig": "h,i32,u64->b",
+      "impl_va": "0x144AA25C0",
+      "note": "p2 (`BOOL p2` @ +0x18) is loaded as 64-bit `qword` (`u64` pointer/64-bit hash/ID) in 1.0.2.1, not 32-bit `BOOL`."
+    },
+    {
+      "hash": "0x883D2D2F45FE9C4D",
+      "rva": "0x044BDB80",
+      "namespace": "TXD",
+      "name": "DOES_STREAMED_TXD_EXIST",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x1444F7040",
+      "note": "vi-natives declares 32-bit Hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0xEAF6001B418DA6E2",
+      "rva": "0x044BFB00",
+      "namespace": "TXD",
+      "name": "HAS_STREAMED_TXD_LOADED",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x1444F4960",
+      "note": "vi-natives declares 32-bit Hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0x4B9BA7B224E42F80",
+      "rva": "0x044C2420",
+      "namespace": "TXD",
+      "name": "REQUEST_STREAMED_TXD",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch",
+        "unused_trailing_params"
+      ],
+      "upstream_sig": "(Hash p0, BOOL p1) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x145B97940",
+      "note": "Loads full 64-bit hash qword (MurmurHash3_x64_128 table lookup in impl 0x145B97940) where vi-natives declares 32-bit Hash (arg@+0x0: disasm=u64 vs vn=Hash p0), AND ignores trailing cell(s) (1/2 read)."
+    },
+    {
+      "hash": "0x089D534D7DCD0C82",
+      "rva": "0x044C1220",
+      "namespace": "TXD",
+      "name": "SET_STREAMED_TXD_AS_NO_LONGER_NEEDED",
+      "upstream_confidence": "rage.tools hash-proven",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x1444F34E0",
+      "note": "vi-natives declares 32-bit Hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0xD1ACB47F05307118",
+      "rva": "0x044BDCA0",
+      "namespace": "TXD",
+      "name": "_DOES_TEXTURE_DICT_EXIST",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x1444F7000",
+      "note": "vi-natives declares 32-bit Hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0xCBEFB608075B7A5B",
+      "rva": "0x044BFB60",
+      "namespace": "TXD",
+      "name": "_HAS_TEXTURE_DICT_LOADED",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x1444F4950",
+      "note": "vi-natives declares 32-bit Hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0xC9BAE7E4AD0BA2FC",
+      "rva": "0x04A824C0",
+      "namespace": "VEHICLE",
+      "name": "GET_CLOSEST_VEHICLE",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Vector3 p0, float p1, Hash p2, int p3) -> Vehicle",
+      "verified_x64_sig": "v3,f32,u64,i32->h",
+      "impl_va": "0x144AB3780",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x18: disasm=u64 vs vn=Hash p2."
+    },
+    {
+      "hash": "0x00C5E83C65A878C9",
+      "rva": "0x04A86CF0",
+      "namespace": "VEHICLE",
+      "name": "GET_VEHICLE_MODEL_NUMBER_OF_SEATS",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> int",
+      "verified_x64_sig": "u64->i32",
+      "impl_va": "0x145E8BE60",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0xB436EC3746CA0CEA",
+      "rva": "0x04A883D0",
+      "namespace": "VEHICLE",
+      "name": "HAS_VEHICLE_ASSET_LOADED",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(int p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x144AA9310",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=int p0."
+    },
+    {
+      "hash": "0xA48BC4EA86630383",
+      "rva": "0x04A897E0",
+      "namespace": "VEHICLE",
+      "name": "IS_THIS_MODEL_A_BOAT",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x14213BDF0",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0x3E120E8B03F73707",
+      "rva": "0x04A89A20",
+      "namespace": "VEHICLE",
+      "name": "IS_THIS_MODEL_A_TRAIN",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x14213BC50",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0x385DDBAAFFBA5AB1",
+      "rva": "0x04A8A2F0",
+      "namespace": "VEHICLE",
+      "name": "IS_VEHICLE_MODEL",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Vehicle p0, Hash p1) -> BOOL",
+      "verified_x64_sig": "h,u64->b",
+      "impl_va": "0x144AA75A0",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x10: disasm=u64 vs vn=Hash p1."
+    },
+    {
+      "hash": "0xA4C70A527775B198",
+      "rva": "0x04A8D110",
+      "namespace": "VEHICLE",
+      "name": "REMOVE_VEHICLE_ASSET",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(int p0) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x144AA51B0",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=int p0."
+    },
+    {
+      "hash": "0xB9F054C57E5EA7EE",
+      "rva": "0x04A8D640",
+      "namespace": "VEHICLE",
+      "name": "REQUEST_VEHICLE_ASSET",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, int p1) -> void",
+      "verified_x64_sig": "u64,i32->",
+      "impl_va": "0x144AA4CC0",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0x7991D342A806DA20",
+      "rva": "0x04A93E50",
+      "namespace": "VEHICLE",
+      "name": "SET_VEHICLE_MODEL_IS_SUPPRESSED",
+      "upstream_confidence": "rage.tools model-verified",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, BOOL p1) -> void",
+      "verified_x64_sig": "u64,b->",
+      "impl_va": "0x144A9CCA0",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0x60660F2A720A095E",
+      "rva": "0x04A82370",
+      "namespace": "VEHICLE",
+      "name": "_GET_BOXCAR_MODEL_FROM_TRAIN_CONFIG",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash trainConfig, int carIndex) -> Hash",
+      "verified_x64_sig": "u32,i32->u64",
+      "impl_va": "0x144AB3FB0",
+      "note": "return (Hash): vi-natives declares 32-bit Hash, x64 stores full raw 64-bit rax (`mov qword ptr [rcx], rax`)."
+    },
+    {
+      "hash": "0xE3E90628DBA65261",
+      "rva": "0x0445E3B0",
+      "namespace": "VEHICLE",
+      "name": "_GET_MODEL_LENGTH_CLASS",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> int",
+      "verified_x64_sig": "u64->u32",
+      "impl_va": "0x1444847E0",
+      "note": "vi-natives declares (Hash p0) -> int (estimate low); x64 loads 64-bit u64 modelHash [rax] and returns zero-extended uint8_t enum via movzx eax,al (impl 0x1444847E0; checks MI_TYPE_VEHICLE==5 & vehType==9 boat, returning boat length class 0..3)."
+    },
+    {
+      "hash": "0x23ABD12A62A2B452",
+      "rva": "0x04A86850",
+      "namespace": "VEHICLE",
+      "name": "_GET_VEHICLE_MAKE_LOGO_FROM_MODEL",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus-3",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash model) -> Any",
+      "verified_x64_sig": "u64->u64",
+      "impl_va": "0x144AABA80",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash model."
+    },
+    {
+      "hash": "0x9226881282A84EA0",
+      "rva": "0x04A86960",
+      "namespace": "VEHICLE",
+      "name": "_GET_VEHICLE_MAKE_TEXT_FROM_MODEL",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> Hash",
+      "verified_x64_sig": "u64->u64",
+      "impl_va": "0x144AAB770",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0x71BAF6DA5F71A88F",
+      "rva": "0x04A869B0",
+      "namespace": "VEHICLE",
+      "name": "_GET_VEHICLE_MAKE_TEXT_INFO_FROM_MODEL",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0, Any* p1, Any* p2) -> BOOL",
+      "verified_x64_sig": "u64,u64,u64->b",
+      "impl_va": "0x144AAB580",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0x925CCED065F1D275",
+      "rva": "0x04A86A70",
+      "namespace": "VEHICLE",
+      "name": "_GET_VEHICLE_MANUFACTURER_TEXTURE_FROM_MODEL",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> Hash",
+      "verified_x64_sig": "u64->u64",
+      "impl_va": "0x144AAB140",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0x7279FD16F3057A70",
+      "rva": "0x04A86AC0",
+      "namespace": "VEHICLE",
+      "name": "_GET_VEHICLE_MARKET_CATEGORY_FROM_MODEL",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> Hash",
+      "verified_x64_sig": "u64->u32",
+      "impl_va": "0x144AAB050",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0x8EA42ED715E314E3",
+      "rva": "0x04A86B20",
+      "namespace": "VEHICLE",
+      "name": "_GET_VEHICLE_MARKET_SEGMENT_FROM_MODEL",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> Hash",
+      "verified_x64_sig": "u64->u32",
+      "impl_va": "0x144AAAF60",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0x0D47F8294BEF4CB2",
+      "rva": "0x0445F6E0",
+      "namespace": "VEHICLE",
+      "name": "_GET_VEHICLE_TYPE_CLASS_OF_MODEL",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> int",
+      "verified_x64_sig": "u64->u32",
+      "impl_va": "0x144482EB0",
+      "note": "vi-natives declares (Hash p0) -> int (estimate low); x64 loads 64-bit u64 modelHash [rax] and returns zero-extended uint8_t enum via movzx eax,al (impl 0x144482EB0; returns vehicle type class enum 0/1/4/...)."
+    },
+    {
+      "hash": "0xE88BDD93351703EB",
+      "rva": "0x04A87560",
+      "namespace": "VEHICLE",
+      "name": "_GET_VEHICLE_YEAR_FROM_MODEL",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash model) -> int",
+      "verified_x64_sig": "u64->i32",
+      "impl_va": "0x144AAA3F0",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash model."
+    },
+    {
+      "hash": "0x16B21D1D1304863F",
+      "rva": "0x0445F8F0",
+      "namespace": "VEHICLE",
+      "name": "_IS_LARGE_VEHICLE_MODEL_PRIMARY",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x144482DF0",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0xCB82C893E35BE5B0",
+      "rva": "0x0445F950",
+      "namespace": "VEHICLE",
+      "name": "_IS_LARGE_VEHICLE_MODEL_SECONDARY",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x144482DE0",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0x53852E42645E00E9",
+      "rva": "0x04A89840",
+      "namespace": "VEHICLE",
+      "name": "_IS_THIS_MODEL_A_BUS",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash model) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x14213BDB0",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash model."
+    },
+    {
+      "hash": "0x34EC359184E16AE4",
+      "rva": "0x04A96E20",
+      "namespace": "VEHICLE",
+      "name": "_VEHICLE_IS_VALID_MODEL_HASH",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus-3",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Hash p0) -> BOOL",
+      "verified_x64_sig": "u64->b",
+      "impl_va": "0x144A98B80",
+      "note": "vi-natives declares 32-bit Hash/int for model/asset hash, but x64 stub loads full 64-bit qword (MurmurHash3_x64_128) via mov r64, qword ptr [rax+off]: arg@+0x0: disasm=u64 vs vn=Hash p0."
+    },
+    {
+      "hash": "0xA71ADD9A96D61DDE",
+      "rva": "0x04A853E0",
+      "namespace": "WEAPON",
+      "name": "GET_PED_WEAPON_GUID_AT_ATTACH_POINT",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "u64_width_mismatch"
+      ],
+      "upstream_sig": "(Ped p0, int p1, int p2, BOOL p3) -> BOOL",
+      "verified_x64_sig": "h,u64,i32,b->b",
+      "impl_va": "0x141079670",
+      "note": "p1 (`int p1` @ +0x10) is loaded as 64-bit `qword` (`u64` pointer/hash/i64) in 1.0.2.1, not 32-bit `int`."
+    },
+    {
+      "hash": "0x5192505EB68D5FDD",
+      "rva": "0x04BF9EF0",
+      "namespace": "AICOVERPOINT",
+      "name": "TASK_ENTER_COVER",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Any p0, Any p1, Any p2, Any p3, Any* p4, Any p5, Any p6, Any p7, Any* p8, Any p9, Any p10, Any p11, Any* p12, Any p13, Any p14, Any p15) -> void",
+      "verified_x64_sig": "s128B->",
+      "impl_va": "0x144BFC4A0",
+      "note": "1.0.2.1 stub unpacks by-value struct via AVX2 `vmovups ymm`: +0x0..+0x80 (128B / 16 cells)."
+    },
+    {
+      "hash": "0x96963E57B68D659A",
+      "rva": "0x03CD1760",
+      "namespace": "CLOCK",
+      "name": "_GET_DIFFERENCE_BETWEEN_TIMESTAMPS",
+      "upstream_confidence": "rage.tools exe-behaviour-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param",
+        "any_concrete_type_upgrade"
+      ],
+      "upstream_sig": "(int p0, int p1, Any p2, Any p3, Any p4, Any p5, Any p6, Any p7) -> void",
+      "verified_x64_sig": "i32,i32,u64,u64,s32B->",
+      "impl_va": "0x1413D9C70",
+      "note": "1.0.2.1 stub unpacks by-value struct via AVX2 `vmovups ymm`: +0x20..+0x40 (32B / 4 cells). p2 (`Any p2` @ +0x10) resolved via x64 disassembly to concrete `u64`. p3 (`Any p3` @ +0x18) resolved via x64 disassembly to concrete `u64`."
+    },
+    {
+      "hash": "0x65186BF78E105866",
+      "rva": "0x03E8C990",
+      "namespace": "ITEMDATABASE",
+      "name": "_ITEMDATABASE_CREATE_ITEM_COLLECTION",
+      "upstream_confidence": "rage.tools listing-guess",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param",
+        "hard_scalar_or_vector_type_mismatch",
+        "any_concrete_type_upgrade"
+      ],
+      "upstream_sig": "(Any p0, Any p1, Any* p2, Any p3, Any p4, Any p5, Any p6, int p7, int* p8, int p9, int p10) -> int",
+      "verified_x64_sig": "struct(48B),u64,u8,u64,i32,i32->i32",
+      "impl_va": "0x143E9F360",
+      "note": "arg@+0x0 copies 48-byte (6-cell) struct by value via AVX2 vmovups ymm (vmovups ymm0, ymmword ptr [rax]; vmovups ymm1, ymmword ptr [rax + 0x10]). p7 (int p7)@+0x38: vi-natives declares 32-bit int, x64 reads single low byte u8 (mov cl, byte ptr [rax + 0x38]). Upgrades vi-natives `Any` slot(s) to concrete x64 types: p6 (p6)@+0x30: Any -> u64 (mov rcx, qword ptr [rax + 0x30])."
+    },
+    {
+      "hash": "0x85C1827BF34DD7A0",
+      "rva": "0x044BF400",
+      "namespace": "MAP",
+      "name": "_GET_RADAR_BLIPS_BY_CATEGORY",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Any* p0, Any* p1, Any* p2, Any* p3, Any* p4, Any* p5, Any* p6, Any* p7) -> void",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64,u64,u64->",
+      "impl_va": "0x1444F5130",
+      "note": "Unpacks 8 qword cells (4 via rcx/rdx/r8/r9 + 32-byte vmovups ymm0 [rax+0x20] -> [rsp+0x20]) for impl 0x1444F5130."
+    },
+    {
+      "hash": "0x28BFE725421EEFC9",
+      "rva": "0x04D02AE0",
+      "namespace": "MISC",
+      "name": "_TRANSFORM_WITH_SCALE_POINT",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Any p0, Any p1, Any p2, Any p3, Entity p4, Vector3 p5) -> Vector3",
+      "verified_x64_sig": "s48B,v3->v3",
+      "impl_va": "0x144D02F30",
+      "note": "1.0.2.1 stub unpacks by-value struct via AVX2 `vmovups ymm`: +0x0..+0x30 (48B / 6 cells)."
+    },
+    {
+      "hash": "0x38A1A230BEAB4827",
+      "rva": "0x04C152F0",
+      "namespace": "NETWORK",
+      "name": "_NETWORK_RESURRECT_LOCAL_PLAYER_2",
+      "upstream_confidence": "rage.tools listing-guess",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Any p0, Any p1, Any p2, Any p3, Any* p4, Any p5, Any p6, Any p7, Any* p8, Any p9, Any p10, Any p11) -> void",
+      "verified_x64_sig": "s96B->",
+      "impl_va": "0x144C1DB30",
+      "note": "1.0.2.1 stub unpacks by-value struct via AVX2 `vmovups ymm`: +0x0..+0x60 (96B / 12 cells)."
+    },
+    {
+      "hash": "0x6A3EE91456A88ADE",
+      "rva": "0x04C124B0",
+      "namespace": "OBJECT",
+      "name": "_APPLY_PICKUP_DATA_TO_OBJECT",
+      "upstream_confidence": "rage.tools exe-ghidra-adjudicated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Entity p0, Any p1, Any p2, Any p3, Any p4, Any p5, Any p6, Any p7, Any p8, Any p9, Any p10, Any p11, Any p12, Any p13, Any p14) -> void",
+      "verified_x64_sig": "h,struct(112B)->",
+      "impl_va": "0x144C22D70",
+      "note": "arg@+0x10 copies 112-byte (14-cell) struct by value via AVX2 vmovups ymm (vmovups ymm0, ymmword ptr [rax + 0x10]; vmovups ymm1, ymmword ptr [rax + 0x30]; vmovups ymm2, ymmword ptr [rax + 0x50]; vmovups ymm3, ymmword ptr [rax + 0x60])."
+    },
+    {
+      "hash": "0xA9B6118CA4C44E16",
+      "rva": "0x04BC6630",
+      "namespace": "PED",
+      "name": "_ADD_POPULATION_BLOCKING_AREA",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Any p0, Any p1, Any p2, Any p3, Any p4, Any p5, Any p6, Any p7) -> int",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64,u64,u64->i32",
+      "impl_va": "0x144BEF750",
+      "note": "[avx2_struct_by_value] Copies struct by value via AVX2 `vmovups ymm` (2 YMM loads spanning +0x0..+0x40, 8 cells) before calling `0x144BEF750`."
+    },
+    {
+      "hash": "0xB15D6906AA057EBD",
+      "rva": "0x044FC340",
+      "namespace": "PLAYER",
+      "name": "_ALTER_PLAYER_ACTION_CLEAR_ALL_FLAGS",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Hash p0, Entity p1, Any p2, Vector3 p3) -> void",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64->",
+      "impl_va": "0x14451CCC0",
+      "note": "[avx2_struct_by_value] Copies struct by value via AVX2 `vmovups ymm` (2 YMM loads spanning +0x0..+0x30, 6 cells) before calling `0x14451CCC0`."
+    },
+    {
+      "hash": "0xAE27153E35C785F7",
+      "rva": "0x044FC3A0",
+      "namespace": "PLAYER",
+      "name": "_ALTER_PLAYER_ACTION_CLEAR_ALL_OVERRIDES",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Hash p0, Entity p1, Any p2, Vector3 p3) -> void",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64->",
+      "impl_va": "0x14451CC30",
+      "note": "[avx2_struct_by_value] Copies struct by value via AVX2 `vmovups ymm` (2 YMM loads spanning +0x0..+0x30, 6 cells) before calling `0x14451CC30`."
+    },
+    {
+      "hash": "0x00E281C3F67257A4",
+      "rva": "0x044FC400",
+      "namespace": "PLAYER",
+      "name": "_ALTER_PLAYER_ACTION_CLEAR_FLAG",
+      "upstream_confidence": "rage.tools iter2-high",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Hash p0, Entity p1, Any p2, Vector3 p3, int p4) -> void",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64,i32->",
+      "impl_va": "0x14451CB90",
+      "note": "[avx2_struct_by_value] Copies struct by value via AVX2 `vmovups ymm` (2 YMM loads spanning +0x0..+0x30, 6 cells) before calling `0x14451CB90`."
+    },
+    {
+      "hash": "0x9CC36EC490BF8052",
+      "rva": "0x044FC470",
+      "namespace": "PLAYER",
+      "name": "_ALTER_PLAYER_ACTION_CLEAR_LABEL",
+      "upstream_confidence": "rage.tools iter2-high",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Hash p0, Entity p1, Any p2, Vector3 p3) -> void",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64->",
+      "impl_va": "0x14451CB00",
+      "note": "[avx2_struct_by_value] Copies struct by value via AVX2 `vmovups ymm` (2 YMM loads spanning +0x0..+0x30, 6 cells) before calling `0x14451CB00`."
+    },
+    {
+      "hash": "0xBFA8DF38322848BE",
+      "rva": "0x044FC4D0",
+      "namespace": "PLAYER",
+      "name": "_ALTER_PLAYER_ACTION_CLEAR_LINKED_ENTITY",
+      "upstream_confidence": "rage.tools iter2-high",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Hash p0, Entity p1, Any p2, Vector3 p3) -> void",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64->",
+      "impl_va": "0x14451CA70",
+      "note": "[avx2_struct_by_value] Copies struct by value via AVX2 `vmovups ymm` (2 YMM loads spanning +0x0..+0x30, 6 cells) before calling `0x14451CA70`."
+    },
+    {
+      "hash": "0x68F80E1C8592CDC2",
+      "rva": "0x044FC530",
+      "namespace": "PLAYER",
+      "name": "_ALTER_PLAYER_ACTION_SET_CONTEXT",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Hash p0, Entity p1, Any p2, Vector3 p3, int p4, int p5) -> void",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64,u64,i32->",
+      "impl_va": "0x14451C9B0",
+      "note": "[avx2_struct_by_value] Copies struct by value via AVX2 `vmovups ymm` (2 YMM loads spanning +0x0..+0x30, 6 cells) before calling `0x14451C9B0`."
+    },
+    {
+      "hash": "0x1371DE4D38730410",
+      "rva": "0x044FC5B0",
+      "namespace": "PLAYER",
+      "name": "_ALTER_PLAYER_ACTION_SET_COORDS",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(int p0, Any p1, Any p2, Any p3, Any p4, Any p5, Vector3 p6) -> void",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64,v3->",
+      "impl_va": "0x14451C950",
+      "note": "[avx2_struct_by_value] Copies struct by value via AVX2 `vmovups ymm` (2 YMM loads spanning +0x0..+0x30, 6 cells) before calling `0x14451C950`."
+    },
+    {
+      "hash": "0x8E837F46F857E020",
+      "rva": "0x044FC620",
+      "namespace": "PLAYER",
+      "name": "_ALTER_PLAYER_ACTION_SET_FLAG",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Any p0, Any p1, int p2, Any p3, Any p4, Any p5, int p6, BOOL p7) -> void",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64,i32,b->",
+      "impl_va": "0x14451C8A0",
+      "note": "[avx2_struct_by_value] Copies struct by value via AVX2 `vmovups ymm` (2 YMM loads spanning +0x0..+0x30, 6 cells) before calling `0x14451C8A0`."
+    },
+    {
+      "hash": "0xA752236B2DB6B400",
+      "rva": "0x044FC690",
+      "namespace": "PLAYER",
+      "name": "_ALTER_PLAYER_ACTION_SET_HELP_TEXT",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Hash p0, Entity p1, Any p2, Vector3 p3, Any p4) -> void",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64,u64->",
+      "impl_va": "0x14451C7C0",
+      "note": "[avx2_struct_by_value] Copies struct by value via AVX2 `vmovups ymm` (2 YMM loads spanning +0x0..+0x30, 6 cells) before calling `0x14451C7C0`."
+    },
+    {
+      "hash": "0x4A38EC146ADCB8B0",
+      "rva": "0x044FC760",
+      "namespace": "PLAYER",
+      "name": "_ALTER_PLAYER_ACTION_SET_LABEL",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Hash p0, Entity p1, Any p2, Vector3 p3, Any p4) -> void",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64,u64->",
+      "impl_va": "0x14451C6E0",
+      "note": "[avx2_struct_by_value] Copies struct by value via AVX2 `vmovups ymm` (2 YMM loads spanning +0x0..+0x30, 6 cells) before calling `0x14451C6E0`."
+    },
+    {
+      "hash": "0x88DEDACFB3A4908C",
+      "rva": "0x044FC830",
+      "namespace": "PLAYER",
+      "name": "_ALTER_PLAYER_ACTION_SET_LINKED_ENTITY",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Hash p0, Entity p1, Any p2, Vector3 p3, Vector3 p4, Entity p5, Vector3 p6, Any p7, Any p8) -> void",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64->",
+      "impl_va": "0x14451C2D0",
+      "note": "[avx2_struct_by_value] Copies struct by value via AVX2 `vmovups ymm` (4 YMM loads spanning +0x0..+0x70, 14 cells) before calling `0x14451C2D0`."
+    },
+    {
+      "hash": "0xD3CF049D2B06083D",
+      "rva": "0x04504D60",
+      "namespace": "PLAYER",
+      "name": "_REGISTER_INTERACTION_GROUP_FROM_STRUCT",
+      "upstream_confidence": "rage.tools exe-behaviour-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Any p0, Any p1, Any p2, Any p3, Any p4, Any p5, Any p6, Any p7, Any p8, Any p9, Any p10, Any p11, Any p12, Any p13, Any p14, Any p15, Any p16, Any p17) -> int",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64->i32",
+      "impl_va": "0x1445141E0",
+      "note": "[avx2_struct_by_value] Copies 144-byte (18-cell) struct by value from `[ctx]` via `memcpy` (`0x145F40560`) into stack buffer before calling `0x1445141E0`."
+    },
+    {
+      "hash": "0x2B0F9CBA8D1367CD",
+      "rva": "0x04505020",
+      "namespace": "PLAYER",
+      "name": "_REGISTER_STANDALONE_INTERACTION_FROM_STRUCT",
+      "upstream_confidence": "rage.tools exe-behaviour-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Any p0, Any p1, Any p2, Any p3, Any* p4, Any p5, Any p6, Any p7, Any* p8, Any p9, Any p10, Any p11, Any p12, Any p13, Any p14, Any p15, Any* p16, Any p17, Any p18, Any p19, Any* p20, int p21) -> int",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,i32->i32",
+      "impl_va": "0x144513AD0",
+      "note": "[avx2_struct_by_value] Copies struct by value via AVX2 `vmovups ymm` (5 YMM loads spanning +0x0..+0xA0, 20 cells) before calling `0x144513AD0`."
+    },
+    {
+      "hash": "0xDE519674CF96B70D",
+      "rva": "0x04465A60",
+      "namespace": "SCRIPT",
+      "name": "_TAG_ACQUIRE_PED_ASYNC",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Any p0, Any p1, Any p2, Any p3, Any p4, Any p5, Any p6, int p7) -> Any",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64,u64,i32->u64",
+      "impl_va": "0x14447A390",
+      "note": "Args +0x0..+0x2F (6 cells / 48B) copied as a single by-value struct via overlapping AVX2 `vmovups ymm0, [rax]` + `ymm1, [rax+0x10]` into `[rsp+0x20]`, followed by +0x30 `u64` and +0x38 `i32` -> `u64`."
+    },
+    {
+      "hash": "0xBAE974AEF471004C",
+      "rva": "0x04465AD0",
+      "namespace": "SCRIPT",
+      "name": "_TAG_ACQUIRE_VEHICLE_ASYNC",
+      "upstream_confidence": "rage.tools iter2-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Any p0, Any p1, Any p2, Any p3, Any p4, Any p5, Any p6, int p7) -> Any",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64,u64,i32->u64",
+      "impl_va": "0x1444795E0",
+      "note": "Args +0x0..+0x2F (6 cells / 48B) copied as a single by-value struct via overlapping AVX2 `vmovups ymm0, [rax]` + `ymm1, [rax+0x10]` into `[rsp+0x20]`, followed by +0x30 `u64` and +0x38 `i32` -> `u64`."
+    },
+    {
+      "hash": "0xF65641B2394B19A1",
+      "rva": "0x04465B40",
+      "namespace": "SCRIPT",
+      "name": "_TAG_ACTIVATE_SCOPE_WITH_FILTER",
+      "upstream_confidence": "rage.tools exe-behaviour-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(int p0, int p1, Any p2, Any p3, Any p4, Any p5) -> void",
+      "verified_x64_sig": "i32,u64,u64,u64,u64,u64->",
+      "impl_va": "0x141CBF390",
+      "note": "Stub copies fixed-size parameter struct by value using AVX2 32-byte vmovups ymmword loads: [rax+0x10..+0x30]: 32-byte (4-slot) struct copied via AVX2 vmovups ymm."
+    },
+    {
+      "hash": "0x8AA8F2901B2AADEC",
+      "rva": "0x04465E30",
+      "namespace": "SCRIPT",
+      "name": "_TAG_CLEANUP_SCOPE_ENTITIES_WITH_FILTER",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(unsigned int p0, int p1, Any p2, Any p3, Any p4, Any p5) -> void",
+      "verified_x64_sig": "u32,u64,u64,u64,u64,u64->",
+      "impl_va": "0x144479030",
+      "note": "Stub copies fixed-size parameter struct by value using AVX2 32-byte vmovups ymmword loads: [rax+0x10..+0x30]: 32-byte (4-slot) struct copied via AVX2 vmovups ymm."
+    },
+    {
+      "hash": "0xB8EC41AD9BE24AB8",
+      "rva": "0x04465F00",
+      "namespace": "SCRIPT",
+      "name": "_TAG_CLEANUP_SCOPE_LIST_WITH_FILTER",
+      "upstream_confidence": "rage.tools exe-behaviour-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Hash p0, int p1, int p2, Any p3, Any p4, Any p5, Any p6) -> void",
+      "verified_x64_sig": "u32,i32,u64,u64,u64,u64,u64->",
+      "impl_va": "0x144478CA0",
+      "note": "Stub copies fixed-size parameter struct by value using AVX2 32-byte vmovups ymmword loads: [rax+0x18..+0x38]: 32-byte (4-slot) struct copied via AVX2 vmovups ymm."
+    },
+    {
+      "hash": "0x3DB3E6ECD04CD1B6",
+      "rva": "0x04466030",
+      "namespace": "SCRIPT",
+      "name": "_TAG_CLEANUP_SCOPE_REQUEST_WITH_FILTER",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(int p0, int p1, Any p2, Any p3, Any p4, Any p5) -> void",
+      "verified_x64_sig": "i32,u64,u64,u64,u64,u64->",
+      "impl_va": "0x1444788D0",
+      "note": "Stub copies fixed-size parameter struct by value using AVX2 32-byte vmovups ymmword loads: [rax+0x10..+0x30]: 32-byte (4-slot) struct copied via AVX2 vmovups ymm."
+    },
+    {
+      "hash": "0xDC8F68C62E75DBC2",
+      "rva": "0x04466100",
+      "namespace": "SCRIPT",
+      "name": "_TAG_CLEANUP_SCOPE_STREAMING_WITH_FILTER",
+      "upstream_confidence": "rage.tools exe-behaviour-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(int p0, Any p1, Any p2, Any p3, Any p4) -> void",
+      "verified_x64_sig": "i32,u64,u64,u64,u64->",
+      "impl_va": "0x144478240",
+      "note": "Stub copies fixed-size parameter struct by value using AVX2 32-byte vmovups ymmword loads: [rax+0x8..+0x28]: 32-byte (4-slot) struct copied via AVX2 vmovups ymm."
+    },
+    {
+      "hash": "0xDC541B712B2C9D03",
+      "rva": "0x04466360",
+      "namespace": "SCRIPT",
+      "name": "_TAG_GET_ALL_OF_TYPE_WITH_FILTER",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus-3",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param",
+        "any_concrete_type_upgrade"
+      ],
+      "upstream_sig": "(unsigned int p0, Any p1, Any p2, Any p3, Any p4) -> Any",
+      "verified_x64_sig": "i32,s32B->u64",
+      "impl_va": "0x141C02F00",
+      "note": "1.0.2.1 stub unpacks by-value struct via AVX2 `vmovups ymm`: +0x8..+0x28 (32B / 4 cells). Return (`Any`) resolved via x64 disassembly to concrete `u64`."
+    },
+    {
+      "hash": "0x61DE3301D84733A6",
+      "rva": "0x044664F0",
+      "namespace": "SCRIPT",
+      "name": "_TAG_GET_ANY_IN_LIST_WITH_FILTER",
+      "upstream_confidence": "rage.tools exe-behaviour-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Hash p0, Hash p1, Any p2, Any p3, Any p4, Any p5) -> int",
+      "verified_x64_sig": "u32,u32,u64,u64,u64,u64->i32",
+      "impl_va": "0x144477300",
+      "note": "Args +0x10..+0x2F (4 cells / 32B) copied as a single by-value filter struct via AVX2 `vmovups ymm0, [rax+0x10]`, preceded by +0x0 `u32` and +0x8 `u32`."
+    },
+    {
+      "hash": "0xE24247AF5B247C26",
+      "rva": "0x044667B0",
+      "namespace": "SCRIPT",
+      "name": "_TAG_GET_HASHES_OF_LIST_IN_SCOPE_WITH_FILTER",
+      "upstream_confidence": "rage.tools exe-behaviour-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Hash p0, int p1, Any p2, Any p3, Any p4, Any p5) -> Any",
+      "verified_x64_sig": "u32,i32,u64,u64,u64,u64->u64",
+      "impl_va": "0x1444764E0",
+      "note": "Stub copies fixed-size parameter struct by value using AVX2 32-byte vmovups ymmword loads: [rax+0x10..+0x30]: 32-byte (4-slot) struct copied via AVX2 vmovups ymm."
+    },
+    {
+      "hash": "0x71F7D7BC499601A7",
+      "rva": "0x04466EE0",
+      "namespace": "SCRIPT",
+      "name": "_TAG_GET_OR_ADD_PED",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(int tag, int scope, int flags) -> BOOL",
+      "verified_x64_sig": "u32,u32,u64->b",
+      "impl_va": "0x144474D60",
+      "note": "Arg +0x10 (`Any p2`) is a 7-byte packed by-value struct copied via overlapping `dword [rax+0x10]` + `dword [rax+0x13]`."
+    },
+    {
+      "hash": "0x99933F39324E25B7",
+      "rva": "0x04467850",
+      "namespace": "SCRIPT",
+      "name": "_TAG_GET_SCOPE_HASHES_WITH_FILTER",
+      "upstream_confidence": "rage.tools exe-ghidra-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(int scope, Any filter0, Any filter1, Any filter2, Any filter3) -> Any",
+      "verified_x64_sig": "i32,u64,u64,u64,u64->u64",
+      "impl_va": "0x141C8CF00",
+      "note": "Stub copies fixed-size parameter struct by value using AVX2 32-byte vmovups ymmword loads: [rax+0x8..+0x28]: 32-byte (4-slot) struct copied via AVX2 vmovups ymm."
+    },
+    {
+      "hash": "0xB18F2271E4EB8ABE",
+      "rva": "0x044C5780",
+      "namespace": "TASK",
+      "name": "TASK_FOLLOW_PAVEMENT_TO_COORD",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Ped p0, Any p1, Any p2, Any p3, Any* p4) -> void",
+      "verified_x64_sig": "h,s32B->",
+      "impl_va": "0x1444E80A0",
+      "note": "1.0.2.1 stub unpacks by-value struct via AVX2 `vmovups ymm`: +0x10..+0x30 (32B / 4 cells)."
+    },
+    {
+      "hash": "0x3E6435ADF303EC14",
+      "rva": "0x04A95B60",
+      "namespace": "TASK",
+      "name": "TASK_FOLLOW_WAYPOINT_RECORDING_ADVANCED",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Ped p0, Any p1, Any p2, Any p3, Any p4, Any* p5, Any p6, Any p7, Any p8, Any* p9, Any p10, Any p11, Any p12) -> void",
+      "verified_x64_sig": "h,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64->",
+      "impl_va": "0x144A9A220",
+      "note": "Stub copies fixed-size parameter struct by value using AVX2 32-byte vmovups ymmword loads: [rax+0x10..+0x70]: 96-byte (12-slot) struct copied via AVX2 vmovups ymm."
+    },
+    {
+      "hash": "0xB0E190742894A84B",
+      "rva": "0x044C5BE0",
+      "namespace": "TASK",
+      "name": "TASK_GO_STRAIGHT_TO_COORD",
+      "upstream_confidence": "corroborated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Ped p0, float p1, float p2, float p3, float p4, Any* p5, int p6, Any* p7, float p8, float p9, int p10) -> void",
+      "verified_x64_sig": "h,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64->",
+      "impl_va": "0x1444E7260",
+      "note": "Stub copies fixed-size parameter struct by value using AVX2 32-byte vmovups ymmword loads: [rax+0x10..+0x60]: 80-byte (10-slot) struct copied via AVX2 vmovups ymm."
+    },
+    {
+      "hash": "0xCC398F7355E68EE2",
+      "rva": "0x044C7070",
+      "namespace": "TASK",
+      "name": "TASK_LEAD_AND_CONVERSE",
+      "upstream_confidence": "rage.tools hash-proven",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Entity p0, Ped p1, Any* p2, Any p3, Any p4, Any p5, Any* p6, Any p7, Any p8, Any p9, Any* p10, Any p11, Any p12, Any p13, Any* p14, Any p15, Any p16, Any p17, BOOL p18, float p19, float p20, float p21, float p22, float p23) -> void",
+      "verified_x64_sig": "h,h,s128B,b,f32,f32,f32,f32,f32->",
+      "impl_va": "0x1444E2BF0",
+      "note": "1.0.2.1 stub unpacks by-value struct via AVX2 `vmovups ymm`: +0x20..+0xA0 (128B / 16 cells)."
+    },
+    {
+      "hash": "0x11DECFABEA00D8D0",
+      "rva": "0x044C57F0",
+      "namespace": "TASK",
+      "name": "_TASK_FOLLOW_PED_AND_CONVERSE",
+      "upstream_confidence": "rage.tools exe-behaviour-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Entity p0, Ped p1, Any p2, Any p3, Any* p4, Any p5, Any p6, Any p7) -> void",
+      "verified_x64_sig": "h,h,u64,u64,u64,u64,u64,u64->",
+      "impl_va": "0x1444E8010",
+      "note": "Args +0x20..+0x4F (6 cells / 48B, listed as 6 separate `Any`/`Any*` params `p2..p7` in vi-natives) are copied as ONE 48B by-value struct via overlapping AVX2 `vmovups ymm0, [rax+0x20]` + `ymm1, [rax+0x30]`."
+    },
+    {
+      "hash": "0xC16F576B054990AC",
+      "rva": "0x044C7350",
+      "namespace": "TASK",
+      "name": "_TASK_LEAD_PED",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Entity p0, Ped targetPed, Any p2, Any p3, Any p4, Any p5, Any* p6, Any p7, Any p8, Any p9, Any* p10, Any p11, Any p12, Any p13, Any* p14, Any p15, Any p16, Any p17, Entity settingsEntity, Any* settings) -> void",
+      "verified_x64_sig": "h,h,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,h,u64->",
+      "impl_va": "0x1444E2380",
+      "note": "Args +0x20..+0x9F (16 cells / 128B, listed as 16 separate `Any`/`Any*` params `p2..p17` in vi-natives) are copied as ONE 128B by-value struct via 4x AVX2 `vmovups ymm0..3, [rax+0x20..0x80]`."
+    },
+    {
+      "hash": "0x593B20376E51EA4A",
+      "rva": "0x044C71F0",
+      "namespace": "TASK",
+      "name": "_TASK_LEAD_PED_WITH_SPEED",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Ped p0, Ped p1, Any p2, Any p3, Any p4, Any p5, Any p6, Any p7, Any p8, Any p9, Any p10, Any p11, Any p12, Any p13, Any p14, Any p15, Any p16, Any p17, Any p18, Any p19, Any p20, Any* p21) -> void",
+      "verified_x64_sig": "h,h,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,h,u64,u64->",
+      "impl_va": "0x1444E2B00",
+      "note": "Args +0x20..+0x9F (16 cells / 128B, listed as 16 separate `Any` params `p2..p17` in vi-natives) are copied as ONE 128B by-value struct via 4x AVX2 `vmovups ymm0..3, [rax+0x20..0x80]`, plus +0xB8 GC-marked `u64` ptr."
+    },
+    {
+      "hash": "0x34E64E76400AF82E",
+      "rva": "0x04A95BE0",
+      "namespace": "TASK",
+      "name": "_TASK_VEHICLE_FOLLOW_WAYPOINT_RECORDING_ADVANCED",
+      "upstream_confidence": "rage.tools exe-behaviour-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Entity p0, Entity p1, Any p2, Any p3, Any p4, Any p5, Any* p6, Any p7, Any p8, Any p9, Any* p10, Any p11, Any p12, Any p13) -> void",
+      "verified_x64_sig": "h,h,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64->",
+      "impl_va": "0x144A9A1E0",
+      "note": "Stub copies fixed-size parameter struct by value using AVX2 32-byte vmovups ymmword loads: [rax+0x20..+0x80]: 96-byte (12-slot) struct copied via AVX2 vmovups ymm."
+    },
+    {
+      "hash": "0xC554E190C71CC675",
+      "rva": "0x044CBE70",
+      "namespace": "TASK",
+      "name": "_UPDATE_TASK_LEAD_AND_CONVERSE_DATA",
+      "upstream_confidence": "rage.tools exe-ghidra-adjudicated",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Entity p0, Any p1, Any p2, Any p3, Any p4, int p5, Any p6, Any p7, Any p8, Any p9, Any p10, Any p11, Any p12, Any p13, Any p14, Any p15, Any p16, BOOL p17) -> void",
+      "verified_x64_sig": "h,s128B,b->",
+      "impl_va": "0x1444D1DA0",
+      "note": "1.0.2.1 stub unpacks by-value struct via AVX2 `vmovups ymm`: +0x10..+0x90 (128B / 16 cells)."
+    },
+    {
+      "hash": "0xFA1DBFBD03C82A74",
+      "rva": "0x044CCD60",
+      "namespace": "UIAPPS",
+      "name": "_PUSH_UI_NAVIGATION",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Any p0, Any p1, Any p2) -> BOOL",
+      "verified_x64_sig": "u64,u64,i32->b",
+      "impl_va": "0x1444D0F90",
+      "note": "Unpacks 20-byte UiNavigationRequest struct across 3 cells ([rax..+0xF] via vmovups xmm0 + [rax+0x10] dword) into stack buffer for impl 0x1444D0F90; vi-natives lists generic Any params."
+    },
+    {
+      "hash": "0x60C8B2411C930723",
+      "rva": "0x044CCCF0",
+      "namespace": "UIAPPS",
+      "name": "_PUSH_UI_NAVIGATION_ASYNC",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Any p0, Any p1, Any p2, Any p3, Any p4) -> Any",
+      "verified_x64_sig": "u64,u64,i32,u64,i32->u64",
+      "impl_va": "0x1444D0FC0",
+      "note": "Unpacks 20-byte UiNavigationRequest struct across 3 cells ([rax..+0xF] via vmovups xmm0 + [rax+0x10] dword) into stack buffer for impl 0x1444D0FC0; vi-natives lists generic Any params."
+    },
+    {
+      "hash": "0x15A392F3BE10012F",
+      "rva": "0x038082A0",
+      "namespace": "VEHICLE",
+      "name": "_ADD_VEHICLE_CONTROL_INPUT_MODIFIER",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Entity p0, Any p1, Any p2, Any p3, Any p4, Any p5, Any p6, Any p7) -> void",
+      "verified_x64_sig": "h,u64,u64,u64,u64,u64,u64,u64->",
+      "impl_va": "0x143808500",
+      "note": "Unpacks 16B handle [rax] + 52-byte (0x34) modifier struct via overlapping vmovups ymm0 [rax+10h] + ymm1 [rax+24h] (7 cells); calls 0x143808500, void return."
+    },
+    {
+      "hash": "0x9399B76927E69743",
+      "rva": "0x04A90730",
+      "namespace": "VEHICLE",
+      "name": "_SET_NITROUS_AI_ENABLED",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Vehicle p0, BOOL p1, Any p2, Any p3, Any p4, Any p5) -> BOOL",
+      "verified_x64_sig": "h,b,u64,u64,u64,u64->b",
+      "impl_va": "0x144AA0F70",
+      "note": "Unpacks 16B handle [rax], bool [rax+10h], and 28-byte (0x1C) config struct copied via overlapping vmovups [rax+18h] + [rax+24h] into task 0x1DF (+0x5D8 flag, +0x5DC..+0x5F7 config); calls 0x144AA0F70, returns movzx bool."
+    },
+    {
+      "hash": "0xFC851E041F21E0DA",
+      "rva": "0x04A910E0",
+      "namespace": "VEHICLE",
+      "name": "_SET_RUBBER_BANDING_PARAMS",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus-3",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param"
+      ],
+      "upstream_sig": "(Entity p0, Any p1, Any p2, Any p3, Any p4, Any p5, Any p6, Any p7, Any p8, Any p9, Any p10, Any p11, Any p12) -> BOOL",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64->b",
+      "impl_va": "0x144AA03C0",
+      "note": "Copies 112-byte (0x70) rubber-banding params struct via ymm loads (14 cells); calls 0x144AA03C0, returns movzx bool."
+    },
+    {
+      "hash": "0x0DFE90FD03F21411",
+      "rva": "0x04A7E310",
+      "namespace": "WATER",
+      "name": "_ADD_FISHING_HOTSPOT",
+      "upstream_confidence": "rage.tools iter2-high",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "avx2_byval_struct_param",
+        "any_concrete_type_upgrade"
+      ],
+      "upstream_sig": "(int p0, Vector3 p1, Any p2, Any p3, Any p4, Any p5) -> int",
+      "verified_x64_sig": "u64,u64,u64,u64,u64,u64,u64->u32",
+      "impl_va": "0x144ABE050",
+      "note": "Upstream `vi-natives` declares `(int, Vector3, Any, Any, Any, Any)->int`; x64 stub & callee `0x144ABE050` copy a packed 56-byte (7-cell) `FishingHotspotDesc` struct (`+0x00 dword`, `+0x04..+0x1B 24B`, `+0x1C f32`, `+0x20..+0x37 24B`) and zero-extend `u32` return (`mov eax, eax`). Concrete x64 types resolved for upstream `Any` slot(s): p2@+0x18: Any -> u64; p3@+0x20: Any -> u64; p4@+0x28: Any -> u64; p5@+0x30: Any..."
+    },
+    {
+      "hash": "0x51E810D95B44FFF6",
+      "rva": "0x03C125E0",
+      "namespace": "GRAPHICS",
+      "name": "_SET_ANIMPOSTFX_TRANSITION_PARAMS",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus-3",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "packed_vec2_or_u8_pair_abi"
+      ],
+      "upstream_sig": "(Hash postfxHash, float p1, float p2, float p3) -> void",
+      "verified_x64_sig": "u32,u64,u64,f32->",
+      "impl_va": "0x143C28630",
+      "note": "vi-natives declares scalar float, but x64 stub unpacks 8-byte packed Vector2 (2x f32) at +0x8, +0x10 via `vmovsd` + `vshufps xmm0, xmm0, xmm0, 4`."
+    },
+    {
+      "hash": "0x99E3B31A96BBCDB7",
+      "rva": "0x044C1310",
+      "namespace": "HUD",
+      "name": "_OPEN_LIST_MENU_AT_COORDS",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "packed_vec2_or_u8_pair_abi"
+      ],
+      "upstream_sig": "(Vector3 p0, float p1, int p2) -> void",
+      "verified_x64_sig": "v3,u64,i32->",
+      "impl_va": "0x1444F2E80",
+      "note": "vi-natives declares scalar float, but x64 stub unpacks 8-byte packed Vector2 (2x f32) at +0x10 via `vmovsd` + `vshufps xmm0, xmm0, xmm0, 4`."
+    },
+    {
+      "hash": "0x18CF65CAE4C1D544",
+      "rva": "0x03E891B0",
+      "namespace": "MISC",
+      "name": "_HIT_POOL_CUE_BALL",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus-3",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "packed_vec2_or_u8_pair_abi"
+      ],
+      "upstream_sig": "(int table, float angle, float power, float spin, Ped p4) -> void",
+      "verified_x64_sig": "i32,f32,f32,v2,h->",
+      "impl_va": "0x143EAEA90",
+      "note": "p3 (`float spin` @ +0x18) is loaded via `vmovsd` as 64-bit packed Vector2 (`v2`), not `float`."
+    },
+    {
+      "hash": "0x70B8F3167CBC667E",
+      "rva": "0x03E910C0",
+      "namespace": "MISC",
+      "name": "_SET_POOL_BALL_POSITION",
+      "upstream_confidence": "rage.tools exe-behaviour-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "packed_vec2_or_u8_pair_abi"
+      ],
+      "upstream_sig": "(int p0, int p1, float p2) -> void",
+      "verified_x64_sig": "i32,i32,v2->",
+      "impl_va": "0x143E95BF0",
+      "note": "p2 (`float p2` @ +0x10) is loaded via `vmovsd` as 64-bit packed Vector2 (`v2`), not `float`."
+    },
+    {
+      "hash": "0x47E1A0E4C2A8730C",
+      "rva": "0x04BCB160",
+      "namespace": "PAD",
+      "name": "_GET_INPUT_LAYER_PRESET",
+      "upstream_confidence": "rage.tools exe-behaviour-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "packed_vec2_or_u8_pair_abi"
+      ],
+      "upstream_sig": "(int p0) -> int",
+      "verified_x64_sig": "u32->i32",
+      "impl_va": "0x144BEB3F0",
+      "note": "Unpacks 2-byte ControlLayerHandle {u8, u8} from a single 8-byte cell at +0x0/+0x1 (mov cl, byte ptr [rax]; mov dl, byte ptr [rax + 1])."
+    },
+    {
+      "hash": "0x37E7EAF72A7ECC79",
+      "rva": "0x0445FF80",
+      "namespace": "PATH",
+      "name": "_IS_ROAD_NODE_REGION_LOADED",
+      "upstream_confidence": "rage.tools exe-behaviour-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "packed_vec2_or_u8_pair_abi"
+      ],
+      "upstream_sig": "(float p0, Any p1) -> BOOL",
+      "verified_x64_sig": "v3->b",
+      "impl_va": "0x145E523F0",
+      "note": "arg@+0x0: packed xy floats (vmovss xmm0, dword ptr [rax]; vmovss xmm1, dword ptr [rax + 4]) vs vn=(float p0, ...); caller must encode x in low32 and y in high32 of slot 0 (Vec3/Vec2 encoding)."
+    },
+    {
+      "hash": "0x2871A7B6560A108E",
+      "rva": "0x04BC8E80",
+      "namespace": "PED",
+      "name": "_CREATE_PED_POPULATION_SET",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus-3",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "packed_vec2_or_u8_pair_abi",
+        "any_concrete_type_upgrade"
+      ],
+      "upstream_sig": "(Hash populationSet, Vector3 coords, float heading, BOOL p3, BOOL p4, BOOL p5, Any models, BOOL p7, float rotation, Any cancelToken, int typeHandle) -> Any",
+      "verified_x64_sig": "u32,v3,f32,b,b,b,u64,b,v2,u64,i32->u64",
+      "impl_va": "0x14115AA20",
+      "note": "[any_concrete_type_upgrade] models@+0x38: Any -> u64; cancelToken@+0x50: Any -> u64; return: Any -> u64 (u64 (raw 64-bit mov [ret], rax)) [param_type_mismatch] rotation@+0x48: vi-natives `float` vs x64 packed 64-bit `Vector2` (`vmovsd xmm0, qword ptr [rax + 0x48]` + `vshufps`)"
+    },
+    {
+      "hash": "0xCF902F3C2A90438D",
+      "rva": "0x04BC8F60",
+      "namespace": "PED",
+      "name": "_CREATE_PED_VARIANT",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "packed_vec2_or_u8_pair_abi",
+        "any_concrete_type_upgrade"
+      ],
+      "upstream_sig": "(Hash p0, Vector3 p1, float p2, BOOL p3, BOOL p4, BOOL p5, Any p6, BOOL p7, float p8, Any p9, int p10) -> Any",
+      "verified_x64_sig": "u32,v3,f32,b,b,b,u64,b,v2,u64,i32->u64",
+      "impl_va": "0x144BEDA10",
+      "note": "[any_concrete_type_upgrade] p6@+0x38: Any -> u64; p9@+0x50: Any -> u64; return: Any -> u64 (u64 (raw 64-bit mov [ret], rax)) [param_type_mismatch] p8@+0x48: vi-natives `float` vs x64 packed 64-bit `Vector2` (`vmovsd xmm0, qword ptr [rax + 0x48]` + `vshufps`)"
+    },
+    {
+      "hash": "0x0565F19B487129C6",
+      "rva": "0x04BC9040",
+      "namespace": "PED",
+      "name": "_CREATE_PED_WITH_FLAGS",
+      "upstream_confidence": "rage.tools iter1-medium",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "packed_vec2_or_u8_pair_abi",
+        "any_concrete_type_upgrade"
+      ],
+      "upstream_sig": "(Hash model, Vector3 coords, float heading, BOOL isNetwork, BOOL bScriptHostPed, BOOL p5, Any models, BOOL p7, float rotation, Any cancelToken, int typeHandle) -> Any",
+      "verified_x64_sig": "u32,v3,f32,b,b,b,u64,b,v2,u64,i32->u64",
+      "impl_va": "0x14115AB20",
+      "note": "[any_concrete_type_upgrade] models@+0x38: Any -> u64; cancelToken@+0x50: Any -> u64; return: Any -> u64 (u64 (raw 64-bit mov [ret], rax)) [param_type_mismatch] rotation@+0x48: vi-natives `float` vs x64 packed 64-bit `Vector2` (`vmovsd xmm0, qword ptr [rax + 0x48]` + `vshufps`)"
+    },
+    {
+      "hash": "0xD97D0242193AB931",
+      "rva": "0x04BD9CA0",
+      "namespace": "PED",
+      "name": "_SET_PED_MELEE_ATTACK_TIMER",
+      "upstream_confidence": "rage.tools exe-ghidra-consensus",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "packed_vec2_or_u8_pair_abi"
+      ],
+      "upstream_sig": "(Ped p0, float timeRange, Hash attackType) -> void",
+      "verified_x64_sig": "h,v2,u32->",
+      "impl_va": "0x144BE06F0",
+      "note": "[param_type_mismatch] timeRange@+0x10: vi-natives `float` vs x64 packed 64-bit `Vector2` (`vmovsd xmm0, qword ptr [rax + 0x10]` + `vshufps`)"
+    },
+    {
+      "hash": "0xE977B07BE268D581",
+      "rva": "0x04952FA0",
+      "namespace": "TASK",
+      "name": "_CREATE_ANIM_MOTION_NODE_EXTENDED",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "packed_vec2_or_u8_pair_abi",
+        "any_concrete_type_upgrade"
+      ],
+      "upstream_sig": "(Hash p0, Any* p1, int p2, int p3, float p4, int p5, int p6, int p7, Vector3 p8, Vector3 p9, float p10, float p11, int p12, int p13, float p14, float p15, float p16, BOOL p17) -> Any",
+      "verified_x64_sig": "u32,u64,i32,i32,f32,i32,i32,i32,v3,v3,f32,f32,i32,i32,u64,u64,u64,b->u64",
+      "impl_va": "0x145E864B0",
+      "note": "p14 (`float p14` @ +0x80) is loaded via `vmovsd` as an 8-byte packed `Vector2` (two 32-bit floats in 1 cell), not a scalar `float`. p15 (`float p15` @ +0x88) is loaded via `vmovsd` as an 8-byte packed `Vector2` (two 32-bit floats in 1 cell), not a scalar `float`. p16 (`float p16` @ +0x90) is loaded via `vmovsd` as an 8-byte packed `Vector2` (two 32-bit floats in 1 cell), not a scalar `float`. Return (`Any`) confir..."
+    },
+    {
+      "hash": "0x0FFFC09603F21411",
+      "rva": "0x04A952C0",
+      "namespace": "WATER",
+      "name": "_SET_WATER_GRID_CENTRE_COORDS",
+      "upstream_confidence": "rage.tools estimate low",
+      "severity": "high_abi_mismatch",
+      "categories": [
+        "packed_vec2_or_u8_pair_abi"
+      ],
+      "upstream_sig": "(float p0) -> void",
+      "verified_x64_sig": "u64->",
+      "impl_va": "0x144A9B290",
+      "note": "Upstream `vi-natives` (`estimate low`) declares `float p0`; x64 stub loads packed 64-bit `Vector2` (`vmovsd xmm0, qword ptr [rax]; vshufps xmm0, xmm0, xmm0, 4`) in one 8-byte slot (`u64->`)."
+    }
+  ]
+}

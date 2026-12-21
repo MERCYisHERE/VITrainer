@@ -1,0 +1,1718 @@
+{
+  "schema": "vise.re-deep.cam-hud-streaming.v1",
+  "license": "MIT",
+  "build": "1.0.2.1",
+  "binary": {
+    "filename": "game_scarlett_master.exe",
+    "image_base": "0x140000000",
+    "size_of_image": "0x0B06D000",
+    "time_date_stamp": "0x6AF783D4",
+    "native_mutex_va": "0x14AAD44E0",
+    "native_lock_rva": "0x00004B40",
+    "native_unlock_rva": "0x04D9DAB0",
+    "hash_widths": {
+      "CAMERA_type_and_shake_hashes": "32-bit JOAAT32 (0x144FC21D0)",
+      "MAP_blip_style_sprite_modifier_hashes": "32-bit JOAAT32 (0x144FC21D0)",
+      "HUD_color_name_hashes": "32-bit JOAAT32 (0x144FC21D0)",
+      "STREAMING_model_and_ipl_hashes": "64-bit MM3-64 (0x144F66DE0, ns=5)"
+    }
+  },
+  "camera": {
+    "summary": {
+      "namespaces": {
+        "CAMERA": 134,
+        "CAM": 4
+      },
+      "tu_range": "0x03CCD000..0x03CDA900",
+      "unnamed_handlers_in_tu": 0,
+      "rotation_unit_verdict": "RADIANS everywhere (100% of rotation, heading, and pitch getters and setters use raw radians with zero 180/pi or pi/180 conversion).",
+      "fov_unit_verdict": "DEGREES everywhere (clamped to [1.0, 130.0] degrees in SET_CAM_FOV @ 0x05DAD45A and CamSetParamsCore @ 0x0322B23D).",
+      "rot_order_support": {
+        "supported_values": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "matrix_to_euler_rva": "0x01B4F1D0",
+        "matrix_to_euler_fast_path": 2,
+        "matrix_to_euler_jump_table_rdata": "0x0675A71C",
+        "matrix_to_euler_oob_behavior": "Returns {0.0, 0.0, 0.0} when rotOrder > 5",
+        "euler_to_matrix_rva": "0x01B3AEA0",
+        "euler_to_matrix_fast_path": 0,
+        "euler_to_matrix_jump_table_rdata": "0x06756A04",
+        "euler_to_matrix_oob_behavior": "Writes identity 3x3 matrix when rotOrder > 5"
+      },
+      "create_cam_abi_change": "Classic string-based CAM::CREATE_CAM and CAM::CREATE_CAM_WITH_PARAMS do NOT exist. Replaced by CAMERA::CREATE_CAMERA and CAMERA::CREATE_CAMERA_WITH_PARAMS taking 32-bit JOAAT32 camHash (u32), NOT const char*.",
+      "screen_fade_abi_change": "Classic CAM::DO_SCREEN_FADE_IN and CAM::DO_SCREEN_FADE_OUT do NOT exist. Replaced by ref-counted request submission CAMERA::_INITIATE_SCREEN_FADE_OUT (8 cells) and CAMERA::_REVOKE_SCREEN_FADE_OUT (3 cells) \u2014 the ONLY two callers of FadeRequest constructor 0x03CDEF00 in game_scarlett_master.exe.",
+      "cam_handle_width_bytes": 4,
+      "cam_script_resource_type": "0x12",
+      "removed_classic_gtav_natives": [
+        "CAM::CREATE_CAM",
+        "CAM::CREATE_CAM_WITH_PARAMS",
+        "CAM::DO_SCREEN_FADE_IN",
+        "CAM::DO_SCREEN_FADE_OUT",
+        "CAM::DESTROY_ALL_CAMS"
+      ]
+    },
+    "engine_internals": {
+      "g_camPool_ptr_va": "0x149A631F0",
+      "camPool_handle_encoding": "slot = handle >> 8; gen = handle & 0x7F; validated against pool[+0x28][slot] >> 24 and pool[+0x30] active mask (see DOES_CAM_EXIST @ 0x03CE3B70)",
+      "camScriptDirector_getter_rva": "0x04EE7630",
+      "camGameplayDirector_getter_rva": "0x05073C10",
+      "camCinematicDirector_getter_rva": "0x04E76200",
+      "camResolveHandle_rva": "0x05855030",
+      "camScriptDirector_CreateCamera_rva": "0x05A734C0",
+      "camFactoryLookup_rva": "0x01AB00B0",
+      "camMetadataLookup_rva": "0x011C5EA0",
+      "camMetadataMgr_ptr_va": "0x14AB5D090",
+      "camSetParamsCore_rva": "0x0322AE00",
+      "g_finalRenderedCamPos_va": "0x14A02CF70",
+      "g_finalRenderedCamFov_va": "0x14A02CF90",
+      "g_fadeRequestMgr_ptr_va": "0x14A9EC928",
+      "fadeRequest_ctor_rva": "0x03CDEF00",
+      "fadeRequest_vtable_rdata": "0x06540C58",
+      "rtti_hashes": {
+        "camBaseCamera": "0xFE12CE88",
+        "camScriptedCamera": "0x38E933FA"
+      },
+      "world_tile_coord_packing": "Camera world positions are stored in 16-byte SIMD vectors with signed 16-bit XY tile indices packed in the upper lanes and decoded as world = local + tile * 32.0f (.rdata:0x06159C90 / 0x0615A290 = 32.0f).",
+      "camBaseCamera_offsets": {
+        "+0x20": "m_Frame (3x3 basis +0x20..+0x4F, tile-packed pos +0x50, f32 fov +0x70)",
+        "+0xC4": "u8 dirty/override flags (bit 2 = 0x04 set by SET_CAM_COORD flag arg; bit 3 = 0x08 set by SET_CAM_ROT flag arg)",
+        "+0xD0": "m_PostEffectFrame (selected when byte[cam+0x29C] & 2 != 0)",
+        "+0x29C": "u8 flags (bit 1 = 0x02 selects +0xD0 frame instead of +0x20)"
+      }
+    },
+    "binary_verified_hashes": [
+      {
+        "name": "DEFAULT_ANIMATED_CAMERA",
+        "joaat32": "0x397ED48C",
+        "kind": "camera_type",
+        "proof": ".text:0x04A1DEAF cmp ebp, 0x397ED48C (camera playback/shake setup)"
+      },
+      {
+        "name": "DRUNK_SHAKE",
+        "joaat32": "0x38208C89",
+        "kind": "camera_shake",
+        "proof": ".text:0x05CCB9D0 mov edx, 0x38208C89; call 0x141293BE0 (PSO initHashValue default)"
+      },
+      {
+        "name": "HAND_SHAKE",
+        "joaat32": "0xEC6AA82D",
+        "kind": "camera_shake",
+        "proof": ".text:0x01D3D1C3 mov dword [rsi+0x38], 0xEC6AA82D & .text:0x05E58D30 PSO default"
+      }
+    ],
+    "natives": [
+      {
+        "name": "CAMERA::GET_GAMEPLAY_CAM_COORD",
+        "hash": "0xF467A691A6ACDFDF",
+        "stub_rva": "0x03CD1E40",
+        "impl_rva": "0x05DAD6B0",
+        "status": "live",
+        "arg_cells": [],
+        "return": "Vector3_packed_16B",
+        "notes": "Reads tile-packed pos at [camGameplayDirector+0x1B0], decodes local + tile*32.0f, writes 16B via vmovups."
+      },
+      {
+        "name": "CAMERA::GET_GAMEPLAY_CAM_ROT",
+        "hash": "0xA7D6A859FDAD2D4A",
+        "stub_rva": "0x03CD1FC0",
+        "impl_rva": "0x03CE1FF0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 rotOrder (0..5; 2=YXZ fast-path)"
+        ],
+        "return": "Vector3_packed_16B",
+        "angle_or_fov_unit": "RADIANS",
+        "notes": "Copies [camGameplayDirector+0x180..0x1BF] and calls MatrixToEuler (0x01B4F1D0). Zero deg scaling; returns radians."
+      },
+      {
+        "name": "CAMERA::GET_GAMEPLAY_CAM_FOV",
+        "hash": "0x311391AF095691A5",
+        "stub_rva": "0x03CD1EA0",
+        "impl_rva": "0x03CE2080",
+        "status": "live",
+        "arg_cells": [],
+        "return": "f32",
+        "angle_or_fov_unit": "DEGREES",
+        "notes": "Reads f32 [camGameplayDirector+0x1D0] directly in degrees."
+      },
+      {
+        "name": "CAMERA::GET_GAMEPLAY_CAM_RELATIVE_HEADING",
+        "hash": "0xFB7667553B540AC9",
+        "stub_rva": "0x03CD1F00",
+        "impl_rva": "0x0422C810",
+        "status": "live",
+        "arg_cells": [],
+        "return": "f32",
+        "angle_or_fov_unit": "RADIANS",
+        "notes": "Uses atan2f (.rdata:0x06794620) and wraps delta to [-pi, +pi] radians (\u00b13.14159274, \u00b16.28318548)."
+      },
+      {
+        "name": "CAMERA::GET_GAMEPLAY_CAM_RELATIVE_PITCH",
+        "hash": "0x57FC07D866552144",
+        "stub_rva": "0x03CD1F60",
+        "impl_rva": "0x0422C950",
+        "status": "live",
+        "arg_cells": [],
+        "return": "f32",
+        "angle_or_fov_unit": "RADIANS",
+        "notes": "Uses asinf (0x05F40890) clamped to [-pi/2, +pi/2] and wraps via 0x052A1570 in radians."
+      },
+      {
+        "name": "CAMERA::GET_FINAL_RENDERED_CAM_COORD",
+        "hash": "0x13D4BE90ACAD1FDA",
+        "stub_rva": "0x03CD2F10",
+        "impl_rva": "0x04F2B0E0",
+        "status": "live",
+        "arg_cells": [],
+        "return": "Vector3_packed_16B",
+        "notes": "Decodes global tile-packed pos at .data:0x0A02CF70 (local + tile*32.0f)."
+      },
+      {
+        "name": "CAMERA::GET_FINAL_RENDERED_CAM_ROT",
+        "hash": "0x7A22D9359FD97A42",
+        "stub_rva": "0x03CD3090",
+        "impl_rva": "0x03CE1A50",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 rotOrder (0..5)"
+        ],
+        "return": "Vector3_packed_16B",
+        "angle_or_fov_unit": "RADIANS",
+        "notes": "Fetches rendered matrix via 0x0520BD90 and calls MatrixToEuler (0x01B4F1D0). Returns radians."
+      },
+      {
+        "name": "CAMERA::GET_FINAL_RENDERED_CAM_FOV",
+        "hash": "0xE1AF7095FB508868",
+        "stub_rva": "0x03CD2FD0",
+        "impl_rva": "0x053D3CD0",
+        "status": "live",
+        "arg_cells": [],
+        "return": "f32",
+        "angle_or_fov_unit": "DEGREES",
+        "notes": "Reads f32 .data:0x0A02CF90 directly in degrees."
+      },
+      {
+        "name": "CAMERA::GET_CAM_COORD",
+        "hash": "0xD560FCBB94ED0EE3",
+        "stub_rva": "0x03CD0B80",
+        "impl_rva": "0x05854FD0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camHandle"
+        ],
+        "return": "Vector3_packed_16B",
+        "notes": "Resolves 4B camHandle via 0x05855030, decodes tile-packed pos at frame+0x30."
+      },
+      {
+        "name": "CAMERA::GET_CAM_ROT",
+        "hash": "0xDAB18776640694A8",
+        "stub_rva": "0x03CD0CA0",
+        "impl_rva": "0x05DAD6F0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camHandle",
+          "+0x08 i32 rotOrder (0..5)"
+        ],
+        "return": "Vector3_packed_16B",
+        "angle_or_fov_unit": "RADIANS",
+        "notes": "Calls MatrixToEuler (0x01B4F1D0) on cam frame. Returns radians."
+      },
+      {
+        "name": "CAMERA::GET_CAM_FOV",
+        "hash": "0xF594F09F7EFE2CD5",
+        "stub_rva": "0x03CD0C40",
+        "impl_rva": "0x03CE3160",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camHandle"
+        ],
+        "return": "f32",
+        "angle_or_fov_unit": "DEGREES",
+        "notes": "Reads f32 [frame+0x50] (i.e. [cam+0x70] or [cam+0x120]) directly in degrees."
+      },
+      {
+        "name": "CAMERA::CREATE_CAMERA",
+        "hash": "0x15B993B9A8320786",
+        "stub_rva": "0x03CCFE80",
+        "impl_rva": "0x05A73370",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u32 camHash (JOAAT32, NOT string)",
+          "+0x08 BOOL bActivate"
+        ],
+        "return": "i32 camHandle (4B)",
+        "notes": "Replaces GTA V CREATE_CAM. Calls camScriptDirector::CreateCamera(0x05A734C0) -> 0x01AB00B0(camHash, 0xFE12CE88='camBaseCamera') and registers script resource type 0x12."
+      },
+      {
+        "name": "CAMERA::CREATE_CAMERA_WITH_PARAMS",
+        "hash": "0xD81D29F467466460",
+        "stub_rva": "0x03CCFEE0",
+        "impl_rva": "0x03CE9850",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u32 camHash (JOAAT32, NOT string)",
+          "+0x08..+0x17 Vector3_packed_16B pos",
+          "+0x18..+0x27 Vector3_packed_16B rotRadians",
+          "+0x28 f32 fovDegrees",
+          "+0x30 BOOL bActivate",
+          "+0x38 i32 rotOrder (0..5)"
+        ],
+        "return": "i32 camHandle (4B)",
+        "angle_or_fov_unit": "rot=RADIANS, fov=DEGREES [1.0..130.0]",
+        "notes": "8 cells (0x40B). Calls 0x05A73370 then CamSetParamsCore (0x0322AE00), which passes rotRadians to EulerToMatrix (0x01B3AEA0) and clamps fov to [1.0, 130.0] degrees."
+      },
+      {
+        "name": "CAMERA::DESTROY_CAM",
+        "hash": "0x2802AEBAB1981F49",
+        "stub_rva": "0x03CD00E0",
+        "impl_rva": "0x05DAD780",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camHandle",
+          "+0x08 BOOL bDestroyIfActiveOrAllThreads"
+        ],
+        "return": "void",
+        "notes": "Destroys script resource type 0x12 (via GtaScriptHandler vtable+0xA8 or 0x00BD3130 if arg1!=0)."
+      },
+      {
+        "name": "CAMERA::DOES_CAM_EXIST",
+        "hash": "0x89B028FBEAC52BA8",
+        "stub_rva": "0x03CD0250",
+        "impl_rva": "0x03CE3B70",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camHandle"
+        ],
+        "return": "BOOL",
+        "notes": "Validates 4B pool handle against g_camPool (.data:0x09A631F0)."
+      },
+      {
+        "name": "CAMERA::SET_CAM_ACTIVE",
+        "hash": "0x9EC7FF3778D6A435",
+        "stub_rva": "0x03CD64A0",
+        "impl_rva": "0x03CDEA40",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camHandle",
+          "+0x08 BOOL bActive"
+        ],
+        "return": "void",
+        "notes": "Verifies script ownership via 0x01DD2290, then calls 0x05A73410 (activate) or 0x05A73450 (deactivate)."
+      },
+      {
+        "name": "CAMERA::SET_CAM_ACTIVE_WITH_INTERP",
+        "hash": "0x783E537074EA51D6",
+        "stub_rva": "0x03CD6440",
+        "impl_rva": "0x03CDEAA0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camTo",
+          "+0x08 i32 camFrom",
+          "+0x10 i32 durationMs",
+          "+0x18 i32 easeLocation",
+          "+0x20 i32 easeRotation"
+        ],
+        "return": "void",
+        "notes": "Activates camTo and interpolates from camFrom."
+      },
+      {
+        "name": "CAMERA::RENDER_SCRIPT_CAMS",
+        "hash": "0x1B6BD1B0CCD7EE98",
+        "stub_rva": "0x03CD5EE0",
+        "impl_rva": "0x05B7EB50",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 BOOL bRender",
+          "+0x08 BOOL bEase",
+          "+0x10 i32 easeTimeMs",
+          "+0x18 BOOL bForceRelativeIfPaused",
+          "+0x20 BOOL bUseBlendOutStruct",
+          "+0x28 i32 renderingOptions"
+        ],
+        "return": "void",
+        "notes": "6 cells (0x30B). Stores renderingOptions at [camScriptDirector+0x2C4], dispatches director vtable+0x20 (enable), +0x28 (disable), or 0x0322ACB0 (disable with blend struct when +0x20!=0)."
+      },
+      {
+        "name": "CAMERA::STOP_RENDERING_SCRIPT_CAMS_USING_CATCH_UP",
+        "hash": "0x30F1AEAC73838008",
+        "stub_rva": "0x03CD9430",
+        "impl_rva": "0x03CDBFB0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 BOOL bRenderIfPaused",
+          "+0x08 f32 distance",
+          "+0x10 i32 blendType",
+          "+0x18 BOOL bFlag"
+        ],
+        "return": "void",
+        "notes": "Wraps 0x03CDBFD0 with extra blend fields zeroed."
+      },
+      {
+        "name": "CAMERA::_STOP_RENDERING_SCRIPT_CAMS_USING_BLEND",
+        "hash": "0xEE35B42DB169C5D0",
+        "stub_rva": "0x03CD93D0",
+        "impl_rva": "0x03CDC0A0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 BOOL bRenderIfPaused",
+          "+0x08 f32 distance",
+          "+0x10 i32 blendType",
+          "+0x18 i32 p3",
+          "+0x20 i32 p4"
+        ],
+        "return": "void",
+        "notes": "Extended blend-out wrapper over 0x03CDBFD0."
+      },
+      {
+        "name": "CAMERA::SET_CAM_COORD",
+        "hash": "0x611B6219061182BE",
+        "stub_rva": "0x03CD6540",
+        "impl_rva": "0x05DAD4B0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camHandle",
+          "+0x08..+0x17 Vector3_packed_16B pos",
+          "+0x18 BOOL bSetDirtyFlag"
+        ],
+        "return": "void",
+        "notes": "4 cells (0x20B) \u2014 NEW trailing BOOL cell at +0x18 (sets [cam+0xC4] |= 0x04). Packs pos into 32m tile format at [cam+0x50]."
+      },
+      {
+        "name": "CAMERA::SET_CAM_ROT",
+        "hash": "0xF52878E69C20597E",
+        "stub_rva": "0x03CD67E0",
+        "impl_rva": "0x05BD74D0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camHandle",
+          "+0x08..+0x17 Vector3_packed_16B rotRadians",
+          "+0x18 i32 rotOrder (0..5)",
+          "+0x20 BOOL bSetDirtyFlag"
+        ],
+        "return": "void",
+        "angle_or_fov_unit": "RADIANS",
+        "notes": "5 cells (0x28B) \u2014 NEW trailing BOOL cell at +0x20 (sets [cam+0xC4] |= 0x08). Calls EulerToMatrix(0x01B3AEA0) in RADIANS, orthonormal-validates matrix (tol=0.01f, finite check), writes [cam+0x20..+0x4F]."
+      },
+      {
+        "name": "CAMERA::SET_CAM_FOV",
+        "hash": "0x77262BD6D89991A6",
+        "stub_rva": "0x03CD6640",
+        "impl_rva": "0x05DAD420",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camHandle",
+          "+0x08 f32 fovDegrees"
+        ],
+        "return": "void",
+        "angle_or_fov_unit": "DEGREES [1.0..130.0]",
+        "notes": "Clamps fov to [1.0, 130.0] degrees (.rdata:0x05FC6ED8 & 0x0616C900) and stores to [cam+0x70]."
+      },
+      {
+        "name": "CAMERA::SET_CAM_PARAMS",
+        "hash": "0x47C2B2F55B844000",
+        "stub_rva": "0x03CD6730",
+        "impl_rva": "0x03CDE750",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camHandle",
+          "+0x08..+0x17 Vector3_packed_16B pos",
+          "+0x18..+0x27 Vector3_packed_16B rotRadians",
+          "+0x28 f32 fovDegrees",
+          "+0x30 i32 durationMs",
+          "+0x38 i32 graphTypePos",
+          "+0x40 i32 graphTypeRot",
+          "+0x48 i32 rotOrder (0..5)",
+          "+0x50 BOOL bSetDirtyFlag",
+          "+0x58 BOOL bFlag2"
+        ],
+        "return": "void",
+        "angle_or_fov_unit": "rot=RADIANS, fov=DEGREES [1.0..130.0]",
+        "notes": "12 cells (0x60B). Checks RTTI camScriptedCamera (0x38E933FA), invokes CamSetParamsCore (0x0322AE00)."
+      },
+      {
+        "name": "CAMERA::POINT_CAM_AT_COORD",
+        "hash": "0xE3C5BF3D6B74C6CB",
+        "stub_rva": "0x03CD5500",
+        "impl_rva": "0x03CE0260",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camHandle",
+          "+0x08..+0x17 Vector3_packed_16B targetPos"
+        ],
+        "return": "void",
+        "notes": "3 cells (0x18B). Packed 16B Vector3. Requires camScriptedCamera (0x38E933FA); calls 0x03227510."
+      },
+      {
+        "name": "CAMERA::POINT_CAM_AT_ENTITY",
+        "hash": "0xF8B2C59E03D79819",
+        "stub_rva": "0x03CD5560",
+        "impl_rva": "0x03CE01A0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camHandle",
+          "+0x08..+0x17 Entity_16B entity",
+          "+0x18..+0x27 Vector3_packed_16B offset",
+          "+0x28 BOOL bRelativeOffset"
+        ],
+        "return": "void",
+        "notes": "6 cells (0x30B). Resolves CPhysical via 0x00350170, checks camScriptedCamera (0x38E933FA)."
+      },
+      {
+        "name": "CAMERA::ATTACH_CAM_TO_ENTITY",
+        "hash": "0x904F5A6D023F2080",
+        "stub_rva": "0x03CCD8E0",
+        "impl_rva": "0x03CEAEE0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camHandle",
+          "+0x08..+0x17 Entity_16B entity",
+          "+0x18..+0x27 Vector3_packed_16B offset",
+          "+0x28 BOOL bRelativeOffset"
+        ],
+        "return": "void",
+        "notes": "6 cells (0x30B). Resolves CPhysical via 0x00350170, checks camScriptedCamera (0x38E933FA)."
+      },
+      {
+        "name": "CAMERA::DETACH_CAM",
+        "hash": "0x14AA6AA9FA4BE224",
+        "stub_rva": "0x03CD0130",
+        "impl_rva": "0x03CE3BF0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camHandle"
+        ],
+        "return": "void",
+        "notes": "Checks camScriptedCamera (0x38E933FA) and calls vtable+0x50(cam, NULL)."
+      },
+      {
+        "name": "CAMERA::IS_SCREEN_FADED_IN",
+        "hash": "0x0430B50DC8065BD9",
+        "stub_rva": "0x03CD48C0",
+        "impl_rva": "0x04F61CE0",
+        "status": "live",
+        "arg_cells": [],
+        "return": "BOOL",
+        "notes": "Queries global screen fade state."
+      },
+      {
+        "name": "CAMERA::IS_SCREEN_FADED_OUT",
+        "hash": "0x20D007B80AB8D37F",
+        "stub_rva": "0x03CD4910",
+        "impl_rva": "0x04F862F0",
+        "status": "live",
+        "arg_cells": [],
+        "return": "BOOL",
+        "notes": "Queries global screen fade state."
+      },
+      {
+        "name": "CAMERA::IS_SCREEN_FADING_IN",
+        "hash": "0x005D10DBF313339C",
+        "stub_rva": "0x03CD4960",
+        "impl_rva": "0x0049BA50",
+        "status": "live",
+        "arg_cells": [],
+        "return": "BOOL",
+        "notes": "Queries global screen fade state (bit 2 of .data:0x098C1444)."
+      },
+      {
+        "name": "CAMERA::IS_SCREEN_FADING_OUT",
+        "hash": "0x184772FFFD0C6410",
+        "stub_rva": "0x03CD49B0",
+        "impl_rva": "0x0049BA20",
+        "status": "live",
+        "arg_cells": [],
+        "return": "BOOL",
+        "notes": "Queries global screen fade state."
+      },
+      {
+        "name": "CAMERA::_INITIATE_SCREEN_FADE_OUT",
+        "hash": "0xF9D89F596FC8A650",
+        "stub_rva": "0x03CD38F0",
+        "impl_rva": "0x03CE15F0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u32 requestIdHash",
+          "+0x08 i32 durationMs",
+          "+0x10 i32 p2",
+          "+0x18 i32 p3",
+          "+0x20 i32 p4",
+          "+0x28 BOOL p5",
+          "+0x30 i32 p6",
+          "+0x38 i32 p7"
+        ],
+        "return": "void",
+        "notes": "8 cells (0x40B). Replaces DO_SCREEN_FADE_OUT. Constructs FadeRequest (0x03CDEF00, vtable 0x06540C58) and submits type=3 into .data:0x0A9EC928 via 0x01DC53D0 keyed by (scrThreadId, requestIdHash)."
+      },
+      {
+        "name": "CAMERA::_REVOKE_SCREEN_FADE_OUT",
+        "hash": "0x4CEEDCC24AA10604",
+        "stub_rva": "0x03CD6350",
+        "impl_rva": "0x03CDEE60",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u32 requestIdHash",
+          "+0x08 i32 fadeInDurationMs",
+          "+0x10 i32 p2"
+        ],
+        "return": "void",
+        "notes": "3 cells (0x18B). Replaces DO_SCREEN_FADE_IN. Revokes matching (scrThreadId, requestIdHash) via 0x01DC5300."
+      },
+      {
+        "name": "CAMERA::SHAKE_GAMEPLAY_CAM",
+        "hash": "0xAFADFAD6264CE4B9",
+        "stub_rva": "0x03CD8DF0",
+        "impl_rva": "0x03CDC5C0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u32 shakeHash (JOAAT32, NOT string)",
+          "+0x08 f32 amplitude"
+        ],
+        "return": "void",
+        "notes": "Takes 32-bit JOAAT32 shakeHash (resolved in camMetadataMgr via 0x011C5EA0), NOT string."
+      },
+      {
+        "name": "CAMERA::SHAKE_CAM",
+        "hash": "0x2FAF2B180658430A",
+        "stub_rva": "0x03CD8D50",
+        "impl_rva": "0x03CDC640",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 camHandle",
+          "+0x08 u32 shakeHash (JOAAT32, NOT string)",
+          "+0x10 f32 amplitude"
+        ],
+        "return": "void",
+        "notes": "Takes 32-bit JOAAT32 shakeHash via 0x0030A660 -> 0x011C5EA0."
+      },
+      {
+        "name": "CAM::SHAKE_CINEMATIC_CAM",
+        "hash": "0x5C4C3EF3514BE106",
+        "stub_rva": "0x03CD8DA0",
+        "impl_rva": "0x03CDC600",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u32 shakeHash (JOAAT32, NOT string)",
+          "+0x08 f32 amplitude"
+        ],
+        "return": "void",
+        "notes": "Dispatches camCinematicDirector (0x04E76200) vtable+0x58 with u32 shakeHash."
+      },
+      {
+        "name": "CAMERA::SHAKE_SCRIPT_GLOBAL",
+        "hash": "0x3AE90DD31506F196",
+        "stub_rva": "0x03CD8E40",
+        "impl_rva": "0x03CDC580",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u32 shakeHash (JOAAT32, NOT string)",
+          "+0x08 f32 amplitude"
+        ],
+        "return": "void",
+        "notes": "Calls 0x04166C40 on camScriptDirector with u32 shakeHash."
+      },
+      {
+        "name": "CAMERA::_CAM_SET_GAMEPLAY_HEADING_AND_PITCH",
+        "hash": "0xE18B647351886512",
+        "stub_rva": "0x03CCDB70",
+        "impl_rva": "0x03CEABF0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 f32 worldHeadingRad",
+          "+0x08 f32 worldPitchRad",
+          "+0x10 f32 interpScale",
+          "+0x18 BOOL bSkipReset"
+        ],
+        "return": "void",
+        "angle_or_fov_unit": "RADIANS",
+        "notes": "Wraps worldHeadingRad to [-pi, +pi] in 0x01B43E50 and worldPitchRad to [-pi/2, +pi/2] in 0x01B43DB0 -> 0x05454F10."
+      },
+      {
+        "name": "CAMERA::_CAM_SET_GAMEPLAY_RELATIVE_HEADING_AND_PITCH",
+        "hash": "0x9DE5429C2D9AB686",
+        "stub_rva": "0x03CCDBD0",
+        "impl_rva": "0x03CEABA0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 f32 relHeadingRad",
+          "+0x08 f32 relPitchRad",
+          "+0x10 f32 interpScale"
+        ],
+        "return": "void",
+        "angle_or_fov_unit": "RADIANS",
+        "notes": "Wraps relHeadingRad to [-pi, +pi] in 0x0422CE70 and relPitchRad in 0x0422D010 -> 0x05454F10."
+      },
+      {
+        "name": "CAMERA::_CAM_SET_GAMEPLAY_WORLD_HEADING",
+        "hash": "0x224E1DBA852E7778",
+        "stub_rva": "0x03CCDC30",
+        "impl_rva": "0x03CEAB80",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 f32 worldHeadingRad",
+          "+0x08 f32 interpScale",
+          "+0x10 BOOL bFlag"
+        ],
+        "return": "void",
+        "angle_or_fov_unit": "RADIANS",
+        "notes": "Calls 0x01B43E50 wrapping heading to [-pi, +pi] radians via fmodf (0x05F40820)."
+      },
+      {
+        "name": "CAMERA::_CUT_GAMEPLAY_CAM_TO_RELATIVE_HEADING_AND_PITCH",
+        "hash": "0x19A22EB794602C16",
+        "stub_rva": "0x03CD0020",
+        "impl_rva": "0x03CE3DB0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 f32 relHeadingRad",
+          "+0x08 f32 relPitchRad"
+        ],
+        "return": "void",
+        "angle_or_fov_unit": "RADIANS",
+        "notes": "Instant cut (interpScale=0.0f) via 0x0422CE20 & 0x0422CFC0 in radians."
+      }
+    ]
+  },
+  "hud_and_map": {
+    "summary": {
+      "namespaces": {
+        "MAP": 76,
+        "HUD": 192
+      },
+      "blip_handle_width_bytes": 4,
+      "blip_script_resource_type": "0x10",
+      "waypoint_lookup_verdict": "Classic GTA V HUD::GET_FIRST_BLIP_INFO_ID(8) / GET_NEXT_BLIP_INFO_ID(8) DO NOT EXIST. Waypoints are stored directly as CBlip* at [g_waypointMgr + 0x08] (.data:0x074FC268), styled via a dynamic JOAAT32 hash loaded from RPF metadata into [g_minimapMgr + 0x118] (.data:0x074FC260), and queried directly via MAP::IS_WAYPOINT_ACTIVE() + MAP::_GET_WAYPOINT_COORDS().",
+      "blip_style_and_color_architecture": "RDR2-descended JOAAT32 hash architecture. Blips are created via MAP::BLIP_ADD_FOR_COORDS/ENTITY/RADIUS taking a 32-bit JOAAT32 styleHash, sprites via MAP::SET_BLIP_SPRITE taking a 32-bit JOAAT32 spriteHash + BOOL, and colors via 32-bit JOAAT32 COLOR_* hashes (e.g. COLOR_WHITE, COLOR_YELLOW, COLOR_RED). Zero plain-text eBlipSprite or eHudColour parEnumData tables exist in stripped game_scarlett_master.exe.",
+      "critical_abi_traps": [
+        "HUD::_SET_NEW_WAYPOINT_AT_COORD (0x43D5F41AED047FF0) takes 3 UNPACKED f32 cells (+0x00 x, +0x08 y, +0x10 z) + u16/i32 (+0x18), NOT a packed 16-byte Vector3!",
+        "MAP::REMOVE_BLIP (0xB8555AB50D3C3625) takes an i32* pointer and zeroes 4 bytes (dword [rsi] = 0), NOT 16 bytes like OBJECT::DELETE_OBJECT.",
+        "MAP::GET_BLIP_FROM_ENTITY (0x4292902F92D3BE57) takes a NEW 2nd argument (+0x10 i32 blipIndexOrFilter) after the 16-byte Entity handle.",
+        "MAP::SET_BLIP_SPRITE (0xF812ADA38B08B2CD) takes a NEW 3rd argument (+0x10 BOOL bUpdateLabelText) after (i32 blip, u32 spriteHash)."
+      ],
+      "removed_classic_gtav_natives": [
+        "HUD::GET_FIRST_BLIP_INFO_ID",
+        "HUD::GET_NEXT_BLIP_INFO_ID",
+        "HUD::ADD_BLIP_FOR_COORD",
+        "HUD::SET_BLIP_COLOUR",
+        "HUD::SET_NEW_WAYPOINT",
+        "HUD::DISPLAY_HUD",
+        "HUD::DISPLAY_RADAR"
+      ]
+    },
+    "engine_internals": {
+      "g_waypointMgr_ptr_va": "0x1474FC268",
+      "g_waypointMgr_getter_rva": "0x00D8A760",
+      "g_waypointMgr_offsets": {
+        "+0x08": "CBlip* m_pWaypointBlip (non-NULL when player waypoint active)",
+        "+0x10": "u32 m_targetEntityPoolHandle (0x1FFFF = none)",
+        "+0x14": "f32[2] m_waypointXY",
+        "+0x24": "u16 m_flagsOrParam",
+        "+0x28": "u32 m_state (2 = active)",
+        "+0x2C": "bool m_bAttachedToEntity",
+        "+0x2D": "bool m_bFlag",
+        "+0x2E": "bool m_bSecondaryActiveFlag (ORed with m_pWaypointBlip!=NULL in IS_WAYPOINT_ACTIVE @ 0x00D8A770)",
+        "+0x30": "u32 m_extraHash"
+      },
+      "g_minimapMgr_ptr_va": "0x1474FC260",
+      "g_minimapMgr_getter_rva": "0x0178A960",
+      "g_minimapMgr_offsets": {
+        "+0x48": "radarConfigArray (sorted by u32 JOAAT32 hash, stride 0x48; count u16 at +0x50)",
+        "+0x118": "u32 m_waypointBlipStyleHash (returned by 0x05842DA0; replaces GTA V integer sprite 8)",
+        "+0x400": "CBlip* m_pNorthBlip (created in 0x05845DB0 with BLIP_STYLE_NORTH = 0xA41C8E01)",
+        "+0x488": "bool m_bShowMinimapOverride (written by MAP::_SET_SHOW_MINIMAP_OVERRIDE @ 0x044ED850)",
+        "+0x498": "activeRadarConfigPtr (written by MAP::_SET_RADAR_CONFIG_TYPE @ 0x022DDD10)",
+        "+0x4BC": "i32 m_activeWaypointBlipId"
+      },
+      "g_blipMgr_ptr_va": "0x14999ABD0",
+      "g_blipMgr_getter_rva": "0x00C1A840",
+      "g_blipPool_ptr_va": "0x147BC6828",
+      "g_radarBlipCategories_ptr_va": "0x149E24DC0",
+      "radar_blip_category_ids": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        12
+      ],
+      "CBlip_offsets": {
+        "+0x88": "u32 m_styleIndexOrHash",
+        "+0xB0": "CBlipLocation* (vtable +0x28 GetCoords, +0x60 SetCoords, +0x68 SetScale)",
+        "+0x128": "CBlipSpriteOverride* (16B, vtable .rdata:0x063161F0, u32 spriteHash at +0x08)",
+        "+0x140": "i32 m_blipHandle (4-byte script Blip ID)",
+        "+0x149": "u8 m_refCount (atomic lock inc)",
+        "+0x14A": "u8 m_bPendingDelete",
+        "+0x14B": "u8 m_bInitialized (1 = live)"
+      },
+      "g_hudColorMgr_ptr_va": "0x1474F8AF0",
+      "g_hudColorMgr_getter_rva": "0x0047E780",
+      "hudColorMgr_GetColorByHash_rva": "0x0047E790",
+      "g_uiStateSingleton_ptr_va": "0x14AB73228",
+      "g_uiStateSingleton_offsets": {
+        "+0x3128": "i32 uiState (written by HUD::_SET_UI_STATE @ 0x05F360A0)",
+        "+0x312C": "u32 uiStateColour (written by HUD::_SET_UI_STATE_COLOUR @ 0x04C02B10)"
+      }
+    },
+    "binary_verified_hashes_and_strings": {
+      "cracked_colors": [
+        {
+          "name": "COLOR_WHITE",
+          "joaat32": "0x41DD2EAF",
+          "proof": "Passed to HudColorMgr::GetColorByHash (0x0047E790) at 6+ sites incl. 0x0047E714, 0x0047EC0E, 0x022D780E"
+        },
+        {
+          "name": "COLOR_YELLOW",
+          "joaat32": "0x96085F9C",
+          "proof": "Passed to HudColorMgr::GetColorByHash (0x0047E790) at 0x029E1CBF"
+        },
+        {
+          "name": "COLOR_RED",
+          "joaat32": "0x333FC632",
+          "proof": ".rdata:0x0678800E null-terminated ASCII literal"
+        },
+        {
+          "name": "COLOR_MISSING",
+          "joaat32": "0x35CBECA0",
+          "proof": ".rdata:0x06787833 null-terminated ASCII literal"
+        }
+      ],
+      "uncracked_binary_color_hashes": [
+        {
+          "joaat32": "0x44FE1BC1",
+          "caller_rva": "0x022C25D9"
+        },
+        {
+          "joaat32": "0x44FE1BCB",
+          "caller_rva": "0x022C1BD9"
+        },
+        {
+          "joaat32": "0x4B6265B0",
+          "caller_rva": "0x022B5B49"
+        },
+        {
+          "joaat32": "0x516FE802",
+          "caller_rva": "0x022D9622"
+        },
+        {
+          "joaat32": "0x554EE802",
+          "caller_rva": "0x022D9243"
+        },
+        {
+          "joaat32": "0x56E5E802",
+          "caller_rva": "0x022D90AC"
+        },
+        {
+          "joaat32": "0x77D60027",
+          "caller_rva": "0x022FD544"
+        },
+        {
+          "joaat32": "0x78DB921B",
+          "caller_rva": "0x022B5B21"
+        },
+        {
+          "joaat32": "0xBE0021E5",
+          "caller_rva": "0x0580B8DB"
+        },
+        {
+          "joaat32": "0xCC55E7E9",
+          "caller_rva": "0x022B5AF2"
+        },
+        {
+          "joaat32": "0xD5FEC0A3",
+          "caller_rva": "0x022B5B9A"
+        },
+        {
+          "joaat32": "0xF9A0E802",
+          "caller_rva": "0x022DEDF3"
+        }
+      ],
+      "cracked_blip_styles_and_sprites": [
+        {
+          "name": "BLIP_STYLE_DEBUG_PINK",
+          "joaat32": "0x9A7FB0BF",
+          "kind": "blip_style",
+          "proof": "Passed to BlipMgr::CreateBlip (0x00C1C150) at 0x03B44BDF"
+        },
+        {
+          "name": "BLIP_STYLE_NORTH",
+          "joaat32": "0xA41C8E01",
+          "kind": "blip_style",
+          "proof": "Passed to BlipMgr::CreateBlip (0x00C1C150) at 0x05845E00 (compass north blip at Y=+50000)"
+        },
+        {
+          "name": "BLIP_COMPASS_NORTH",
+          "joaat32": "0xE6BBF69D",
+          "kind": "blip_sprite",
+          "proof": "Passed to Blip::SetSprite (0x00C1BA00) at 0x05845E69 (Y=+50000)"
+        },
+        {
+          "name": "BLIP_COMPASS_SOUTH",
+          "joaat32": "0xD2A0A319",
+          "kind": "blip_sprite",
+          "proof": "Passed to Blip::SetSprite (0x00C1BA00) at 0x05845EBF (Y=-50000)"
+        },
+        {
+          "name": "BLIP_COMPASS_EAST",
+          "joaat32": "0xB1974EAE",
+          "kind": "blip_sprite",
+          "proof": "Passed to Blip::SetSprite (0x00C1BA00) at 0x05845F15 (X=+50000)"
+        },
+        {
+          "name": "BLIP_COMPASS_WEST",
+          "joaat32": "0x490F931E",
+          "kind": "blip_sprite",
+          "proof": "Passed to Blip::SetSprite (0x00C1BA00) at 0x05845F6B (X=-50000)"
+        }
+      ],
+      "uncracked_binary_blip_hashes": [
+        {
+          "joaat32": "0xD9819535",
+          "kind": "blip_style",
+          "proof": "Compass cardinal blip style passed to BlipMgr::CreateBlip at 0x05845E54/EAA/F00/F56"
+        },
+        {
+          "joaat32": "0x17A664B2",
+          "kind": "blip_modifier",
+          "proof": "Waypoint blip modifier returned by 0x00C1AC70 (added on waypoint clear @ 0x022ADBA4, removed on set @ 0x022E05B8)"
+        }
+      ],
+      "rdata_minimap_and_blip_strings": [
+        {
+          "string": "BLIP_SWAP",
+          "rdata_rva": "0x06787101",
+          "joaat32": "0xA644C4BF"
+        },
+        {
+          "string": "blip_container",
+          "rdata_rva": "0x0677DCBC",
+          "joaat32": "0xE8F2FEE8"
+        },
+        {
+          "string": "minimap",
+          "rdata_rva": "0x0677E6DB",
+          "joaat32": "0x3D88F3F5"
+        },
+        {
+          "string": "minimap_v2",
+          "rdata_rva": "0x06789235",
+          "joaat32": "0x07EB13B6"
+        },
+        {
+          "string": "minimap_hd_buildings",
+          "rdata_rva": "0x0677BF82",
+          "joaat32": "0x83198B2A"
+        },
+        {
+          "string": "minimap_interior",
+          "rdata_rva": "0x0677D6CF",
+          "joaat32": "0xEFEEB6CE"
+        }
+      ]
+    },
+    "natives": [
+      {
+        "name": "MAP::IS_WAYPOINT_ACTIVE",
+        "hash": "0x3954A11BDFD4E440",
+        "stub_rva": "0x044C0DE0",
+        "impl_rva": "0x00D8A740",
+        "status": "live",
+        "arg_cells": [],
+        "return": "BOOL",
+        "notes": "Returns ([g_waypointMgr+0x08] != NULL) || ([g_waypointMgr+0x2E] != 0) via 0x00D8A770."
+      },
+      {
+        "name": "MAP::_GET_WAYPOINT_COORDS",
+        "hash": "0x3C0878C4D64CF2F8",
+        "stub_rva": "0x044BE440",
+        "impl_rva": "0x044F6450",
+        "status": "live",
+        "arg_cells": [],
+        "return": "Vector3_packed_16B",
+        "notes": "Direct waypoint coordinate getter (replaces GET_FIRST_BLIP_INFO_ID(8) + GET_BLIP_COORDS). Reads [g_waypointMgr+0x08]->+0xB0 via 0x022ADAB0 -> 0x022ADCA0; returns {0,0,0} when inactive."
+      },
+      {
+        "name": "HUD::_SET_NEW_WAYPOINT_AT_COORD",
+        "hash": "0x43D5F41AED047FF0",
+        "stub_rva": "0x044C3730",
+        "impl_rva": "0x044EDDA0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 f32 x (UNPACKED!)",
+          "+0x08 f32 y (UNPACKED!)",
+          "+0x10 f32 z (UNPACKED!)",
+          "+0x18 u16/i32 flagsOrType"
+        ],
+        "return": "void",
+        "notes": "CRITICAL ABI TRAP: Takes 3 SEPARATE float cells (+0x00, +0x08, +0x10), NOT a packed 16B Vector3! Dispatches to player waypoint component (0x05542460) or fallback WaypointMgr::SetNewCoord (0x022E06E0)."
+      },
+      {
+        "name": "MAP::SET_WAYPOINT_OFF",
+        "hash": "0xFDF2CBC60573BE17",
+        "stub_rva": "0x044C4050",
+        "impl_rva": "0x036BFF20",
+        "status": "live",
+        "arg_cells": [],
+        "return": "void",
+        "notes": "Calls WaypointMgr::SetOff (0x022ADAA0 -> 0x022ADAF0) clearing player waypoint blip & GPS route."
+      },
+      {
+        "name": "MAP::CLEAR_GPS_PLAYER_WAYPOINT",
+        "hash": "0xACE77ABDA781F87A",
+        "stub_rva": "0x044BC820",
+        "impl_rva": "0x044F85A0",
+        "status": "live",
+        "arg_cells": [],
+        "return": "void",
+        "notes": "Clears GPS route state via 0x05809FC0 -> 0x02396E60."
+      },
+      {
+        "name": "MAP::_CLEAR_ACTIVE_WAYPOINTS",
+        "hash": "0x70FC2BB90F213B00",
+        "stub_rva": "0x044FCF20",
+        "impl_rva": "0x0451BC10",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 mode (0 or 1)"
+        ],
+        "return": "void",
+        "notes": "Calls 0x05A6DD20(obj, 1) for mode==0 or 0x05A6DEE0(obj) for mode==1 on player waypoint component (0x05542460)."
+      },
+      {
+        "name": "MAP::DOES_BLIP_EXIST",
+        "hash": "0xBF7F4C4E327D05E8",
+        "stub_rva": "0x044BDB20",
+        "impl_rva": "0x020F47A0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 blipHandle (4B)"
+        ],
+        "return": "BOOL",
+        "notes": "Checks script resource type 0x10 via 0x0548F2D0 AND BlipMgr::FindById (0x00C1A850)."
+      },
+      {
+        "name": "MAP::GET_BLIP_COORDS",
+        "hash": "0x684259FCDFE3CE68",
+        "stub_rva": "0x044BE560",
+        "impl_rva": "0x05E53670",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 blipHandle (4B)"
+        ],
+        "return": "Vector3_packed_16B",
+        "notes": "Resolves 4B blipHandle via 0x015446D0 and calls [blip+0xB0] vtable+0x28."
+      },
+      {
+        "name": "MAP::GET_BLIP_FROM_ENTITY",
+        "hash": "0x4292902F92D3BE57",
+        "stub_rva": "0x044CC350",
+        "impl_rva": "0x044D1690",
+        "status": "live",
+        "arg_cells": [
+          "+0x00..+0x0F Entity_16B entity",
+          "+0x10 i32 blipIndexOrFilter"
+        ],
+        "return": "i32 blipHandle (4B)",
+        "notes": "3 cells (0x18B). Resolves CEntity (0x007BA630) -> blip component (0x0074BA60 -> 0x00C83120), returns [blip+0x140]."
+      },
+      {
+        "name": "MAP::_GET_RADAR_BLIPS_BY_CATEGORY",
+        "hash": "0x85C1827BF34DD7A0",
+        "stub_rva": "0x044BF400",
+        "impl_rva": "0x044F5130",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u64* arrCat0",
+          "+0x08 u64* arrCat1",
+          "+0x10 u64* arrCat2",
+          "+0x18 u64* arrCat3",
+          "+0x20 u64* arrCat4",
+          "+0x28 u64* arrCat5",
+          "+0x30 u64* arrCat6",
+          "+0x38 u64* arrCat12"
+        ],
+        "return": "void",
+        "notes": "8 cells (0x40B). Populates 8 script arrays of 4B blip IDs from .data:0x09E24DC0 for radar categories {0,1,2,3,4,5,6,12}."
+      },
+      {
+        "name": "MAP::BLIP_ADD_FOR_COORDS",
+        "hash": "0x09692FFDAAB262AC",
+        "stub_rva": "0x044BBFE0",
+        "impl_rva": "0x044F8F20",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u32 styleHash (JOAAT32)",
+          "+0x08..+0x17 Vector3_packed_16B pos"
+        ],
+        "return": "i32 blipHandle (4B)",
+        "notes": "3 cells (0x18B). Replaces ADD_BLIP_FOR_COORD. Registers script resource type 0x10 and returns 4B blip handle."
+      },
+      {
+        "name": "MAP::BLIP_ADD_FOR_ENTITY",
+        "hash": "0x2591839EDC08B3D0",
+        "stub_rva": "0x044BC040",
+        "impl_rva": "0x044F8DE0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u32 styleHash (JOAAT32)",
+          "+0x08..+0x17 Entity_16B entity",
+          "+0x18 i32 p2",
+          "+0x20 i32 p3",
+          "+0x28..+0x37 Vector3_packed_16B offset",
+          "+0x38 BOOL p5"
+        ],
+        "return": "i32 blipHandle (4B)",
+        "notes": "8 cells (0x40B). Resolves CEntity via 0x007BA630, attaches blip resource 0x10."
+      },
+      {
+        "name": "MAP::BLIP_ADD_FOR_RADIUS",
+        "hash": "0x15C345EFBC2ED6F4",
+        "stub_rva": "0x044BC1C0",
+        "impl_rva": "0x044F8C50",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u32 styleHash (JOAAT32)",
+          "+0x08..+0x17 Vector3_packed_16B pos",
+          "+0x18 f32 radius",
+          "+0x20 BOOL p3"
+        ],
+        "return": "i32 blipHandle (4B)",
+        "notes": "5 cells (0x28B). Allocates 0x50B radius blip location (vtable 0x066247C0) and registers resource type 0x10."
+      },
+      {
+        "name": "MAP::REMOVE_BLIP",
+        "hash": "0xB8555AB50D3C3625",
+        "stub_rva": "0x044C2080",
+        "impl_rva": "0x05E53300",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32* blipHandlePtr (4B ptr)"
+        ],
+        "return": "void",
+        "notes": "Reads 4B dword [rsi], removes script resource 0x10, and writes 4B dword [rsi] = 0."
+      },
+      {
+        "name": "MAP::_REMOVE_BLIP_AND_LINKED_HANDLE",
+        "hash": "0xC1E34A625065B4E0",
+        "stub_rva": "0x044C2030",
+        "impl_rva": "0x044F1FF0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32* blipHandlePtr",
+          "+0x08 i32* linkedResourcePtr (type 0x50)"
+        ],
+        "return": "void",
+        "notes": "Calls REMOVE_BLIP (0x05E53300) and unregisters linked script resource type 0x50."
+      },
+      {
+        "name": "MAP::_CLEAR_BLIP",
+        "hash": "0xD1E674FEFE46D735",
+        "stub_rva": "0x044BCF00",
+        "impl_rva": "0x044F7BF0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 blipHandle (4B)"
+        ],
+        "return": "BOOL",
+        "notes": "Calls 0x02A57B80 on resolved CBlip*."
+      },
+      {
+        "name": "MAP::SET_BLIP_SPRITE",
+        "hash": "0xF812ADA38B08B2CD",
+        "stub_rva": "0x044C29C0",
+        "impl_rva": "0x01544690",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 blipHandle (4B)",
+          "+0x08 u32 spriteHash (JOAAT32)",
+          "+0x10 BOOL bUpdateLabelFromSprite"
+        ],
+        "return": "void",
+        "notes": "3 cells (0x18B). Stores u32 spriteHash into [blip+0x128]->+0x08 (via 0x00C1BA00 -> 0x013016E0 -> 0x013017A0 -> 0x01CC3750)."
+      },
+      {
+        "name": "MAP::SET_BLIP_COORDS",
+        "hash": "0x1DC2B631B0098B0A",
+        "stub_rva": "0x044C28C0",
+        "impl_rva": "0x044EF2D0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 blipHandle (4B)",
+          "+0x08..+0x17 Vector3_packed_16B pos"
+        ],
+        "return": "BOOL",
+        "notes": "3 cells (0x18B). Calls [blip+0xB0] vtable+0x60; returns BOOL."
+      },
+      {
+        "name": "MAP::_BLIP_OVERRIDE_COLOUR",
+        "hash": "0xB8122E322D15FD34",
+        "stub_rva": "0x044BC410",
+        "impl_rva": "0x044F8A80",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 blipHandle (4B)",
+          "+0x08 BOOL bEnable",
+          "+0x10 u32 colorHash (JOAAT32)"
+        ],
+        "return": "BOOL",
+        "notes": "3 cells (0x18B). Replaces SET_BLIP_COLOUR. Stores ((u64)colorHash << 32) | 1 at [overrideEntry+0xA0] when bEnable!=0, else clears byte [overrideEntry+0xA0] = 0."
+      },
+      {
+        "name": "MAP::BLIP_ADD_MODIFIER",
+        "hash": "0x40E921D099D2C9B5",
+        "stub_rva": "0x044BC2F0",
+        "impl_rva": "0x044F8BA0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 blipHandle (4B)",
+          "+0x08 u32 modifierHash (JOAAT32)"
+        ],
+        "return": "BOOL",
+        "notes": "Applies a JOAAT32 blip modifier hash via 0x00C1BB10."
+      },
+      {
+        "name": "MAP::BLIP_REMOVE_MODIFIER",
+        "hash": "0xC2873E904FA62842",
+        "stub_rva": "0x044BC550",
+        "impl_rva": "0x044F88B0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 blipHandle (4B)",
+          "+0x08 u32 modifierHash (0 = clear all)"
+        ],
+        "return": "BOOL",
+        "notes": "Removes modifierHash via 0x017F70E0, or clears all modifiers via 0x05CDA4F0 when modifierHash==0."
+      },
+      {
+        "name": "MAP::_BLIP_SET_STYLE",
+        "hash": "0x67B53D6E12269B48",
+        "stub_rva": "0x044BC630",
+        "impl_rva": "0x05AAC6F0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 blipHandle (4B)",
+          "+0x08 u32 styleHash (JOAAT32)"
+        ],
+        "return": "BOOL",
+        "notes": "Updates blip style on script resource 0x10 via 0x01D1F440."
+      },
+      {
+        "name": "MAP::_BLIP_ADD_STYLE",
+        "hash": "0x665C250F429D2678",
+        "stub_rva": "0x044BC350",
+        "impl_rva": "0x044F8B30",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 blipHandle (4B)",
+          "+0x08 u32 styleHash (JOAAT32)"
+        ],
+        "return": "BOOL",
+        "notes": "Applies styleHash if different from current style at [blip+0x88]."
+      },
+      {
+        "name": "HUD::SET_BLIP_SCALE",
+        "hash": "0x84D05DA82C78BBE9",
+        "stub_rva": "0x044BCE30",
+        "impl_rva": "0x044F7DB0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 blipHandle (4B)",
+          "+0x08 f32 scale"
+        ],
+        "return": "BOOL",
+        "notes": "Broadcasts scale into Vec2 and calls [blip+0xB0] vtable+0x68; returns BOOL."
+      },
+      {
+        "name": "HUD::SET_BLIP_SCALE_2D",
+        "hash": "0xD46FFD61197283D9",
+        "stub_rva": "0x044BCDD0",
+        "impl_rva": "0x044F7E00",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 blipHandle (4B)",
+          "+0x08 f32 scaleX",
+          "+0x10 f32 scaleY"
+        ],
+        "return": "BOOL",
+        "notes": "Packs {scaleX, scaleY} and calls [blip+0xB0] vtable+0x68; returns BOOL."
+      },
+      {
+        "name": "MAP::_SET_SHOW_MINIMAP_OVERRIDE",
+        "hash": "0xA1EA197B49682366",
+        "stub_rva": "0x044C3CF0",
+        "impl_rva": "0x044ED850",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 BOOL bShow"
+        ],
+        "return": "void",
+        "notes": "Closest 1.0.2.1 replacement for DISPLAY_RADAR. Writes byte [g_minimapMgr + 0x488] = bShow."
+      },
+      {
+        "name": "MAP::_SET_RADAR_CONFIG_TYPE",
+        "hash": "0x6E0415B22141DB98",
+        "stub_rva": "0x044C3B40",
+        "impl_rva": "0x044ED990",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u32 configHash (JOAAT32)"
+        ],
+        "return": "void",
+        "notes": "Binary-searches sorted radar config table at [g_minimapMgr+0x48] (stride 0x48) and stores pointer at [g_minimapMgr+0x498]."
+      },
+      {
+        "name": "HUD::SET_RADAR_ZOOM",
+        "hash": "0x43ACC5F135472E82",
+        "stub_rva": "0x044C3B90",
+        "impl_rva": "0x044ED970",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 zoomLevel"
+        ],
+        "return": "void",
+        "notes": "Calls 0x022DDD80(g_minimapMgr, zoomLevel)."
+      },
+      {
+        "name": "HUD::SET_RADAR_ZOOM_TO_DISTANCE",
+        "hash": "0xF55FE44ED5868091",
+        "stub_rva": "0x044C27D0",
+        "impl_rva": "0x044EF330",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 f32 distance"
+        ],
+        "return": "void",
+        "notes": "Calls 0x022DE0E0(g_minimapMgr, distance)."
+      },
+      {
+        "name": "HUD::GET_HUD_SCREEN_POSITION_FROM_WORLD_POSITION",
+        "hash": "0x710EF4BD4C637E9D",
+        "stub_rva": "0x044BE7A0",
+        "impl_rva": "0x01A4B760",
+        "status": "live",
+        "arg_cells": [
+          "+0x00..+0x0F Vector3_packed_16B worldPos",
+          "+0x10 f32* outScreenX",
+          "+0x18 f32* outScreenY"
+        ],
+        "return": "i32 status (0=on-screen/clamped)",
+        "notes": "4 cells (0x20B). Projects packed 16B worldPos via 0x01A4B7B0 -> 0x020B5230, normalizes by viewport (.data:0x092D7924/28), clamps to [0.1, 0.9] if off-edge."
+      },
+      {
+        "name": "HUD::_GET_COLOR_FROM_NAME",
+        "hash": "0x05064E36467E22D2",
+        "stub_rva": "0x044BE620",
+        "impl_rva": "0x044F62B0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u32 colorHash (JOAAT32)",
+          "+0x08 i32* outR",
+          "+0x10 i32* outG",
+          "+0x18 i32* outB",
+          "+0x20 i32* outA"
+        ],
+        "return": "void",
+        "notes": "5 cells (0x28B). Looks up colorHash in g_hudColorMgr (.data:0x074F8AF0) via 0x0047E790 and unpacks RGBA bytes."
+      },
+      {
+        "name": "HUD::_SET_UI_STATE",
+        "hash": "0xBCE56FD471D1867C",
+        "stub_rva": "0x04BF96A0",
+        "impl_rva": "0x05F360A0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 i32 state"
+        ],
+        "return": "void",
+        "notes": "Writes dword [[.data:0x0AB73228] + 0x3128] = state."
+      },
+      {
+        "name": "HUD::_SET_UI_STATE_COLOUR",
+        "hash": "0x971B9E922E84EFBD",
+        "stub_rva": "0x04BF9650",
+        "impl_rva": "0x04C02B10",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u32 colorHash"
+        ],
+        "return": "void",
+        "notes": "Writes dword [[.data:0x0AB73228] + 0x312C] = colorHash."
+      }
+    ]
+  },
+  "streaming": {
+    "summary": {
+      "namespace_count": 120,
+      "model_hash_width_verdict": "FULL 64-BIT MM3-64 (0x144F66DE0, ns=5) for EVERY model streaming and classification native. Passing a 32-bit JOAAT32 hash fails silently.",
+      "packed_vec3_verdict": "ALL coordinate-taking STREAMING:: natives (REQUEST_COLLISION_AT_COORD, REQUEST_ADDITIONAL_COLLISION_AT_COORD, LOAD_SCENE_START, LOAD_SCENE_START_SPHERE, SET_FOCUS_POS_AND_VEL, SET_HD_AREA) take packed 16-byte Vector3 (2 script cells per vector), NOT 3 separate floats.",
+      "critical_findings": [
+        "Classic blocking STREAMING::LOAD_SCENE(x,y,z) DOES NOT EXIST. Use STREAMING::LOAD_SCENE_START_SPHERE(pos16B, radius, 0) + poll IS_LOAD_SCENE_LOADED() + finish with STREAMING::LOAD_SCENE_STOP().",
+        "CRITICAL UPSTREAM MISNAMING: STREAMING::NEW_LOAD_SCENE_STOP (0x0027EED4D15D9B32 @ 0x044608F0 -> 0x02761320) DOES NOT STOP THE LOAD SCENE! It only zeroes timer .data:0x09DD7DE0 when flag bit 0x08 matches owning scrThreadId. Always call STREAMING::LOAD_SCENE_STOP (0x63C1863CA574FEE6 -> 0x02761170)!",
+        "STREAMING::IS_MODEL_VALID (0x0445F9B0) and STREAMING::IS_MODEL_IN_CDIMAGE (0x044699E0) jump to the EXACT SAME implementation (0x0166AE10).",
+        "STREAMING::REQUEST_COLLISION_AT_COORD (0x04469E80) and STREAMING::REQUEST_ADDITIONAL_COLLISION_AT_COORD (0x0445C680) call the EXACT SAME implementation (0x0446BD00 -> 0x00C1B9E0).",
+        "LOAD_SCENE_START, LOAD_SCENE_START_SPHERE, SET_FOCUS_POS_AND_VEL, and SET_FOCUS_ENTITY all early-exit / fail when PlayerSwitch is active (0x051ED070() != 0).",
+        "Vehicle models (CBaseModelInfo+0x99 & 7 == 5) automatically trigger recursive REQUEST_MODEL / HAS_MODEL_LOADED / SET_MODEL_AS_NO_LONGER_NEEDED for linked sub-models via [modelInfo+0x3C8] (0x01B95ED0)."
+      ],
+      "removed_classic_gtav_natives": [
+        "STREAMING::LOAD_SCENE",
+        "STREAMING::NEW_LOAD_SCENE_START",
+        "STREAMING::NEW_LOAD_SCENE_START_SPHERE",
+        "STREAMING::IS_NEW_LOAD_SCENE_ACTIVE",
+        "STREAMING::IS_NEW_LOAD_SCENE_LOADED"
+      ]
+    },
+    "engine_internals": {
+      "CModelInfo_GetBaseModelInfoFromHashKey_rva": "0x000BF810",
+      "CModelInfo_FindCdImageIndex_rva": "0x00E2A370",
+      "model_index_invalid_sentinel": "0x3FFFFF (22-bit)",
+      "model_script_resource_type": "0x0F",
+      "CBaseModelInfo_offsets": {
+        "+0x52": "u8 flags (bit 1 = 0x02 checked by _IS_THIS_MODEL_AN_OBJECT)",
+        "+0x5C": "u32 streamingIdx (used by HAS_MODEL_LOADED for non-ped/non-vehicle archetypes)",
+        "+0x60": "u64 m_modelHash64 (MM3-64)",
+        "+0x99": "u8 typeBits (val & 7: 5 = MI_TYPE_VEHICLE, 6 = MI_TYPE_PED)",
+        "+0x3C8": "u16 linkedSubModelSlot (vehicles only; resolved via 0x01B95ED0)"
+      },
+      "g_collisionRequest_va": "0x149DF78F0",
+      "g_collisionRequest_offsets": {
+        "+0x00": "bool m_bActive",
+        "+0x10": "Vector3_16B m_pos"
+      },
+      "g_loadScene_globals": {
+        "0x149DD7D40": "i32 m_priorityOrMode (2 = system/switch protected)",
+        "0x149DD7D44": "u32 m_flags (bit 3 = 0x08 enables NEW_LOAD_SCENE_STOP timer reset)",
+        "0x149DD7D48": "f32 m_radius",
+        "0x149DD7D4C": "bool m_bHasScriptOwner",
+        "0x149DD7D4D": "bool m_bActive (read by IS_LOAD_SCENE_ACTIVE @ 0x021DE620)",
+        "0x149DD7D50": "i32 m_state (2 = ready, checked by IS_LOAD_SCENE_LOADED @ 0x0002C860)",
+        "0x149DD7D54": "u32 m_ownerScrThreadId",
+        "0x149DD7D60": "Vector3_16B m_pos",
+        "0x149DD7D70": "Vector3_16B m_dir",
+        "0x149DD7D8C": "bool m_bIsFrustum (1 = LOAD_SCENE_START, 0 = LOAD_SCENE_START_SPHERE)",
+        "0x149DD7DE0": "u32 m_timerOrCounter (zeroed by NEW_LOAD_SCENE_STOP @ 0x02761320)"
+      },
+      "g_streamingFocus_va": "0x14AB56F20",
+      "g_streamingFocus_offsets": {
+        "+0x00": "u32 m_focusMode (0 = none/cleared, 1 = entity, 2 = pos+vel)",
+        "+0x04": "u32 m_focusEntityPoolHandle",
+        "+0x10": "Vector3_16B m_focusPos (0x14AB56F30)",
+        "+0x20": "Vector3_16B m_focusVel (0x14AB56F40)"
+      },
+      "playerSwitchGuard_rva": "0x051ED070"
+    },
+    "safe_teleport_sequence": [
+      "1. Ensure execution inside a live RAGE scrThread / script fiber (never a render thread) and verify !STREAMING::IS_PLAYER_SWITCH_IN_PROGRESS() (otherwise 0x051ED070 blocks focus & load-scene calls).",
+      "2. Freeze target entity (player ped or player vehicle) via ENTITY::FREEZE_ENTITY_POSITION(ent, true) so gravity does not drop the entity through unloaded terrain.",
+      "3. Set streaming focus at destination: STREAMING::SET_FOCUS_POS_AND_VEL(vec3(x,y,z), vec3(0,0,0)) and call STREAMING::REQUEST_COLLISION_AT_COORD(vec3(x,y,z)).",
+      "4. Start spherical load scene: STREAMING::LOAD_SCENE_START_SPHERE(vec3(x,y,z), 60.0, 0) (if it returns false because a prior load scene is active, call STREAMING::LOAD_SCENE_STOP() first and retry).",
+      "5. Yield frames (with a safety timeout, e.g. 150 frames / ~2.5s) polling STREAMING::IS_LOAD_SCENE_LOADED() and calling STREAMING::REQUEST_COLLISION_AT_COORD(vec3(x,y,z)) while waiting.",
+      "6. If target Z is unknown (e.g. from MAP::_GET_WAYPOINT_COORDS() where Z may be 0.0), probe ground Z once collision is loaded (or step probe Z from high altitude downward) before final placement.",
+      "7. Place entity at destination coordinates (ENTITY::SET_ENTITY_COORDS_NO_OFFSET / SET_ENTITY_COORDS).",
+      "8. Always clean up: call STREAMING::LOAD_SCENE_STOP() (NEVER NEW_LOAD_SCENE_STOP!), STREAMING::CLEAR_FOCUS(), and ENTITY::FREEZE_ENTITY_POSITION(ent, false)."
+    ],
+    "natives": [
+      {
+        "name": "STREAMING::REQUEST_MODEL",
+        "hash": "0x9DB903CF05D701C5",
+        "stub_rva": "0x04461060",
+        "impl_rva": "0x019477F0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u64 modelHash64 (MM3-64)"
+        ],
+        "return": "void",
+        "notes": "Calls 0x01947800(modelHash64, dl=0). Registers script resource 0x0F and recursively requests linked vehicle sub-models ([modelInfo+0x3C8])."
+      },
+      {
+        "name": "STREAMING::_REQUEST_MODEL_ASYNC",
+        "hash": "0x8D3BF9249A7145EE",
+        "stub_rva": "0x04461000",
+        "impl_rva": "0x04481A50",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u64 modelHash64 (MM3-64)",
+          "+0x08 u64 callbackOrHandle",
+          "+0x10 i32 scriptResourceId"
+        ],
+        "return": "u64 asyncHandle",
+        "notes": "Calls 0x01947800(modelHash64, dl=1) and tracks pending async request in 64-bit hash map .data:0x09DD7D10/.data:0x09DD7D18."
+      },
+      {
+        "name": "STREAMING::HAS_MODEL_LOADED",
+        "hash": "0x622A2E49ED7C4747",
+        "stub_rva": "0x044695E0",
+        "impl_rva": "0x01B95E00",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u64 modelHash64 (MM3-64)"
+        ],
+        "return": "BOOL",
+        "notes": "Dispatches by CBaseModelInfo+0x99 & 7: Ped(6) -> 0x04F16110; Vehicle(5) -> 0x04F16110 + recursive check on [modelInfo+0x3C8]; Object/Other -> 0x04F43730([+0x5C]) -> 0x0446CA50."
+      },
+      {
+        "name": "STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED",
+        "hash": "0xD742B065B5269106",
+        "stub_rva": "0x04460770",
+        "impl_rva": "0x04482280",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u64 modelHash64 (MM3-64)"
+        ],
+        "return": "void",
+        "notes": "Unregisters script resource 0x0F, recursively releases linked vehicle sub-model, and clears .data:0x09DD7D10 entry."
+      },
+      {
+        "name": "STREAMING::IS_MODEL_VALID",
+        "hash": "0xF848F103C6D37271",
+        "stub_rva": "0x0445F9B0",
+        "impl_rva": "0x0166AE10",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u64 modelHash64 (MM3-64)"
+        ],
+        "return": "BOOL",
+        "notes": "Checks CModelInfo::GetBaseModelInfoFromHashKey (0x000BF810) != 0x3FFFFF, falling back to CD image index 0x00E2A370 != 0x3FFFFF."
+      },
+      {
+        "name": "STREAMING::IS_MODEL_IN_CDIMAGE",
+        "hash": "0x8E930071290C4928",
+        "stub_rva": "0x044699E0",
+        "impl_rva": "0x0446C870",
+        "status": "live_alias",
+        "arg_cells": [
+          "+0x00 u64 modelHash64 (MM3-64)"
+        ],
+        "return": "BOOL",
+        "notes": "Tail-jumps directly to 0x0166AE10 \u2014 byte-for-byte identical behavior to IS_MODEL_VALID."
+      },
+      {
+        "name": "STREAMING::IS_MODEL_A_VEHICLE",
+        "hash": "0xD21824F5CAB09D98",
+        "stub_rva": "0x04460540",
+        "impl_rva": "0x05E523C0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u64 modelHash64 (MM3-64)"
+        ],
+        "return": "BOOL",
+        "notes": "Returns (byte[modelInfo+0x99] & 7) == 5."
+      },
+      {
+        "name": "STREAMING::IS_MODEL_A_PED",
+        "hash": "0x292E82253C0F6216",
+        "stub_rva": "0x044604E0",
+        "impl_rva": "0x020F31C0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u64 modelHash64 (MM3-64)"
+        ],
+        "return": "BOOL",
+        "notes": "Returns (byte[modelInfo+0x99] & 7) == 6."
+      },
+      {
+        "name": "STREAMING::_IS_THIS_MODEL_AN_OBJECT",
+        "hash": "0xF3059961D8B11E46",
+        "stub_rva": "0x044605A0",
+        "impl_rva": "0x04482590",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 u64 modelHash64 (MM3-64)"
+        ],
+        "return": "BOOL",
+        "notes": "Returns true if 0x00E2A370 != 0x3FFFFF OR (byte[modelInfo+0x52] & 2) != 0."
+      },
+      {
+        "name": "STREAMING::REQUEST_COLLISION_AT_COORD",
+        "hash": "0x9D5FCC36F5C8DF0E",
+        "stub_rva": "0x04469E80",
+        "impl_rva": "0x0446BD00",
+        "status": "live",
+        "arg_cells": [
+          "+0x00..+0x0F Vector3_packed_16B pos"
+        ],
+        "return": "void",
+        "notes": "2 cells (0x10B). Writes active=1 and pos to g_collisionRequest (.data:0x09DF78F0 / +0x10) via 0x00C1B9E0."
+      },
+      {
+        "name": "STREAMING::REQUEST_ADDITIONAL_COLLISION_AT_COORD",
+        "hash": "0xAF2E76B07C5728E9",
+        "stub_rva": "0x0445C680",
+        "impl_rva": "0x0446BD00",
+        "status": "live_alias",
+        "arg_cells": [
+          "+0x00..+0x0F Vector3_packed_16B pos"
+        ],
+        "return": "void",
+        "notes": "2 cells (0x10B). Calls exact same 0x0446BD00 -> 0x00C1B9E0 as REQUEST_COLLISION_AT_COORD."
+      },
+      {
+        "name": "STREAMING::LOAD_SCENE_START",
+        "hash": "0x1C49648FC78528B6",
+        "stub_rva": "0x044607C0",
+        "impl_rva": "0x05BA9640",
+        "status": "live",
+        "arg_cells": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10..+0x1F Vector3_packed_16B dir",
+          "+0x20 f32 radius",
+          "+0x28 i32 flags"
+        ],
+        "return": "BOOL",
+        "notes": "6 cells (0x30B). Frustum load scene (bIsFrustum=1). Blocked when 0x051ED070()!=0; binds owner scrThreadId via 0x04F61E80."
+      },
+      {
+        "name": "STREAMING::LOAD_SCENE_START_SPHERE",
+        "hash": "0x40D0E830AEC0755A",
+        "stub_rva": "0x04460840",
+        "impl_rva": "0x04482200",
+        "status": "live",
+        "arg_cells": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10 f32 radius",
+          "+0x18 i32 flags"
+        ],
+        "return": "BOOL",
+        "notes": "4 cells (0x20B). Spherical load scene (bIsFrustum=0, dir={0,0,0}). Blocked when 0x051ED070()!=0. Recommended for teleports."
+      },
+      {
+        "name": "STREAMING::LOAD_SCENE_STOP",
+        "hash": "0x63C1863CA574FEE6",
+        "stub_rva": "0x044608B0",
+        "impl_rva": "0x044821E0",
+        "status": "live",
+        "arg_cells": [],
+        "return": "void",
+        "notes": "ACTUAL load-scene stop! Calls 0x02761170(0), unpinning interior/entities and clearing .data:0x09DD7D4D = 0."
+      },
+      {
+        "name": "STREAMING::NEW_LOAD_SCENE_STOP",
+        "hash": "0x0027EED4D15D9B32",
+        "stub_rva": "0x044608F0",
+        "impl_rva": "0x044821C0",
+        "status": "live_misnamed",
+        "arg_cells": [],
+        "return": "void",
+        "notes": "MISNAMED UPSTREAM! Calls 0x02761320(scrThreadId): does NOT stop load scene, only zeroes .data:0x09DD7DE0 if flag 0x08 is set and thread matches! Use LOAD_SCENE_STOP instead."
+      },
+      {
+        "name": "STREAMING::IS_LOAD_SCENE_ACTIVE",
+        "hash": "0x3888A0D530BA20AF",
+        "stub_rva": "0x0445FA10",
+        "impl_rva": "0x021DE620",
+        "status": "live",
+        "arg_cells": [],
+        "return": "BOOL",
+        "notes": "Reads byte [.data:0x09DD7D4D]."
+      },
+      {
+        "name": "STREAMING::IS_LOAD_SCENE_LOADED",
+        "hash": "0xA3F8F868F6F608E4",
+        "stub_rva": "0x0445FA60",
+        "impl_rva": "0x056A2B50",
+        "status": "live",
+        "arg_cells": [],
+        "return": "BOOL",
+        "notes": "Via 0x0002C860: requires [.data:0x09DD7D4D]==1, [.data:0x09DD7D50]==2, and 0x04E23E40(&.data:0x07C260E0)==true."
+      },
+      {
+        "name": "STREAMING::SET_FOCUS_POS_AND_VEL",
+        "hash": "0x99BABF1DDA091077",
+        "stub_rva": "0x0446A220",
+        "impl_rva": "0x0446B4C0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10..+0x1F Vector3_packed_16B vel"
+        ],
+        "return": "void",
+        "notes": "4 cells (0x20B). Blocked if 0x051ED070()!=0; otherwise sets focusMode=2 (.data:0x0AB56F20) and writes pos/vel to +0x10/+0x20."
+      },
+      {
+        "name": "STREAMING::SET_FOCUS_ENTITY",
+        "hash": "0x70B42CF66AA5122A",
+        "stub_rva": "0x0446A1C0",
+        "impl_rva": "0x0446B500",
+        "status": "live",
+        "arg_cells": [
+          "+0x00..+0x0F Entity_16B entity"
+        ],
+        "return": "void",
+        "notes": "2 cells (0x10B). Blocked if 0x051ED070()!=0; sets focusMode=1 and writes entity pool handle to .data:0x0AB56F24."
+      },
+      {
+        "name": "STREAMING::CLEAR_FOCUS",
+        "hash": "0x1B6C104179335083",
+        "stub_rva": "0x0445C750",
+        "impl_rva": "0x04487E50",
+        "status": "live",
+        "arg_cells": [],
+        "return": "void",
+        "notes": "Via 0x05885500: sets dword [.data:0x0AB56F20] = 0."
+      },
+      {
+        "name": "STREAMING::_IS_FOCUS_SET",
+        "hash": "0x81BF65AC657CD72E",
+        "stub_rva": "0x044698A0",
+        "impl_rva": "0x0446C910",
+        "status": "live",
+        "arg_cells": [],
+        "return": "BOOL",
+        "notes": "Returns dword [.data:0x0AB56F20] != 0."
+      },
+      {
+        "name": "STREAMING::_SETUP_STREAMING_FOCUS",
+        "hash": "0xF1D3C794F879B039",
+        "stub_rva": "0x04A953E0",
+        "impl_rva": "0x04A9B1B0",
+        "status": "live",
+        "arg_cells": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10 u32 param"
+        ],
+        "return": "void",
+        "notes": "3 cells (0x18B). Appends secondary streaming focus entry into ring/array at .data:0x0AB5CCE0.. (.data:0x0AB56F20+0x5DD0)."
+      },
+      {
+        "name": "STREAMING::SET_HD_AREA",
+        "hash": "0x05CA34B247746FA5",
+        "stub_rva": "0x04462210",
+        "impl_rva": "0x0447F030",
+        "status": "live",
+        "arg_cells": [
+          "+0x00..+0x0F Vector3_packed_16B pos",
+          "+0x10 f32 radius"
+        ],
+        "return": "void",
+        "notes": "3 cells (0x18B). Unpacks pos and calls 0x022033D0(x, y, z, radius)."
+      },
+      {
+        "name": "STREAMING::CLEAR_HD_AREA",
+        "hash": "0xB1AD8D7227C4DDBC",
+        "stub_rva": "0x0445CE50",
+        "impl_rva": "0x04487A50",
+        "status": "live",
+        "arg_cells": [],
+        "return": "void",
+        "notes": "Calls 0x02203430."
+      },
+      {
+        "name": "STREAMING::SET_STREAMING",
+        "hash": "0xC3DA0D0CF636657D",
+        "stub_rva": "0x044629E0",
+        "impl_rva": "0x0447EB10",
+        "status": "live",
+        "arg_cells": [
+          "+0x00 BOOL bEnable"
+        ],
+        "return": "void",
+        "notes": "Dispatches event 0x457 via 0x056BE3E0 if [.data:0x0AAD4500]->+0x20 == 1."
+      }
+    ]
+  }
+}

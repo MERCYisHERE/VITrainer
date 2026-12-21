@@ -1,0 +1,51 @@
+[package]
+name = "vitrainer-bbc"
+version = "2.4.44"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "VITrainer native plugin hosting Classic Mode, Undress Wheel, Mandy & Vicki Wardrobe Tab, Chainsaw Weapon, VI CBBE Body Studio, Lucia Emotes, and VISF"
+
+[workspace]
+members = [
+    ".",
+    "crates/bbc-host",
+    "crates/classic-mode",
+    "crates/undress-wardrobe",
+    "crates/chainsaw",
+    "crates/body-core",
+    "crates/vi-body",
+    "crates/lucia-emotes",
+    "crates/intimacy",
+]
+
+[lib]
+name = "vitrainer_bbc"
+crate-type = ["cdylib"]
+
+[dependencies]
+bbc-mods = { path = "crates/bbc-host" }
+classic-mode = { path = "crates/classic-mode" }
+undress-wardrobe = { path = "crates/undress-wardrobe" }
+chainsaw = { path = "crates/chainsaw" }
+vi-body = { path = "crates/vi-body" }
+lucia-emotes = { path = "crates/lucia-emotes" }
+intimacy = { path = "crates/intimacy" }
+serde_json = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Threading",
+    "Win32_System_JobObjects",
+    "Win32_Security",
+] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

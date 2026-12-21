@@ -1,0 +1,305 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - name: Configure
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVISE_BUILD_HOSTS=ON -DVISE_BUILD_PLUGINS=ON -DVISE_BUILD_ADAPTERS=ON -DVISE_BUILD_LUAU_TESTS=ON -DVISE_BUILD_LUAU_PLUGIN=ON -DVISE_BUILD_MENU_PLUGIN=ON -DVISE_BUILD_VFS_PLUGIN=ON -DVISE_BUILD_MNK_PLUGIN=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+      - name: Package and verify Windows release archives
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:GITHUB_REF_NAME
+          $version = if ($tag -match '^v(.+)$') { $Matches[1] } else { $tag }
+
+          cpack --config build/CPackConfig.cmake -C Release -B build/dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $offlinePackages = @(Get-ChildItem -LiteralPath 'build/dist' -Filter 'VISE-Offline-Luau-*-windows-x64.zip' -File)
+          if ($offlinePackages.Count -ne 1) { throw 'Expected one Windows x64 offline Luau ZIP' }
+          ./scripts/verify-offline-luau-package.ps1 -Archive $offlinePackages[0].FullName -BuiltPlugin build/plugins/luau/Release/vise-luau.asi -BuiltDemo build/hosts/offline-demo/Release/vise-offline-demo.exe -BuiltSdkHost build/hosts/offline-demo/Release/vise-sdk-host.exe -BuiltModTest build/hosts/mod-test/Release/vise-mod-test.exe
+          ./scripts/smoke-offline-mod-test.ps1 -Archive $offlinePackages[0].FullName -ExtractionParent build/dist
+          ./scripts/smoke-offline-luau-demo.ps1 -Archive $offlinePackages[0].FullName -ExtractionParent build/dist -VerifyStaticRuntime
+          ./scripts/smoke-offline-sdk-consumer.ps1 -Archive $offlinePackages[0].FullName -ExtractionParent (Split-Path -Parent $env:GITHUB_WORKSPACE)
+          ./scripts/smoke-offline-luau-starter.ps1 -Archive $offlinePackages[0].FullName -ExtractionParent build/dist
+
+          ./scripts/package-runner-bundle.ps1 -BuildDir build -Config Release -OutDir build/dist -Version $version -IncludeLuau -IncludeMenu -IncludeVfs -IncludeMnk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $runnerPackages = @(Get-ChildItem -LiteralPath 'build/dist' -Filter 'VISE-Runner-Bundle-*-windows-x64.zip' -File)
+          if ($runnerPackages.Count -ne 1) { throw 'Expected one Windows x64 runner bundle ZIP' }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $runnerZip = [System.IO.Compression.ZipFile]::OpenRead($runnerPackages[0].FullName)
+          try {
+            $prefix = "VISE-Runner-Bundle-$version-windows-x64/"
+            $requiredRunnerEntries = @(
+              'Install-VISE.cmd'
+              'Install-VISE.sh'
+              'xinput1_4.dll'
+              'vise_core.dll'
+              'vise-bundle.json'
+              'plugins/vise-menu.asi'
+              'plugins/vise-vfs.asi'
+              'plugins/vise-mnk.asi'
+              'plugins/vise-luau.asi'
+              'plugins/.disabled/hello.asi'
+              'profiles/1.0.2.1.json'
+              'profiles/natives.1.0.2.1.json'
+              'tools/vise-manage.py'
+              'tools/vise-manage.ps1'
+              'tools/vise-manage.sh'
+              'SHA256SUMS.txt'
+            )
+            foreach ($rel in $requiredRunnerEntries) {
+              if ($null -eq $runnerZip.GetEntry($prefix + $rel)) {
+                throw "Missing required runner bundle entry '$prefix$rel'"
+              }
+            }
+          } finally {
+            $runnerZip.Dispose()
+          }
+
+          # End-to-end smoke test of the packaged 1-click installer (Install-VISE.cmd)
+          $e2eRoot = Join-Path $env:RUNNER_TEMP 'vise-installer-ci-e2e'
+          if (Test-Path -LiteralPath $e2eRoot) { Remove-Item -LiteralPath $e2eRoot -Recurse -Force }
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($runnerPackages[0].FullName, $e2eRoot)
+          $extractedBundle = Join-Path $e2eRoot "VISE-Runner-Bundle-$version-windows-x64"
+          $installerCmd = Join-Path $extractedBundle 'Install-VISE.cmd'
+          $fakeRunner = Join-Path $e2eRoot 'CNF-Larp (CI)\bin'
+          New-Item -ItemType Directory -Path $fakeRunner -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $fakeRunner 'larp.exe') -Value 'stub' -NoNewline
+          Set-Content -LiteralPath (Join-Path $fakeRunner 'xinput1_4.dll') -Value 'orig-xinput' -NoNewline
+          & $installerCmd /install (Join-Path $e2eRoot 'CNF-Larp (CI)')
+          if ($LASTEXITCODE -ne 0) { throw "Install-VISE.cmd /install failed with exit code $LASTEXITCODE" }
+          foreach ($chk in @('xinput1_4.dll', 'xinput1_4.dll.pre-vise.bak', 'vise_core.dll', 'vise.ini', 'plugins\vise-menu.asi', 'plugins\vise-vfs.asi', 'plugins\vise-mnk.asi', 'plugins\vise-luau.asi')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $fakeRunner $chk) -PathType Leaf)) {
+              throw "Install-VISE.cmd CI E2E missing expected file '$chk'"
+            }
+          }
+          foreach ($asset in @('game_ui_quadrants.png', 'game_ui_demo/icon.png', 'game_ui_demo/wallpaper.png',
+                               'game_ui_demo/wallpaper_blurred.png', 'game_ui_demo/click.wav')) {
+            $rel = "scripts/examples/$asset"
+            if ((Get-FileHash -LiteralPath (Join-Path $fakeRunner $rel)).Hash -ne (Get-FileHash -LiteralPath $rel).Hash) {
+              throw "Installed GameUI asset differs from source: $rel"
+            }
+          }
+          & $installerCmd /uninstall (Join-Path $e2eRoot 'CNF-Larp (CI)')
+          if ($LASTEXITCODE -ne 0) { throw "Install-VISE.cmd /uninstall failed with exit code $LASTEXITCODE" }
+          if ((Get-Content -LiteralPath (Join-Path $fakeRunner 'xinput1_4.dll') -Raw) -cne 'orig-xinput') {
+            throw 'Install-VISE.cmd CI E2E did not restore pre-existing xinput1_4.dll'
+          }
+          if (Test-Path -LiteralPath (Join-Path $fakeRunner 'vise_core.dll')) {
+            throw 'Install-VISE.cmd CI E2E left vise_core.dll behind after uninstall'
+          }
+          Remove-Item -LiteralPath $e2eRoot -Recurse -Force
+
+          $assetsDir = 'build/release-assets'
+          New-Item -ItemType Directory -Path $assetsDir -Force | Out-Null
+          Copy-Item -LiteralPath $runnerPackages[0].FullName -Destination (Join-Path $assetsDir "VISE-Runner-Bundle-$version-windows-x64.zip") -Force
+          Copy-Item -LiteralPath $offlinePackages[0].FullName -Destination (Join-Path $assetsDir "VISE-Developer-SDK-$version-windows-x64.zip") -Force
+      - name: Upload Windows release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-release-assets
+          path: build/release-assets/*.zip
+          if-no-files-found: error
+
+  linux-x64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - name: Configure
+        shell: bash
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DVISE_BUILD_HOSTS=ON -DVISE_BUILD_PLUGINS=ON -DVISE_BUILD_ADAPTERS=ON -DVISE_BUILD_LUAU_PLUGIN=ON -DVISE_BUILD_LUAU_TESTS=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+      - name: Build
+        shell: bash
+        run: cmake --build build --parallel 4
+      - name: Verify ELF64 shared objects
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f build/adapters/linux_preload/libvise_core.so
+          file build/adapters/linux_preload/libvise_core.so | grep -q "ELF 64-bit LSB shared object, x86-64"
+          nm -D --defined-only build/adapters/linux_preload/libvise_core.so | grep -qw vise_core_bootstrap_utf8
+          nm -D --defined-only build/adapters/linux_preload/libvise_core.so | grep -qw vise_core_bootstrap
+          nm -D --defined-only build/adapters/linux_preload/libvise_core.so | grep -qw vise_core_shutdown
+          nm -D --defined-only build/adapters/linux_preload/libvise_core.so | grep -qw vise_core_get_status
+
+          test -f build/plugins/luau/libvise-luau.so
+          file build/plugins/luau/libvise-luau.so | grep -q "ELF 64-bit LSB shared object, x86-64"
+          nm -D --defined-only build/plugins/luau/libvise-luau.so | grep -qw vise_plugin_init
+          nm -D --defined-only build/plugins/luau/libvise-luau.so | grep -qw vise_plugin_shutdown
+          nm -D --defined-only build/plugins/luau/libvise-luau.so | grep -qw vise_luau_queue_source
+          nm -D --defined-only build/plugins/luau/libvise-luau.so | grep -qw vise_luau_watch_directory
+          nm -D --defined-only build/plugins/luau/libvise-luau.so | grep -qw vise_luau_set_ui_bridge
+          nm -D --defined-only build/plugins/luau/libvise-luau.so | grep -qw vise_luau_dispatch_ui
+      - name: Test
+        shell: bash
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+      - name: Verify Python tooling and Luau scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/sync-vi-natives.py --check
+          python3 scripts/export-vi-natives-patch.py --check
+          python3 scripts/test-vise-manage.py
+          python3 scripts/test-validate-luau.py
+          python3 scripts/validate-luau-scripts.py scripts/ --strict --check
+          python3 scripts/check-repo-integrity.py
+          python3 scripts/test-repo-integrity.py
+          python3 scripts/generate-ragetools-prs.py --check
+          python3 scripts/test-generate-ragetools-prs.py
+          python3 scripts/promote-discovered-natives.py --check
+          python3 scripts/test-profile-diff.py
+          python3 scripts/test-luau-stubs.py
+          python3 scripts/sync-luau-stubs.py --check
+          python3 scripts/build-docs-site.py --check
+          node --check site/app.js
+          bash -n scripts/package-linux-bundle.sh scripts/create-vise-mod.sh scripts/vise-manage.sh scripts/Install-VISE.sh
+      - name: Package and verify Linux runner bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          version="${GITHUB_REF_NAME#v}"
+          ./scripts/package-linux-bundle.sh --build-dir build --out-dir build/release-assets --version "$version"
+          archive="build/release-assets/VISE-Linux-Runner-Bundle-${version}-linux-x64.tar.gz"
+          test -f "$archive"
+          verify_dir="$(mktemp -d)"
+          trap 'rm -rf "$verify_dir"' EXIT
+          tar -xzf "$archive" -C "$verify_dir"
+          bundle_root="${verify_dir}/VISE-Linux-Runner-Bundle-${version}-linux-x64"
+          test -d "$bundle_root"
+          test -f "$bundle_root/Install-VISE.sh"
+          test -x "$bundle_root/Install-VISE.sh"
+          test -f "$bundle_root/libvise_core.so"
+          test -f "$bundle_root/vise-bundle.json"
+          test -f "$bundle_root/plugins/libvise-luau.so"
+          test -f "$bundle_root/plugins/.disabled/hello.so"
+          test -f "$bundle_root/profiles/1.0.2.1.json"
+          test -f "$bundle_root/profiles/natives.1.0.2.1.json"
+          test -f "$bundle_root/scripts/lib/vise_helpers.luau"
+          test -f "$bundle_root/vise.ini"
+          test -f "$bundle_root/tools/vise-manage.py"
+          test -f "$bundle_root/tools/vise-manage.sh"
+          test -f "$bundle_root/tools/vise-manage.ps1"
+          test -f "$bundle_root/README.md"
+          test -f "$bundle_root/LICENSE"
+          test -f "$bundle_root/SHA256SUMS.txt"
+          example_scripts=("$bundle_root/scripts/examples/"*.luau)
+          test "${#example_scripts[@]}" -gt 0
+          (cd "$bundle_root" && sha256sum -c SHA256SUMS.txt)
+          pengvin_root="${verify_dir}/PengVIn (CI)"
+          mkdir -p "${pengvin_root}/bin"
+          printf 'stub' > "${pengvin_root}/bin/pengvin"
+          "$bundle_root/Install-VISE.sh" --install "$pengvin_root"
+          test -x "${pengvin_root}/bin/libvise_core.so"
+          test -f "${pengvin_root}/bin/plugins/libvise-luau.so"
+          test -f "${pengvin_root}/bin/vise.ini"
+          "$bundle_root/Install-VISE.sh" --doctor "$pengvin_root"
+          "$bundle_root/Install-VISE.sh" --uninstall "$pengvin_root"
+          test ! -e "${pengvin_root}/bin/libvise_core.so"
+      - name: Upload Linux release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-x64-release-assets
+          path: build/release-assets/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: [windows-x64, linux-x64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - name: Download Windows release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-x64-release-assets
+          path: dist
+      - name: Download Linux release assets
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-x64-release-assets
+          path: dist
+      - name: Generate combined SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          (
+            cd dist
+            files="$(find . -maxdepth 1 -type f \( -name '*.zip' -o -name '*.tar.gz' \) | sed 's|^\./||' | LC_ALL=C sort)"
+            test -n "$files"
+            : > SHA256SUMS.txt
+            while IFS= read -r f; do
+              sha256sum "$f" >> SHA256SUMS.txt
+            done <<< "$files"
+            sha256sum -c SHA256SUMS.txt
+          )
+          cat dist/SHA256SUMS.txt
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          win_bundle="dist/VISE-Runner-Bundle-${version}-windows-x64.zip"
+          linux_bundle="dist/VISE-Linux-Runner-Bundle-${version}-linux-x64.tar.gz"
+          dev_sdk="dist/VISE-Developer-SDK-${version}-windows-x64.zip"
+          test -f "$win_bundle"
+          test -f "$linux_bundle"
+          test -f "$dev_sdk"
+          assets=(
+            "${win_bundle}#VISE ${TAG} for Windows"
+            "${linux_bundle}#VISE ${TAG} for Linux / SteamOS"
+            "${dev_sdk}#VISE ${TAG} Developer SDK"
+            "dist/SHA256SUMS.txt"
+          )
+          prerelease_args=()
+          if [[ "$TAG" == *-* ]]; then
+            prerelease_args+=(--prerelease)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+          else
+            notes_args=(--generate-notes)
+            if [ -f "docs/releases/${TAG}.md" ]; then
+              notes_args=(--notes-file "docs/releases/${TAG}.md")
+            fi
+            gh release create "$TAG" "${assets[@]}" \
+              --title "VISE ${TAG}" \
+              "${notes_args[@]}" \
+              "${prerelease_args[@]}"
+          fi

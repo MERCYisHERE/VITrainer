@@ -1,0 +1,759 @@
+#include "compat_overlay.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <system_error>
+
+namespace vise::compat {
+namespace {
+
+std::filesystem::path utf8_to_path(std::string_view text)
+{
+    const auto* begin = reinterpret_cast<const char8_t*>(text.data());
+    return std::filesystem::path(std::u8string_view(begin, text.size()));
+}
+
+int32_t clamp_align(int32_t align) noexcept
+{
+    if (align == VISE_TEXT_ALIGN_CENTER)
+        return VISE_TEXT_ALIGN_CENTER;
+    if (align == VISE_TEXT_ALIGN_RIGHT)
+        return VISE_TEXT_ALIGN_RIGHT;
+    return VISE_TEXT_ALIGN_LEFT;
+}
+
+} // namespace
+
+void CompatOverlayState::unpack_rgba(uint32_t rgba, float& r, float& g, float& b, float& a) noexcept
+{
+    r = static_cast<float>((rgba >> 24u) & 0xFFu) / 255.0f;
+    g = static_cast<float>((rgba >> 16u) & 0xFFu) / 255.0f;
+    b = static_cast<float>((rgba >> 8u) & 0xFFu) / 255.0f;
+    a = static_cast<float>(rgba & 0xFFu) / 255.0f;
+}
+
+void CompatOverlayState::begin_frame() noexcept
+{
+    std::scoped_lock lock(mutex_);
+    pending_.clear();
+}
+
+void CompatOverlayState::commit_frame() noexcept
+{
+    std::scoped_lock lock(mutex_);
+    published_.swap(pending_);
+    pending_.clear();
+}
+
+void CompatOverlayState::clear_all() noexcept
+{
+    std::scoped_lock lock(mutex_);
+    pending_.clear();
+    published_.clear();
+    notifications_.clear();
+    textures_.clear();
+}
+
+void CompatOverlayState::add_rect(float x, float y, float w, float h, uint32_t rgba) noexcept
+{
+    if ((rgba & 0xFFu) == 0u)
+        return;
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || !std::isfinite(h))
+        return;
+    if (w <= 0.0f || h <= 0.0f)
+        return;
+
+    std::scoped_lock lock(mutex_);
+    if (pending_.size() >= max_draw_commands)
+        return;
+    try {
+        DrawCommand cmd{};
+        cmd.kind = CommandKind::rect;
+        cmd.x = x;
+        cmd.y = y;
+        cmd.w = w;
+        cmd.h = h;
+        cmd.rgba = rgba;
+        pending_.push_back(std::move(cmd));
+    } catch (...) {
+    }
+}
+
+void CompatOverlayState::add_text(std::string_view utf8, float x, float y, float size_fraction,
+                                  uint32_t rgba, int32_t align, int32_t font) noexcept
+{
+    if (utf8.empty() || (rgba & 0xFFu) == 0u)
+        return;
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(size_fraction) ||
+        size_fraction <= 0.0f) {
+        return;
+    }
+
+    std::scoped_lock lock(mutex_);
+    if (pending_.size() >= max_draw_commands)
+        return;
+    try {
+        DrawCommand cmd{};
+        cmd.kind = CommandKind::text;
+        cmd.x = x;
+        cmd.y = y;
+        cmd.size_or_opacity = size_fraction;
+        cmd.rgba = rgba;
+        cmd.align = clamp_align(align);
+        // Built-ins are 0..max_font. createFont ids start at 64 and must survive this clamp.
+        cmd.font = (font >= 0 && font <= max_font) || font >= 64 ? font : 0;
+        cmd.text.assign(utf8.data(), std::min<std::size_t>(utf8.size(), 1024u));
+        pending_.push_back(std::move(cmd));
+    } catch (...) {
+    }
+}
+
+bool CompatOverlayState::add_image(uint32_t texture_id, float x, float y, float w, float h,
+                                   uint32_t rgba, int frame) noexcept
+{
+    if (texture_id == 0u || (rgba & 0xFFu) == 0u)
+        return false;
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || !std::isfinite(h) ||
+        w <= 0.0f) {
+        return false;
+    }
+
+    std::scoped_lock lock(mutex_);
+    const auto it = std::find_if(textures_.begin(), textures_.end(),
+                                 [texture_id](const TextureRecord& rec) { return rec.id == texture_id; });
+    if (it == textures_.end())
+        return false;
+    touch_memory_locked(it);
+    if (pending_.size() >= max_draw_commands)
+        return false;
+    try {
+        DrawCommand cmd{};
+        cmd.kind = CommandKind::image;
+        cmd.texture_id = texture_id;
+        cmd.x = x;
+        cmd.y = y;
+        cmd.w = w;
+        cmd.h = h > 0.0f ? h : 0.0f;
+        cmd.rgba = rgba;
+        cmd.image_frame = frame < 0 ? -1 : frame;
+        pending_.push_back(std::move(cmd));
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool CompatOverlayState::push(DrawCommand&& cmd) noexcept
+{
+    std::scoped_lock lock(mutex_);
+    if (pending_.size() >= max_draw_commands)
+        return false;
+    try {
+        pending_.push_back(std::move(cmd));
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool CompatOverlayState::add_image_additive(uint32_t texture_id, float x, float y, float w, float h,
+                                            uint32_t tint, int frame) noexcept
+{
+    if (texture_id == 0u || (tint & 0xFFu) == 0u || (tint & 0xFFFFFF00u) == 0u)
+        return false;
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || !std::isfinite(h) ||
+        w <= 0.0f || h <= 0.0f) {
+        return false;
+    }
+    if (!has_texture(texture_id))
+        return false;
+    DrawCommand cmd{};
+    cmd.kind = CommandKind::image_additive;
+    cmd.texture_id = texture_id;
+    cmd.x = x;
+    cmd.y = y;
+    cmd.w = w;
+    cmd.h = h;
+    cmd.rgba = tint;
+    cmd.image_frame = frame < 0 ? -1 : frame;
+    return push(std::move(cmd));
+}
+
+bool CompatOverlayState::add_image_part(uint32_t texture_id, float sx, float sy, float sw, float sh,
+                                        float x, float y, float w, float h, uint32_t rgba) noexcept
+{
+    if (texture_id == 0u || (rgba & 0xFFu) == 0u)
+        return false;
+    if (!std::isfinite(sx) || !std::isfinite(sy) || !std::isfinite(sw) || !std::isfinite(sh) ||
+        !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || !std::isfinite(h) ||
+        sw <= 0.0f || sh <= 0.0f || w <= 0.0f) {
+        return false;
+    }
+    std::scoped_lock lock(mutex_);
+    const auto it = std::find_if(textures_.begin(), textures_.end(),
+                                 [texture_id](const TextureRecord& rec) { return rec.id == texture_id; });
+    if (it == textures_.end())
+        return false;
+    touch_memory_locked(it);
+    if (pending_.size() >= max_draw_commands)
+        return false;
+    try {
+        DrawCommand cmd{};
+        cmd.kind = CommandKind::image_part;
+        cmd.texture_id = texture_id;
+        cmd.x = x;
+        cmd.y = y;
+        cmd.w = w;
+        cmd.h = h > 0.0f ? h : 0.0f;
+        cmd.src_x = sx;
+        cmd.src_y = sy;
+        cmd.src_w = sw;
+        cmd.src_h = sh;
+        cmd.rgba = rgba;
+        pending_.push_back(std::move(cmd));
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool CompatOverlayState::add_image_part_sdf(uint32_t texture_id, float sx, float sy, float sw, float sh,
+                                            float x, float y, float w, float h, uint32_t rgba,
+                                            float spread) noexcept
+{
+    if (texture_id == 0u || (rgba & 0xFFu) == 0u)
+        return false;
+    if (!std::isfinite(sx) || !std::isfinite(sy) || !std::isfinite(sw) || !std::isfinite(sh) ||
+        !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || !std::isfinite(h) ||
+        !std::isfinite(spread) || sw <= 0.0f || sh <= 0.0f || w <= 0.0f || h <= 0.0f ||
+        spread <= 0.0f) {
+        return false;
+    }
+    std::scoped_lock lock(mutex_);
+    const auto it = std::find_if(textures_.begin(), textures_.end(),
+                                 [texture_id](const TextureRecord& rec) { return rec.id == texture_id; });
+    if (it == textures_.end())
+        return false;
+    touch_memory_locked(it);
+    if (pending_.size() >= max_draw_commands)
+        return false;
+    try {
+        DrawCommand cmd{};
+        cmd.kind = CommandKind::image_part_sdf;
+        cmd.texture_id = texture_id;
+        cmd.x = x;
+        cmd.y = y;
+        cmd.w = w;
+        cmd.h = h;
+        cmd.src_x = sx;
+        cmd.src_y = sy;
+        cmd.src_w = sw;
+        cmd.src_h = sh;
+        cmd.sdf_spread = spread;
+        cmd.rgba = rgba;
+        pending_.push_back(std::move(cmd));
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+void CompatOverlayState::add_polygon(const float* xy, int count, uint32_t rgba) noexcept
+{
+    if (!xy || count < 3 || count > max_polygon_points || (rgba & 0xFFu) == 0u)
+        return;
+    for (int i = 0; i < count * 2; ++i) {
+        if (!std::isfinite(xy[i]))
+            return;
+    }
+    DrawCommand cmd{};
+    cmd.kind = CommandKind::polygon;
+    cmd.rgba = rgba;
+    try {
+        cmd.points.assign(xy, xy + static_cast<std::size_t>(count) * 2u);
+    } catch (...) {
+        return;
+    }
+    (void)push(std::move(cmd));
+}
+
+void CompatOverlayState::add_line(float x1, float y1, float x2, float y2, float width,
+                                  uint32_t rgba) noexcept
+{
+    if ((rgba & 0xFFu) == 0u || !std::isfinite(x1) || !std::isfinite(y1) || !std::isfinite(x2) ||
+        !std::isfinite(y2) || !std::isfinite(width) || width <= 0.0f) {
+        return;
+    }
+    DrawCommand cmd{};
+    cmd.kind = CommandKind::line;
+    cmd.w = width;
+    cmd.rgba = rgba;
+    try {
+        cmd.points = {x1, y1, x2, y2};
+    } catch (...) {
+        return;
+    }
+    (void)push(std::move(cmd));
+}
+
+void CompatOverlayState::begin_mask(const uint8_t* alpha, int w, int h) noexcept
+{
+    if (!alpha || w <= 0 || h <= 0 || w > max_mask_dim || h > max_mask_dim)
+        return;
+    DrawCommand cmd{};
+    cmd.kind = CommandKind::mask_begin;
+    cmd.rgba = 0xFFu;
+    cmd.mask_w = static_cast<uint16_t>(w);
+    cmd.mask_h = static_cast<uint16_t>(h);
+    try {
+        cmd.mask.assign(alpha, alpha + static_cast<std::size_t>(w) * static_cast<std::size_t>(h));
+    } catch (...) {
+        return;
+    }
+    (void)push(std::move(cmd));
+}
+
+void CompatOverlayState::end_mask() noexcept
+{
+    DrawCommand cmd{};
+    cmd.kind = CommandKind::mask_end;
+    cmd.rgba = 0xFFu;
+    (void)push(std::move(cmd));
+}
+
+uint32_t CompatOverlayState::register_texture(void* owner_module,
+                                              const std::filesystem::path& base_dir,
+                                              std::string_view utf8_path) noexcept
+{
+    if (utf8_path.empty())
+        return 0u;
+    try {
+        std::filesystem::path candidate = utf8_to_path(utf8_path);
+        if (candidate.is_relative() && !base_dir.empty())
+            candidate = base_dir / candidate;
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(candidate, ec) || ec)
+            return 0u;
+
+        std::filesystem::path normalized = std::filesystem::weakly_canonical(candidate, ec);
+        if (ec || normalized.empty())
+            normalized = candidate.lexically_normal();
+        const std::u8string u8 = normalized.u8string();
+        std::string utf8(reinterpret_cast<const char*>(u8.data()), u8.size());
+
+        std::scoped_lock lock(mutex_);
+        for (const auto& existing : textures_) {
+            if (existing.owner_module == owner_module && existing.resolved_path == normalized)
+                return existing.id;
+        }
+        if (textures_.size() >= max_textures)
+            return 0u;
+        const uint32_t id = next_texture_id_++;
+        if (next_texture_id_ == 0u)
+            next_texture_id_ = 1u;
+        TextureRecord record;
+        record.id = id;
+        record.owner_module = owner_module;
+        record.resolved_path = std::move(normalized);
+        record.resolved_utf8 = std::move(utf8);
+        textures_.push_back(std::move(record));
+        return id;
+    } catch (...) {
+        return 0u;
+    }
+}
+
+void CompatOverlayState::unregister_module_textures(void* owner_module) noexcept
+{
+    std::scoped_lock lock(mutex_);
+    std::erase_if(textures_, [owner_module](const TextureRecord& rec) {
+        return rec.owner_module == owner_module;
+    });
+}
+
+bool CompatOverlayState::has_texture(uint32_t texture_id) const noexcept
+{
+    if (texture_id == 0u)
+        return false;
+    std::scoped_lock lock(mutex_);
+    return std::any_of(textures_.begin(), textures_.end(),
+                       [texture_id](const TextureRecord& rec) { return rec.id == texture_id; });
+}
+
+std::string CompatOverlayState::texture_path(uint32_t texture_id) const
+{
+    std::scoped_lock lock(mutex_);
+    for (const auto& rec : textures_) {
+        if (rec.id == texture_id)
+            return rec.resolved_utf8;
+    }
+    return {};
+}
+
+void CompatOverlayState::bgra_premul_to_rgba8(uint32_t bgra, uint8_t rgba[4]) noexcept
+{
+    if (!rgba)
+        return;
+    const uint32_t b = bgra & 0xFFu;
+    const uint32_t g = (bgra >> 8u) & 0xFFu;
+    const uint32_t r = (bgra >> 16u) & 0xFFu;
+    const uint32_t a = (bgra >> 24u) & 0xFFu;
+    auto unpremul = [a](uint32_t channel) noexcept -> uint8_t {
+        if (a == 0u || a == 255u)
+            return static_cast<uint8_t>(channel);
+        const uint32_t scaled = (channel * 255u + a / 2u) / a;
+        return static_cast<uint8_t>(scaled > 255u ? 255u : scaled);
+    };
+    rgba[0] = unpremul(r);
+    rgba[1] = unpremul(g);
+    rgba[2] = unpremul(b);
+    rgba[3] = static_cast<uint8_t>(a);
+}
+
+bool CompatOverlayState::decode_bgra_premul(const uint32_t* bgra, int width, int height,
+                                            std::vector<uint8_t>& rgba, uint32_t& out_w,
+                                            uint32_t& out_h)
+{
+    if (!bgra || width < 1 || height < 1 || width > max_pixel_edge || height > max_pixel_edge)
+        return false;
+    const uint64_t count = static_cast<uint64_t>(width) * static_cast<uint64_t>(height);
+    if (count > max_pixel_count)
+        return false;
+    const uint64_t bytes = count * 4ull;
+    if (bytes > static_cast<uint64_t>(SIZE_MAX))
+        return false;
+    rgba.resize(static_cast<std::size_t>(bytes));
+    for (uint64_t i = 0; i < count; ++i) {
+        const std::size_t index = static_cast<std::size_t>(i);
+        bgra_premul_to_rgba8(bgra[index], rgba.data() + index * 4u);
+    }
+    out_w = static_cast<uint32_t>(width);
+    out_h = static_cast<uint32_t>(height);
+    return true;
+}
+
+void CompatOverlayState::touch_memory_locked(std::vector<TextureRecord>::iterator it) noexcept
+{
+    if (it == textures_.end() || !it->memory)
+        return;
+    it->last_used = ++memory_use_stamp_;
+}
+
+void CompatOverlayState::evict_memory_textures_locked()
+{
+    std::size_t memory_count = 0u;
+    for (const auto& rec : textures_) {
+        if (rec.memory)
+            ++memory_count;
+    }
+    while (memory_count >= max_memory_textures) {
+        auto victim = textures_.end();
+        for (auto it = textures_.begin(); it != textures_.end(); ++it) {
+            if (!it->memory)
+                continue;
+            if (victim == textures_.end() || it->last_used < victim->last_used ||
+                (it->last_used == victim->last_used && it->id < victim->id)) {
+                victim = it;
+            }
+        }
+        if (victim == textures_.end())
+            break;
+        textures_.erase(victim);
+        --memory_count;
+    }
+}
+
+int CompatOverlayState::create_texture_from_pixels(const uint32_t* bgra, int width, int height) noexcept
+{
+    std::vector<uint8_t> rgba;
+    uint32_t out_w = 0u;
+    uint32_t out_h = 0u;
+    try {
+        if (!decode_bgra_premul(bgra, width, height, rgba, out_w, out_h))
+            return -1;
+        std::scoped_lock lock(mutex_);
+        evict_memory_textures_locked();
+        if (textures_.size() >= max_textures)
+            return -1;
+        const uint32_t id = next_texture_id_++;
+        if (next_texture_id_ == 0u)
+            next_texture_id_ = 1u;
+        TextureRecord rec;
+        rec.id = id;
+        rec.memory = true;
+        rec.width = out_w;
+        rec.height = out_h;
+        rec.pixels = std::move(rgba);
+        rec.last_used = ++memory_use_stamp_;
+        textures_.push_back(std::move(rec));
+        return static_cast<int>(id);
+    } catch (...) {
+        return -1;
+    }
+}
+
+bool CompatOverlayState::update_memory_texture(uint32_t texture_id, const uint32_t* bgra, int width,
+                                               int height) noexcept
+{
+    if (texture_id == 0u)
+        return false;
+    std::vector<uint8_t> rgba;
+    uint32_t out_w = 0u;
+    uint32_t out_h = 0u;
+    try {
+        if (!decode_bgra_premul(bgra, width, height, rgba, out_w, out_h))
+            return false;
+        std::scoped_lock lock(mutex_);
+        const auto it = std::find_if(textures_.begin(), textures_.end(),
+                                     [texture_id](const TextureRecord& rec) { return rec.id == texture_id; });
+        if (it == textures_.end() || !it->memory)
+            return false;
+        it->pixels = std::move(rgba);
+        it->width = out_w;
+        it->height = out_h;
+        it->last_used = ++memory_use_stamp_;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool CompatOverlayState::release_texture(uint32_t texture_id) noexcept
+{
+    if (texture_id == 0u)
+        return false;
+    try {
+        std::scoped_lock lock(mutex_);
+        const auto it = std::find_if(textures_.begin(), textures_.end(),
+                                     [texture_id](const TextureRecord& rec) { return rec.id == texture_id; });
+        if (it == textures_.end() || !it->memory)
+            return false;
+        textures_.erase(it);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool CompatOverlayState::texture_is_memory(uint32_t texture_id) const noexcept
+{
+    if (texture_id == 0u)
+        return false;
+    std::scoped_lock lock(mutex_);
+    const auto it = std::find_if(textures_.begin(), textures_.end(),
+                                 [texture_id](const TextureRecord& rec) { return rec.id == texture_id; });
+    return it != textures_.end() && it->memory;
+}
+
+bool CompatOverlayState::memory_texture_size(uint32_t texture_id, uint32_t& width,
+                                             uint32_t& height) const noexcept
+{
+    if (texture_id == 0u)
+        return false;
+    try {
+        std::scoped_lock lock(mutex_);
+        const auto it = std::find_if(textures_.begin(), textures_.end(),
+                                     [texture_id](const TextureRecord& rec) { return rec.id == texture_id; });
+        if (it == textures_.end() || !it->memory || it->width == 0u || it->height == 0u)
+            return false;
+        width = it->width;
+        height = it->height;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool CompatOverlayState::copy_memory_pixels(uint32_t texture_id, std::vector<uint8_t>& rgba,
+                                            uint32_t& width, uint32_t& height) const noexcept
+{
+    try {
+        std::scoped_lock lock(mutex_);
+        const auto it = std::find_if(textures_.begin(), textures_.end(),
+                                     [texture_id](const TextureRecord& rec) { return rec.id == texture_id; });
+        if (it == textures_.end() || !it->memory)
+            return false;
+        rgba = it->pixels;
+        width = it->width;
+        height = it->height;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+void CompatOverlayState::push_notification(std::string_view utf8, int32_t duration_ms) noexcept
+{
+    if (utf8.empty())
+        return;
+    const int32_t effective_ms = duration_ms > 0 ? std::min<int32_t>(duration_ms, 60000) : 4500;
+    const auto expiry = std::chrono::steady_clock::now() + std::chrono::milliseconds(effective_ms);
+
+    std::scoped_lock lock(mutex_);
+    try {
+        if (notifications_.size() >= max_notifications)
+            notifications_.erase(notifications_.begin());
+        notifications_.push_back(Notification{
+            std::string(utf8.data(), std::min<std::size_t>(utf8.size(), 512u)),
+            expiry,
+        });
+    } catch (...) {
+    }
+}
+
+void CompatOverlayState::render(const vise_draw_api_v1* draw,
+                                DrawImageFn draw_image_cb,
+                                void* draw_image_ctx) const noexcept
+{
+    if (!draw || draw->size < sizeof(vise_draw_api_v1))
+        return;
+    const float vw = draw->viewport_width > 0.0f ? draw->viewport_width : 1920.0f;
+    const float vh = draw->viewport_height > 0.0f ? draw->viewport_height : 1080.0f;
+
+    std::vector<DrawCommand> commands;
+    std::vector<std::string> active_toasts;
+    const auto now = std::chrono::steady_clock::now();
+    {
+        std::scoped_lock lock(mutex_);
+        commands = published_.empty() ? pending_ : published_;
+        if (draw_image_cb) {
+            for (auto& cmd : commands) {
+                if (cmd.kind != CommandKind::image && cmd.kind != CommandKind::image_additive &&
+                    cmd.kind != CommandKind::image_part && cmd.kind != CommandKind::image_part_sdf)
+                    continue;
+                const auto it = std::find_if(textures_.begin(), textures_.end(),
+                                             [id = cmd.texture_id](const TextureRecord& rec) {
+                                                 return rec.id == id;
+                                             });
+                if (it != textures_.end())
+                    cmd.text = it->resolved_utf8;
+            }
+        }
+        for (const auto& note : notifications_) {
+            if (note.expires_at > now)
+                active_toasts.push_back(note.text);
+        }
+    }
+
+    for (const auto& cmd : commands) {
+        float r = 0.0f, g = 0.0f, b = 0.0f, a = 0.0f;
+        unpack_rgba(cmd.rgba, r, g, b, a);
+        if (a <= 0.0f)
+            continue;
+
+        if (cmd.kind == CommandKind::rect && draw->draw_rect) {
+            draw->draw_rect(draw->ctx, cmd.x * vw, cmd.y * vh, cmd.w * vw, cmd.h * vh,
+                            r, g, b, a, 0.0f);
+        } else if (cmd.kind == CommandKind::text && draw->draw_text) {
+            // VISE draw_text uses font_scale relative to ~16px base font.
+            const float font_scale = std::max(0.25f, (cmd.size_or_opacity * vh) / 16.0f);
+            const vise_str_view_t view{cmd.text.data(), cmd.text.size()};
+            draw->draw_text(draw->ctx, cmd.x * vw, cmd.y * vh, view, font_scale,
+                            r, g, b, a, cmd.align);
+        } else if (cmd.kind == CommandKind::line && draw->draw_line) {
+            if (cmd.points.size() == 4u) {
+                draw->draw_line(draw->ctx, cmd.points[0] * vw, cmd.points[1] * vh,
+                                cmd.points[2] * vw, cmd.points[3] * vh, r, g, b, a,
+                                std::max(0.5f, cmd.w * vh));
+            }
+        } else if (cmd.kind == CommandKind::image_additive) {
+            // No additive blending here: the light is drawn as a tinted image, its
+            // strength (low byte / 128) as opacity.
+            if (draw_image_cb && !cmd.text.empty()) {
+                const vise_str_view_t path_view{cmd.text.data(), cmd.text.size()};
+                (void)draw_image_cb(draw_image_ctx, path_view, cmd.x * vw, cmd.y * vh,
+                                    cmd.w * vw, cmd.h * vh, r, g, b,
+                                    std::min(1.0f, a * 255.0f / 128.0f));
+            }
+        } else if (cmd.kind == CommandKind::image || cmd.kind == CommandKind::image_part ||
+                   cmd.kind == CommandKind::image_part_sdf) {
+            if (draw_image_cb) {
+                if (!cmd.text.empty()) {
+                    const vise_str_view_t path_view{cmd.text.data(), cmd.text.size()};
+                    const float draw_h = cmd.h > 0.0f ? cmd.h * vh : 0.0f;
+                    (void)draw_image_cb(draw_image_ctx, path_view,
+                                        cmd.x * vw, cmd.y * vh, cmd.w * vw, draw_h,
+                                        r, g, b, a);
+                }
+            } else if (draw->draw_rect_outline) {
+                // Offline fallback when no GPU image callback is attached.
+                const float fallback_h = (cmd.h > 0.0f ? cmd.h : cmd.w) * vh;
+                draw->draw_rect_outline(draw->ctx, cmd.x * vw, cmd.y * vh, cmd.w * vw, fallback_h,
+                                        r, g, b, a, 0.0f, 1.0f);
+            }
+        }
+    }
+
+    if (!active_toasts.empty() && draw->draw_rect && draw->draw_text) {
+        const float box_w = std::min(420.0f, vw * 0.30f);
+        const float box_h = 34.0f;
+        const float pad = 12.0f;
+        float cursor_y = 20.0f;
+        const float box_x = std::max(12.0f, vw - box_w - 20.0f);
+        for (const auto& text : active_toasts) {
+            draw->draw_rect(draw->ctx, box_x, cursor_y, box_w, box_h, 0.06f, 0.07f, 0.10f, 0.86f, 4.0f);
+            const vise_str_view_t view{text.data(), text.size()};
+            draw->draw_text(draw->ctx, box_x + pad, cursor_y + 8.0f, view, 1.0f,
+                            0.96f, 0.96f, 0.98f, 1.0f, VISE_TEXT_ALIGN_LEFT);
+            cursor_y += box_h + 8.0f;
+        }
+    }
+}
+
+CompatOverlayState::Stats CompatOverlayState::stats() const noexcept
+{
+    std::scoped_lock lock(mutex_);
+    const auto now = std::chrono::steady_clock::now();
+    std::size_t live_notes = 0u;
+    for (const auto& note : notifications_) {
+        if (note.expires_at > now)
+            ++live_notes;
+    }
+    return Stats{
+        pending_.size(),
+        published_.size(),
+        live_notes,
+        textures_.size(),
+    };
+}
+
+std::vector<CompatOverlayState::DrawCommand> CompatOverlayState::snapshot_commands() const
+{
+    std::scoped_lock lock(mutex_);
+    return published_.empty() ? pending_ : published_;
+}
+
+std::vector<CompatOverlayState::DrawCommand> CompatOverlayState::snapshot_resolved() const
+{
+    std::scoped_lock lock(mutex_);
+    std::vector<DrawCommand> commands = published_;
+    for (auto& cmd : commands) {
+        if (cmd.kind != CommandKind::image && cmd.kind != CommandKind::image_additive &&
+            cmd.kind != CommandKind::image_part && cmd.kind != CommandKind::image_part_sdf)
+            continue;
+        const auto it = std::find_if(textures_.begin(), textures_.end(),
+                                     [id = cmd.texture_id](const TextureRecord& rec) {
+                                         return rec.id == id;
+                                     });
+        if (it != textures_.end())
+            cmd.text = it->resolved_utf8;
+    }
+    return commands;
+}
+
+std::vector<CompatOverlayState::ActiveNotification> CompatOverlayState::active_notifications(
+    std::chrono::steady_clock::time_point now) const
+{
+    std::scoped_lock lock(mutex_);
+    std::vector<ActiveNotification> out;
+    for (const auto& note : notifications_) {
+        if (note.expires_at > now) {
+            out.push_back(ActiveNotification{
+                note.text,
+                std::chrono::duration_cast<std::chrono::milliseconds>(note.expires_at - now)});
+        }
+    }
+    return out;
+}
+
+} // namespace vise::compat

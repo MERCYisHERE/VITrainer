@@ -1,0 +1,62 @@
+//! Briefly suspend other threads in this process while patching title code.
+
+struct SuspendedThreads(Vec<*mut std::ffi::c_void>);
+
+impl Drop for SuspendedThreads {
+    fn drop(&mut self) {
+        for h in self.0.drain(..) {
+            unsafe {
+                windows_sys::Win32::System::Threading::ResumeThread(h);
+                windows_sys::Win32::Foundation::CloseHandle(h);
+            }
+        }
+    }
+}
+
+/// Suspends all other threads in the current process for the duration of `f`,
+/// resuming them on return or unwind.
+///
+/// Callers should pre-validate inputs and minimize allocations inside `f`
+/// (note that `larp-loader::callhook::redirect_call` still allocates internally).
+pub fn with_other_threads_paused<R>(f: impl FnOnce() -> R) -> R {
+    let _guard = SuspendedThreads(suspend_other_threads());
+    f()
+}
+
+fn suspend_other_threads() -> Vec<*mut std::ffi::c_void> {
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
+    };
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcessId, GetCurrentThreadId, OpenThread, SuspendThread, THREAD_SUSPEND_RESUME,
+    };
+
+    let mut out = Vec::new();
+    let pid = unsafe { GetCurrentProcessId() };
+    let self_tid = unsafe { GetCurrentThreadId() };
+    let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };
+    if snap == INVALID_HANDLE_VALUE {
+        return out;
+    }
+    let mut entry: THREADENTRY32 = unsafe { std::mem::zeroed() };
+    entry.dwSize = std::mem::size_of::<THREADENTRY32>() as u32;
+    let mut ok = unsafe { Thread32First(snap, &mut entry) };
+    while ok != 0 {
+        if entry.th32OwnerProcessID == pid && entry.th32ThreadID != self_tid {
+            let h = unsafe { OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID) };
+            if !h.is_null() {
+                if unsafe { SuspendThread(h) } != u32::MAX {
+                    out.push(h);
+                } else {
+                    unsafe { CloseHandle(h) };
+                }
+            }
+        }
+        ok = unsafe { Thread32Next(snap, &mut entry) };
+    }
+    unsafe {
+        CloseHandle(snap);
+    }
+    out
+}

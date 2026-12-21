@@ -1,0 +1,1185 @@
+{
+  "schema": "vise.re-deep.ped-spawning-population.v1",
+  "license": "MIT",
+  "build": "1.0.2.1",
+  "binary": {
+    "filename": "game_scarlett_master.exe",
+    "image_base": "0x140000000",
+    "size_of_image": "0x0B06D000",
+    "timestamp": "0x6AF783D4",
+    "verification_standard": "Direct static x64 Capstone disassembly and .data/.rdata/.pdata inspection (read-only)"
+  },
+  "removed_legacy_natives": [
+    {
+      "legacy_name": "PED::CREATE_PED",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json and .text alphabetical registration block 0x04BC8C20..0x04BC9120. Replaced by async PED::_CREATE_PED_OUTFIT (0xC3A8018F37C83A00, 64-bit MM3-64 modelHash), PED::_CREATE_PED_OUTFIT_VARIANT (0x84FAC91ED5FE7B56), PED::_CREATE_PED_WITH_FLAGS (0x0565F19B487129C6, 32-bit archetype hash), PED::_CREATE_PED_VARIANT (0xCF902F3C2A90438D), PED::_CREATE_PED_POPULATION_SET (0x2871A7B6560A108E), and engine sync factory 0x03B6A750."
+    },
+    {
+      "legacy_name": "PED::CREATE_RANDOM_PED",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json. Use PED::_CREATE_PED_POPULATION_SET (0x2871A7B6560A108E) or live runtime CModelInfo ped enumeration (MI_TYPE_PED == 6) + PED::_CREATE_PED_OUTFIT."
+    },
+    {
+      "legacy_name": "PED::CLONE_PED",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json (.text 0x04BC89C0..0x04BC8AE0 contains only async variants). Replaced by PED::_CLONE_PED_ASYNC (0x8028290CFD9E5C58) and PED::_CLONE_PED_ALT_ASYNC (0xF6BF758C39719D5A)."
+    },
+    {
+      "legacy_name": "PED::GET_PED_TYPE",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json. Model classification uses STREAMING::IS_MODEL_A_PED (0x292E82253C0F6216 -> (info[0x99] & 7) == 6)."
+    },
+    {
+      "legacy_name": "PED::SET_PED_NEVER_LEAVES_GROUP",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json and .text alphabetical gap between 0x04BDA1C0 (_SET_PED_MOTION_FOCUS_ENTITY) and 0x04BDA240 (SET_PED_PATH_CLIMB_COST_MODIFIER). Replaced by PED::SET_PED_CONFIG_FLAG(ped, 222 /*PCF_NeverLeavesGroup, 0xB0EEFEF6*/, true)."
+    },
+    {
+      "legacy_name": "PED::CLEAR_RELATIONSHIP_BETWEEN_GROUPS",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json. Reset relationship by calling PED::SET_RELATIONSHIP_BETWEEN_GROUPS(0 /*ACQUAINTANCE_TYPE_PED_NONE*/, g1, g2)."
+    },
+    {
+      "legacy_name": "MISC::CLEAR_AREA_OF_VEHICLES",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json. Use MISC::CLEAR_AREA (0x15882A4EC477D569, 64-bit clearFlags mask) or VEHICLE::_CLEAR_AMBIENT_VEHICLE_POPULATION (0xDDC1721536129101)."
+    },
+    {
+      "legacy_name": "MISC::CLEAR_AREA_OF_OBJECTS",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json. Consolidated into MISC::CLEAR_AREA (0x15882A4EC477D569)."
+    },
+    {
+      "legacy_name": "MISC::CLEAR_AREA_OF_COPS",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json. Consolidated into MISC::CLEAR_AREA (0x15882A4EC477D569)."
+    },
+    {
+      "legacy_name": "MISC::CLEAR_AREA_OF_PROJECTILES",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json. Consolidated into MISC::CLEAR_AREA (0x15882A4EC477D569)."
+    },
+    {
+      "legacy_name": "PED::SET_PED_POPULATION_BUDGET",
+      "present_in_1_0_2_1": false,
+      "proof": "Absent from profiles/natives.1.0.2.1.json. Only VEHICLE::SET_VEHICLE_POPULATION_BUDGET (0x9A7EE6A1D6661AD0, 0..2) remains."
+    }
+  ],
+  "ped_spawning_and_deletion": {
+    "engine_architecture": {
+      "async_ped_manager_global": "0x0AAD3CD0",
+      "async_ped_enqueue_fn": "0x00C4FF40",
+      "async_ped_core_model_fn": "0x0115B2F0",
+      "async_ped_core_archetype_fn": "0x0115AF50",
+      "sync_ped_factory_fn": "0x03B6A750",
+      "sync_ped_inside_veh_flag_global": "0x0AA552D0",
+      "validate_ped_create_params_fn": "0x04BED600",
+      "ped_archetype_swiss_table_global": "0x09E2FF18",
+      "ped_archetype_lookup_fn": "0x001A3430",
+      "ped_pop_set_table_global": "0x0A9EC8E0",
+      "ped_pop_set_lookup_fn": "0x006DFD70",
+      "ground_height_offset_buckets_global": "0x0A9E88F0",
+      "ground_height_offset_count_global": "0x0A9E88F8",
+      "find_ground_z_fn": "0x00FDBA70",
+      "create_script_async_handle_fn": "0x0192D3C0",
+      "on_async_ped_created_fn": "0x01933530",
+      "fulfill_async_ped_promise_fn": "0x01F7B090",
+      "create_entity_scrguid_fn": "0x002A6520",
+      "delete_ped_core_fn": "0x01A23380",
+      "heading_units": "RADIANS (-pi, +pi]",
+      "heading_proof": "0x04BED74E..0x04BED7B0 wraps heading modulo 2*pi (0x05FC6F84 = 6.2831853f) into (-pi, +pi] (0x06159BE0 = -3.14159265f, 0x05FC6F80 = +3.14159265f) with zero deg-to-rad conversion; 0x0115B613 multiplies directly by 2/pi (0x06159C48 = 0.63661975f) for inline sin/cos matrix generation.",
+      "coord_bounds": "|x| < 32768.0f, |y| < 32768.0f (0x04BED636..0x04BED65C); if z <= -200.0f (0x04BED6C9..0x04BED6F9), invokes FindGroundZ (0x00FDBA70).",
+      "scrthread_tls_requirement": "Mandatory for all async ped create/clone natives: 0x0115B522..0x0115B547 requires active scrThread (0x04F61E80 != 0, state [thr+0x344] != 7) and 0x0192D3C0 dereferences gs:[0x58]->[0]+0x1478. Passing scriptResourceId = -1 (bit 30 set) crashes 0x014A2270 OOB at +0x1FFFFFFF8; always pass 0."
+    },
+    "natives": [
+      {
+        "name": "PED::_CREATE_PED_OUTFIT",
+        "hash": "0xC3A8018F37C83A00",
+        "stub_rva": "0x04BC8DC0",
+        "impl_rva": "0x02145CF0",
+        "core_rva": "0x0115B2F0",
+        "status": "LIVE",
+        "cell_count": 13,
+        "byte_size": "0x68",
+        "unread_padding_slots": ["+0x30 (cell 6)"],
+        "args": [
+          { "cell": "0", "offset": "+0x00", "type": "u64", "name": "modelHash64", "notes": "64-bit MM3-64 hash (CBaseModelInfo+0x60); validated MI_TYPE_PED == 6 in 0x04BED6B5." },
+          { "cell": "1..2", "offset": "+0x08..+0x17", "type": "Vector3_packed_16B", "name": "pos", "notes": "Loaded via vmovups xmm1, [rax+8]. |x|,|y| < 32768; z <= -200 queries FindGroundZ." },
+          { "cell": "3", "offset": "+0x18", "type": "f32", "name": "headingRad", "notes": "RADIANS (NOT degrees!), wrapped to (-pi, +pi]." },
+          { "cell": "4", "offset": "+0x20", "type": "BOOL", "name": "bRegisterAsNetworkObject", "notes": "Pass false (0) for single-player." },
+          { "cell": "5", "offset": "+0x28", "type": "BOOL", "name": "bScriptHostPed", "notes": "Pass false (0) for single-player." },
+          { "cell": "6", "offset": "+0x30", "type": "UNUSED_PADDING", "name": "unusedSlot6", "notes": "UNREAD BY STUB 0x04BC8DC0 — MUST pass 0!" },
+          { "cell": "7..8", "offset": "+0x38..+0x47", "type": "struct_12B", "name": "outfitSpec", "notes": "qword [+0x38] + dword [+0x40] -> params+0x54..+0x5F (pass 0, 0 for default outfit)." },
+          { "cell": "9", "offset": "+0x48", "type": "BOOL", "name": "bApplyGroundHeightOffset", "notes": "If true, adds pelvis/capsule Z offset from [0x0A9E88F0] keyed by [modelInfo+0x22C]." },
+          { "cell": "10", "offset": "+0x50", "type": "scrArray*", "name": "optionalMetaTags", "notes": "Optional RAGE 9 script array of up to 16 u32 tags; pass 0 (nullptr)." },
+          { "cell": "11", "offset": "+0x58", "type": "u64", "name": "callbackHandle", "notes": "Passed to 0x0192D3C0; pass 0." },
+          { "cell": "12", "offset": "+0x60", "type": "i32", "name": "scriptResourceId", "notes": "Passed to 0x0192D3C0; MUST pass 0 (NEVER -1!)." }
+        ],
+        "return": "u64_async_task_handle",
+        "notes": "Primary model-hash ped spawner in 1.0.2.1. Sets params+0x62 = 1 (r9b=1) and params+0x46 = 0."
+      },
+      {
+        "name": "PED::_CREATE_PED_OUTFIT_VARIANT",
+        "hash": "0x84FAC91ED5FE7B56",
+        "stub_rva": "0x04BC8CF0",
+        "impl_rva": "0x04BEDAB0",
+        "core_rva": "0x0115B2F0",
+        "status": "LIVE",
+        "cell_count": 14,
+        "byte_size": "0x70",
+        "unread_padding_slots": ["+0x38 (cell 7)"],
+        "args": [
+          { "cell": "0", "offset": "+0x00", "type": "u64", "name": "modelHash64", "notes": "64-bit MM3-64 hash." },
+          { "cell": "1..2", "offset": "+0x08..+0x17", "type": "Vector3_packed_16B", "name": "pos" },
+          { "cell": "3", "offset": "+0x18", "type": "f32", "name": "headingRad", "notes": "RADIANS." },
+          { "cell": "4", "offset": "+0x20", "type": "BOOL", "name": "bVariantFlag", "notes": "Stored at params+0x46 (passed inverted to 0x00B19CC0 in callback 0x04BED9C0)." },
+          { "cell": "5", "offset": "+0x28", "type": "BOOL", "name": "bRegisterAsNetworkObject" },
+          { "cell": "6", "offset": "+0x30", "type": "BOOL", "name": "bScriptHostPed" },
+          { "cell": "7", "offset": "+0x38", "type": "UNUSED_PADDING", "name": "unusedSlot7", "notes": "UNREAD BY STUB 0x04BC8CF0 — MUST pass 0!" },
+          { "cell": "8..9", "offset": "+0x40..+0x4F", "type": "struct_12B", "name": "outfitSpec", "notes": "qword [+0x40] + dword [+0x48]." },
+          { "cell": "10", "offset": "+0x50", "type": "BOOL", "name": "bApplyGroundHeightOffset" },
+          { "cell": "11", "offset": "+0x58", "type": "scrArray*", "name": "optionalMetaTags" },
+          { "cell": "12", "offset": "+0x60", "type": "u64", "name": "callbackHandle" },
+          { "cell": "13", "offset": "+0x68", "type": "i32", "name": "scriptResourceId", "notes": "MUST pass 0 (NEVER -1)." }
+        ],
+        "return": "u64_async_task_handle",
+        "notes": "Same core 0x0115B2F0 as _CREATE_PED_OUTFIT, with r9b = 0 (params+0x62 = 0) and extra BOOL at +0x20."
+      },
+      {
+        "name": "PED::_CREATE_PED_WITH_FLAGS",
+        "hash": "0x0565F19B487129C6",
+        "stub_rva": "0x04BC9040",
+        "impl_rva": "0x0115AB20",
+        "core_rva": "0x0115AF50",
+        "status": "LIVE",
+        "cell_count": 12,
+        "byte_size": "0x60",
+        "unread_padding_slots": [],
+        "args": [
+          { "cell": "0", "offset": "+0x00", "type": "u32", "name": "pedArchetypeHash32", "notes": "32-bit JOAAT32 hash looked up in Swiss table [0x09E2FF18] via 0x001A3430 -> resolves u64 modelHash64." },
+          { "cell": "1..2", "offset": "+0x08..+0x17", "type": "Vector3_packed_16B", "name": "pos" },
+          { "cell": "3", "offset": "+0x18", "type": "f32", "name": "headingRad", "notes": "RADIANS." },
+          { "cell": "4", "offset": "+0x20", "type": "BOOL", "name": "bRegisterAsNetworkObject" },
+          { "cell": "5", "offset": "+0x28", "type": "BOOL", "name": "bScriptHostPed" },
+          { "cell": "6", "offset": "+0x30", "type": "BOOL", "name": "bApplyGroundHeightOffset" },
+          { "cell": "7", "offset": "+0x38", "type": "scrArray*", "name": "optionalMetaTags" },
+          { "cell": "8", "offset": "+0x40", "type": "BOOL", "name": "bExtraFlag" },
+          { "cell": "9", "offset": "+0x48", "type": "f32[2]", "name": "packedVec2", "notes": "Loaded via vmovsd + vshufps 4 -> variation filter params." },
+          { "cell": "10", "offset": "+0x50", "type": "u64", "name": "callbackHandle" },
+          { "cell": "11", "offset": "+0x58", "type": "i32", "name": "scriptResourceId", "notes": "MUST pass 0 (NEVER -1)." }
+        ],
+        "return": "u64_async_task_handle",
+        "notes": "Calls 0x0115AF50 with r9b = 1."
+      },
+      {
+        "name": "PED::_CREATE_PED_VARIANT",
+        "hash": "0xCF902F3C2A90438D",
+        "stub_rva": "0x04BC8F60",
+        "impl_rva": "0x04BEDA10",
+        "core_rva": "0x0115AF50",
+        "status": "LIVE",
+        "cell_count": 12,
+        "byte_size": "0x60",
+        "unread_padding_slots": [],
+        "args": [
+          { "cell": "0", "offset": "+0x00", "type": "u32", "name": "pedArchetypeHash32" },
+          { "cell": "1..2", "offset": "+0x08..+0x17", "type": "Vector3_packed_16B", "name": "pos" },
+          { "cell": "3", "offset": "+0x18", "type": "f32", "name": "headingRad", "notes": "RADIANS." },
+          { "cell": "4", "offset": "+0x20", "type": "BOOL", "name": "bRegisterAsNetworkObject" },
+          { "cell": "5", "offset": "+0x28", "type": "BOOL", "name": "bScriptHostPed" },
+          { "cell": "6", "offset": "+0x30", "type": "BOOL", "name": "bApplyGroundHeightOffset" },
+          { "cell": "7", "offset": "+0x38", "type": "scrArray*", "name": "optionalMetaTags" },
+          { "cell": "8", "offset": "+0x40", "type": "BOOL", "name": "bExtraFlag" },
+          { "cell": "9", "offset": "+0x48", "type": "f32[2]", "name": "packedVec2" },
+          { "cell": "10", "offset": "+0x50", "type": "u64", "name": "callbackHandle" },
+          { "cell": "11", "offset": "+0x58", "type": "i32", "name": "scriptResourceId" }
+        ],
+        "return": "u64_async_task_handle",
+        "notes": "Identical ABI to _CREATE_PED_WITH_FLAGS; passes r9b = 0 to 0x0115AF50."
+      },
+      {
+        "name": "PED::_CREATE_PED_POPULATION_SET",
+        "hash": "0x2871A7B6560A108E",
+        "stub_rva": "0x04BC8E80",
+        "impl_rva": "0x0115AA20",
+        "core_rva": "0x0115AB20",
+        "status": "LIVE",
+        "cell_count": 12,
+        "byte_size": "0x60",
+        "unread_padding_slots": [],
+        "args": [
+          { "cell": "0", "offset": "+0x00", "type": "u32", "name": "popSetHash32", "notes": "32-bit JOAAT32 population set hash resolved via 0x006DFD70 ([0x0A9EC8E0]) -> 0x0115ABC0 picks archetype hash [rax+0x20] and forwards to 0x0115AB20." },
+          { "cell": "1..2", "offset": "+0x08..+0x17", "type": "Vector3_packed_16B", "name": "pos" },
+          { "cell": "3", "offset": "+0x18", "type": "f32", "name": "headingRad", "notes": "RADIANS." },
+          { "cell": "4", "offset": "+0x20", "type": "BOOL", "name": "bRegisterAsNetworkObject" },
+          { "cell": "5", "offset": "+0x28", "type": "BOOL", "name": "bScriptHostPed" },
+          { "cell": "6", "offset": "+0x30", "type": "BOOL", "name": "bApplyGroundHeightOffset" },
+          { "cell": "7", "offset": "+0x38", "type": "scrArray*", "name": "optionalMetaTags" },
+          { "cell": "8", "offset": "+0x40", "type": "BOOL", "name": "bExtraFlag" },
+          { "cell": "9", "offset": "+0x48", "type": "f32[2]", "name": "packedVec2" },
+          { "cell": "10", "offset": "+0x50", "type": "u64", "name": "callbackHandle" },
+          { "cell": "11", "offset": "+0x58", "type": "i32", "name": "scriptResourceId" }
+        ],
+        "return": "u64_async_task_handle"
+      },
+      {
+        "name": "PED::_CREATE_ASYNC_PED_INSIDE_VEHICLE",
+        "hash": "0xC66E5C39D8F38065",
+        "stub_rva": "0x04BF31A0",
+        "impl_rva": "0x04C0C590",
+        "core_rva": "0x04C0CC00",
+        "status": "LIVE",
+        "cell_count": 9,
+        "byte_size": "0x48",
+        "unread_padding_slots": [],
+        "args": [
+          { "cell": "0..1", "offset": "+0x00..+0x0F", "type": "Vehicle_16B", "name": "vehicle" },
+          { "cell": "2", "offset": "+0x10", "type": "u32", "name": "pedArchetypeHash32", "notes": "Looked up via 0x001A3430 -> *(u64*)entry modelHash64." },
+          { "cell": "3", "offset": "+0x18", "type": "i32", "name": "seatIndex", "notes": "-1 = driver, 0+ = passenger." },
+          { "cell": "4", "offset": "+0x20", "type": "BOOL", "name": "bRegisterAsNetworkObject" },
+          { "cell": "5", "offset": "+0x28", "type": "BOOL", "name": "bScriptHostPed" },
+          { "cell": "6", "offset": "+0x30", "type": "BOOL", "name": "bExtraFlag" },
+          { "cell": "7", "offset": "+0x38", "type": "u64", "name": "callbackHandle" },
+          { "cell": "8", "offset": "+0x40", "type": "i32", "name": "scriptResourceId", "notes": "MUST pass 0 (NEVER -1)." }
+        ],
+        "return": "u64_async_task_handle",
+        "notes": "When [0x0AA552D0] == 0, executes synchronous factory 0x04C0CC00 -> 0x03B6A750 and fulfills async handle immediately."
+      },
+      {
+        "name": "PED::_CLONE_PED_ASYNC",
+        "hash": "0x8028290CFD9E5C58",
+        "stub_rva": "0x04BC8A50",
+        "impl_rva": "0x04BEDDE0",
+        "core_rva": "0x05C4F370",
+        "status": "LIVE",
+        "cell_count": 8,
+        "byte_size": "0x40",
+        "unread_padding_slots": ["+0x20 (cell 4)"],
+        "args": [
+          { "cell": "0..1", "offset": "+0x00..+0x0F", "type": "Ped_16B", "name": "sourcePed" },
+          { "cell": "2", "offset": "+0x10", "type": "BOOL", "name": "bRegisterAsNetworkObject" },
+          { "cell": "3", "offset": "+0x18", "type": "BOOL", "name": "bLinkBlipsOrBlend" },
+          { "cell": "4", "offset": "+0x20", "type": "UNUSED_PADDING", "name": "unusedSlot4", "notes": "UNREAD BY STUB 0x04BC8A50 — MUST pass 0!" },
+          { "cell": "5", "offset": "+0x28", "type": "BOOL", "name": "bCopyFlag" },
+          { "cell": "6", "offset": "+0x30", "type": "u64", "name": "callbackHandle" },
+          { "cell": "7", "offset": "+0x38", "type": "i32", "name": "scriptResourceId", "notes": "MUST pass 0 (NEVER -1)." }
+        ],
+        "return": "u64_async_task_handle",
+        "notes": "Passes dl = 1 to 0x05C4F370 -> 0x01E703F0."
+      },
+      {
+        "name": "PED::_CLONE_PED_ALT_ASYNC",
+        "hash": "0xF6BF758C39719D5A",
+        "stub_rva": "0x04BC89C0",
+        "impl_rva": "0x04BEDF60",
+        "core_rva": "0x05C4F370",
+        "status": "LIVE",
+        "cell_count": 8,
+        "byte_size": "0x40",
+        "unread_padding_slots": ["+0x20 (cell 4)"],
+        "args": [
+          { "cell": "0..1", "offset": "+0x00..+0x0F", "type": "Ped_16B", "name": "sourcePed" },
+          { "cell": "2", "offset": "+0x10", "type": "BOOL", "name": "bRegisterAsNetworkObject" },
+          { "cell": "3", "offset": "+0x18", "type": "BOOL", "name": "bLinkBlipsOrBlend" },
+          { "cell": "4", "offset": "+0x20", "type": "UNUSED_PADDING", "name": "unusedSlot4", "notes": "UNREAD BY STUB 0x04BC89C0 — MUST pass 0!" },
+          { "cell": "5", "offset": "+0x28", "type": "BOOL", "name": "bCopyFlag" },
+          { "cell": "6", "offset": "+0x30", "type": "u64", "name": "callbackHandle" },
+          { "cell": "7", "offset": "+0x38", "type": "i32", "name": "scriptResourceId", "notes": "MUST pass 0 (NEVER -1)." }
+        ],
+        "return": "u64_async_task_handle",
+        "notes": "Identical ABI to _CLONE_PED_ASYNC; passes dl = 0 to 0x05C4F370."
+      },
+      {
+        "name": "PED::DELETE_PED",
+        "hash": "0x066C9A3A33F10EBF",
+        "stub_rva": "0x04BC9280",
+        "impl_rva": "0x01A232E0",
+        "core_rva": "0x01A23380",
+        "status": "LIVE",
+        "cell_count": 1,
+        "byte_size": "0x08",
+        "args": [
+          { "cell": "0", "offset": "+0x00", "type": "Ped_16B*", "name": "pPedGuid", "notes": "CRITICAL: Pointer to 16-byte ScrGuid! 0x01A23369 executes vmovups xmmword ptr [rsi], xmm0 zeroing ALL 16 bytes. Passing &int32 or &uint64 corrupts stack memory! Also requires ped to be owned by current GtaScriptHandler (0x00A54D90); call ENTITY::SET_ENTITY_AS_MISSION_ENTITY first if deleting non-owned peds." }
+        ],
+        "return": "void"
+      },
+      {
+        "name": "ENTITY::DELETE_ENTITY",
+        "hash": "0x42E65B68B32C7387",
+        "stub_rva": "0x03C06FF0",
+        "impl_rva": "0x03C353C0",
+        "core_rva": "0x05ABEE50",
+        "status": "LIVE",
+        "cell_count": 1,
+        "byte_size": "0x08",
+        "args": [
+          { "cell": "0", "offset": "+0x00", "type": "Entity_16B*", "name": "pEntityGuid", "notes": "Zeroes 16 bytes via vmovups xmmword ptr [rsi], xmm0 at 0x05ABEED7. Dispatches by entity+0x30: 2=Vehicle (0x01D291E0), 3=Ped (0x01A23380), 4=Object (0x019BB030)." }
+        ],
+        "return": "void"
+      },
+      {
+        "name": "ENTITY::_DELETE_ENTITY_DEFERRED",
+        "hash": "0x18DF83E9A16B15F6",
+        "stub_rva": "0x03C06F90",
+        "impl_rva": "0x03C353D0",
+        "status": "LIVE",
+        "cell_count": 2,
+        "byte_size": "0x10",
+        "args": [
+          { "cell": "0..1", "offset": "+0x00..+0x0F", "type": "Entity_16B", "name": "entity", "notes": "By-value 16B handle (does NOT zero caller buffer). Requires script permission check 0x02F5AB40([0x0AAE3B18], scrThreadId); skips GtaScriptHandler ownership check." }
+        ],
+        "return": "void"
+      },
+      {
+        "name": "ENTITY::SET_PED_AS_NO_LONGER_NEEDED",
+        "hash": "0xC9AB631CDA6A22BD",
+        "stub_rva": "0x03C12F70",
+        "impl_rva": "0x01556AA0",
+        "core_rva": "0x01556AB0",
+        "status": "LIVE",
+        "cell_count": 1,
+        "byte_size": "0x08",
+        "args": [
+          { "cell": "0", "offset": "+0x00", "type": "Ped_16B*", "name": "pPedGuid", "notes": "Identical implementation (0x01556AA0 -> 0x01556AB0 -> 0x01556B00) to SET_ENTITY_AS_NO_LONGER_NEEDED. Zeroes 16 bytes via vmovups xmmword ptr [rsi], xmm0 at 0x01556AED on success. Requires current GtaScriptHandler ownership (0x00A54D90)." }
+        ],
+        "return": "void"
+      },
+      {
+        "name": "ENTITY::SET_ENTITY_AS_MISSION_ENTITY",
+        "hash": "0xF7D1A79123E63D77",
+        "stub_rva": "0x03C12F00",
+        "impl_rva": "0x01852B70",
+        "core_rva": "0x01852BB0",
+        "status": "LIVE",
+        "cell_count": 4,
+        "byte_size": "0x20",
+        "args": [
+          { "cell": "0..1", "offset": "+0x00..+0x0F", "type": "Entity_16B", "name": "entity" },
+          { "cell": "2", "offset": "+0x10", "type": "BOOL", "name": "bScriptHostObject" },
+          { "cell": "3", "offset": "+0x18", "type": "BOOL", "name": "bGrabFromOtherScript" }
+        ],
+        "return": "void"
+      },
+      {
+        "name": "STREAMING::REQUEST_MODEL",
+        "hash": "0x9DB903CF05D701C5",
+        "stub_rva": "0x04461060",
+        "impl_rva": "0x019477F0",
+        "core_rva": "0x01947800",
+        "status": "LIVE",
+        "cell_count": 1,
+        "args": [{ "cell": "0", "offset": "+0x00", "type": "u64", "name": "modelHash64", "notes": "64-bit MM3-64 hash." }],
+        "return": "void"
+      },
+      {
+        "name": "STREAMING::HAS_MODEL_LOADED",
+        "hash": "0x622A2E49ED7C4747",
+        "stub_rva": "0x044695E0",
+        "impl_rva": "0x01B95E00",
+        "status": "LIVE",
+        "cell_count": 1,
+        "args": [{ "cell": "0", "offset": "+0x00", "type": "u64", "name": "modelHash64", "notes": "64-bit MM3-64 hash." }],
+        "return": "BOOL"
+      },
+      {
+        "name": "STREAMING::SET_MODEL_AS_NO_LONGER_NEEDED",
+        "hash": "0xD742B065B5269106",
+        "stub_rva": "0x04460770",
+        "impl_rva": "0x04482280",
+        "status": "LIVE",
+        "cell_count": 1,
+        "args": [{ "cell": "0", "offset": "+0x00", "type": "u64", "name": "modelHash64", "notes": "64-bit MM3-64 hash." }],
+        "return": "void"
+      }
+    ]
+  },
+  "groups_bodyguards_relationships": {
+    "engine_architecture": {
+      "ped_group_handle_width": "16-byte PedGroup scrGuid (NOT int32!)",
+      "ped_group_resolve_mut_fn": "0x059284D0",
+      "ped_group_resolve_ro_fn": "0x05928500",
+      "ped_group_max_members": 19,
+      "ped_group_max_members_proof": "0x04BE227C: cmp eax, 0x12; jg ret (up to 19 members, expanded from GTA V's 7)",
+      "ped_group_leader_pool_handle_offset": "+0xE80",
+      "ped_group_member_array_base_offset": "+0x40 (stride 0xC0)",
+      "ped_group_separation_range_offset": "+0x101C",
+      "ped_group_formation_ptr_offset": "+0x1250",
+      "formation_script_to_internal_table_rdata": "0x065ADB34 (17 int32 entries: 0..16)",
+      "relationship_manager_singleton_global": "0x0A9E9058",
+      "relationship_group_sorted_array_global": "0x092DAFF0",
+      "relationship_group_count_global": "0x092DAFF8 (uint16_t)",
+      "relationship_group_find_fn": "0x00113960",
+      "relationship_group_pool_global": "0x092DAFD8",
+      "relationship_group_struct": {
+        "vtable": "+0x00 (0x06538818)",
+        "m_nameHash": "+0x10 (uint32_t JOAAT32)",
+        "m_relations": "+0x14 (uint8_t[300], max index 0x12B verified at 0x0214519B)",
+        "m_index": "+0x146 (uint16_t)",
+        "m_flags": "+0x148 (uint8_t; bit 0 = script-owned, bit 6 / 0x40 = immutable pair)"
+      },
+      "buddy_component_lookup_fn": "0x007BA8D0",
+      "never_leaves_group_flag": {
+        "enum": "ePedScriptConfigFlags",
+        "id": 222,
+        "hex": "0xDE",
+        "hash": "0xB0EEFEF6",
+        "name": "PCF_NeverLeavesGroup"
+      },
+      "keep_rel_group_flag": {
+        "enum": "ePedScriptConfigFlags",
+        "id": 31,
+        "hex": "0x1F",
+        "hash": "0x96C9C30F",
+        "name": "PCF_KeepRelationshipGroupAfterCleanUp"
+      }
+    },
+    "binary_verified_relationship_group_hashes": [
+      { "name": "REL_NO_RELATIONSHIP", "joaat32": "0x252FF97D", "proof": "0x05E8EC8C & 0x05E8EC95 in PED::SET_RELATIONSHIP_BETWEEN_GROUPS (hardcoded immutable sentinel)" },
+      { "name": "PLAYER", "joaat32": "0x6F0783F5", "proof": "105 .text imm32 refs + 3 .rdata refs (0x063499A4); live player group always queryable via PED::GET_PED_RELATIONSHIP_GROUP_HASH(playerPed)" },
+      { "name": "COP", "joaat32": "0xA49E591C", "proof": "0x010D7942 in faction/rel initializer 0x010D7890 (4 .text refs)" },
+      { "name": "MILITARY", "joaat32": "0xAD7B8C13", "proof": "0x010D792B in 0x010D7890 + .rdata:0x0616F63C" },
+      { "name": "LAW", "joaat32": "0x11CA4541", "proof": "0x010D7903 in 0x010D7890 (24 .text refs)" },
+      { "name": "COMPANION", "joaat32": "0x880E50D5", "proof": "0x01BF061A (.text ref)" },
+      { "name": "PRISONER", "joaat32": "0x7EA26372", "proof": "0x028403B1 (.text ref)" },
+      { "name": "MISSION2", "joaat32": "0x80401068", "proof": "0x003AE38D (15 .text refs)" },
+      { "name": "ALLIGATOR", "joaat32": "0x5F66FD4B", "proof": ".rdata:0x0641B170" },
+      { "name": "DEER", "joaat32": "0x31E50E10", "proof": ".rdata:0x0641B17C + 0x04139A16" },
+      { "name": "CAT", "joaat32": "0x4503A9A9", "proof": ".rdata:0x0641B1B8" }
+    ],
+    "par_enum_tables": {
+      "eAcquaintanceType": {
+        "type_hash": "0x8F0F2387",
+        "data_rva": "0x06D2FAC8",
+        "rdata_rva": "0x06538630",
+        "count": 6,
+        "entries": [
+          { "value": 0, "hash": "0x074830EB", "name": "ACQUAINTANCE_TYPE_PED_NONE", "status": "JOAAT32_LITERAL_VERIFIED", "note": "CRITICAL: 0 is NONE, NOT Companion (differs from GTA V!)." },
+          { "value": 1, "hash": "0xAE622812", "name": "ACQUAINTANCE_TYPE_PED_RESPECT", "status": "JOAAT32_LITERAL_VERIFIED", "note": "Best allied/bodyguard relationship value." },
+          { "value": 2, "hash": "0x25A5CDF1", "name": "ACQUAINTANCE_TYPE_PED_LIKE", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "value": 3, "hash": "0x99A22764", "name": "ACQUAINTANCE_TYPE_PED_IGNORE", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "value": 4, "hash": "0xABB21696", "name": "ACQUAINTANCE_TYPE_PED_DISLIKE", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "value": 5, "hash": "0x3DA3EF61", "name": "ACQUAINTANCE_TYPE_PED_HATE", "status": "JOAAT32_LITERAL_VERIFIED" }
+        ]
+      },
+      "eFormationType": {
+        "type_hash": "0x97E05F75",
+        "data_rva": "0x06DD09D8",
+        "rdata_rva": "0x065AD6B0",
+        "script_id_remap_rdata": "0x065ADB34",
+        "count": 21,
+        "entries": [
+          { "internal_id": 0, "script_id": 0, "hash": "0x7EEBC397", "name": "FORMATION_LOOSE", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "internal_id": 1, "script_id": 1, "hash": "0xD9958AFA", "name": "FORMATION_SURROUND_FACING_INWARDS", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "internal_id": 2, "script_id": 2, "hash": "0xA67C6DCC", "name": "FORMATION_SURROUND_FACING_AHEAD", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "internal_id": 3, "script_id": 3, "hash": "0x1F186BB7", "name": "FORMATION_LINE_ABREAST", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "internal_id": 4, "script_id": null, "hash": "0xCE5183B4", "name": "FORMATION_ARROWHEAD", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "internal_id": 5, "script_id": null, "hash": "0x0CB17C4B", "name": "FORMATION_V", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "internal_id": 6, "script_id": null, "hash": "0x41EDD74A", "name": "BINARY_HASH_ONLY", "status": "BINARY_HASH_ONLY" },
+          { "internal_id": 7, "script_id": 4, "hash": "0xE2B6A79F", "name": "FORMATION_FOLLOW_IN_LINE", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "internal_id": 8, "script_id": null, "hash": "0x8E2B0D7F", "name": "FORMATION_SINGLE", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "internal_id": 9, "script_id": 5, "hash": "0x79C5E7E6", "name": "FORMATION_CUSTOM", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "internal_id": 10, "script_id": 6, "hash": "0x1380B1D8", "name": "BINARY_HASH_ONLY", "status": "BINARY_HASH_ONLY" },
+          { "internal_id": 11, "script_id": 7, "hash": "0x75171F6F", "name": "FORMATION_TWO_BY_TWO", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "internal_id": 12, "script_id": 8, "hash": "0x3DB8A7ED", "name": "BINARY_HASH_ONLY", "status": "BINARY_HASH_ONLY" },
+          { "internal_id": 13, "script_id": 9, "hash": "0x6FF54F5B", "name": "BINARY_HASH_ONLY", "status": "BINARY_HASH_ONLY" },
+          { "internal_id": 14, "script_id": 10, "hash": "0xEBA69384", "name": "FORMATION_BUDDY", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "internal_id": 15, "script_id": 11, "hash": "0x30B7440E", "name": "BINARY_HASH_ONLY", "status": "BINARY_HASH_ONLY" },
+          { "internal_id": 16, "script_id": 12, "hash": "0x9B9357CB", "name": "BINARY_HASH_ONLY", "status": "BINARY_HASH_ONLY" },
+          { "internal_id": 17, "script_id": 13, "hash": "0xBA905B92", "name": "BINARY_HASH_ONLY", "status": "BINARY_HASH_ONLY" },
+          { "internal_id": 18, "script_id": 14, "hash": "0x54F2EDC4", "name": "BINARY_HASH_ONLY", "status": "BINARY_HASH_ONLY" },
+          { "internal_id": 19, "script_id": 15, "hash": "0x79262D70", "name": "BINARY_HASH_ONLY", "status": "BINARY_HASH_ONLY" },
+          { "internal_id": 20, "script_id": 16, "hash": "0xD28FF50C", "name": "BINARY_HASH_ONLY", "status": "BINARY_HASH_ONLY" }
+        ]
+      },
+      "ePopType": {
+        "type_hash": "0x9B7F9EF6",
+        "data_rva": "0x06C0D448",
+        "rdata_rva": "0x0652C770",
+        "count": 11,
+        "entries": [
+          { "value": 0, "hash": "0xAD60073D", "name": "POPTYPE_UNKNOWN", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "value": 1, "hash": "0x3C6B8733", "name": "POPTYPE_RANDOM_PERMANENT", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "value": 2, "hash": "0x4EB97F4C", "name": "POPTYPE_RANDOM_PATROL", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "value": 3, "hash": "0x09768FBE", "name": "POPTYPE_RANDOM_SCENARIO", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "value": 4, "hash": "0xA31BFFA9", "name": "BINARY_HASH_ONLY", "status": "BINARY_HASH_ONLY" },
+          { "value": 5, "hash": "0xF52FE1BF", "name": "BINARY_HASH_ONLY", "status": "BINARY_HASH_ONLY" },
+          { "value": 6, "hash": "0x04C8BBA1", "name": "POPTYPE_PERMANENT", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "value": 7, "hash": "0xDE6F1879", "name": "POPTYPE_MISSION", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "value": 8, "hash": "0x530C78C7", "name": "POPTYPE_REPLAY", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "value": 9, "hash": "0xE4F32312", "name": "POPTYPE_TOOL", "status": "JOAAT32_LITERAL_VERIFIED" },
+          { "value": 10, "hash": "0x28822597", "name": "BINARY_HASH_ONLY", "status": "BINARY_HASH_ONLY" }
+        ]
+      }
+    },
+    "natives": [
+      {
+        "name": "PED::GET_PED_GROUP_INDEX",
+        "hash": "0x4B18598A0E9D1ECC",
+        "stub_rva": "0x04BCC890",
+        "impl_rva": "0x05E8F3B0",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B"],
+        "return": "PedGroup_16B",
+        "notes": "Returns 16-byte PedGroup scrGuid (NOT int32!). Use this to fetch the player's CPedGroup."
+      },
+      {
+        "name": "PLAYER::GET_PLAYER_GROUP",
+        "hash": "0xCF9B81F4F8A39054",
+        "stub_rva": "0x04500FD0",
+        "impl_rva": "0x045170F0",
+        "status": "LIVE_TRAP",
+        "args": ["+0x00 i32 interactionGroupHandle"],
+        "return": "i32",
+        "notes": "TRAP: Does NOT return a CPedGroup 16B handle! Queries interaction-option object (RTTI 0x6FB75677 @ 0x00FE7245) +0x170. Always use PED::GET_PED_GROUP_INDEX(playerPed) instead."
+      },
+      {
+        "name": "PED::CREATE_GROUP",
+        "hash": "0xF011E5C26FC8F141",
+        "stub_rva": "0x04BC8C20",
+        "impl_rva": "0x04BEDC80",
+        "status": "LIVE",
+        "args": [],
+        "return": "PedGroup_16B",
+        "notes": "Zero args (GTA V unused int removed). Allocates CPedGroup (0x01AE88A0) owned by current GtaScriptHandler and returns 16B PedGroup scrGuid."
+      },
+      {
+        "name": "PED::_CREATE_PED_GROUP_WITH_FORMATION",
+        "hash": "0xA43BF4BA172830DA",
+        "stub_rva": "0x04BC8C80",
+        "impl_rva": "0x04BEDB60",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0B struct_12B formationInit { u32 p0, u32 p1, u8 flag }"],
+        "return": "PedGroup_16B",
+        "notes": "Creates CPedGroup initialized with internal formation 0xD."
+      },
+      {
+        "name": "PED::REMOVE_GROUP",
+        "hash": "0x89508FAC714D096F",
+        "stub_rva": "0x04BD3F00",
+        "impl_rva": "0x05E8EF70",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F PedGroup_16B"],
+        "return": "void"
+      },
+      {
+        "name": "PED::DOES_GROUP_EXIST",
+        "hash": "0x060BF4418394F3DD",
+        "stub_rva": "0x04BC9780",
+        "impl_rva": "0x04BE7B90",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F PedGroup_16B"],
+        "return": "BOOL"
+      },
+      {
+        "name": "PED::GET_GROUP_SIZE",
+        "hash": "0xA35F65BA7219601C",
+        "stub_rva": "0x04BCAE70",
+        "impl_rva": "0x04BEB500",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F PedGroup_16B", "+0x10 i32* outHasLeader", "+0x18 i32* outMemberCount"],
+        "return": "void"
+      },
+      {
+        "name": "PED::SET_PED_AS_GROUP_LEADER",
+        "hash": "0xAB9A0431D587E69F",
+        "stub_rva": "0x04BD7AF0",
+        "impl_rva": "0x059283F0",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B", "+0x10..+0x1F PedGroup_16B", "+0x20 BOOL bForceReplaceLeader"],
+        "return": "void",
+        "notes": "BREAKING: Takes 16B PedGroup at +0x10 and NEW 3rd arg BOOL bForceReplaceLeader at +0x20 (if false and group already has a leader, returns early at 0x0592843C)."
+      },
+      {
+        "name": "PED::SET_PED_AS_GROUP_MEMBER",
+        "hash": "0x9A24CE4A60CB7F01",
+        "stub_rva": "0x04BD7B80",
+        "impl_rva": "0x04BE21E0",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B", "+0x10..+0x1F PedGroup_16B"],
+        "return": "void",
+        "notes": "Requires group to have a valid leader (0x04BE2265), member count <= 18 (max 19 members, 0x04BE227C), and ped within group separation range (+0x101C, checked at 0x04BE22CD)."
+      },
+      {
+        "name": "PED::REMOVE_PED_FROM_GROUP",
+        "hash": "0x04EB943D128BFF80",
+        "stub_rva": "0x04BD43F0",
+        "impl_rva": "0x04BE5690",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B"],
+        "return": "void"
+      },
+      {
+        "name": "PED::IS_PED_GROUP_MEMBER",
+        "hash": "0xCB98EE6E644FE1C7",
+        "stub_rva": "0x04BD0840",
+        "impl_rva": "0x04BE7A90",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B", "+0x10..+0x1F PedGroup_16B", "+0x20 BOOL bCheckPending"],
+        "return": "BOOL"
+      },
+      {
+        "name": "PED::IS_PED_IN_GROUP",
+        "hash": "0x2B53008BA76E353A",
+        "stub_rva": "0x04BD0A70",
+        "impl_rva": "0x04BE7780",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B", "+0x10 BOOL bCheckSecondary"],
+        "return": "BOOL"
+      },
+      {
+        "name": "PED::GET_PED_AS_GROUP_LEADER",
+        "hash": "0x2A016C13A3319724",
+        "stub_rva": "0x04BCB9F0",
+        "impl_rva": "0x04BEA870",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F PedGroup_16B"],
+        "return": "Ped_16B"
+      },
+      {
+        "name": "PED::GET_PED_AS_GROUP_MEMBER",
+        "hash": "0x30DC1268AEBAAB7C",
+        "stub_rva": "0x04BCBA60",
+        "impl_rva": "0x04BEA7D0",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F PedGroup_16B", "+0x10 i32 memberIdx"],
+        "return": "Ped_16B"
+      },
+      {
+        "name": "PED::SET_GROUP_FORMATION",
+        "hash": "0x508173E131D0A03C",
+        "stub_rva": "0x04BD7040",
+        "impl_rva": "0x04BE2E90",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F PedGroup_16B", "+0x10 i32 scriptFormationId (0..16)"],
+        "return": "void",
+        "notes": "Maps 0..16 via .rdata:0x065ADB34 (0x0413BA80) to eFormationType internal IDs (e.g., 0=LOOSE, 1=SURROUND_FACING_INWARDS, 2=SURROUND_FACING_AHEAD, 3=LINE_ABREAST, 4=FOLLOW_IN_LINE, 10=BUDDY)."
+      },
+      {
+        "name": "PED::SET_GROUP_FORMATION_SPACING",
+        "hash": "0xB3D736E9E262BAFF",
+        "stub_rva": "0x04BD6FD0",
+        "impl_rva": "0x04BE2EE0",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F PedGroup_16B", "+0x10 f32 spacing", "+0x18 f32 adjustSpeed1", "+0x20 f32 adjustSpeed2"],
+        "return": "void"
+      },
+      {
+        "name": "PED::SET_GROUP_SEPARATION_RANGE",
+        "hash": "0x73011B1BBEFD387A",
+        "stub_rva": "0x04BD70A0",
+        "impl_rva": "0x04BE2E40",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F PedGroup_16B", "+0x10 f32 rangeMeters"],
+        "return": "void"
+      },
+      {
+        "name": "PED::SET_PED_CAN_TELEPORT_TO_GROUP_LEADER",
+        "hash": "0x4C0DB9B8D1D0BDBF",
+        "stub_rva": "0x04BD8430",
+        "impl_rva": "0x04BE1A70",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B", "+0x10..+0x1F PedGroup_16B", "+0x20 BOOL toggle"],
+        "return": "void",
+        "notes": "Sets bit 28 (0x10000000) in [0x04FA1860(ecsId) + 0xE40]."
+      },
+      {
+        "name": "PED::_SET_ENABLE_GROUP_FOLLOW",
+        "hash": "0x4E6F915D5756A313",
+        "stub_rva": "0x04BD6AB0",
+        "impl_rva": "0x04BE3240",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F PedGroup_16B", "+0x10 BOOL enable"],
+        "return": "void"
+      },
+      {
+        "name": "PED::_SET_DISABLE_PED_GROUP_FOLLOW",
+        "hash": "0x519147A7E5AB0182",
+        "stub_rva": "0x04BD65E0",
+        "impl_rva": "0x04BE3530",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B", "+0x10 BOOL disable"],
+        "return": "void",
+        "notes": "Toggles bit 1 in [0x01155200(ped)+0x10]."
+      },
+      {
+        "name": "PED::SET_PED_KEEP_TASK",
+        "hash": "0xF043FD1068E2C789",
+        "stub_rva": "0x04BD95E0",
+        "impl_rva": "0x02144690",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B", "+0x10 BOOL toggle"],
+        "return": "void",
+        "notes": "Sets bit 20 (0x00100000) in CPedECS_C40+0x24."
+      },
+      {
+        "name": "PED::ADD_RELATIONSHIP_GROUP",
+        "hash": "0xD6A6DBC9C781CF9A",
+        "stub_rva": "0x04BC66A0",
+        "impl_rva": "0x04BEF710",
+        "status": "LIVE",
+        "args": ["+0x00 u32 groupHash32 (JOAAT32, NOT const char*!)", "+0x08 u32* outGroupHash32"],
+        "return": "BOOL",
+        "notes": "BREAKING: First arg is a 32-bit JOAAT32 hash (mov ecx, dword ptr [rax]), NOT a string pointer! Registers script resource on current GtaScriptHandler via 0x00D3B910."
+      },
+      {
+        "name": "PED::REMOVE_RELATIONSHIP_GROUP",
+        "hash": "0x54C6C25D4945DBBB",
+        "stub_rva": "0x04BD4700",
+        "impl_rva": "0x05E8EF20",
+        "status": "LIVE",
+        "args": ["+0x00 u32 groupHash32"],
+        "return": "void",
+        "notes": "Only removes script-owned groups (bit 0 of [group+0x148])."
+      },
+      {
+        "name": "PED::SET_PED_RELATIONSHIP_GROUP_HASH",
+        "hash": "0x7D62226D37F58B53",
+        "stub_rva": "0x04BDA5D0",
+        "impl_rva": "0x01742A40",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B", "+0x10 u32 groupHash32"],
+        "return": "void"
+      },
+      {
+        "name": "PED::GET_PED_RELATIONSHIP_GROUP_HASH",
+        "hash": "0x9D26A0FB82422FB7",
+        "stub_rva": "0x04BCD6A0",
+        "impl_rva": "0x021454B0",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B"],
+        "return": "u32"
+      },
+      {
+        "name": "PED::SET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH",
+        "hash": "0xAE786617524C0DF9",
+        "stub_rva": "0x04BDA570",
+        "impl_rva": "0x021445D0",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B", "+0x10 u32 groupHash32"],
+        "return": "void"
+      },
+      {
+        "name": "PED::GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH",
+        "hash": "0xE84E1C71BD022F0F",
+        "stub_rva": "0x04BCD640",
+        "impl_rva": "0x04BE9630",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B"],
+        "return": "u32"
+      },
+      {
+        "name": "PED::SET_RELATIONSHIP_BETWEEN_GROUPS",
+        "hash": "0xC8A5C85240DA1476",
+        "stub_rva": "0x04BDB410",
+        "impl_rva": "0x05E8EC60",
+        "status": "LIVE",
+        "args": ["+0x00 i32 eAcquaintanceType (0..5)", "+0x08 u32 group1Hash32", "+0x10 u32 group2Hash32"],
+        "return": "void",
+        "notes": "Rejects rel > 5 (cmp esi, 5; ja ret), rejects REL_NO_RELATIONSHIP (0x252FF97D), and rejects pairs where both groups have flag 0x40 set."
+      },
+      {
+        "name": "PED::GET_RELATIONSHIP_BETWEEN_PEDS",
+        "hash": "0xF1508EDE145A52C5",
+        "stub_rva": "0x04BCE450",
+        "impl_rva": "0x02145170",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B ped1", "+0x10..+0x1F Ped_16B ped2"],
+        "return": "i32 (0..5)"
+      },
+      {
+        "name": "PED::SET_RELATIONSHIP_GROUP_AFFECTS_WANTED_LEVEL",
+        "hash": "0x72B764C3DFEE0542",
+        "stub_rva": "0x04BDB4C0",
+        "impl_rva": "0x04BDF660",
+        "status": "LIVE",
+        "args": ["+0x00 u32 groupHash32", "+0x08 BOOL affectsWanted"],
+        "return": "void"
+      },
+      {
+        "name": "PED::_IS_REGISTERED_RELATIONSHIP_GROUP",
+        "hash": "0x3A69476C51AFF0C9",
+        "stub_rva": "0x04BD20F0",
+        "impl_rva": "0x04BE6CA0",
+        "status": "LIVE",
+        "args": ["+0x00 u32 groupHash32"],
+        "return": "BOOL",
+        "notes": "Identical implementation to PED::_IS_RELATIONSHIP_GROUP_ADDED (0xC74F6C5C007FC0BC)."
+      },
+      {
+        "name": "PED::SET_PED_ACCURACY",
+        "hash": "0xE2B62149851047A3",
+        "stub_rva": "0x04BD78E0",
+        "impl_rva": "0x05E8EDD0",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B", "+0x10 i32 accuracy (0..100)"],
+        "return": "void",
+        "notes": "Clamps/rejects > 100 (cmp edx, 0x64; ja ret). Writes accuracy * 0.01f to CPedCombatComponent+0x1730 (eCombatFloats[66] WeaponAccuracy) AND sets/clears PerfectAccuracy (bit 79 = +0x15D0 bit 15) when accuracy == 100."
+      },
+      {
+        "name": "PED::GET_PED_ACCURACY",
+        "hash": "0x1343F329C80B52A9",
+        "stub_rva": "0x04BCB8E0",
+        "impl_rva": "0x04BEA930",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B"],
+        "return": "i32 (0..100 or -1)"
+      },
+      {
+        "name": "PED::SET_PED_COMBAT_ABILITY",
+        "hash": "0xC94D0257389DD3F2",
+        "stub_rva": "0x03CD79C0",
+        "impl_rva": "0x0208D970",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B", "+0x10 i32 eCombatAbility (0=CA_Poor, 1=CA_Average, 2=CA_Professional, 3)"],
+        "return": "void"
+      },
+      {
+        "name": "PED::_BUDDY_ADD_PED",
+        "hash": "0xCB3636BCC4F7AAC1",
+        "stub_rva": "0x04BC6FA0",
+        "impl_rva": "0x04BEF330",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B ownerPed", "+0x10..+0x1F Ped_16B buddyPed"],
+        "return": "void",
+        "notes": "GTA VI native Buddy component (0x007BA8D0 -> 0x039A7EC0)."
+      },
+      {
+        "name": "PED::_SET_ENABLE_BUDDY_MODE",
+        "hash": "0xBF113FA5B6CEF325",
+        "stub_rva": "0x04BD6A30",
+        "impl_rva": "0x04BE3280",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Ped_16B", "+0x10 BOOL enable"],
+        "return": "void",
+        "notes": "Enables/disables Buddy AI mode via 0x007BA8D0 -> 0x039A7520."
+      }
+    ]
+  },
+  "world_traffic_and_ped_population": {
+    "globals": [
+      { "rva": "0x0A4A7D14", "type": "float", "name": "g_RandomVehDensityMult", "per_frame_reset": "1.0f at 0x0095C713", "setter_clamp": "if |cur - 1.0f| <= 1e-6f then val else min(cur, val) (0x0095C720)", "consumer_clamp": "min(eff, [0x0A4A7D1C]) at 0x0513F348" },
+      { "rva": "0x0A4A7D18", "type": "float", "name": "g_VehDensityOnRoadsMult", "per_frame_reset": "1.0f at 0x0095C713", "setter_clamp": "if |cur - 1.0f| <= 1e-6f then val else min(cur, val) (0x031091C0)", "consumer_clamp": "Unclamped read at 0x03110B65" },
+      { "rva": "0x0A4A7D1C", "type": "float", "name": "g_RandomVehDensityCap", "per_frame_reset": "PERSISTENT (never reset per frame!)", "setter_clamp": "Direct write at 0x03109200", "consumer_clamp": "Upper cap applied via vminss at 0x0513F348. MUST raise to 3.0f for 3x Traffic Chaos!" },
+      { "rva": "0x0A4A7D20", "type": "float", "name": "g_ParkedVehDensityMult", "per_frame_reset": "1.0f at 0x0095C709", "setter_clamp": "if |cur - 1.0f| <= 1e-6f then val else min(cur, val) (0x0095C760)", "consumer_clamp": "min(eff, [0x0A4A7D24]) at 0x04F566B8" },
+      { "rva": "0x0A4A7D24", "type": "float", "name": "g_ParkedVehDensityCap", "per_frame_reset": "PERSISTENT (never reset per frame!)", "setter_clamp": "Direct write at 0x03109210", "consumer_clamp": "Upper cap applied via vminss at 0x04F566B8. MUST raise to 3.0f for 3x Traffic Chaos!" },
+      { "rva": "0x06DD5880", "type": "float", "name": "g_PedDensityMult", "per_frame_reset": "1.0f at 0x0062F319 (ymm0 resets 0x06DD5880..0x06DD589F)", "setter_clamp": "Direct unclamped write at 0x03B6D4F0", "consumer_clamp": "Unclamped multiply [0x06DD5880] * [0x06DD5870] at 0x04ED4F00 (3.0f WORKS!)" },
+      { "rva": "0x06DD5888", "type": "float", "name": "g_WanderingPedDensityMult", "per_frame_reset": "1.0f at 0x0062F319", "setter_clamp": "vminss min(cur, val) at 0x03B6D508 -> REDUCTION ONLY (<= 1.0f) via native!", "consumer_clamp": "Unclamped multiply at 0x04EA85E5 (direct memory write > 1.0f works if needed)" },
+      { "rva": "0x06DD588C", "type": "float", "name": "g_ScenarioPedDensityMult", "per_frame_reset": "1.0f at 0x0062F319", "setter_clamp": "vminss min(cur, val) at 0x03B6D528 -> REDUCTION ONLY (<= 1.0f) via native!", "consumer_clamp": "Only reduces via native; use SET_PED_DENSITY_MULTIPLIER_THIS_FRAME for 3x boost" },
+      { "rva": "0x06D31B58", "type": "float", "name": "g_MaxAmbientPedDensity", "per_frame_reset": "PERSISTENT (initial 1.0f)", "setter_clamp": "Rejects val < 0.0f or val > 1.0f (0x03B6E490)", "consumer_clamp": "Applied via vminss at 0x000405D3" },
+      { "rva": "0x09274020..0x0927403B", "type": "float[7]", "name": "g_PopDensityScales (base 0x09274018 + 8 + slot*4)", "per_frame_reset": "PERSISTENT", "setter_clamp": "Hard-clamped to [0.0f, 1.0f] at 0x03B6E4C0", "consumer_clamp": "Slots 0,2,3,4,5,6 mapped by POPULATION::_SET_DENSITY_SCALE_5/6/4/3/1/2" },
+      { "rva": "0x06D31B5C..0x06D31B5F", "type": "uint8_t[4]", "name": "g_AmbientPopTypeEnabled (types 0,1,3,2)", "per_frame_reset": "PERSISTENT", "setter_clamp": "BOOL (0x05F18500)" },
+      { "rva": "0x06D31B60..0x06D31B62", "type": "uint8_t[3]", "name": "g_AmbientPopSubtypesEnabled (bits 1,2,4)", "per_frame_reset": "PERSISTENT", "setter_clamp": "BOOL (0x0451B530)" },
+      { "rva": "0x09E2566C..0x09E2566F", "type": "uint8_t[4]", "name": "g_AmbientPopClearFlags (types 0,1,3,2 via .rdata:0x06625DC0)", "per_frame_reset": "Consumed by tick", "setter_clamp": "Set to 1 by 0x0451BBF0" },
+      { "rva": "0x092DFAC0", "type": "uint8_t", "name": "g_ClearAmbientVehPopFlag", "per_frame_reset": "Cleared to 0 at 0x03CECA39", "setter_clamp": "Set to 1 by VEHICLE::_CLEAR_AMBIENT_VEHICLE_POPULATION (0x03CEA980)" }
+    ],
+    "natives": [
+      {
+        "name": "VEHICLE::SET_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME",
+        "hash": "0x03D84ECC9F9C8B14",
+        "stub_rva": "0x04A92990",
+        "impl_rva": "0x04A9E360",
+        "status": "LIVE",
+        "args": ["+0x00 f32 mult"],
+        "return": "void",
+        "notes": "Calls both 0x0095C720 (0x0A4A7D14) and 0x0095C760 (0x0A4A7D20). Unclamped above 1.0f if cur==1.0f, BUT consumers cap by persistent [0x0A4A7D1C] and [0x0A4A7D24]! Pair with VEHICLE::_SET_VEHICLE_DENSITY_MULTIPLIER_CAP(3.0f) for 3x traffic."
+      },
+      {
+        "name": "VEHICLE::SET_RANDOM_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME",
+        "hash": "0x6F1E15F3E06E2BBB",
+        "stub_rva": "0x04A90FD0",
+        "impl_rva": "0x04AA0520",
+        "core_rva": "0x0095C720",
+        "status": "LIVE",
+        "args": ["+0x00 f32 mult"],
+        "return": "void",
+        "notes": "Writes 0x0A4A7D14 (reset to 1.0f per frame at 0x0095C713; capped at read by [0x0A4A7D1C])."
+      },
+      {
+        "name": "VEHICLE::SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_THIS_FRAME",
+        "hash": "0xC729E2B501205689",
+        "stub_rva": "0x04A908C0",
+        "impl_rva": "0x04AA0E80",
+        "core_rva": "0x0095C760",
+        "status": "LIVE",
+        "args": ["+0x00 f32 mult"],
+        "return": "void",
+        "notes": "Writes 0x0A4A7D20 (reset to 1.0f per frame at 0x0095C709; capped at read by [0x0A4A7D24])."
+      },
+      {
+        "name": "VEHICLE::_SET_VEHICLE_DENSITY_MULTIPLIER_ON_ROADS_THIS_FRAME",
+        "hash": "0x48E24B3273B0167D",
+        "stub_rva": "0x04A92940",
+        "impl_rva": "0x04A9E390",
+        "core_rva": "0x031091C0",
+        "status": "LIVE",
+        "args": ["+0x00 f32 mult"],
+        "return": "void",
+        "notes": "Writes 0x0A4A7D18 (reset to 1.0f per frame at 0x0095C713; read unclamped at 0x03110B65)."
+      },
+      {
+        "name": "VEHICLE::SET_AMBIENT_VEHICLE_RANGE_MULTIPLIER_THIS_FRAME",
+        "hash": "0xFA3FF61B2CBDA50C",
+        "stub_rva": "0x04A8E170",
+        "impl_rva": "0x04AA4180",
+        "core_rva": "0x03109200",
+        "status": "LIVE_MISNAMED",
+        "args": ["+0x00 f32 cap"],
+        "return": "void",
+        "notes": "MISNAMED UPSTREAM: Writes PERSISTENT global g_RandomVehDensityCap (0x0A4A7D1C) used as vminss upper cap in 0x0513F348 (NOT per-frame, NOT range). Reset to 1.0f via _CLEAR_AMBIENT_VEHICLE_RANGE_MULTIPLIER."
+      },
+      {
+        "name": "VEHICLE::_SET_VEHICLE_DENSITY_MULTIPLIER_CAP",
+        "hash": "0x5500241FDEFFE663",
+        "stub_rva": "0x04A928F0",
+        "impl_rva": "0x04A9E3A0",
+        "status": "LIVE",
+        "args": ["+0x00 f32 cap"],
+        "return": "void",
+        "notes": "Writes BOTH persistent caps 0x0A4A7D1C (0x03109200) and 0x0A4A7D24 (0x03109210). MANDATORY for > 1.0x traffic!"
+      },
+      {
+        "name": "VEHICLE::_SET_PARKED_VEHICLE_DENSITY_MULTIPLIER_CAP",
+        "hash": "0xE0650B81A99AC517",
+        "stub_rva": "0x04A90870",
+        "impl_rva": "0x04AA0E90",
+        "core_rva": "0x03109210",
+        "status": "LIVE",
+        "args": ["+0x00 f32 cap"],
+        "return": "void",
+        "notes": "Writes persistent 0x0A4A7D24."
+      },
+      {
+        "name": "VEHICLE::_CLEAR_PARKED_VEHICLE_DENSITY_MULTIPLIER",
+        "hash": "0xEDDCDDDD92A5C845",
+        "stub_rva": "0x04A7FB90",
+        "impl_rva": "0x04ABB880",
+        "status": "LIVE",
+        "args": [],
+        "return": "void",
+        "notes": "Resets persistent 0x0A4A7D24 to 1.0f."
+      },
+      {
+        "name": "VEHICLE::_CLEAR_AMBIENT_VEHICLE_RANGE_MULTIPLIER",
+        "hash": "0x3210EACB106ACAB4",
+        "stub_rva": "0x04A7F920",
+        "impl_rva": "0x04ABBB10",
+        "status": "LIVE",
+        "args": [],
+        "return": "void",
+        "notes": "Resets persistent 0x0A4A7D1C to 1.0f."
+      },
+      {
+        "name": "VEHICLE::SET_VEHICLE_POPULATION_BUDGET",
+        "hash": "0x9A7EE6A1D6661AD0",
+        "stub_rva": "0x03CD8BC0",
+        "impl_rva": "0x03CDC750",
+        "core_rva": "0x041F8E20",
+        "status": "LIVE",
+        "args": ["+0x00 i32 budget (0..2)"],
+        "return": "void",
+        "notes": "Only accepts 0, 1, or 2 (cmp ecx, 2; jbe); writes [0x0510C780() + 0xAC]."
+      },
+      {
+        "name": "VEHICLE::_CLEAR_AMBIENT_VEHICLE_POPULATION",
+        "hash": "0xDDC1721536129101",
+        "stub_rva": "0x03CCE090",
+        "impl_rva": "0x03CEA980",
+        "status": "LIVE",
+        "args": [],
+        "return": "void",
+        "notes": "Sets g_ClearAmbientVehPopFlag (0x092DFAC0) = 1 (instant Ghost Town vehicle sweep)."
+      },
+      {
+        "name": "VEHICLE::INSTANTLY_FILL_VEHICLE_POPULATION",
+        "hash": "0xCFD94ED0E00FF24B",
+        "stub_rva": "0x04A88660",
+        "impl_rva": "0x05A74100",
+        "core_rva": "0x01D001A0",
+        "status": "LIVE",
+        "args": [],
+        "return": "void"
+      },
+      {
+        "name": "PED::SET_PED_DENSITY_MULTIPLIER_THIS_FRAME",
+        "hash": "0x20E10293D13ADD21",
+        "stub_rva": "0x04BD8960",
+        "impl_rva": "0x04BE15A0",
+        "core_rva": "0x03B6D4F0",
+        "status": "LIVE",
+        "args": ["+0x00 f32 mult"],
+        "return": "void",
+        "notes": "Unclamped direct write to 0x06DD5880 (reset to 1.0f per frame at 0x0062F319). Works for BOTH 0.0f (Ghost Town) and 3.0f (Crowd Chaos)."
+      },
+      {
+        "name": "PED::SET_SCENARIO_PED_DENSITY_MULTIPLIER_THIS_FRAME",
+        "hash": "0x5E3FC76785AA9EBC",
+        "stub_rva": "0x04BDB5E0",
+        "impl_rva": "0x04BDF5B0",
+        "core_rva": "0x03B6D520",
+        "status": "LIVE",
+        "args": ["+0x00 f32 mult"],
+        "return": "void",
+        "notes": "REDUCTION ONLY: executes vminss(cur, mult) against 0x06DD588C (reset to 1.0f per frame). Effective range [0.0f, 1.0f]; 3.0f clamps to 1.0f."
+      },
+      {
+        "name": "PED::_SET_WANDERING_PED_DENSITY_MULTIPLIER_THIS_FRAME",
+        "hash": "0x1DF591DA54F2AAC0",
+        "stub_rva": "0x04BDBD40",
+        "impl_rva": "0x04BDF080",
+        "core_rva": "0x03B6D500",
+        "status": "LIVE",
+        "args": ["+0x00 f32 mult"],
+        "return": "void",
+        "notes": "REDUCTION ONLY: executes vminss(cur, mult) against 0x06DD5888 (reset to 1.0f per frame). Effective range [0.0f, 1.0f]."
+      },
+      {
+        "name": "PED::_CLEAR_ALL_PED_POPULATION",
+        "hash": "0x61911F28A157AEF7",
+        "stub_rva": "0x04BC7700",
+        "impl_rva": "0x04BEEC60",
+        "core_rva": "0x02673540",
+        "status": "LIVE",
+        "args": ["+0x00 BOOL bClearScenarios", "+0x08 BOOL p1", "+0x10 BOOL p2"],
+        "return": "void",
+        "notes": "Iterates active ped pool [0x09974C88] and removes ambient/population peds (instant Ghost Town ped sweep)."
+      },
+      {
+        "name": "PED::INSTANTLY_FILL_PED_POPULATION",
+        "hash": "0xF06B837EB8A6338C",
+        "stub_rva": "0x04BCF1D0",
+        "impl_rva": "0x059A1450",
+        "status": "LIVE",
+        "args": [],
+        "return": "void"
+      },
+      {
+        "name": "POPULATION::_SET_DENSITY_SCALE_1..6",
+        "hash": "0xF9FD66AF8509B6C3 / 0x4B7555797DC86C67 / 0x281F2AEA2300C516 / 0x2FA6155207FE6D2E / 0x68EF9B06B8871B09 / 0x99493085D9FE3483",
+        "stub_rva": "0x04BD6400..0x04BD6590",
+        "impl_rva": "0x04BE35B0..0x04BE3560",
+        "core_rva": "0x03B6E4C0",
+        "status": "LIVE",
+        "args": ["+0x00 f32 scale (clamped [0.0f, 1.0f])"],
+        "return": "void",
+        "notes": "Writes persistent float array [0x09274018 + 8 + slot*4] for slots 5, 6, 4, 3, 0, 2 respectively. Hard-clamped to [0.0f, 1.0f]."
+      },
+      {
+        "name": "POPULATION::_SET_MAX_AMBIENT_PED_DENSITY_MULTIPLIER",
+        "hash": "0x370CEFE995818886",
+        "stub_rva": "0x04506C90",
+        "impl_rva": "0x04512260",
+        "core_rva": "0x03B6E490",
+        "status": "LIVE",
+        "args": ["+0x00 f32 maxMult (0.0f..1.0f)"],
+        "return": "void",
+        "notes": "Writes persistent 0x06D31B58; ignores values outside [0.0f, 1.0f]."
+      },
+      {
+        "name": "POPULATION::DISABLE_AMBIENT_ROAD_POPULATION",
+        "hash": "0x577DA37A39233D5C",
+        "stub_rva": "0x044FE260",
+        "impl_rva": "0x0451A520",
+        "core_rva": "0x031088C0",
+        "status": "LIVE",
+        "args": ["+0x00 BOOL p0", "+0x08 BOOL p1"],
+        "return": "void",
+        "notes": "Tagged with active scrThreadId (0x04F61E80)."
+      },
+      {
+        "name": "POPULATION::ENABLE_AMBIENT_ROAD_POPULATION",
+        "hash": "0x1ADD715E436F420B",
+        "stub_rva": "0x044FE670",
+        "impl_rva": "0x0451A2A0",
+        "core_rva": "0x03108C00",
+        "status": "LIVE",
+        "args": [],
+        "return": "void"
+      },
+      {
+        "name": "POPULATION::_CLEAR_AMBIENT_ROAD_POPULATION",
+        "hash": "0xAA022C2DAAC91D0E",
+        "stub_rva": "0x044FD090",
+        "impl_rva": "0x0451BBA0",
+        "core_rva": "0x01DC89C0",
+        "status": "LIVE",
+        "args": [],
+        "return": "void"
+      },
+      {
+        "name": "POPULATION::_CLEAR_ALL_AMBIENT_POPULATION_OF_TYPE",
+        "hash": "0x7AF79158288C46A1",
+        "stub_rva": "0x044FCF70",
+        "impl_rva": "0x0451BBF0",
+        "status": "LIVE",
+        "args": ["+0x00 i32 popType (0..3)"],
+        "return": "void",
+        "notes": "Writes 1 to byte pointed to by .rdata:0x06625DC0[popType] (0->0x09E2566C, 1->0x09E2566D, 2->0x09E2566F, 3->0x09E2566E)."
+      },
+      {
+        "name": "POPULATION::_ENABLE_AMBIENT_POPULATION_TYPE",
+        "hash": "0xBEF170AE2373F20A",
+        "stub_rva": "0x044FE620",
+        "impl_rva": "0x05F18500",
+        "status": "LIVE",
+        "args": ["+0x00 BOOL enable", "+0x08 i32 popType (0..3)"],
+        "return": "void",
+        "notes": "Writes persistent enable byte 0x06D31B5C/5D/5F/5E (and clears corresponding clear flag 0x09E2566C..6F when enable==true)."
+      },
+      {
+        "name": "POPULATION::_SET_AMBIENT_POPULATION_SUBTYPES_ENABLED",
+        "hash": "0xC1414CDE12049AED",
+        "stub_rva": "0x044FDA00",
+        "impl_rva": "0x0451B530",
+        "status": "LIVE",
+        "args": ["+0x00 BOOL enable", "+0x08 u32 bitmask (bits 1, 2, 4)"],
+        "return": "void",
+        "notes": "Writes persistent bytes 0x06D31B60 (bit 0), 0x06D31B61 (bit 1), 0x06D31B62 (bit 2)."
+      },
+      {
+        "name": "POPULATION::_POPULATION_SET_PERSCHAR_DENSITY",
+        "hash": "0x710D79102609B4E2",
+        "stub_rva": "0x04BD3910",
+        "impl_rva": "0x04BE5DB0",
+        "core_rva": "0x0592E9B0",
+        "status": "LIVE",
+        "args": ["+0x00 f32 density (clamped [0.0f, 1.0f])"],
+        "return": "void",
+        "notes": "Writes [0x0A4B9C50] + 0x138."
+      },
+      {
+        "name": "POPULATION::_POPULATION_RESET_PERSCHAR_DENSITY",
+        "hash": "0xC5F52DB2A1AC9E26",
+        "stub_rva": "0x04BD38D0",
+        "impl_rva": "0x04BE5DD0",
+        "core_rva": "0x0592E9A0",
+        "status": "LIVE",
+        "args": [],
+        "return": "void",
+        "notes": "Resets [0x0A4B9C50] + 0x138 to 1.0f."
+      },
+      {
+        "name": "MISC::CLEAR_AREA",
+        "hash": "0x15882A4EC477D569",
+        "stub_rva": "0x03E82F40",
+        "impl_rva": "0x05A9A300",
+        "core_rva": "0x01D17C90",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Vector3_packed_16B pos", "+0x10 f32 radius", "+0x18 u64 clearFlagsBitmask"],
+        "return": "void",
+        "notes": "BREAKING: Only 4 cells (0x20 bytes)! Replaces GTA V's 4 bool flags with a single 64-bit bitmask in cell +0x18 tested against AVX masks .rdata:0x061613C0..0x0616143F (bits 0,1,2,4,5,8,10,11,12,14..22,24..34)."
+      },
+      {
+        "name": "MISC::CLEAR_AREA_OF_PEDS",
+        "hash": "0x13EF4B1E67AE2185",
+        "stub_rva": "0x04BC77D0",
+        "impl_rva": "0x05B84430",
+        "core_rva": "0x05B84460",
+        "status": "LIVE",
+        "args": ["+0x00..+0x0F Vector3_packed_16B pos", "+0x10 f32 radius", "+0x18 BOOL bClearScenarios", "+0x20 BOOL bSkipMission", "+0x28 i32 flags"],
+        "return": "void",
+        "notes": "Queries spatial grid [0x0AB72E08] via 0x04F8D270 (max 1024 results) and skips player peds (0x04E52850)."
+      }
+    ]
+  }
+}
