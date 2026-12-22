@@ -61,3 +61,7 @@ pub use zrox_rt::bbc_mods_bridge::Entry;
 pub fn entries(group: &str) -> Vec<Entry> {
     zrox_rt::bbc_mods_bridge::entries(group)
 }
+
+pub fn optional_enabled(row: usize) -> bool {
+    zrox_rt::bbc_mods_bridge::optional_enabled(row)
+}

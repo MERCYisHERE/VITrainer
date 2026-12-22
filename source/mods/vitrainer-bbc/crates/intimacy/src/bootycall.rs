@@ -161,6 +161,8 @@ pub const PLAYER_SAFEHOUSE_ZONES: &[(&str, [f32; 3], f32)] = &[
     ("Starlet Motel Safehouse", [-5345.00, 3454.00, 65.80], 45.0),
     ("Billionaire Penthouse Safehouse", [0.47, -943.63, 183.33], 45.0),
     ("Crosstown Story Apartment (nm16)", [-475.00, 1232.06, 11.10], 28.0),
+    // Room floor seen in play (elevator foyer at (1994.3, 1583.8, 25.7)); the lobby zone stops at z 19.6.
+    ("The Y Hotel Safehouse (Room Floor)", [2003.00, 1592.00, 25.80], 30.0),
 ];
 
 /// Exact 64-bit `CInteriorProxy[+0x00]` keys of player/story safehouses verified in `the Xbox title\levels.rpf`.
@@ -229,7 +231,7 @@ pub fn is_in_any_safehouse(pos: Vec3) -> bool {
     false
 }
 
-/// Live-engine safehouse check combining the 15 static `PLAYER_SAFEHOUSE_ZONES` with live
+/// Live-engine safehouse check combining the 16 static `PLAYER_SAFEHOUSE_ZONES` with live
 /// `CInteriorProxy` archetype matching against all 7 `KNOWN_SAFEHOUSE_ARCH_KEYS`.
 pub fn is_in_any_safehouse_live(pos: Vec3) -> bool {
     if is_in_any_safehouse(pos) {
@@ -273,7 +275,7 @@ pub enum SpawnMode {
 }
 
 /// Pure helper selecting Mode A (pickup at companion's spot) vs Mode B (walk up at the player's
-/// safehouse) across all 15 verified Leonida `PLAYER_SAFEHOUSE_ZONES` with vertical floor guard.
+/// safehouse) across all 16 verified Leonida `PLAYER_SAFEHOUSE_ZONES` with vertical floor guard.
 pub fn select_spawn_mode(player_pos: Vec3) -> SpawnMode {
     if is_near_key_lento_crib(player_pos) {
         return SpawnMode::WalkUpAtJasonsCrib;
@@ -289,7 +291,7 @@ pub fn select_spawn_mode(player_pos: Vec3) -> SpawnMode {
     SpawnMode::PickupAtMandyHouse
 }
 
-/// Live-engine Mode A vs Mode B selector (covers all 15 `PLAYER_SAFEHOUSE_ZONES` plus any live
+/// Live-engine Mode A vs Mode B selector (covers all 16 `PLAYER_SAFEHOUSE_ZONES` plus any live
 /// `CInteriorProxy` matching `KNOWN_SAFEHOUSE_ARCH_KEYS`).
 pub fn select_spawn_mode_live(player_pos: Vec3) -> SpawnMode {
     if select_spawn_mode(player_pos) == SpawnMode::WalkUpAtJasonsCrib || is_in_any_safehouse_live(player_pos) {
@@ -311,8 +313,8 @@ pub fn nearest_safehouse_for_gps(player_pos: Vec3, owner: ActiveProtagonist) -> 
     let mut best_pos = JASON_CRIB_DISMISS_STREET;
 
     for &(name, c, _) in &PLAYER_SAFEHOUSE_ZONES[2..] {
-        // Y Hotel Lobby already covers the exact street-level entrance for the 2F Suite.
-        if name.contains("2F Suite") {
+        // Route arrivals at either upper floor to the same street-level lobby.
+        if name.contains("2F Suite") || name.contains("Room Floor") {
             continue;
         }
         let target = Vec3::new(c[0], c[1], c[2]);
@@ -893,6 +895,7 @@ fn is_companion_fleeing_away(
 static STATE: Mutex<BootycallState> = Mutex::new(BootycallState::new());
 static HAS_SCRIPT_WORK: AtomicBool = AtomicBool::new(false);
 static SAFEHOUSE_INTERACTIONS: AtomicBool = AtomicBool::new(true);
+static PARTNER_PROMPTS: AtomicBool = AtomicBool::new(true);
 static CRIB_PROMPTS_VISIBLE: AtomicBool = AtomicBool::new(false);
 static DISMISS_PROMPT_VISIBLE: AtomicBool = AtomicBool::new(false);
 static FURNITURE_PROMPT_VISIBLE: AtomicBool = AtomicBool::new(false);
@@ -923,6 +926,39 @@ fn is_tracked_companion(ped: usize, handle: u32, model_key: u64) -> bool {
         return false;
     }
     is_ped_live(ped) && entity_handle(ped) == Some(handle) && is_ped_model(ped, model_key)
+}
+
+pub fn partner_prompts_enabled() -> bool {
+    PARTNER_PROMPTS.load(Ordering::Acquire)
+}
+
+pub fn set_partner_prompts_enabled(on: bool) {
+    if PARTNER_PROMPTS.swap(on, Ordering::AcqRel) != on {
+        // Clearing native UI belongs on the script thread. Keep partner discovery
+        // available to explicit manual actions, even while prompts are hidden.
+        HAS_SCRIPT_WORK.store(true, Ordering::Release);
+        tracing::info!("intimacy: Jason & Lucia prompts -> {on}");
+    }
+}
+
+// None denotes the nearby protagonist in free roam. A WhatUp invitation can
+// also have either protagonist as its target. All other dates keep their UI.
+fn allow_partner_actions(on: bool, invited: Option<u64>) -> bool {
+    on || invited.is_some_and(|key| !matches!(key, JASON_MODEL_KEY | LUCIA_MODEL_KEY))
+}
+
+fn current_actions_allowed() -> bool {
+    let invited = (ACTIVE_MANDY_PED.load(Ordering::Acquire) != 0)
+        .then(|| ACTIVE_MODEL_KEY.load(Ordering::Acquire));
+    allow_partner_actions(partner_prompts_enabled(), invited)
+}
+
+fn clear_partner_visibility() -> bool {
+    // Every swap must run, even if the first slot was visible.
+    let standing = CRIB_PROMPTS_VISIBLE.swap(false, Ordering::AcqRel);
+    let dismiss = DISMISS_PROMPT_VISIBLE.swap(false, Ordering::AcqRel);
+    let context = FURNITURE_PROMPT_VISIBLE.swap(false, Ordering::AcqRel);
+    standing || dismiss || context
 }
 
 #[inline]
@@ -985,12 +1021,13 @@ pub fn is_dismissing_ped(ped: usize, handle: u32) -> bool {
 
 #[inline]
 pub fn crib_prompts_visible() -> bool {
-    CRIB_PROMPTS_VISIBLE.load(Ordering::Acquire) || DISMISS_PROMPT_VISIBLE.load(Ordering::Acquire)
+    (current_actions_allowed() && CRIB_PROMPTS_VISIBLE.load(Ordering::Acquire))
+        || DISMISS_PROMPT_VISIBLE.load(Ordering::Acquire)
 }
 
 #[inline]
 pub fn furniture_prompt_visible() -> bool {
-    FURNITURE_PROMPT_VISIBLE.load(Ordering::Acquire)
+    current_actions_allowed() && FURNITURE_PROMPT_VISIBLE.load(Ordering::Acquire)
 }
 
 /// Lock-free check for whether the currently active companion is a paying Lucia incall client.
@@ -1459,7 +1496,7 @@ pub fn tick_frame(
     };
 
     // 2a. Handle context-specific native furniture / public wall / car sex prompts
-    if ui_free && FURNITURE_PROMPT_VISIBLE.load(Ordering::Acquire) && (furn_primary || furn_secondary) {
+    if ui_free && furniture_prompt_visible() && (furn_primary || furn_secondary) {
         if let Some((prim, sec)) = crate::furniture::active_targets() {
             let chosen = if furn_primary { Some(prim) } else { sec };
             if let Some(target) = chosen {
@@ -1512,7 +1549,7 @@ pub fn tick_frame(
 
     // 2b. Handle base native bottom-right crib prompts + outdoor/on-foot "Send Home" dismiss prompt
     if ui_free && (CRIB_PROMPTS_VISIBLE.load(Ordering::Acquire) || DISMISS_PROMPT_VISIBLE.load(Ordering::Acquire)) {
-        if primary_pressed && CRIB_PROMPTS_VISIBLE.load(Ordering::Acquire) {
+        if primary_pressed && current_actions_allowed() && CRIB_PROMPTS_VISIBLE.load(Ordering::Acquire) {
             CRIB_PROMPTS_VISIBLE.store(false, Ordering::Release);
             DISMISS_PROMPT_VISIBLE.store(false, Ordering::Release);
             crate::furniture::clear_pending_scene();
@@ -2140,6 +2177,7 @@ pub unsafe fn pump_script_thread_locked(now_ms: u64) {
         let profile = crate::undress::detect_female_profile_for_ped(ped);
         crate::undress::register_ped_nude_profile(ped, profile);
         crate::undress::set_protected_companion_ped(ped);
+        let display_name = crate::strangers::remember(ped, model_key, mpos, is_club).unwrap_or(display_name);
 
         let spec = CompanionSpec {
             display_name,
@@ -2398,7 +2436,7 @@ pub unsafe fn pump_script_thread_locked(now_ms: u64) {
         let mut keep_work = st.pending_cash_verify.is_some()
             || !st.pending_client_credits.is_empty()
             || st.pending_client_cash_verify.is_some();
-        if live_partner != 0 && is_ped_live(live_partner) && !is_ped_dead_or_dying(live_partner) {
+        if partner_prompts_enabled() && live_partner != 0 && is_ped_live(live_partner) && !is_ped_dead_or_dying(live_partner) {
             if let (Some(player), Some(mpos)) = (
                 local_player_ped().filter(|&p| is_ped_live(p) && !is_ped_dead_or_dying(p)),
                 entity_world_pos(live_partner),
@@ -2472,10 +2510,7 @@ pub unsafe fn pump_script_thread_locked(now_ms: u64) {
                                 crate::prompt::hide_all();
                             }
                         }
-                    } else if CRIB_PROMPTS_VISIBLE.swap(false, Ordering::AcqRel)
-                        || DISMISS_PROMPT_VISIBLE.swap(false, Ordering::AcqRel)
-                        || FURNITURE_PROMPT_VISIBLE.swap(false, Ordering::AcqRel)
-                    {
+                    } else if clear_partner_visibility() {
                         crate::furniture::clear_active_target();
                         if !crate::fappages::wants_book_prompt() {
                             crate::prompt::hide_all();
@@ -2483,10 +2518,7 @@ pub unsafe fn pump_script_thread_locked(now_ms: u64) {
                     }
                 }
             }
-        } else if CRIB_PROMPTS_VISIBLE.swap(false, Ordering::AcqRel)
-            || DISMISS_PROMPT_VISIBLE.swap(false, Ordering::AcqRel)
-            || FURNITURE_PROMPT_VISIBLE.swap(false, Ordering::AcqRel)
-        {
+        } else if clear_partner_visibility() {
             crate::furniture::clear_active_target();
             if !crate::fappages::wants_book_prompt() {
                 crate::prompt::hide_all();
@@ -2826,6 +2858,7 @@ pub unsafe fn pump_script_thread_locked(now_ms: u64) {
                 crate::undress::request_preload_mandy_files(mandy);
             }
             crate::undress::log_worn_summary("companion spawn", mandy);
+            crate::strangers::on_companion_spawned(mandy, &spec);
             let (rel_before, rel_after, block_ok) = unsafe { configure_companion_ped_locked(mandy, true) };
 
             ACTIVE_MANDY_PED.store(mandy, Ordering::Release);
@@ -3237,7 +3270,8 @@ pub unsafe fn pump_script_thread_locked(now_ms: u64) {
                 crib_blip_id = 0;
             }
 
-            let show_base_crib_prompts = should_show_crib_prompts_at(
+            let actions_allowed = allow_partner_actions(partner_prompts_enabled(), Some(spec.model_key));
+            let show_base_crib_prompts = actions_allowed && should_show_crib_prompts_at(
                 at_safehouse,
                 ppos,
                 mpos,
@@ -3272,17 +3306,25 @@ pub unsafe fn pump_script_thread_locked(now_ms: u64) {
                 let s_dismiss_lbl = format!("Send {} Home", spec.display_name);
                 let on_foot_near = jason_veh.is_none() && mandy_veh.is_none() && dist <= CRIB_PROMPT_DIST_M;
                 let player_yaw = crate::rva::entity_yaw(player);
-                if let Some((prim, sec)) = crate::furniture::scan_context_targets(
-                    player,
-                    mandy,
-                    ppos,
-                    player_yaw,
-                    mpos,
-                    at_safehouse,
-                    jason_veh,
-                    mandy_veh,
-                    now_ms,
-                ) {
+                let target = if actions_allowed {
+                    crate::furniture::scan_context_targets(
+                        player,
+                        mandy,
+                        ppos,
+                        player_yaw,
+                        mpos,
+                        at_safehouse,
+                        jason_veh,
+                        mandy_veh,
+                        now_ms,
+                    )
+                } else {
+                    if FURNITURE_PROMPT_VISIBLE.load(Ordering::Acquire) {
+                        crate::furniture::clear_active_target();
+                    }
+                    None
+                };
+                if let Some((prim, sec)) = target {
                     let show_dismiss = on_foot_near && !prim.kind.is_car();
                     CRIB_PROMPTS_VISIBLE.store(false, Ordering::Release);
                     DISMISS_PROMPT_VISIBLE.store(show_dismiss, Ordering::Release);
@@ -3628,8 +3670,8 @@ mod tests {
         assert_eq!(select_spawn_mode(JASON_CRIB_EAST_DRIVEWAY), SpawnMode::WalkUpAtJasonsCrib);
         assert_eq!(select_spawn_mode(MANDY_HOUSE_PICKUP_POS), SpawnMode::PickupAtMandyHouse);
         assert_eq!(select_spawn_mode(Vec3::new(0.0, 0.0, 5.0)), SpawnMode::PickupAtMandyHouse);
-        // Mode B walk-up works across all 15 verified Leonida safehouse zones.
-        assert_eq!(PLAYER_SAFEHOUSE_ZONES.len(), 15);
+        // Mode B walk-up works across all 16 verified Leonida safehouse zones.
+        assert_eq!(PLAYER_SAFEHOUSE_ZONES.len(), 16);
         for &(name, c, _) in PLAYER_SAFEHOUSE_ZONES {
             let pos = Vec3::new(c[0], c[1], c[2]);
             assert!(
@@ -3797,6 +3839,29 @@ mod tests {
         let m0_out = Vec3::new(8.0, 0.0, 3.0);
         let m1_out_flee = Vec3::new(14.5, 0.0, 3.0);
         assert!(is_companion_fleeing_away(Vec3::new(0.0, 0.0, 3.0), m0_out, Vec3::new(1.0, 0.0, 3.0), m1_out_flee, false).0);
+    }
+
+    #[test]
+    fn partner_switch_covers_proximity_and_invitations_only_for_the_two_leads() {
+        for key in [None, Some(JASON_MODEL_KEY), Some(LUCIA_MODEL_KEY)] {
+            assert!(allow_partner_actions(true, key));
+            assert!(!allow_partner_actions(false, key));
+        }
+        for key in [MANDY_MODEL_KEY, 0x1234] {
+            assert!(allow_partner_actions(false, Some(key)));
+            assert!(allow_partner_actions(true, Some(key)));
+        }
+    }
+
+    #[test]
+    fn y_hotel_room_counts_as_home_but_gps_stays_in_the_lobby() {
+        for room in [Vec3::new(2001.7, 1598.4, 25.8), Vec3::new(1994.3, 1583.8, 25.7)] {
+            assert!(is_in_any_safehouse(room));
+            assert_eq!(select_spawn_mode(room), SpawnMode::WalkUpAtJasonsCrib);
+            let (_, gps) = nearest_safehouse_for_gps(room, ActiveProtagonist::Jason);
+            assert_eq!(gps.z, 3.60);
+        }
+        assert!(!is_in_any_safehouse(Vec3::new(2001.7, 1598.4, 120.0)));
     }
 
     #[test]

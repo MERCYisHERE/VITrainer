@@ -1,6 +1,6 @@
 [package]
 name = "bbc-mods"
-version = "0.7.58"
+version = "0.7.72"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "VITrainer embedded host layer for BBC Mods (thread-safe live detours, text labels, and switch registry)"

@@ -15,6 +15,7 @@ mod imp {
     type FnApiVersion = unsafe extern "C" fn() -> u32;
     type FnIsOverridden = unsafe extern "C" fn() -> u8;
     type FnIsReady = unsafe extern "C" fn() -> u8;
+    type FnOptionalEnabled = unsafe extern "C" fn(u32) -> u8;
     type FnGetSwitch = unsafe extern "C" fn(*const u8, usize) -> i32;
     type FnSetSwitch = unsafe extern "C" fn(*const u8, usize, u8) -> i32;
     type FnGetChoice = unsafe extern "C" fn(*const u8, usize) -> i32;
@@ -29,6 +30,7 @@ mod imp {
     pub struct BbcPluginApi {
         pub is_overridden: FnIsOverridden,
         pub is_ready: FnIsReady,
+        pub optional_enabled: Option<FnOptionalEnabled>,
         pub get_switch: FnGetSwitch,
         pub set_switch: FnSetSwitch,
         pub get_choice: FnGetChoice,
@@ -62,6 +64,7 @@ mod imp {
         Some(BbcPluginApi {
             is_overridden: sym(base, "vitrainer_bbc_is_overridden")?,
             is_ready: sym(base, "vitrainer_bbc_is_ready")?,
+            optional_enabled: sym(base, "vitrainer_bbc_optional_enabled"),
             get_switch: sym(base, "vitrainer_bbc_get_switch")?,
             set_switch: sym(base, "vitrainer_bbc_set_switch")?,
             get_choice: sym(base, "vitrainer_bbc_get_choice")?,
@@ -331,4 +334,13 @@ pub fn entries(group: &str) -> Vec<Entry> {
     }
     let _ = group;
     out
+}
+
+/// Availability selected by the installer. Older hosts default to all optional entries.
+pub fn optional_enabled(row: usize) -> bool {
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    if let Some(f) = imp::api().and_then(|api| api.optional_enabled) {
+        return unsafe { f(row as u32) != 0 };
+    }
+    true
 }

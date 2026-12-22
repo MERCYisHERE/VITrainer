@@ -112,6 +112,7 @@ mod vmod_names;
 mod vehicle_assets;
 mod vehicle_menu;
 mod paint;
+mod paint_groups;
 mod wd_tables;
 mod bbc_mods;
 mod integrated_mods;
@@ -1613,9 +1614,8 @@ fn style_spec_at(g: &Game<'_>, (x, y): (u8, u8)) -> String {
         }
     }
     let version = env!("CARGO_PKG_VERSION");
-    let version = version.strip_suffix(".0").unwrap_or(version);
     spec.push_str(&alloc::format!(
-        "\nversion=v{version}\nheader_blur={}\nheader_logo_size={}\nwidth={}\nposition_x={x}\nposition_y={y}",
+        "\nversion=V{version}\nheader_blur={}\nheader_logo_size={}\nwidth={}\nposition_x={x}\nposition_y={y}",
         header_blur(g), header_logo_size(g), menu_width(g),
     ));
     menu_motion::append_style(g, &mut spec);
@@ -1771,6 +1771,7 @@ const PRIMARY_PAINT: u32 = 0xfdb5_08cb;
 const SECONDARY_PAINT: u32 = 0x9685_3611;
 /// A shop section with more than one list ("Hood": Style, Material, Hood Catches).
 const CUSTOM_SECTION: u32 = 962;
+const CUSTOM_COLOR_GROUP: u32 = 964;
 
 /// The Customization page's rows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1872,7 +1873,7 @@ fn fitted_custom(v: &zrox::Vehicle<'_>, installed: &[zrox::VehicleCustomItem], s
         let hashes: Vec<u32> = installed.iter().filter(|item| item.installed).map(|item| item.hash).collect();
         return paint::fitted(slot, &hashes);
     }
-    garage::fitted_in(v, installed, slot, items)
+    garage::fitted_in(v, installed, if slot == paint::LIVERY_COLOR { paint::LIVERY } else { slot }, items)
 }
 
 /// Whether an option is the game's own stock choice for its list ("Stock Seat", "Stock").
@@ -2907,6 +2908,8 @@ struct TrainerMenu {
     custom_slots: Vec<CustomSlot>,
     /// The slot whose parts are open.
     custom_open: usize,
+    custom_color_groups: Vec<usize>,
+    custom_color_group: Option<usize>,
     custom_options: Vec<CustomOption>,
     /// The open list's own stock option ("Stock Seat"), shown as its Stock row; `None`: Stock
     /// takes the list's part off.
@@ -4435,7 +4438,10 @@ impl TrainerMenu {
                 }
                 continue;
             }
-            let Some((group, section, title, order)) = vehicle_menu::place(item.slot, bike) else { continue };
+            let slot = if item.slot == paint::LIVERY && paint::is_custom_livery_color(item.hash) {
+                paint::LIVERY_COLOR
+            } else { item.slot };
+            let Some((group, section, title, order)) = vehicle_menu::place(slot, bike) else { continue };
             // Only the options the game names: the rest are pieces that come with them.
             if vehicle_part_name(g, item.hash).is_none() {
                 continue;
@@ -4444,7 +4450,7 @@ impl TrainerMenu {
             if item.slot == paint::RIM_COLOR && !paint::has_recipe(paint::RIM_COLOR, item.hash) {
                 continue;
             }
-            add(&mut slots, item.slot, item.hash, title, group, section, order);
+            add(&mut slots, slot, item.hash, title, group, section, order);
         }
         // Stance: the shop's suspension and wheel fitment parts, set with sliders.
         for (n, &(slot, name)) in stance::SLOTS.iter().enumerate() {
@@ -4731,6 +4737,23 @@ impl TrainerMenu {
         Ok(true)
     }
 
+    fn open_custom_list(&mut self, g: &Game<'_>, index: usize) -> Page {
+        self.custom_color_group = None;
+        self.custom_open = index;
+        let slot = &self.custom_slots[index];
+        if !matches!(slot.slot, paint::RESPRAY | paint::RIM_COLOR) {
+            return self.open_custom_slot(g, index);
+        }
+        self.custom_color_groups = (0..paint_groups::GROUPS.len())
+            .filter(|&group| slot.items.iter().any(|&part| paint_groups::group(part) == group))
+            .collect();
+        let rows = self.custom_color_groups.iter().map(|&group| {
+            let count = slot.items.iter().filter(|&&part| paint_groups::group(part) == group).count();
+            Row::submenu(paint_groups::GROUPS[group]).detail(alloc::format!("{count}"))
+        }).collect();
+        Page::new(CUSTOM_COLOR_GROUP, "Color", rows)
+    }
+
     /// Opens one list: Stock, then its options in the game's order, on the one fitted now.
     /// Moving through the list fits each option for a look; only the one you choose stays.
     fn open_custom_slot(&mut self, g: &Game<'_>, index: usize) -> Page {
@@ -4740,6 +4763,7 @@ impl TrainerMenu {
         // Options the game gives one name (the same part made for different models) share a row:
         // D-pad Left / Right picks between them.
         for &part in &slot.items {
+            if self.custom_color_group.is_some_and(|group| paint_groups::group(part) != group) { continue; }
             let Some(label) = vehicle_part_name(g, part) else { continue };
             if let Some(row) = self.custom_options.iter_mut().find(|row| row.name == label) {
                 row.parts.push((part, label));
@@ -4753,7 +4777,7 @@ impl TrainerMenu {
         let fitted = self.with_custom_vehicle(g, |v| {
             let installed = v.custom_items()?;
             Ok((v.handle()?, fitted_custom(v, &installed, slot.slot, &slot.items),
-                garage::Appearance::capture_slots(v, [slot.slot]).ok()))
+                garage::Appearance::capture_slots(v, [if slot.slot == paint::LIVERY_COLOR { paint::LIVERY } else { slot.slot }]).ok()))
         });
         let mut row = 0;
         if let Ok((handle, fitted, appearance)) = fitted {
@@ -4882,7 +4906,7 @@ impl TrainerMenu {
             };
             rows.push(entry);
         }
-        Page::new(CUSTOM_SLOT, Self::custom_list_name(s), rows).with_verbatim_text()
+        Page::new(CUSTOM_SLOT, self.custom_color_group.map_or_else(|| Self::custom_list_name(s), |group| String::from(paint_groups::GROUPS[group])), rows).with_verbatim_text()
     }
 
     /// The slots a change of `slot` to `parts` sets: front or rear camber also takes off the
@@ -4927,6 +4951,31 @@ impl TrainerMenu {
             preview.moved = true;
         }
         if !busy {
+            let next = preview.choose.as_ref().map_or(row, |(chosen, _)| *chosen);
+            let moving = preview.choose.is_some() || (preview.moved && now.saturating_sub(preview.since) >= garage::SETTLE_MS);
+            if moving && preview.shown.is_some_and(|shown| shown != next) && !stance_preview {
+                if let Some(appearance) = preview.appearance.clone().filter(|appearance| {
+                    preview.whole_look || (!paint::handles(preview.slot) &&
+                        g.vehicle_from_handle(preview.handle).is_some_and(|v| appearance.displaced_other_slots(&v, preview.slot)))
+                }) {
+                    let garage = self.garage.clone();
+                    let refresh = self.custom_refresh.clone();
+                    let result = garage::restore_appearance(g, preview.handle, appearance, self.custom_pending.clone(),
+                        alloc::boxed::Box::new(move |g, ok| {
+                            if let Some(p) = garage.borrow_mut().preview.as_mut() {
+                                p.shown = None;
+                                if !ok {
+                                    p.choose = None;
+                                    p.moved = false;
+                                    p.failed = Some(next);
+                                    say(g, "The previous vehicle preview could not be restored");
+                                }
+                            }
+                            refresh.set(true);
+                        }));
+                    if result.is_ok() { return; }
+                }
+            }
             if let Some((chosen, label)) = preview.choose.take() {
                 if let Some(parts) = parts_for(chosen) {
                     if let Some(stored) = self.garage.borrow_mut().preview.as_mut() {
@@ -4995,7 +5044,7 @@ impl TrainerMenu {
     fn keep_custom_parts(&self, g: &Game<'_>, preview: &garage::Preview, row: usize, parts: Vec<u32>, label: String) {
         let before = alloc::vec![(preview.slot, preview.committed.clone())];
         let (handle, slot) = (preview.handle, preview.slot);
-        let stance_before = stance::name(slot).and_then(|_| preview.appearance.clone());
+        let appearance_before = preview.appearance.clone();
         let is_stock = self.stance_sliders.iter().find(|slider| slider.slot == slot)
             .map_or(row == 0, |slider| slider.is_stock(row));
         let garage = self.garage.clone();
@@ -5019,13 +5068,13 @@ impl TrainerMenu {
             }
             let mut garage = garage.borrow_mut();
             let appearance = g.vehicle_from_handle(handle).and_then(|v| {
-                if stance_before.is_some() { garage::Appearance::capture_slots(&v, [slot, CAMBER]).ok() }
+                if stance::name(slot).is_some() { garage::Appearance::capture_slots(&v, [slot, CAMBER]).ok() }
                 else { garage::Appearance::capture_slots(&v, [slot]).ok() }
             });
-            let stance_history = stance_before.zip(appearance.clone())
+            let appearance_history = appearance_before.zip(appearance.clone())
                 .filter(|(previous, current)| !previous.same_appearance(current));
-            if before[0].1 != kept || stance_history.is_some() {
-                garage.record(handle, garage::Change { label: label.clone(), before, appearance: stance_history });
+            if before[0].1 != kept || appearance_history.is_some() {
+                garage.record(handle, garage::Change { label: label.clone(), before, appearance: appearance_history });
             }
             if let Some(p) = garage.preview.as_mut().filter(|p| p.slot == slot) {
                 p.committed = kept;
@@ -5700,7 +5749,7 @@ impl TrainerMenu {
         let enabled = !g.cutscene_active() && !extras::free_camera_on();
         let focus = match menu.page().map(|page| page.id) {
             _ if !enabled => Focus::None,
-            Some(CUSTOM_SLOT) => self.custom_slots.get(self.custom_open)
+            Some(CUSTOM_SLOT | CUSTOM_COLOR_GROUP) => self.custom_slots.get(self.custom_open)
                 .map_or(Focus::Vehicle(Car::Whole), |slot| Focus::Vehicle(showcase::car_for(&alloc::format!("{} {}", slot.section, slot.name)))),
             Some(CUSTOM_SECTION) => Focus::Vehicle(showcase::car_for(self.custom_section_open)),
             Some(CUSTOM | CUSTOM_GROUP) => Focus::Vehicle(Car::Whole),
@@ -6803,7 +6852,7 @@ impl TrainerMenu {
                 self.with_custom_vehicle(g, |_| Ok(()))?;
                 match self.custom_entries.get(row).copied() {
                     Some(GroupEntry::List(index)) => {
-                        let page = self.open_custom_slot(g, index);
+                        let page = self.open_custom_list(g, index);
                         menu.push(page);
                     }
                     Some(GroupEntry::Section(section)) => {
@@ -6823,7 +6872,14 @@ impl TrainerMenu {
             Event::Selected { page: CUSTOM_SECTION, row } => {
                 self.with_custom_vehicle(g, |_| Ok(()))?;
                 if let Some(&index) = self.custom_section_slots.get(row) {
-                    let page = self.open_custom_slot(g, index);
+                    let page = self.open_custom_list(g, index);
+                    menu.push(page);
+                }
+            }
+            Event::Selected { page: CUSTOM_COLOR_GROUP, row } => {
+                if let Some(&group) = self.custom_color_groups.get(row) {
+                    self.custom_color_group = Some(group);
+                    let page = self.open_custom_slot(g, self.custom_open);
                     menu.push(page);
                 }
             }

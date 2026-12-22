@@ -25,6 +25,82 @@ pub const RESPRAY: u32 = 0x4508_0836;
 pub const FINISH: u32 = 0x1b06_0a0c;
 /// The curated livery, which the shop takes off with a respray (it would hide the paint).
 pub const LIVERY: u32 = 0x805d_8f10;
+pub const LIVERY_STYLE: u32 = 0x4626_8fee;
+/// Menu-only list for the first layer of a customizable livery.
+pub const LIVERY_COLOR: u32 = 0x5649_4c43;
+
+pub fn is_custom_livery_color(part: u32) -> bool {
+    if crate::paint_groups::group(part) != 12 { return true; }
+    crate::customization_labels::archived(part).is_some_and(|(_, name)| {
+        name.starts_with("Camo ") || name.starts_with("Alternate Camo ")
+            || matches!(name, "Dirt Track" | "Fractured" | "Mariana" | "Harbor" | "Gator" | "Moss" | "Granite" | "Slate")
+    })
+}
+
+pub fn conflicts_with(slot: u32, target: &alloc::collections::BTreeSet<u32>) -> bool {
+    const SCOOP: u32 = 0xa44b_452a;
+    const ATTACHMENTS: u32 = 0xff4f_b4a6;
+    const LIGHTS: u32 = 0x2532_70ab;
+    match slot {
+        SCOOP => target.contains(&ATTACHMENTS) || target.contains(&LIGHTS),
+        ATTACHMENTS | LIGHTS => target.contains(&SCOOP),
+        LIVERY | LIVERY_STYLE => target.contains(&LIVERY) || target.contains(&LIVERY_STYLE),
+        _ => false,
+    }
+}
+
+/// The native shop explicitly removed the fitted scoop before fitting roof lights,
+/// then added the stripe and its underlying color together when replacing a curated wrap.
+/// The same physical slots are shared by every model that exposes these choices.
+pub fn replace_conflicts(
+    v: &zrox::Vehicle<'_>, installed: &[zrox::VehicleCustomItem], mut want: crate::garage::Fit,
+) -> crate::garage::Fit {
+    const SCOOP: u32 = 0xa44b_452a;
+    const ROOF_ATTACHMENTS: u32 = 0xff4f_b4a6;
+    const ROOF_LIGHTS: u32 = 0x2532_70ab;
+    let mut clear = Vec::new();
+    let current = |slot| installed.iter().find(|item| item.slot == slot && item.installed).map(|item| item.hash);
+    let default_part = |slot, name: &str| v.shop_options(slot).ok().and_then(|parts| {
+        parts.into_iter().find(|&part| crate::customization_labels::archived(part).is_some_and(|(_, text)| text == name))
+    });
+    let mut add = Vec::new();
+    for (slot, parts) in &mut want {
+        if *slot == LIVERY_COLOR {
+            *slot = LIVERY;
+            if !parts.is_empty() && current(LIVERY_STYLE).is_none() {
+                if let Some(style) = default_part(LIVERY_STYLE, "Twin Stripe") {
+                    add.push((LIVERY_STYLE, alloc::vec![style]));
+                }
+            }
+        } else if *slot == LIVERY_STYLE && !parts.is_empty() {
+            if !current(LIVERY).is_some_and(is_custom_livery_color) {
+                if let Some(color) = default_part(LIVERY, "Gunmetal") {
+                    add.push((LIVERY, alloc::vec![color]));
+                }
+            }
+        } else if *slot == LIVERY && (parts.is_empty() || parts.first().is_some_and(|part| !is_custom_livery_color(*part))) {
+            clear.push(LIVERY_STYLE);
+        }
+        if !parts.is_empty() {
+            match *slot {
+                SCOOP => clear.extend([ROOF_ATTACHMENTS, ROOF_LIGHTS]),
+                ROOF_ATTACHMENTS | ROOF_LIGHTS => clear.push(SCOOP),
+                _ => {}
+            }
+        }
+    }
+    for slot in clear {
+        if !want.iter().any(|(s, _)| *s == slot) {
+            want.push((slot, Vec::new()));
+        }
+    }
+    for row in add {
+        if !want.iter().any(|(slot, _)| *slot == row.0) {
+            want.push(row);
+        }
+    }
+    want
+}
 /// The paint channels the recipes fill: primary color and finish, secondary, pearlescent.
 pub const PAINT_SLOTS: [u32; 6] = [0xfdb5_08cb, 0xace6_8306, 0x9685_3611, 0x7f52_0968, 0x5a3d_8325, 0x0527_1c29];
 pub const FINISH_SLOTS: [u32; 3] = [0xc22b_0bd3, 0x1fd5_96cb, 0xdd9e_4400];

@@ -47,19 +47,19 @@ The output is `source/mods/examples/trainer/target/x86_64-pc-windows-msvc/releas
 The installer's stable-release protocol intentionally matches these exact asset names:
 
 ```text
-Tag: v2.4.45
-VITrainer-v2.4.45-Windows-x64.zip
-VITrainer-v2.4.45-Windows-x64.zip.sha256
+Tag: v1.0.0
+VITrainer-v1.0.0-Windows-x64.zip
+VITrainer-v1.0.0-Windows-x64.zip.sha256
 ```
 
-For future updates, advance the trainer's semantic version in its `Cargo.toml`/`Cargo.lock` and the package's `vise-bundle.json` `trainer_version`, update `Changelog.txt`, rebuild the changed components and regenerate `SHA256SUMS.txt`. Run the installer against a clean temporary runner folder to verify its bundle checksums and file transaction behavior. Test the new features in the matching game build as needed.
+For future updates, advance the trainer's public semantic version (v1.0.1, v1.0.2, and so on) in its `Cargo.toml`/`Cargo.lock` and the package's `vise-bundle.json` `trainer_version` (retain `trainer_release_series: 1`), update `Changelog.txt`, rebuild the changed components and regenerate `SHA256SUMS.txt`. Run the installer against a clean temporary runner folder to verify its bundle checksums and file transaction behavior. Test the new features in the matching game build as needed.
 
 Package the complete Windows payload at the root of the ZIP (the installer and `vise-bundle.json` must be top-level). Keep the editable source in the GitHub tag. Include the accompanying licenses and component notices. The archive should contain the installed runtime, profiles, scripts, plugins, mods, SDK/tools and assets intended for redistribution. Exclude game files, title archives, generated texture caches, logs, user settings, credentials, private signing keys and compilation caches.
 
 Create a checksum sidecar using the exact archive filename:
 
 ```powershell
-$archive = 'VITrainer-v2.4.45-Windows-x64.zip'
+$archive = 'VITrainer-v1.0.0-Windows-x64.zip'
 $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 "$hash  $archive" | Set-Content -LiteralPath "$archive.sha256" -Encoding ASCII
 ```

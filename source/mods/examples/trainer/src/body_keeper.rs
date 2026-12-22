@@ -256,6 +256,15 @@ impl BodyKeeper {
         }
         let lead_idx = character_swap::lead_of_model(model);
         let active_swap = character_swap::active_swap(g);
+        if active_swap.is_some() && zrox::bbc_mods::get_switch("wardrobe.custom_transition") == Some(true) {
+            // Custom wardrobe owns the preview and exit transaction. Discard the native
+            // borrowed-item request, which otherwise gets replayed after a confirmed preset.
+            self.wardrobe_seq = lead_idx.map_or(0, |lead| g.swap_wardrobe_intercept_seq(lead));
+            self.wardrobe_target = None;
+            self.wardrobe_verify_tries = 0;
+            self.wardrobe_tries = 0;
+            return;
+        }
         let swapped = active_swap.map(|(_, m)| m);
         let swapped_hash = swapped.map_or(0, Model::hash);
         let native_rev = wardrobe_piece::native_revision();

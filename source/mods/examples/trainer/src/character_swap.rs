@@ -417,6 +417,9 @@ fn push(g: &Game<'_>, lead: usize) {
     g.set_swap_look(lead, look);
     g.set_swap_swapped(lead, g.store().get_bool(&key(lead, "swapped")).unwrap_or(false));
     g.set_swap_worn_before(lead, worn_before(g, lead));
+    if lead == LUCIA {
+        let _ = zrox::bbc_mods::set_switch(&format!("wardrobe.identity.{model:016x}"), true);
+    }
 }
 
 pub fn model_changer_preference(g: &Game<'_>) -> bool {
@@ -705,6 +708,10 @@ fn bbc_take_over(g: &Game<'_>, immediate_uninstall: bool) {
 /// Snapshots the currently worn clothes of either an active swapped NPC (for restart persistence)
 /// or a default lead (so restoring original character brings back the exact pre-swap outfit).
 pub fn snapshot_clothes(g: &Game<'_>, force_save: bool) {
+    let model = if g.character_swap_on() { chosen_model(g, LUCIA) } else { 0 };
+    let _ = zrox::bbc_mods::set_switch(&format!("wardrobe.identity.{model:016x}"), true);
+    // The native wardrobe can temporarily redress the player until its exit request settles.
+    if zrox::bbc_mods::get_switch("wardrobe.transition") == Some(true) { return; }
     if !g.player_model_changed() {
         if let Some(lead) = playing(g) {
             let model = if g.character_swap_on() { chosen_model(g, lead) } else { 0 };

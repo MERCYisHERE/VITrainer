@@ -38,3 +38,4 @@ pub fn set_club_stage_unlock(on: bool) {
 pub fn club_stage_unlock_active() -> bool {
     CLUB_STAGE_UNLOCK.load(Ordering::Acquire)
 }
+

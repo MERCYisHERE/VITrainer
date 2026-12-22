@@ -1260,6 +1260,43 @@ pub unsafe fn vehicle_shop_options(veh: usize, slot: u32) -> Vec<u32> {
     let mut choices = ShopArray::default();
     game_fn!(g::VEHICLE_SHOP_OPTIONS, fn(u32, u32, *mut ShopArray))(entity_id(veh), slot, &mut choices);
     let mut options = choices.take();
+    // The shop native at 0x04a84430 calls 0x03817a10 with the model, category,
+    // a list of shop-type IDs, and a small inline array of definition pointers.
+    // Its type filter is a 48-bit mask. Take every shop type, then use the
+    // model-specific definitions returned by the game, including occupied slots.
+    let address = game_addr(0x0381_7a10);
+    const SIGNATURE: &[u8] = &[0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x28, 0x4c, 0x89, 0xce];
+    if crate::link::game_timestamp() == 0x6af7_83d4
+        && crate::sys::read_readable(address, SIGNATURE.len()) == SIGNATURE {
+        #[repr(C)]
+        struct Definitions {
+            capacity: u32,
+            count: u32,
+            data: usize,
+            inline: [usize; 50],
+        }
+        let types: [u32; 48] = core::array::from_fn(|i| i as u32);
+        let filter = ShopArray { capacity: 48, count: 48, data: types.as_ptr() as usize };
+        let mut defs = Definitions { capacity: 50, count: 0, data: 0, inline: [0; 50] };
+        defs.data = defs.inline.as_mut_ptr() as usize;
+        let query: unsafe extern "C" fn(u32, u32, *const ShopArray, *mut Definitions) =
+            core::mem::transmute(address);
+        query(entity_id(veh), slot, &filter, &mut defs);
+        if plausible(defs.data) {
+            for i in 0..defs.count.min(defs.capacity).min(2048) as usize {
+                let def = rd::<usize>(defs.data + i * 8);
+                if plausible(def) {
+                    let hash = rd::<u32>(def + g::APPEARANCE_ITEM_DEF_HASH);
+                    if hash != 0 && !options.contains(&hash) {
+                        options.push(hash);
+                    }
+                }
+            }
+            if defs.data != defs.inline.as_ptr() as usize {
+                game_fn!(g::GAME_FREE, fn(usize))(defs.data);
+            }
+        }
+    }
     options.retain(|&hash| hash != 0);
     options
 }

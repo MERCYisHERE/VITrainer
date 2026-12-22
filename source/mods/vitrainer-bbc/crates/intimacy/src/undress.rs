@@ -26,7 +26,7 @@ use crate::rva::{
     RVA_COMP_MUL, RVA_COMP_POOL, RVA_COMP_TABLE, RVA_LOCK, RVA_NATIVES_LOCK, RVA_PED_COMP_IS_REQ_MODE, RVA_PED_POOL,
     RVA_UNLOCK, base, clear_ped_tasks_immediately_locked, dismiss_modal_dialog_locked, entity_world_pos,
     for_each_live_object, freeze_entity_locked, freeze_vehicle_locked, is_jason_ped, is_lucia_ped, is_mandy_ped, is_object_live,
-    is_ped_live, is_valid_ptr, item_def_exists, ped_model_number, post_feed_toast_locked, post_modal_dialog_locked,
+    is_ped_live, is_valid_ptr, item_def_exists, ped_model_number, dismiss_feed_toast_locked, post_feed_toast_locked, post_modal_dialog_locked,
     preload_male_nude_files, preload_mandy_nude_files, rd, set_entity_collision_locked, set_entity_coords_locked,
     set_object_visible_locked,
 };
@@ -858,6 +858,28 @@ pub fn worn_pieces(ped: usize) -> Vec<Piece> {
     out
 }
 
+/// Variant as clothing requests want it (`0` means the base variant).
+pub fn wear_variant(variant: u32) -> u32 {
+    if variant == 0 { BASE_VARIANT } else { variant }
+}
+
+/// True while a scene is changing this ped's clothes.
+pub fn is_outfit_in_use(ped: usize) -> bool {
+    STATE.lock().is_ok_and(|st| {
+        st.saved.iter().any(|(p, _)| *p == ped)
+            || st.added_nude.iter().any(|(p, _)| *p == ped)
+            || st.targets.iter().any(|t| t.ped == ped)
+    })
+}
+
+/// Called under the natives lock immediately after validating the companion handle.
+/// The contact job owns retries so each attempt can revalidate the entity.
+pub unsafe fn apply_contact_outfit_locked(ped: usize, off: &[Piece], on: &[Piece]) -> Result<(), u8> {
+    let mut steps: Vec<(u32, u32, bool)> = off.iter().map(|p| (p.item, p.variant, false)).collect();
+    steps.extend(on.iter().map(|p| (p.item, wear_variant(p.variant), true)));
+    unsafe { put_pieces_atomic_locked(ped, &steps) }
+}
+
 fn piece_should_strip_for(p: Piece, level: StripLevel, is_mandy: bool) -> bool {
     match level {
         StripLevel::None => false,
@@ -1409,9 +1431,8 @@ pub fn request_toast(title: &str, body: &str, duration_secs: f32) {
     let Ok(t) = CString::new(title.replace('\0', "")) else { return };
     let Ok(b) = CString::new(body.replace('\0', "")) else { return };
     let Ok(mut st) = STATE.lock() else { return };
-    if st.toasts.len() >= 4 {
-        st.toasts.pop_front();
-    }
+    // Keep only the newest pending VISF notification. Modal choices have their own queue.
+    st.toasts.clear();
     st.toasts.push_back(ToastMsg { title: t, body: b, duration: duration_secs });
     HAS_WORK.store(true, Ordering::Release);
 }
@@ -2266,8 +2287,17 @@ fn pump_one_locked(now_ms: u64, allow_entity_cmds: bool) {
 
     // 2) Drain queued the Xbox title native Type 1 feed toasts and Channel 7 native modal choice dialogs.
     for msg in toasts {
-        let ok = unsafe { post_feed_toast_locked(&msg.title, &msg.body, msg.duration) };
-        if !ok {
+        // Only cancel our own previous Type 1 toast while it could still be live.
+        static LAST_TOAST: std::sync::Mutex<Option<(u32, u64)>> = std::sync::Mutex::new(None);
+        let last = LAST_TOAST.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some((old, _)) = last.filter(|&(_, until)| now_ms < until) {
+            unsafe { dismiss_feed_toast_locked(old) };
+        }
+        let handle = unsafe { post_feed_toast_locked(&msg.title, &msg.body, msg.duration) };
+        if handle != 0 {
+            let until = now_ms.saturating_add((msg.duration.clamp(1.5, 15.0) * 1000.0) as u64);
+            *LAST_TOAST.lock().unwrap_or_else(|e| e.into_inner()) = Some((handle, until));
+        } else {
             tracing::debug!("intimacy: feed toast skipped (feed system not initialized yet)");
         }
     }
@@ -2738,6 +2768,7 @@ pub extern "win64" fn hook_unlock(mtx: usize) {
         let escort_work = crate::escort::has_script_work();
         let flirt_work = crate::flirt::has_script_work();
         let strip_club_work = crate::strip_club::has_script_work();
+        let strangers_work = crate::strangers::has_script_work();
         if undress_work
             || bootycall_work
             || fappages_prompt_work
@@ -2745,6 +2776,7 @@ pub extern "win64" fn hook_unlock(mtx: usize) {
             || escort_work
             || flirt_work
             || strip_club_work
+            || strangers_work
         {
             let entered = IN_HOOK.with(|f| {
                 if f.get() {
@@ -2775,6 +2807,9 @@ pub extern "win64" fn hook_unlock(mtx: usize) {
                 }
                 if strip_club_work {
                     unsafe { crate::strip_club::pump_script_thread_locked(crate::now_ms()) };
+                }
+                if strangers_work {
+                    crate::strangers::pump_script_thread_locked(crate::now_ms());
                 }
                 IN_HOOK.with(|f| f.set(false));
             }

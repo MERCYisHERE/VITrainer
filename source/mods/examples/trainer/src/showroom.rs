@@ -89,9 +89,22 @@ struct Upload {
 /// directly at their cache through the trainer's config.
 pub fn cache_path(g: &Game<'_>) -> Option<String> {
     let marker = zrox::core_plugin::core_dir().and_then(|root| {
-        let bytes = zrox::host::read_host_file(&format!("{root}tools\\showroom\\active.txt"), 4096)?;
+        let cache_root = format!("{root}tools\\showroom");
+        let bytes = zrox::host::read_host_file(&format!("{cache_root}\\active.txt"), 4096)?;
         let path = core::str::from_utf8(&bytes).ok()?.trim();
-        (!path.is_empty()).then(|| String::from(path))
+        // Old installers stored an absolute path, which becomes stale if a runner is renamed.
+        let name = path.rsplit(['\\', '/']).next()?;
+        if !name.starts_with("v3-") || !name.bytes().all(|b| b.is_ascii_hexdigit() || matches!(b, b'v' | b'-')) {
+            return None;
+        }
+        let local = format!("{cache_root}\\{name}");
+        if zrox::host::read_host_file(&format!("{local}\\ready.txt"), 32).is_some() {
+            Some(local)
+        } else if path.contains(['\\', '/']) {
+            Some(String::from(path))
+        } else {
+            Some(local)
+        }
     });
     marker.or_else(|| g.settings().get("showroom_cache").filter(|path| !path.is_empty()))
 }

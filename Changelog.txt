@@ -1,5 +1,17 @@
-VITrainer v2.4.45
-- First GitHub release packaging: automatic stable-release update checks in Install-VITrainer.cmd, SHA-256 verified downloads, and offline fallback.
+VITrainer v1.0.0 — First public release
+- New installer mod selection: Yes (all), No (trainer only), or Custom numbered selections for all thirteen Mods entries, remembered across updates.
+- New uninstall choice: remove the full trainer or extra mods only, with All or Custom individual removal; retains the trainer and saved user data when only mods are removed.
+- Optional independent plugins, scripts and assets install only when selected. Shared BBC host initializes selected modules; omitted entries show Not Installed and can be added later.
+- Public version reset to V1.0.0 in the menu footer, manifest and GitHub release. Legacy development packages migrate through the new installer. Subsequent public updates increment from v1.0.1.
+- Optional launch-time GitHub update checks with explicit Yes/No prompts, verified install before startup, offline fallback and selection preservation.
+- Showroom cache markers use a relocatable folder name; cached vehicle and weapon previews continue to work after moving or renaming a runner.
+- BBC 0.7.72 integrated: Body Studio 1.5.2, Jason body-preset toggle and lower wardrobe memory usage; VISF 0.1.32 upstream controls, phone app, camera, voice and rendering fixes, with updated bundled assets.
+- Body Studio master enable/disable now applies on game restart, preventing unsafe live wardrobe reconfiguration. The native Body Studio and Mandy & Vicki tabs preserve each other's catalog entries.
+- Mandy & Vicki wardrobe previews use the live wardrobe clone, confirmed outfits keep their model-specific identity and are reconciled after the native wardrobe exit. Character Swap defers outfit snapshots and stale wardrobe replay during custom transitions.
+- Mod-shop color families from the recorded native item lookups for all 255 named Respray colors and 250 rim colors. Native model-specific option enumeration, roof part conflict handling, customizable livery style and color layers, full appearance snapshots for preview restoration and undo/redo.
+
+Development v2.4.45 (pre-public numbering)
+- GitHub packaging preparation: automatic stable-release update checks in Install-VITrainer.cmd, SHA-256 verified downloads, and offline fallback.
 - Public documentation, credits, licenses, source and Windows release packaging.
 - Trainer version displayed as v2.4.45; gameplay features are carried forward from v2.4.44.
 

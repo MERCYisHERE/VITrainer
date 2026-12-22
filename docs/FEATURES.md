@@ -2,7 +2,7 @@
 
 [Back to VITrainer](../README.md) · [Changelog](../Changelog.txt)
 
-This catalog follows the v2.4.45 menu, which carries forward the v2.4.44 gameplay implementation. The available entries and variants depend on the current character, the vehicle's actual equipment and model, the loaded game assets, and the runner's verified native interfaces. Searchable catalogs are data-driven, so their full item lists are best browsed in-game.
+This catalog follows the v1.0.0 menu, which carries forward the v2.4.44 gameplay implementation. The available entries and variants depend on the current character, the vehicle's actual equipment and model, the loaded game assets, and the runner's verified native interfaces. Searchable catalogs are data-driven, so their full item lists are best browsed in-game.
 
 ## 1. Player
 

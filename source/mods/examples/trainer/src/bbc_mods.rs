@@ -178,8 +178,8 @@ const CHAINSAW_VOLUME: ChoiceSpec = ChoiceSpec {
 const VIBODY_ENABLED: SwitchSpec = SwitchSpec {
     key: "vi_body.enabled",
     store_key: "bbc.vi_body.enabled",
-    label: "Enable VI CBBE Body Studio & Naked Wardrobe",
-    desc: "Enables live body morphs, hyper-bones, auto-load presets, the Safehouse Wardrobe 'Body Studio' tab, and the Wardrobe OUTFITS -> 'Naked' option.",
+    label: "Enable Body Studio (Applies on Restart)",
+    desc: "Enables Body Studio and its wardrobe controls on the next game launch.",
     default: false,
 };
 
@@ -188,6 +188,14 @@ const VIBODY_NPCS: SwitchSpec = SwitchSpec {
     store_key: "bbc.vi_body.npcs",
     label: "Apply Presets to World NPCs",
     desc: "Also applies assigned body presets onto world and cutscene NPCs (Mandy, Vicky, Lucia, and Jason).",
+    default: true,
+};
+
+const VIBODY_JASON_BODY: SwitchSpec = SwitchSpec {
+    key: "vi_body.jason_body",
+    store_key: "bbc.vi_body.jason_body",
+    label: "Jason Body Presets",
+    desc: "Turn off to keep Jason's in-game physique while face edits remain active.",
     default: true,
 };
 
@@ -357,6 +365,7 @@ const ALL_PERSISTED_SWITCHES: &[&SwitchSpec] = &[
     &CHAINSAW_RUMBLE,
     &VIBODY_ENABLED,
     &VIBODY_NPCS,
+    &VIBODY_JASON_BODY,
     &PHOTOMODE_UNLOCKED,
     &PHOTOMODE_LIVE,
 ];
@@ -378,16 +387,19 @@ pub fn start(g: &Game<'_>) {
         zrox::log!("bbc_mods: Overridden by BBC Mod Manager (bbc_mods.dll loaded); syncing Unlocked Photomode only");
     }
     sync_saved_to_plugin(g);
-    // VISF registers its settings while the game starts; apply the saved ones once it has.
+    // The plugin may register its switches after the trainer's first script tick.
+    // Apply the saved startup choice when it is actually ready.
     let mut tries = 0u32;
     g.every(1000, move |g| {
         tries += 1;
-        Ok(if visf_sync(g) || tries > 120 || bridge::is_overridden() { zrox::Flow::Stop } else { zrox::Flow::Continue })
+        sync_saved_to_plugin(g);
+        let done = SYNCED.load(Ordering::Acquire) && (!bridge::optional_enabled(12) || visf_sync(g));
+        Ok(if done || tries > 120 || bridge::is_overridden() { zrox::Flow::Stop } else { zrox::Flow::Continue })
     });
 }
 
 fn sync_saved_to_plugin(g: &Game<'_>) {
-    if !bridge::is_plugin_loaded() {
+    if !bridge::is_plugin_loaded() || (!bridge::is_ready() && !bridge::is_overridden()) {
         return;
     }
     if SYNCED.swap(true, Ordering::AcqRel) {
@@ -400,7 +412,8 @@ fn sync_saved_to_plugin(g: &Game<'_>) {
             continue;
         }
         let on = store.get_bool(spec.store_key).unwrap_or(spec.default);
-        let _ = bridge::set_switch(spec.key, on);
+        let key = if spec.key == "vi_body.enabled" { "vi_body.startup_enabled" } else { spec.key };
+        let _ = bridge::set_switch(key, on);
     }
     if !overridden {
         for spec in ALL_PERSISTED_CHOICES {
@@ -566,7 +579,7 @@ fn root_page(g: &Game<'_>) -> Page {
             .description("Plugin not loaded — Move the Photo Mode camera freely anywhere without collision or distance limits (including while naked), plus a Live world toggle.")
     };
 
-    Page::new(
+    let mut page = Page::new(
         PAGE_ROOT,
         "Mods",
         vec![
@@ -605,7 +618,14 @@ fn root_page(g: &Game<'_>) -> Page {
             Row::submenu("VISF - VI Sex Framework").detail(visf_detail())
                 .description("BBC's paired animation framework: animation packs, phone apps (WhatUp!, Fappages, Pester), companions, flirting, the strip club job and pole dancing, with all of its settings and keys."),
         ],
-    )
+    );
+    for (index, row) in page.rows.iter_mut().enumerate() {
+        if !bridge::optional_enabled(index) {
+            *row = Row::action(row.label.clone()).detail("Not Installed")
+                .description("Run Install-VITrainer.cmd and choose Custom to install this optional mod.");
+        }
+    }
+    page
 }
 
 // ---- VISF - VI Sex Framework ----------------------------------------------------------------
@@ -860,6 +880,7 @@ fn vibody_page(g: &Game<'_>) -> Page {
     let mut rows = vec![
         switch_row(g, &VIBODY_ENABLED),
         switch_row(g, &VIBODY_NPCS),
+        switch_row(g, &VIBODY_JASON_BODY),
     ];
     for spec in VIBODY_PRESET_CHOICES {
         rows.push(choice_row(spec));
@@ -986,6 +1007,8 @@ fn apply_switch(g: &Game<'_>, menu: &mut Menu, spec: &SwitchSpec, on: bool) -> R
     let ok = bridge::set_switch(spec.key, on);
     if !ok {
         crate::say(g, &format!("{}: could not update plugin state", spec.label));
+    } else if spec.key == "vi_body.enabled" {
+        crate::say(g, &format!("Body Studio: {} on next game restart", if on { "On" } else { "Off" }));
     } else if spec.key == "classic_mode.reset_karma_positive" && on {
         let _ = bridge::reset_karma_now();
         crate::say(g, "Karma & Relationship reset to positive max.");
@@ -1040,6 +1063,12 @@ pub fn event(
         | Event::Adjust { page, .. } => page,
         _ => return Ok(false),
     };
+    if let Event::Selected { page: PAGE_ROOT, row } | Event::Toggled { page: PAGE_ROOT, row, .. } = *event {
+        if !bridge::optional_enabled(row) {
+            crate::say(g, "This mod was not selected during installation. Run Install-VITrainer.cmd and choose Custom.");
+            return Ok(true);
+        }
+    }
     if crate::integrated_mods::event(g, menu, event)? { return Ok(true); }
     if visf_event(g, menu, event)? { return Ok(true); }
     if !owns(page) {
@@ -1163,26 +1192,27 @@ pub fn event(
 
         // ---- VI CBBE - Body Studio & Naked Wardrobe ----
         Event::Selected { page: PAGE_VIBODY, row } => match row {
-            2..=5 => {
-                if let Some(spec) = VIBODY_PRESET_CHOICES.get(row - 2) {
+            3..=6 => {
+                if let Some(spec) = VIBODY_PRESET_CHOICES.get(row - 3) {
                     step_choice(g, menu, spec, 1, true)?;
                 }
             }
-            6 => menu.push(vibody_sculpt_page(g)),
-            7 => menu.push(vibody_skin_page()),
-            8 => menu.push(vibody_npc_page(g)),
+            7 => menu.push(vibody_sculpt_page(g)),
+            8 => menu.push(vibody_skin_page()),
+            9 => menu.push(vibody_npc_page(g)),
             _ => warn_locked(g, menu),
         },
         Event::Toggled { page: PAGE_VIBODY, row, on } => match row {
             0 => apply_switch(g, menu, &VIBODY_ENABLED, on)?,
             1 => apply_switch(g, menu, &VIBODY_NPCS, on)?,
+            2 => apply_switch(g, menu, &VIBODY_JASON_BODY, on)?,
             _ => {}
         },
         Event::Adjust { page: PAGE_VIBODY, right } => {
             let delta = if right { 1 } else { -1 };
             let row = menu.page().map(|p| p.selected()).unwrap_or(usize::MAX);
-            if (2..=5).contains(&row) {
-                if let Some(spec) = VIBODY_PRESET_CHOICES.get(row - 2) {
+            if (3..=6).contains(&row) {
+                if let Some(spec) = VIBODY_PRESET_CHOICES.get(row - 3) {
                     step_choice(g, menu, spec, delta, true)?;
                 }
             }

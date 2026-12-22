@@ -2,7 +2,7 @@
 
 [Return to README](../README.md) · [Build from source](BUILD.md)
 
-VITrainer bundles **VI Script Extender (VISE) 0.9.1**, maintained by [letilav0](https://github.com/letilav0/VISE), with the VITrainer-specific runtime integration. The bundle declares native ABI **1.10** and ViceHook compatibility ABI **0.20.0**. The runtime is independent of the trainer's v2.4.45 release version.
+VITrainer bundles **VI Script Extender (VISE) 0.9.1**, maintained by [letilav0](https://github.com/letilav0/VISE), with the VITrainer-specific runtime integration. The bundle declares native ABI **1.10** and ViceHook compatibility ABI **0.20.0**. The runtime is independent of the trainer's v1.0.0 release version.
 
 ## How the runtime works
 

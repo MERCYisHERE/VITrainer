@@ -750,6 +750,7 @@ enum NativeTab {
 struct TreeState {
     injected: bool,
     wardrobe_node: usize,
+    tab_node: usize,
     orig_kids: u16,
     tops_idx: Option<usize>,
     tab_hashes: Vec<u32>,
@@ -810,6 +811,7 @@ struct WardrobeState {
     wardrobe_root_ms: u64,
     wardrobe_exit_ms: u64,
     committed_worn: Vec<WornPiece>,
+    exit_target: Option<(Vec<WornPiece>, bool)>,
     native_baseline: Vec<WornPiece>,
     pins: Vec<Pin>,
     slot_pins: Vec<(u32, Vec<Pin>)>,
@@ -831,7 +833,22 @@ struct WardrobeState {
 
 /// Recent `LUCIA_MODEL` peds seen in `APPLY_OUTFIT` (captures the safehouse wardrobe preview/clone ped
 /// in addition to `RVA_PLAYER_PED`), stored as `(ped_ptr, last_seen_ms)`.
-static LUCIA_PEDS: Mutex<Vec<(usize, u64)>> = Mutex::new(Vec::new());
+static LUCIA_PEDS: Mutex<Vec<(usize, u64, u32)>> = Mutex::new(Vec::new());
+static ORIG_APPLY_OUTFIT: AtomicUsize = AtomicUsize::new(0);
+static PIN_OWNER: Mutex<Option<&'static str>> = Mutex::new(None);
+static SWAP_IDENTITY: AtomicU64 = AtomicU64::new(0);
+static MODEL_KEYS: Mutex<Vec<(u64, &'static str)>> = Mutex::new(Vec::new());
+
+pub fn set_swap_identity(model: u64) {
+    SWAP_IDENTITY.store(model, Ordering::Release);
+}
+
+pub fn transition_active(custom_only: bool) -> bool {
+    STATE.try_lock().map_or(true, |st| {
+        st.in_wardrobe && (!custom_only || st.on_mv_tab
+            || (st.wardrobe_exit_ms != 0 && (st.exit_target.is_some() || !st.pins.is_empty())))
+    })
+}
 
 static BASE: AtomicUsize = AtomicUsize::new(0);
 static MV_TAB_ON: AtomicBool = AtomicBool::new(true);
@@ -849,6 +866,7 @@ static PINS_FILE_LOCK: Mutex<()> = Mutex::new(());
 static TREE: Mutex<TreeState> = Mutex::new(TreeState {
     injected: false,
     wardrobe_node: 0,
+    tab_node: 0,
     orig_kids: 0,
     tops_idx: None,
     tab_hashes: Vec::new(),
@@ -871,6 +889,7 @@ static STATE: Mutex<WardrobeState> = Mutex::new(WardrobeState {
     wardrobe_root_ms: 0,
     wardrobe_exit_ms: 0,
     committed_worn: Vec::new(),
+    exit_target: None,
     native_baseline: Vec::new(),
     pins: Vec::new(),
     slot_pins: Vec::new(),
@@ -905,11 +924,28 @@ fn player_ped() -> Option<usize> {
     read::<usize>(b + RVA_PLAYER_PED).filter(|&p| p != 0)
 }
 
-fn active_female_key() -> &'static str {
+fn detected_female_key() -> &'static str {
+    let model = SWAP_IDENTITY.load(Ordering::Acquire);
+    match model {
+        MANDY_MODEL => return "mandy",
+        VICKI_MODEL => return "vicki",
+        0 => {}
+        model => {
+            let mut keys = MODEL_KEYS.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(&(_, key)) = keys.iter().find(|(hash, _)| *hash == model) { return key; }
+            let key: &'static str = Box::leak(format!("npc_{model:016x}").into_boxed_str());
+            keys.push((model, key));
+            return key;
+        }
+    }
     if crate::swap::settings::restore() {
         return "lucia";
     }
     crate::swap::settings::character(0).id
+}
+
+fn active_female_key() -> &'static str {
+    PIN_OWNER.try_lock().ok().and_then(|owner| *owner).unwrap_or_else(detected_female_key)
 }
 
 fn wardrobe_pins_path() -> Option<PathBuf> {
@@ -1173,7 +1209,8 @@ fn request_packs_for_pins(pins: &[Pin]) {
 }
 
 fn arm_saved_pins_for_active_character(reason: &str) {
-    let who = active_female_key();
+    let who = detected_female_key();
+    if let Ok(mut owner) = PIN_OWNER.lock() { *owner = Some(who); }
     let loaded = load_pins_from_disk(who);
     let bindings = saved_outfits::read_bindings(who);
     let now = ms() as u64;
@@ -1186,6 +1223,7 @@ fn arm_saved_pins_for_active_character(reason: &str) {
         st.slot_pins = bindings;
         EDIT_REQUESTED.store(has_pins, Ordering::Release);
         st.native_baseline.clear();
+        st.exit_target = None;
         st.reapply_pins_at = if has_pins { Some(now.saturating_add(450)) } else { None };
         st.restore_needed = has_pins;
         st.restore_since_ms = now;
@@ -1215,6 +1253,12 @@ fn arm_saved_pins_for_active_character(reason: &str) {
     }
 }
 
+fn sync_pins_for_player() {
+    let who = detected_female_key();
+    let changed = PIN_OWNER.try_lock().is_ok_and(|owner| owner.as_ref().copied() != Some(who));
+    if changed { arm_saved_pins_for_active_character("session start"); }
+}
+
 /// Called by `swap::wears::create_entered` on session start / save load.
 /// Loads any persisted Mandy/Vicki pins for the active female character and preloads required packs.
 pub(crate) fn on_session_start() {
@@ -1227,6 +1271,37 @@ pub(crate) fn on_character_swapped() {
     arm_saved_pins_for_active_character("character swapped");
 }
 
+/// Native APPLY_OUTFIT observer. Uses the same ABI as Body Studio's chained
+/// re-dress guard. It never changes the game's appearance argument.
+extern "win64" fn observe_apply_outfit(
+    ped: usize, appearance: usize, mode: u8, a4: usize, a5: usize, a6: usize, a7: usize, a8: usize,
+) -> u8 {
+    let address = ORIG_APPLY_OUTFIT.load(Ordering::Acquire);
+    if address == 0 { return 0; }
+    let original: extern "win64" fn(usize, usize, u8, usize, usize, usize, usize, usize) -> u8 =
+        unsafe { std::mem::transmute(address) };
+    if on_lucias_model(ped) {
+        record_wardrobe_preview(ped, ms() as u64);
+    }
+    let accepted = original(ped, appearance, mode, a4, a5, a6, a7, a8);
+    if accepted != 0 && on_lucias_model(ped) {
+        note_lucia_ped(ped, 0);
+    }
+    accepted
+}
+
+fn record_wardrobe_preview(ped: usize, now: u64) {
+    let browsing = STATE.try_lock().is_ok_and(|st| st.in_wardrobe && st.wardrobe_exit_ms == 0);
+    if !browsing || player_ped() == Some(ped) { return; }
+    if let Some(handle) = read::<u32>(ped + 0x9C).filter(|h| h & 0x3E_0000 == 0x6_0000) {
+        if let Ok(mut peds) = LUCIA_PEDS.try_lock() {
+            peds.retain(|&(p, _, _)| p != ped);
+            if peds.len() >= 8 { peds.remove(0); }
+            peds.push((ped, now, handle));
+        }
+    }
+}
+
 /// Called by `swap::wears::outfit_entered` whenever ANY ped of Lucia's model is dressed.
 /// Records non-player peds (e.g. the safehouse wardrobe preview/clone ped) so wardrobe previews
 /// and equips update the onscreen ped in front of the wardrobe camera as well as `player_ped()`,
@@ -1237,18 +1312,7 @@ pub(crate) fn note_lucia_ped(ped: usize, caller_rva: u64) {
     }
     let now = ms() as u64;
     let is_player = player_ped() == Some(ped);
-    {
-        let mut peds = LUCIA_PEDS.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(slot) = peds.iter_mut().find(|(p, _)| *p == ped) {
-            slot.1 = now;
-        } else {
-            if peds.len() >= 8 {
-                peds.remove(0);
-            }
-            peds.push((ped, now));
-            wlog(format!("saw LUCIA_MODEL ped {ped:#x} (is_player={is_player}, from game+{caller_rva:#x})"));
-        }
-    }
+    record_wardrobe_preview(ped, now);
     if !IN_APPLY.load(Ordering::Relaxed) {
         if let Ok(mut st) = STATE.try_lock() {
             if st.in_wardrobe && st.on_mv_tab && st.active_mv.is_some() && st.reapply_mv_budget > 0 {
@@ -1333,8 +1397,9 @@ pub(crate) fn on_wrong_body_outfit_replaced(ped: usize, rejected: &[(u32, u32)])
         let peds = LUCIA_PEDS.lock().unwrap_or_else(|e| e.into_inner());
         peds.iter()
             .rev()
-            .find(|&&(p, t)| p != ped && now.saturating_sub(t) <= 180_000)
-            .map(|&(p, _)| p)
+            .find(|&&(p, t, handle)| p != ped && now.saturating_sub(t) <= 15_000
+                && read::<u32>(p + 0x9C) == Some(handle))
+            .map(|&(p, _, _)| p)
     };
     let Some(prev_ped) = preview_ped else { return };
     let preview_worn = worn(prev_ped);
@@ -1439,29 +1504,19 @@ fn target_lucia_peds(now: u64) -> Vec<usize> {
             out.push(p);
         }
     }
+    if !STATE.try_lock().is_ok_and(|st| st.in_wardrobe && st.wardrobe_exit_ms == 0) {
+        return out;
+    }
     let b = BASE.load(Ordering::Relaxed);
     let get_comp: extern "win64" fn(u32) -> usize = unsafe { std::mem::transmute(b + RVA_GET_PED_COMP) };
     let mut peds = LUCIA_PEDS.lock().unwrap_or_else(|e| e.into_inner());
-    peds.retain(|&(p, t)| {
-        if now.saturating_sub(t) > 180_000 {
-            return false;
-        }
-        if !on_lucias_model(p) {
-            return false;
-        }
-        let Some(h) = read::<u32>(p + 0x9C) else { return false };
-        if (h & 0x3E_0000) != 0x6_0000 {
-            return false;
-        }
-        let comp = get_comp(h);
-        if comp < 0x1_0000 {
-            return false;
-        }
-        if !out.contains(&p) {
-            out.push(p);
-        }
-        true
+    peds.retain(|&(p, seen, handle)| {
+        now.saturating_sub(seen) <= 180_000 && Some(p) != player_ped()
+            && on_lucias_model(p) && read::<u32>(p + 0x9C) == Some(handle)
+            && get_comp(handle) >= 0x1_0000
     });
+    // The most recently dressed non-player Lucia-model ped is the onscreen clone.
+    if let Some(&(preview, _, _)) = peds.last() { out.push(preview); }
     out
 }
 
@@ -1701,7 +1756,7 @@ fn find_leaf_meta(node_ptr: usize, depth: usize) -> Option<[u8; 13]> {
 /// catalog node, then toggles its visibility based on whether the player is on Lucia's model.
 fn sync_wardrobe_tree(show_tab: bool) {
     let mut tree = TREE.lock().unwrap_or_else(|e| e.into_inner());
-    if !tree.injected {
+    {
         let b = BASE.load(Ordering::Relaxed);
         let Some(cat_tree) = read::<usize>(b + RVA_CATALOG_TREE).filter(|&p| p >= 0x1_0000) else {
             return;
@@ -1736,6 +1791,29 @@ fn sync_wardrobe_tree(show_tab: bool) {
             return;
         };
         if w_kids < 0x1_0000 || w_num == 0 || w_num > 64 {
+            return;
+        }
+        if tree.wardrobe_node != wardrobe_ptr {
+            tree.injected = false;
+            tree.tab_node = 0;
+        }
+        if tree.injected {
+            if let Some(hashes) = unsafe {
+                bbc_mods::host::catalog_child_visibility(wardrobe_ptr, tree.tab_node, TXT_TAB_MV, show_tab, None)
+            } {
+                tree.orig_kids = hashes.iter().position(|&h| h == TXT_TAB_MV).unwrap_or(hashes.len()) as u16;
+                tree.tops_idx = hashes.iter().position(|&h| h == NODE_TOPS);
+                tree.tab_hashes = hashes;
+            }
+            return;
+        }
+        if !show_tab {
+            tree.wardrobe_node = wardrobe_ptr;
+            tree.orig_kids = w_num;
+            tree.tab_hashes = (0..w_num as usize).filter_map(|i| {
+                read::<usize>(w_kids + i * 8).and_then(read::<u32>)
+            }).collect();
+            tree.tops_idx = tree.tab_hashes.iter().position(|&hash| hash == NODE_TOPS);
             return;
         }
         // Borrow authentic metadata bytes from sibling `Tops` (or first sibling tab with children).
@@ -1831,54 +1909,18 @@ fn sync_wardrobe_tree(show_tab: bool) {
             _pad2: 0,
         }));
 
-        // Copy Wardrobe's original child pointers and append our tab node at the end.
-        let mut new_kids: Vec<*mut CatalogNode> = Vec::with_capacity(w_num as usize + 1);
-        let mut tab_hashes: Vec<u32> = Vec::with_capacity(w_num as usize);
-        let mut tops_idx: Option<usize> = None;
-        for i in 0..w_num as usize {
-            let Some(p) = read::<usize>(w_kids + i * 8) else { return };
-            let h = read::<u32>(p).unwrap_or(0);
-            if h == NODE_TOPS {
-                tops_idx = Some(i);
-            }
-            tab_hashes.push(h);
-            new_kids.push(p as *mut CatalogNode);
-        }
-        new_kids.push(tab_node as *mut CatalogNode);
-        let new_kids_leaked: &'static mut [*mut CatalogNode] = Box::leak(new_kids.into_boxed_slice());
-
-        // SAFETY: `wardrobe_ptr` is the live `Wardrobe` `CatalogNode` (`0x38` bytes), serialized under
-        // the natives lock (caller is `GET_CATALOG_SUBCATEGORIES`) and our `TREE` mutex.
-        unsafe {
-            let wn = &mut *(wardrobe_ptr as *mut CatalogNode);
-            wn.kids = new_kids_leaked.as_mut_ptr();
-            wn.cap_kids = (w_num + 1) as u16;
-            wn.num_kids = if show_tab { w_num + 1 } else { w_num };
-        }
+        let tab_node_ptr = tab_node as *mut CatalogNode as usize;
+        let Some(hashes) = (unsafe {
+            bbc_mods::host::catalog_child_visibility(wardrobe_ptr, tab_node_ptr, TXT_TAB_MV, true, None)
+        }) else { return };
         tree.injected = true;
         tree.wardrobe_node = wardrobe_ptr;
-        tree.orig_kids = w_num;
-        tree.tops_idx = tops_idx;
-        tree.tab_hashes = tab_hashes.clone();
-        let tab_desc: Vec<String> = tab_hashes
-            .iter()
-            .enumerate()
-            .map(|(i, h)| format!("{i}:{h:08x}"))
-            .collect();
-        wlog(format!(
-            "injected 'Mandy and Vicki' tab ({} entries, {} shared item refs) into Wardrobe {wardrobe_ptr:#x} (orig tabs={w_num}, tops_idx={tops_idx:?}, hashes=[{}], shown={show_tab})",
-            MV_CATALOG.len(),
-            pool_len,
-            tab_desc.join(" ")
-        ));
-        return;
-    }
-
-    // Already injected: toggle visibility based on whether player is Lucia/Mandy/Vicki vs Jason.
-    // SAFETY: `tree.wardrobe_node` is the static catalog tree node verified above.
-    unsafe {
-        let wn = &mut *(tree.wardrobe_node as *mut CatalogNode);
-        wn.num_kids = if show_tab { tree.orig_kids + 1 } else { tree.orig_kids };
+        tree.tab_node = tab_node_ptr;
+        tree.orig_kids = hashes.iter().position(|&h| h == TXT_TAB_MV).unwrap_or(hashes.len()) as u16;
+        tree.tops_idx = hashes.iter().position(|&h| h == NODE_TOPS);
+        tree.tab_hashes = hashes;
+        wlog(format!("injected 'Mandy and Vicki' tab ({} entries, {} shared item refs, index={})",
+            MV_CATALOG.len(), pool_len, tree.orig_kids));
     }
 }
 
@@ -1920,10 +1962,14 @@ fn classify_native_tab_idx(idx: usize, tops_idx: Option<usize>, orig_kids: usize
 
 fn native_tab_for_idx(tab_idx: u32) -> NativeTab {
     let tree = TREE.lock().unwrap_or_else(|e| e.into_inner());
+    if tree.tab_hashes.get(tab_idx as usize).is_some_and(|&hash| matches!(hash, 0xBEBE_6000 | TXT_TAB_MV)) {
+        return NativeTab::Unknown;
+    }
     classify_native_tab_idx(tab_idx as usize, tree.tops_idx, tree.orig_kids as usize)
 }
 
 fn native_tab_for_hash(tab_hash: u32) -> NativeTab {
+    if matches!(tab_hash, TXT_TAB_MV | 0xBEBE_6000) { return NativeTab::Unknown; }
     if tab_hash == NODE_OUTFITS {
         return NativeTab::Outfits;
     }
@@ -2124,7 +2170,8 @@ fn enter_mv_tab() {
         } else if st.mv_tab_idx == u32::MAX && default_tab > 0 {
             st.mv_tab_idx = default_tab;
         }
-        let cur = snap_ped.map(worn).unwrap_or_default();
+        let cur = st.exit_target.as_ref().map(|(target, _)| target.clone())
+            .unwrap_or_else(|| snap_ped.map(worn).unwrap_or_default());
         update_native_baseline(&mut st, &cur);
         st.selection = None;
         st.outfit_select_ms = None;
@@ -2182,7 +2229,11 @@ pub(crate) fn on_shop_refresh(is_object: bool, addr: usize) {
         let tree = TREE.lock().unwrap_or_else(|e| e.into_inner());
         (
             tree.orig_kids as u32,
-            classify_native_tab_idx(tab_idx as usize, tree.tops_idx, tree.orig_kids as usize),
+            if tree.tab_hashes.get(tab_idx as usize).is_some_and(|&hash| matches!(hash, 0xBEBE_6000 | TXT_TAB_MV)) {
+                NativeTab::Unknown
+            } else {
+                classify_native_tab_idx(tab_idx as usize, tree.tops_idx, tree.orig_kids as usize)
+            },
         )
     };
     let action: i8 = {
@@ -2339,6 +2390,7 @@ fn queue_entry(idx: usize, commit: bool) {
             CLOTHING_REVISION.fetch_add(1, Ordering::Release);
             EDIT_REQUESTED.store(true, Ordering::Release);
             st.committed_worn = target.clone();
+            st.exit_target = Some((target.clone(), entry.topless));
             st.restore_needed = false;
             RESTORE_PENDING.store(false, Ordering::Release);
             pins_to_save = Some(st.pins.clone());
@@ -2390,6 +2442,11 @@ unsafe extern "win64" fn hook_cat_subcats(catalog: u32, path_arr: usize, flags: 
         let (count, elems) = read_path(path_arr);
         let now = ms() as u64;
         if count == 1 && elems[0] == NODE_WARDROBE {
+            let opening = STATE.try_lock().is_ok_and(|st| !st.in_wardrobe || st.wardrobe_exit_ms != 0);
+            if opening && is_female && tab_enabled {
+                sync_pins_for_player();
+                if let Ok(mut peds) = LUCIA_PEDS.try_lock() { peds.clear(); }
+            }
             let default_tab = TREE.lock().unwrap_or_else(|e| e.into_inner()).orig_kids as u32;
             {
                 let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
@@ -2406,9 +2463,7 @@ unsafe extern "win64" fn hook_cat_subcats(catalog: u32, path_arr: usize, flags: 
                 st.wardrobe_exit_ms = 0;
                 st.native_hover_ms = 0;
                 st.tab_bar_visible = true;
-                if st.mv_tab_idx == u32::MAX && default_tab > 0 {
-                    st.mv_tab_idx = default_tab;
-                }
+                st.mv_tab_idx = if is_female && tab_enabled && default_tab > 0 { default_tab } else { u32::MAX };
                 if st.cur_shop_tab == u32::MAX {
                     st.cur_shop_tab = 0;
                     st.cur_native_tab = native_tab_for_idx(0);
@@ -2543,6 +2598,7 @@ unsafe extern "win64" fn hook_ui_push_event(mgr: usize, channel: u32, ev_ptr: *c
                         st.outfit_select_ms = None;
                     }
                     st.wardrobe_exit_ms = ms() as u64;
+                    st.reapply_pins_at = Some(st.wardrobe_exit_ms.saturating_add(800));
                     HAS_WORK.store(true, Ordering::Release);
                 }
                 drop(st);
@@ -2761,6 +2817,8 @@ unsafe extern "win64" fn hook_ui_push_event(mgr: usize, channel: u32, ev_ptr: *c
 /// `Black Corset`, `X-Pasties`, `Fishnet Stockings`, or bare-chest mix-and-match combos) always
 /// show intact, tone-matched nipples and areolas.
 fn ensure_own_nipples(cur: &[WornPiece], steps: &mut Vec<Step>) {
+    let model = SWAP_IDENTITY.load(Ordering::Acquire);
+    if model != 0 && !matches!(model, MANDY_MODEL | VICKI_MODEL) { return; }
     let who = crate::swap::lucia_plays_as();
     let required: &[(u32, u32)] = match who {
         MANDY_MODEL => {
@@ -2796,6 +2854,9 @@ fn ensure_own_nipples(cur: &[WornPiece], steps: &mut Vec<Step>) {
 /// (preserving model, head, hair, face, body, skin tone, body shape, and weight, while ensuring
 /// the active character's own tone-matched `SLOT_BODYNIPPLES` piece stays intact).
 fn build_target_steps(ped: usize, target: &[WornPiece], _topless: bool) -> Vec<Step> {
+    if target.iter().any(|piece| FULL_OUTFIT_STRIP.contains(&piece.slot) && !item_def_exists(piece.item)) {
+        return Vec::new();
+    }
     let cur = worn(ped);
     let mut steps = Vec::new();
     // 1. Remove currently worn clothing pieces that are not in `target` (matching exact variant).
@@ -2959,6 +3020,14 @@ fn work(now: u64) {
         // mixed outfits while freeroam/cutscenes remain untouched.
         if st.wardrobe_exit_ms != 0 {
             if now.saturating_sub(st.wardrobe_exit_ms) > 3000 {
+                let final_steps = if let Some((target, topless)) = st.exit_target.take() {
+                    build_target_steps(ped, &target, topless)
+                } else {
+                    build_pin_steps(ped, &st.pins, NativeTab::Unknown)
+                };
+                if !final_steps.is_empty() {
+                    st.queue.push_back((ped, final_steps));
+                }
                 st.in_wardrobe = false;
                 st.wardrobe_exit_ms = 0;
                 st.reapply_pins_at = None;
@@ -2972,7 +3041,8 @@ fn work(now: u64) {
         if let Some(pending) = st.pending.take() {
             match pending {
                 PendingAction::ApplyEntry { idx, target, commit, since_ms, apply_at, mut pack_asked } => {
-                    if now < apply_at {
+                    let preview_available = peds.iter().any(|&p| p != ped);
+                    if now < apply_at || (!commit && !preview_available && now.saturating_sub(since_ms) < 5000 && st.wardrobe_exit_ms == 0) {
                         st.pending = Some(PendingAction::ApplyEntry {
                             idx,
                             target,
@@ -3009,7 +3079,7 @@ fn work(now: u64) {
                                     entry.pack,
                                     entry.label.to_string_lossy()
                                 ));
-                                for &p in &peds {
+                                for &p in peds.iter().filter(|&&p| commit || p != ped) {
                                     let steps: Vec<Step> = build_target_steps(p, &target, entry.topless)
                                         .into_iter()
                                         .filter(|s| !s.add || item_def_exists(s.item))
@@ -3023,7 +3093,7 @@ fn work(now: u64) {
                                 }
                             }
                         } else {
-                            for &p in &peds {
+                            for &p in peds.iter().filter(|&&p| commit || p != ped) {
                                 let steps = build_target_steps(p, &target, entry.topless);
                                 if !steps.is_empty() {
                                     if !commit {
@@ -3040,7 +3110,7 @@ fn work(now: u64) {
                         st.pending = Some(PendingAction::RestoreCommitted { not_before_ms });
                         more_work = true;
                     } else {
-                        for &p in &peds {
+                        for &p in peds.iter().filter(|&&p| p != ped) {
                             let steps = build_target_steps(p, &st.committed_worn, false);
                             if !steps.is_empty() {
                                 st.queue.push_back((p, steps));
@@ -3074,10 +3144,10 @@ fn work(now: u64) {
                 if now >= at && now.saturating_sub(st.last_reapply_ms) >= 90 {
                     st.reapply_mv_at = None;
                     st.reapply_mv_budget = st.reapply_mv_budget.saturating_sub(1);
-                    if let Some((idx, target, _commit)) = st.active_mv.clone() {
+                    if let Some((idx, target, commit)) = st.active_mv.clone() {
                         let entry = &MV_CATALOG[idx];
                         let mut queued_any = false;
-                        for &p in &peds {
+                        for &p in peds.iter().filter(|&&p| commit || p != ped) {
                             let steps: Vec<Step> = build_target_steps(p, &target, entry.topless)
                                 .into_iter()
                                 .filter(|s| !s.add || item_def_exists(s.item))
@@ -3100,7 +3170,7 @@ fn work(now: u64) {
         // Seamless mix-and-match: while browsing/equipping in native wardrobe tabs, keep pinned
         // Mandy/Vicki pieces on top of any non-conflicting native clothes, and unpin cleanly ONLY
         // if the player commits a new native piece in a slot that belongs to the active native tab.
-        if st.in_wardrobe && !st.on_mv_tab && !st.pins.is_empty() {
+        if st.in_wardrobe && !st.on_mv_tab && (!st.pins.is_empty() || st.exit_target.is_some()) {
             if let Some(at) = st.reapply_pins_at {
                 if now >= at && now.saturating_sub(st.last_reapply_ms) >= 90 {
                     st.reapply_pins_at = None;
@@ -3117,6 +3187,7 @@ fn work(now: u64) {
                     // only discards stale intent, never authorizes a replacement.
                     if let Some(sel) = st.selection.take_if(|s| s.applied || now.saturating_sub(s.selected_ms) > 1500) {
                         let before = st.pins.len();
+                        if sel.applied && sel.ped == ped { st.exit_target = None; }
                         st.pins.retain(|pin| !confirmed_replacement(pin, &sel, ped, &p_cur));
                         let removed = before - st.pins.len();
                         wlog(format!("selection {:?} player_apply={} confirmed_replacements={removed}", sel.tab, sel.applied));
@@ -3144,8 +3215,14 @@ fn work(now: u64) {
                             };
                         let mut queued_any = false;
                         for &p in &peds {
+                            if p == ped && st.wardrobe_exit_ms == 0 { continue; }
                             let yield_tab = if p == ped { NativeTab::Unknown } else { preview_yield_tab };
-                            let steps = build_pin_steps(p, &pins_snapshot, yield_tab);
+                            let steps = if p == ped && st.wardrobe_exit_ms != 0 {
+                                st.exit_target.as_ref().map_or_else(
+                                    || build_pin_steps(p, &pins_snapshot, yield_tab),
+                                    |(target, topless)| build_target_steps(p, target, *topless),
+                                )
+                            } else { build_pin_steps(p, &pins_snapshot, yield_tab) };
                             if !steps.is_empty() {
                                 st.queue.push_back((p, steps));
                                 queued_any = true;
@@ -3241,6 +3318,7 @@ fn work(now: u64) {
         IN_APPLY.store(true, Ordering::Relaxed);
         let mut ped_busy = false;
         for (p, to_run) in batches {
+            if p != ped && !peds.contains(&p) { continue; }
             let rm = to_run.iter().filter(|s| !s.add).count();
             let add = to_run.iter().filter(|s| s.add).count();
             let res = put_pieces_atomic(p, &to_run);
@@ -3329,6 +3407,14 @@ pub fn install(base: usize) {
     ) {
         tracing::warn!("wardrobe: push_event hook NOT placed: {e}");
         return;
+    }
+    const APPLY_OUTFIT_ENTRY: &[u8] = &[
+        0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x81, 0xEC, 0x08, 0x01, 0x00, 0x00,
+    ];
+    match bbc_mods::host::detour_rip(base + 0x0277_8520, APPLY_OUTFIT_ENTRY, &[],
+        observe_apply_outfit as *const () as usize, &ORIG_APPLY_OUTFIT) {
+        Ok(()) => tracing::info!("wardrobe: native preview/commit observer installed"),
+        Err(error) => tracing::warn!("wardrobe: native preview/commit observer unavailable: {error}"),
     }
     saved_outfits::install(base);
     bbc_mods::switches::register(bbc_mods::switches::Switch {

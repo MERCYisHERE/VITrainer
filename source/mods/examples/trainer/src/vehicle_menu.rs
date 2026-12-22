@@ -23,7 +23,8 @@ pub const PLACES: &[(u32, u8, &str, &str)] = &[
     (0x8a4a_3454, PRO_BUILDS, "", "Wheel Kits"),
 
     (0x805d_8f10, COSMETICS, "", "Curated Liveries"),
-    (0x4626_8fee, COSMETICS, "", "Customizable Liveries"),
+    (0x4626_8fee, COSMETICS, "Customizable Liveries", "Style"),
+    (crate::paint::LIVERY_COLOR, COSMETICS, "Customizable Liveries", "Color / Pattern"),
     (0xae62_93fd, COSMETICS, "Decals", "Front Window"),
     (0x6ae7_2f96, COSMETICS, "Decals", "Sun Strip"),
     (0x574a_c2cd, COSMETICS, "Decals", "Rear Window"),

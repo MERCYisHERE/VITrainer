@@ -46,7 +46,11 @@ struct RuntimeState {
 static STATE: OnceLock<Mutex<RuntimeState>> = OnceLock::new();
 static GENERATION: AtomicU64 = AtomicU64::new(1);
 static ENABLED: AtomicBool = AtomicBool::new(true);
+static REQUESTED_ENABLED: AtomicBool = AtomicBool::new(true);
+static STARTUP_CONFIGURED: AtomicBool = AtomicBool::new(false);
 static APPLY_TO_NPCS: AtomicBool = AtomicBool::new(true);
+// Persisted by the host's native switch registry in mods.ini, independent of assignments.json.
+static JASON_BODY_ENABLED: AtomicBool = AtomicBool::new(true);
 
 fn default_body_root() -> PathBuf {
     if let Ok(p) = std::env::var("VI_BODY_STUDIO_DIR") {
@@ -114,6 +118,7 @@ pub fn init() -> PathBuf {
     let fp = store.fingerprint();
 
     ENABLED.store(assignments.enabled, Ordering::Release);
+    REQUESTED_ENABLED.store(assignments.enabled, Ordering::Release);
     APPLY_TO_NPCS.store(assignments.apply_to_npcs, Ordering::Release);
 
     let _ = STATE.set(Mutex::new(RuntimeState {
@@ -148,15 +153,35 @@ pub fn is_enabled() -> bool {
     ENABLED.load(Ordering::Acquire)
 }
 
+pub fn requested_enabled() -> bool {
+    REQUESTED_ENABLED.load(Ordering::Acquire)
+}
+
 pub fn set_enabled(on: bool) {
-    ENABLED.store(on, Ordering::Release);
+    REQUESTED_ENABLED.store(on, Ordering::Release);
     if let Some(m) = STATE.get() {
         let mut st = m.lock().unwrap_or_else(|e| e.into_inner());
         st.assignments.enabled = on;
         let _ = st.store.save_assignments(&st.assignments);
         st.last_fingerprint = st.store.fingerprint();
     }
+    tracing::info!("vi_body: requested enabled={on}; active={}; changes apply on restart", is_enabled());
+}
+
+/// The trainer syncs its persisted preference once when it starts, before a
+/// wardrobe session can acquire the catalog. Later toggles are disk-only.
+pub fn set_enabled_at_start(on: bool) -> bool {
+    if STATE.get().is_none() || STARTUP_CONFIGURED.swap(true, Ordering::AcqRel) {
+        return false;
+    }
+    if crate::wardrobe_studio::wardrobe_ever_opened() {
+        set_enabled(on);
+        return true;
+    }
+    set_enabled(on);
+    ENABLED.store(on, Ordering::Release);
     bump_generation();
+    true
 }
 
 #[inline]
@@ -175,6 +200,16 @@ pub fn set_apply_to_npcs(on: bool) {
     bump_generation();
 }
 
+pub fn jason_body_enabled() -> bool {
+    JASON_BODY_ENABLED.load(Ordering::Acquire)
+}
+
+pub fn set_jason_body_enabled(on: bool) {
+    if JASON_BODY_ENABLED.swap(on, Ordering::AcqRel) != on {
+        bump_generation();
+    }
+}
+
 /// Polls disk fingerprint (~0.2 ms) to pick up edits from offline `VI-BodySlide-Studio.exe` live!
 pub fn poll_hot_reload() -> bool {
     let Some(m) = STATE.get() else { return false };
@@ -190,7 +225,7 @@ pub fn poll_hot_reload() -> bool {
     st.garment_refit = st.store.load_garment_refit();
     st.obody_config = st.store.load_obody_config();
     st.live_preview = st.store.load_live_preview();
-    ENABLED.store(st.assignments.enabled, Ordering::Release);
+    REQUESTED_ENABLED.store(st.assignments.enabled, Ordering::Release);
     APPLY_TO_NPCS.store(st.assignments.apply_to_npcs, Ordering::Release);
     bump_generation();
     tracing::info!(
@@ -263,8 +298,28 @@ pub fn effective_preset(slot: CharacterSlot) -> Option<BodyPreset> {
     if !is_enabled() {
         return None;
     }
-    let m = STATE.get()?;
-    let st = m.lock().unwrap_or_else(|e| e.into_inner());
+    let st = STATE.get()?.lock().unwrap_or_else(|e| e.into_inner());
+    resolve_slot_preset(&st, slot)
+}
+
+/// Keep editors and saves on the original draft. Only the render copy loses body overrides.
+pub fn render_preset(slot: CharacterSlot) -> Option<BodyPreset> {
+    if !is_enabled() {
+        return None;
+    }
+    let st = STATE.get()?.lock().unwrap_or_else(|e| e.into_inner());
+    render_slot_preset(&st, slot, jason_body_enabled())
+}
+
+fn render_slot_preset(st: &RuntimeState, slot: CharacterSlot, jason_enabled: bool) -> Option<BodyPreset> {
+    let mut preset = resolve_slot_preset(st, slot)?;
+    if slot == CharacterSlot::Jason && !jason_enabled {
+        preset.clear_body_to_stock();
+    }
+    (!preset.is_vanilla_passthrough()).then_some(preset)
+}
+
+fn resolve_slot_preset(st: &RuntimeState, slot: CharacterSlot) -> Option<BodyPreset> {
     if let Some((draft_slot, ref p)) = st.ingame_draft {
         if draft_slot == slot && p.is_compatible_with(slot) {
             return Some(p.clone());
@@ -275,7 +330,7 @@ pub fn effective_preset(slot: CharacterSlot) -> Option<BodyPreset> {
             return Some(lp.preset.clone());
         }
     }
-    merge_slot_preset(&st, slot, slot.is_male())
+    merge_slot_preset(st, slot, slot.is_male())
 }
 
 /// Returns `[("", "Vanilla Stock (Off)")]` plus ONLY presets compatible with `slot`'s gender:
@@ -1206,7 +1261,7 @@ pub fn active_slug_for_ped(
             return pv.slug.clone();
         }
     }
-    if let Some(ov) = st.npc_overrides.get(&key) {
+    if let Some(ov) = st.npc_overrides.get(&key).filter(|_| !is_player || story_slot.is_none()) {
         return match ov {
             NpcOverride::Preset(s) => s.clone(),
             NpcOverride::ForceVanilla => String::new(),
@@ -1222,6 +1277,7 @@ pub fn active_slug_for_ped(
         {
             return s.to_owned();
         }
+        return String::new();
     }
     if let Some(s) = st.obody_config.preset_for_model(model_key) {
         if st
@@ -1273,7 +1329,7 @@ pub fn effective_preset_for_ped(
     handle: u32,
     model_key: u64,
     is_male: bool,
-    is_player: bool,
+    is_player_or_preview: bool,
     story_slot: Option<CharacterSlot>,
 ) -> Option<BodyPreset> {
     if !is_enabled() {
@@ -1282,6 +1338,13 @@ pub fn effective_preset_for_ped(
     let m = STATE.get()?;
     let st = m.lock().unwrap_or_else(|e| e.into_inner());
     let key = (ped, handle);
+    // Jason's opt-out takes priority over every body source, including live edits.
+    if story_slot == Some(CharacterSlot::Jason) && !jason_body_enabled() {
+        if !is_player_or_preview && !apply_to_npcs() {
+            return None;
+        }
+        return render_slot_preset(&st, CharacterSlot::Jason, false);
+    }
 
     // 1. OBody live preview wins immediately on the targeted ped.
     if let Some(ref pv) = st.obody_preview {
@@ -1295,6 +1358,11 @@ pub fn effective_preset_for_ped(
 
     // 2. Wardrobe Body Studio draft & Desktop Live Preview for story slots.
     if let Some(slot) = story_slot {
+        // A player and their shop preview use the same slot. A stale NPC assignment
+        // must never shadow a player's selection, including Vanilla Stock.
+        if is_player_or_preview {
+            return render_slot_preset(&st, slot, true);
+        }
         if let Some((draft_slot, ref p)) = st.ingame_draft {
             if draft_slot == slot && p.is_compatible_with_gender(is_male) {
                 return (!p.is_vanilla_passthrough()).then(|| p.clone());
@@ -1319,17 +1387,13 @@ pub fn effective_preset_for_ped(
         };
     }
 
-    if !is_player && !apply_to_npcs() {
+    if !is_player_or_preview && !apply_to_npcs() {
         return None;
     }
 
-    // 4. Story character assignment (`assignments.json` -> merged Body + Face preset).
+    // 4. An empty story assignment means Off, even if an old NPC mapping exists.
     if let Some(slot) = story_slot {
-        if let Some(merged) = merge_slot_preset(&st, slot, is_male) {
-            if !merged.is_vanilla_passthrough() {
-                return Some(merged);
-            }
-        }
+        return merge_slot_preset(&st, slot, is_male).filter(|p| !p.is_vanilla_passthrough());
     }
 
     // 5. Persistent NPC model assignment (`obody.json` -> `npc_model_assignments`).
@@ -1344,7 +1408,7 @@ pub fn effective_preset_for_ped(
     }
 
     // 6. Optional OBody World Auto-Distribution onto spawned ambient female NPCs.
-    if !is_male && !is_player && story_slot.is_none() && st.obody_config.auto_distribute {
+    if !is_male && !is_player_or_preview && st.obody_config.auto_distribute {
         if let Some(slug) = pick_auto_distribute_slug(
             handle,
             model_key,
@@ -1365,6 +1429,53 @@ pub fn effective_preset_for_ped(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn jason_can_keep_game_muscle_with_a_face_preset_and_custom_lucia() {
+        use CharacterSlot::{Jason, Lucia};
+        let mut st = RuntimeState {
+            store: BodyStore::new(PathBuf::new()),
+            presets: BTreeMap::new(),
+            face_presets: BTreeMap::new(),
+            assignments: CharacterAssignments::default(),
+            garment_refit: GarmentRefitConfig::default(),
+            obody_config: ObodyConfig::default(),
+            live_preview: None,
+            ingame_draft: None,
+            obody_preview: None,
+            npc_overrides: HashMap::new(),
+            last_fingerprint: 0,
+        };
+        let mut lucia = BodyPreset::stock("Lucia", BodyGender::Female);
+        lucia.set_morph("gcweightbelly", -0.4);
+        st.presets.insert("lucia".into(), lucia.clone());
+        st.assignments.set_preset(Lucia, "lucia");
+        let mut face = FacePreset::stock("Jason face", BodyGender::Male);
+        face.lips.fullness = 0.45;
+        st.face_presets.insert("face".into(), face);
+        st.assignments.set_face_preset(Jason, "face");
+        let stock = render_slot_preset(&st, Jason, true).unwrap();
+        assert!(!crate::morphs::has_shape_morphs(&stock, true));
+        assert_eq!(stock.lips.fullness, 0.45);
+
+        let mut jason = BodyPreset::stock("Jason", BodyGender::Male);
+        jason.set_morph("gcmuscleback", 0.95);
+        jason.bones.calf_bone_scale = 1.25;
+        jason.normal_tier = body_core::NormalTier::Ripped;
+        jason.details.chest_hair_removed = true;
+        st.presets.insert("jason".into(), jason);
+        st.assignments.set_preset(Jason, "jason");
+        let saved = render_slot_preset(&st, Jason, true).unwrap();
+        assert!(crate::morphs::has_shape_morphs(&saved, true));
+        assert_eq!(render_slot_preset(&st, Jason, false), Some(stock.clone()));
+        assert_eq!(render_slot_preset(&st, Lucia, false), Some(lucia));
+        st.ingame_draft = Some((Jason, saved.clone()));
+        assert_eq!(render_slot_preset(&st, Jason, false), Some(stock));
+        assert_eq!(resolve_slot_preset(&st, Jason), Some(saved.clone()));
+        st.ingame_draft = None;
+        assert_eq!(render_slot_preset(&st, Jason, true), Some(saved));
+        assert_eq!(st.assignments.preset_for(Jason), "jason");
+    }
 
     #[test]
     fn rename_and_delete_update_the_real_store_and_live_links() {

@@ -121,6 +121,18 @@ impl Appearance {
         self.edits(other) == (Vec::new(), Vec::new()) && self.paint == other.paint && self.tint == other.tint
     }
 
+    /// Restore the committed look between options when the previous preview
+    /// displaced parts in another slot. Ordinary changes keep their fast path.
+    pub fn displaced_other_slots(&self, vehicle: &zrox::Vehicle<'_>, slot: u32) -> bool {
+        let physical_slot = if slot == crate::paint::LIVERY_COLOR { crate::paint::LIVERY } else { slot };
+        let Ok(now) = vehicle.installed_custom_hashes() else { return true };
+        self.slots.iter().any(|(category, parts)| {
+            *category != physical_slot && parts.iter().any(|part| {
+                self.installed.contains(part) && !now.contains(part)
+            })
+        })
+    }
+
     fn fitted(&self, slot: u32) -> &[u32] {
         self.slots.iter().find(|(id, _)| *id == slot).map_or(&[], |(_, parts)| parts)
     }
@@ -138,8 +150,27 @@ pub fn restore_appearance(
     let vehicle = g.vehicle_from_handle(handle).ok_or(Error::Refused("the vehicle is no longer available"))?;
     let current = Appearance::capture_slots(&vehicle, appearance.slots.iter().map(|(slot, _)| *slot))?;
     let (remove, fit) = appearance.edits(&current);
-    for &hash in &fit {
-        vehicle.add_custom_item(hash)?;
+    // Restore a displaced roof part or livery only after the incompatible preview
+    // has been removed; regular physical replacements retain their safe add-first order.
+    let target_slots: BTreeSet<_> = fit.iter().copied().filter_map(crate::vehicle_assets::live_slot).collect();
+    let mut displaced = Vec::new();
+    for &hash in &remove {
+        if let Some(slot) = crate::vehicle_assets::live_slot(hash) {
+            if crate::paint::conflicts_with(slot, &target_slots) {
+                if let Err(error) = vehicle.remove_custom_item(hash) {
+                    for &part in &displaced { let _ = vehicle.add_custom_item(part); }
+                    return Err(error);
+                }
+                displaced.push(hash);
+            }
+        }
+    }
+    for (index, &hash) in fit.iter().enumerate() {
+        if let Err(error) = vehicle.add_custom_item(hash) {
+            for &part in &fit[..index] { let _ = vehicle.remove_custom_item(part); }
+            for &part in &displaced { let _ = vehicle.add_custom_item(part); }
+            return Err(error);
+        }
     }
 
     busy.set(true);
@@ -438,9 +469,11 @@ pub fn apply_noting(
         return Err(Error::Refused("wait for the current part change to finish"));
     }
     // Respray choices fit their recipe's pieces (crate::paint).
-    let want = crate::paint::expand(handle, want);
     let v = g.vehicle_from_handle(handle).ok_or(Error::Refused("the vehicle is no longer available"))?;
+    let want = crate::paint::expand(handle, want);
     let installed = v.custom_items()?;
+    let original = Appearance::capture(&v)?;
+    let want = crate::paint::replace_conflicts(&v, &installed, want);
     let before = v.installed_custom_hashes()?;
     let expected: Vec<_> = want.iter().flat_map(|(slot, parts)| {
         parts.iter().map(|part| (*slot, *part))
@@ -493,6 +526,32 @@ pub fn apply_noting(
             }
         }
     }
+    // Cross-category removals are necessary before the shop accepts the new option.
+    // Physical slot overlap comes from the game's resolver, rather than names or menu positions.
+    let occupied: BTreeSet<u32> = expected.iter().flat_map(|(_, selection, parts)| {
+        core::iter::once(*selection).chain(parts.iter().copied())
+    }).filter_map(crate::vehicle_assets::live_slot).collect();
+    for item in &installed {
+        if occupied.contains(&item.slot) && !protected.contains(&item.hash)
+            && !remove.iter().any(|&(_, hash)| hash == item.hash) {
+            remove.push((item.slot, item.hash));
+        }
+    }
+    let mut cleared = Vec::new();
+    for &(slot, part) in &remove {
+        let replacing_wrap = slot == crate::paint::LIVERY
+            && expected.iter().any(|(target, _, _)| *target == crate::paint::LIVERY_STYLE)
+            && !crate::paint::is_custom_livery_color(part);
+        if replacing_wrap || !expected.iter().any(|(target, _, _)| *target == slot) {
+            if let Err(error) = v.remove_custom_item(part) {
+                for &old in &cleared { let _ = v.add_custom_item(old); }
+                return Err(error);
+            }
+            cleared.push(part);
+        }
+    }
+    // A removal alone is not evidence that an unknown new selection loaded.
+    let before_fit = v.installed_custom_hashes().unwrap_or_else(|_| before.clone());
     zrox::__private::rt::diagnostics::record(2, format_args!(
         "vehicle-fit request={handle:?} expected={expected:08x?} add={add:08x?} remove={remove:08x?}"
     ));
@@ -505,14 +564,13 @@ pub fn apply_noting(
     for (n, &(_, part)) in add.iter().enumerate() {
         if let Err(error) = v.add_custom_item(part) {
             // Take back what this change already put on, so the vehicle stays as it was.
-            for &(_, fitted) in &add[..n] {
-                let _ = v.remove_custom_item(fitted);
-            }
+            for &(_, fitted) in &add[..n] { let _ = v.remove_custom_item(fitted); }
+            for &old in &cleared { let _ = v.add_custom_item(old); }
             return Err(error);
         }
     }
     // Most parts are on at once: then the old ones come off in the same moment.
-    if all_on(&v, &expected, &before) {
+    if all_on(&v, &expected, &before_fit) {
         let expected = settle(&v, expected, &before);
         take_off(&v, &remove);
         if all_off(&v, &remove) && all_on(&v, &expected, &before) {
@@ -531,7 +589,7 @@ pub fn apply_noting(
     let unknown_only = expected.iter().all(|(_, part, resolved)| resolved.is_empty() && !before.contains(part));
     // Some parts (paint finishes among them) take a while to stream in: give them time.
     let check = expected.clone();
-    let check_before = before.clone();
+    let check_before = before_fit.clone();
     let last_check = Cell::new(0);
     g.when(if unknown_only { UNKNOWN_WAIT_MS } else { LOAD_WAIT_MS }, move |g| {
         let now = g.now_ms();
@@ -546,14 +604,14 @@ pub fn apply_noting(
             done(g, false);
             return Ok(());
         };
-        if !fitted && unknown_only && same_parts(&car.installed_custom_hashes().unwrap_or_default(), &before) {
+        if !fitted && unknown_only && cleared.is_empty() && same_parts(&car.installed_custom_hashes().unwrap_or_default(), &before) {
             // Nothing changed: the option's pieces were already on. It is what the vehicle has.
             zrox::__private::rt::diagnostics::record(2, format_args!("vehicle-fit unchanged vehicle={handle:?} expected={expected:08x?}: already fitted"));
             busy.set(false);
             done(g, true);
             return Ok(());
         }
-        if !fitted && !all_on(&car, &expected, &before) {
+        if !fitted && !all_on(&car, &expected, &before_fit) {
             let installed = car.installed_custom_hashes().unwrap_or_default();
             let failures: Vec<_> = expected.iter().filter_map(|(slot, part, resolved)| {
                 (!part_is_fitted(&car, &installed, *slot, *part, resolved, &before)).then(|| {
@@ -564,14 +622,15 @@ pub fn apply_noting(
                 missing.borrow_mut().extend(failures.iter().map(|(_, part, _, _)| *part));
             }
             zrox::log!("vehicle-fit unconfirmed vehicle={handle:?} (slot, selection, equipped, expected)={failures:08x?} before={before:08x?} after={installed:08x?}");
-            for part in before.iter().filter(|part| !installed.contains(part)) {
-                let _ = car.add_custom_item(*part);
-            }
-            for part in installed.iter().filter(|part| protected.contains(part) && !before.contains(part)) {
-                let _ = car.remove_custom_item(*part);
-            }
             busy.set(false);
-            done(g, false);
+            let completed = Rc::new(RefCell::new(Some(done)));
+            let callback = completed.clone();
+            if restore_appearance(g, handle, original, busy.clone(), Box::new(move |g, _| {
+                if let Some(done) = callback.borrow_mut().take() { done(g, false); }
+            })).is_err() {
+                busy.set(false);
+                if let Some(done) = completed.borrow_mut().take() { done(g, false); }
+            }
             return Ok(());
         }
         let expected = settle(&car, expected, &before);
@@ -596,7 +655,7 @@ fn part_is_fitted(v: &zrox::Vehicle<'_>, installed: &[u32], slot: u32, item: u32
     installed.contains(&item)
         || (!parts.is_empty() && parts.iter().all(|p| installed.contains(p)))
         || v.shop_equipped(slot).is_ok_and(|equipped| equipped == item)
-        || (parts.is_empty() && !same_parts(installed, before))
+        || (parts.is_empty() && installed.iter().any(|hash| !before.contains(hash)))
 }
 
 /// Whether two part lists hold the same parts.

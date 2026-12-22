@@ -43,6 +43,75 @@ fn safe_read<T: Copy + Default>(addr: usize) -> Option<T> {
     (ok != 0 && got == std::mem::size_of::<T>()).then_some(val)
 }
 
+/// Reconcile one synthetic child in the game's CatalogNode without truncating
+/// other mods' visible children. Called under the title's catalog query lock.
+/// Old pointer arrays remain alive because an open shop may retain a view.
+pub unsafe fn catalog_child_visibility(
+    parent: usize, child: usize, hash: u32, visible: bool, insert_before: Option<u32>,
+) -> Option<Vec<u32>> {
+    let kids = safe_read::<usize>(parent.checked_add(0x18)?)?;
+    let count = safe_read::<u16>(parent + 0x20)? as usize;
+    let capacity = safe_read::<u16>(parent + 0x22)? as usize;
+    if count > capacity || capacity > 64 || (visible && safe_read::<u32>(child)? != hash) {
+        return None;
+    }
+    let mut current = Vec::with_capacity(count);
+    for index in 0..count {
+        let ptr = safe_read::<usize>(kids + index * 8)?;
+        current.push((ptr, safe_read::<u32>(ptr)?));
+    }
+    let mut next = current.clone();
+    next.retain(|&(_, id)| id != hash);
+    if visible {
+        let index = insert_before.and_then(|before| next.iter().position(|&(_, id)| id == before))
+            .unwrap_or(next.len());
+        next.insert(index, (child, hash));
+    }
+    if next != current {
+        if next.is_empty() || next.len() > 64 { return None; }
+        let count = next.len() as u16;
+        let pointers = next.iter().map(|&(ptr, _)| ptr).collect::<Vec<_>>();
+        let pointers = Box::leak(pointers.into_boxed_slice());
+        // The parent was resolved from the live game catalog by the caller.
+        unsafe {
+            std::ptr::write((parent + 0x18) as *mut usize, pointers.as_mut_ptr() as usize);
+            std::ptr::write((parent + 0x22) as *mut u16, count);
+            std::ptr::write((parent + 0x20) as *mut u16, count);
+        }
+    }
+    Some(next.into_iter().map(|(_, id)| id).collect())
+}
+
+#[cfg(test)]
+#[test]
+fn catalog_tabs_can_be_enabled_in_either_order() {
+    #[repr(C)]
+    struct Node {
+        hash: u32,
+        padding: [u8; 20],
+        kids: usize,
+        count: u16,
+        capacity: u16,
+    }
+    let native = Node { hash: 1, padding: [0; 20], kids: 0, count: 0, capacity: 0 };
+    let mv = Node { hash: 0xBEBE_3000, padding: [0; 20], kids: 0, count: 0, capacity: 0 };
+    let body = Node { hash: 0xBEBE_6000, padding: [0; 20], kids: 0, count: 0, capacity: 0 };
+    let mut pointers = [&native as *const Node as usize];
+    let mut root = Node { hash: 2, padding: [0; 20], kids: pointers.as_mut_ptr() as usize, count: 1, capacity: 1 };
+    let parent = &mut root as *mut Node as usize;
+    let mv_ptr = &mv as *const Node as usize;
+    let body_ptr = &body as *const Node as usize;
+    unsafe {
+        assert_eq!(catalog_child_visibility(parent, mv_ptr, mv.hash, true, None), Some(vec![1, mv.hash]));
+        assert_eq!(catalog_child_visibility(parent, body_ptr, body.hash, true, Some(mv.hash)), Some(vec![1, body.hash, mv.hash]));
+        assert_eq!(catalog_child_visibility(parent, mv_ptr, mv.hash, false, None), Some(vec![1, body.hash]));
+        assert_eq!(catalog_child_visibility(parent, mv_ptr, mv.hash, true, None), Some(vec![1, body.hash, mv.hash]));
+        assert_eq!(catalog_child_visibility(parent, body_ptr, body.hash, false, None), Some(vec![1, mv.hash]));
+        assert_eq!(catalog_child_visibility(parent, body_ptr, body.hash, true, Some(mv.hash)), Some(vec![1, body.hash, mv.hash]));
+    }
+    assert_eq!(root.count, 3);
+}
+
 pub fn set_detour(detour: DetourFn) {
     let _ = DETOUR.set(detour);
 }
@@ -204,4 +273,17 @@ pub fn call_site(target: usize, old: &[u8; 5], hook: usize) -> Result<(), String
     } else {
         unsafe { crate::detour::call_site(target, old, hook) }
     }
+}
+
+pub unsafe fn write_slot(addr: usize, value: usize) -> Result<(), String> {
+    use windows_sys::Win32::System::Memory::{PAGE_PROTECTION_FLAGS, PAGE_READWRITE, VirtualProtect};
+    let mut old: PAGE_PROTECTION_FLAGS = 0;
+    let size = std::mem::size_of::<usize>();
+    if unsafe { VirtualProtect(addr as *const _, size, PAGE_READWRITE, &mut old) } == 0 {
+        return Err(format!("VirtualProtect failed at {addr:#x}"));
+    }
+    unsafe { std::ptr::write_volatile(addr as *mut usize, value) };
+    let mut ignored: PAGE_PROTECTION_FLAGS = 0;
+    unsafe { VirtualProtect(addr as *const _, size, old, &mut ignored) };
+    Ok(())
 }

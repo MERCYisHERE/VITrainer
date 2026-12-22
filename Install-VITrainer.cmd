@@ -11,6 +11,8 @@ if /I "%~1"=="/install" set "VITRAINER_NONINTERACTIVE=1"
 if /I "%~1"=="--install" set "VITRAINER_NONINTERACTIVE=1"
 if /I "%~1"=="-install" set "VITRAINER_NONINTERACTIVE=1"
 if /I "%~1"=="/uninstall" set "VITRAINER_NONINTERACTIVE=1"
+if /I "%~1"=="/uninstall-mods" set "VITRAINER_NONINTERACTIVE=1"
+if /I "%~1"=="--uninstall-mods" set "VITRAINER_NONINTERACTIVE=1"
 if /I "%~1"=="--uninstall" set "VITRAINER_NONINTERACTIVE=1"
 if /I "%~1"=="-uninstall" set "VITRAINER_NONINTERACTIVE=1"
 if /I "%~1"=="/help" set "VITRAINER_NONINTERACTIVE=1"
@@ -1198,11 +1200,11 @@ function Test-ManagedPayload {
     return (
         $Rel -in @('xinput1_4.dll', 'vise_core.dll', 'ViceHook.dll', 'vise-bundle.json', 'vise.ini', 'vitrainer.log',
                    'mods/README.txt', 'mods/stream/README.txt', 'mods/vitrainer-bootstrap.dll',
-                   'tools/VITrainer-Showroom.exe', 'tools/VI-Body-Preset-Installer.exe') -or
+                   'tools/VITrainer-Showroom.exe', 'tools/VI-Body-Preset-Installer.exe', 'Launch-VITrainer.cmd', 'tools/VITrainer-Update.cmd') -or
         $Rel -match '^plugins/(\.disabled/)?[^/]+\.asi$' -or
-        $Rel -in @('plugins/ManualTransmission.ini','plugins/NativeFirstPerson.ini','plugins/VITrainer-NativeFirstPerson.ini') -or
+        $Rel -in @('plugins/ManualTransmission.ini','plugins/NativeFirstPerson.ini','plugins/VITrainer-NativeFirstPerson.ini','plugins/VITrainer-OptionalMods.ini') -or
         $Rel -match '^plugins/lucia_emotes/poses/[^/]+\.(panim|json)$' -or
-        $Rel -match '^plugins/intimacy/packs/[^/]+/[^/]+\.(panim|json)$' -or
+        $Rel -match '^plugins/intimacy/(packs/[^/]+|climax(?:/[^/]+)?)/[^/]+\.(panim|json|linear|bin)$' -or
         $Rel -match '^tools/discord-rpc/(gta6_rpc\.exe|config\.json|map_regions\.json|places\.json|radio_tracks\.json|vehicles\.json|LICENSE)$' -or
         $Rel -match '^plugins/body_studio/presets/[^/]+\.json$' -or
         $Rel -match '^profiles/[^/]+\.json$' -or
@@ -1212,6 +1214,158 @@ function Test-ManagedPayload {
         $Rel -match '^scripts/vi_emotes/.+\.(vian|ogg|mp3|dds|jpg|jpeg|webp|json|txt)$' -or
         $Rel -ieq 'mods/car_wardrobe.dll'
     )
+}
+
+# Stable order matches the 13 rows in VITrainer > Mods and the shared plugin.
+$OPTIONAL_MODS = @('Classic Mode','Undress Wheel','Mandy & Vicky Wardrobe Tab','Chainsaw Weapon','VI CBBE Body Studio & Naked Wardrobe','Unlocked Photomode','VI Emotes','Car Trunk Wardrobe','Native First Person','Discord RPC','Manual Transmission','Lucia Emotes','VISF')
+$OPTIONAL_ALL = (1 -shl $OPTIONAL_MODS.Count) - 1
+$OPTIONAL_SELECTION_REL = 'plugins/VITrainer-OptionalMods.ini'
+
+function Read-OptionalModMask([string]$Directory) {
+    $path = Join-Path $Directory $OPTIONAL_SELECTION_REL
+    if (!(Test-Path -LiteralPath $path -PathType Leaf)) { return $OPTIONAL_ALL }
+    try {
+        $text = [IO.File]::ReadAllText($path)
+        if ($text -match '(?im)^\s*mask\s*=\s*(\d+)\s*$' -and [long]$Matches[1] -le $OPTIONAL_ALL) { return [int]$Matches[1] }
+    } catch {}
+    return 0
+}
+
+function ConvertTo-OptionalModMask([string]$Text) {
+    $value = $Text.Trim()
+    if ($value -ieq 'all') { return $OPTIONAL_ALL }
+    if ($value -ieq 'none') { return 0 }
+    if ($value -notmatch '^\s*\d{1,2}(?:\s*[, ]\s*\d{1,2})*\s*$') { return -1 }
+    $mask = 0
+    foreach ($part in ($value -split '[,\s]+' | Where-Object {$_ -ne ''})) {
+        $number = [int]$part
+        if ($number -lt 1 -or $number -gt $OPTIONAL_MODS.Count) { return -1 }
+        $mask = $mask -bor (1 -shl ($number-1))
+    }
+    return $mask
+}
+
+function Test-OptionalMod([int]$Mask,[int]$Row) { return (($Mask -band (1 -shl $Row)) -ne 0) }
+
+function Show-OptionalModList([int]$Mask) {
+    Write-Host ''
+    for ($i=0;$i -lt $OPTIONAL_MODS.Count;$i++) {
+        $mark = if (Test-OptionalMod $Mask $i) {'[x]'} else {'[ ]'}
+        Write-Host ('  {0,2}. {1} {2}' -f ($i+1),$mark,$OPTIONAL_MODS[$i]) -ForegroundColor White
+    }
+    Write-Host ''
+}
+
+function Select-OptionalModMask([string]$Directory,[bool]$Interactive,[bool]$Removing=$false) {
+    $previous = Read-OptionalModMask $Directory
+    $override = $env:VITRAINER_OPTIONAL_MODS
+    if (-not [string]::IsNullOrWhiteSpace($override)) {
+        $selected = ConvertTo-OptionalModMask $override
+        if ($selected -lt 0) { throw 'VITRAINER_OPTIONAL_MODS must be all, none, or a comma-separated list (1-13).' }
+        if ($Removing) { return ($previous -band ($OPTIONAL_ALL -bxor $selected)) }
+        return $selected
+    }
+    if (!$Interactive) { if ($Removing) { return 0 }; return $previous }
+    while ($true) {
+        Write-Host ''
+        if ($Removing) {
+            Write-Host '  Which extra mods would you like to uninstall?' -ForegroundColor Cyan
+            Write-Host '    [1] All extra mods (keep VITrainer)' -ForegroundColor Green
+            Write-Host '    [2] Custom - choose mods to remove' -ForegroundColor Yellow
+            Write-Host '    [0] Cancel' -ForegroundColor Gray
+            $choice = Read-PromptLine '  Select [1-2, 0 to cancel]: '
+            if ($null -eq $choice -or $choice.Trim() -eq '0') {return -1}
+            if ($choice.Trim() -eq '1') {return 0}
+            if ($choice.Trim() -ne '2') {Write-Warn 'Choose 1 or 2.';continue}
+        } else {
+            Write-Host '  Would you like to install the optional Mods?' -ForegroundColor Cyan
+            Write-Host '    [1] Yes - install all extra mods' -ForegroundColor Green
+            Write-Host '    [2] No - VITrainer and script extender only' -ForegroundColor Yellow
+            Write-Host '    [3] Custom - choose individual mods' -ForegroundColor Cyan
+            Write-Host '    [0] Cancel' -ForegroundColor Gray
+            $choice = Read-PromptLine '  Select [1-3, 0 to cancel, Enter to retain previous selection]: '
+            if ($null -eq $choice -or $choice.Trim() -eq '0') {return -1}
+            if ($choice.Trim() -eq '') {return $previous}
+            if ($choice.Trim() -eq '1') {return $OPTIONAL_ALL}
+            if ($choice.Trim() -eq '2') {return 0}
+            if ($choice.Trim() -ne '3') {Write-Warn 'Choose 1, 2 or 3.';continue}
+        }
+        Show-OptionalModList $previous
+        $verb = if ($Removing) {'remove'} else {'install'}
+        Write-Host "  Enter the numbers to $verb separated by commas (e.g. 1,5,8,10)." -ForegroundColor Cyan
+        Write-Host '  Type all, none, or cancel. Enter keeps the current selection.' -ForegroundColor Gray
+        $custom = Read-PromptLine "  Mods to ${verb}: "
+        if ($null -eq $custom -or $custom.Trim() -ieq 'cancel') {return -1}
+        if ($custom.Trim() -eq '') {return $previous}
+        $mask = ConvertTo-OptionalModMask $custom
+        if ($mask -lt 0) {Write-Warn 'Choose numbers between 1 and 13.';continue}
+        if ($Removing) {return ($previous -band ($OPTIONAL_ALL -bxor $mask))}
+        return $mask
+    }
+}
+
+function Get-OptionalPayloadRow([string]$Rel) {
+    switch -Regex ($Rel.Replace('\','/')) {
+        '^plugins/(body_studio/)|^mods/body_studio/|^tools/VI-Body-Preset-Installer\.exe$' {return 4}
+        '^plugins/(\.disabled/)?vi-emotes-pose\.asi$|^scripts/vi_emotes/|^scripts/(\.disabled/|examples/)?vi_emotes\.luau$' {return 6}
+        '^mods/car_wardrobe\.dll$' {return 7}
+        '^plugins/(\.disabled/)?NativeFirstPerson\.(asi|ini)$|^plugins/VITrainer-NativeFirstPerson\.ini$' {return 8}
+        '^scripts/(\.disabled/)?discord_rpc\.luau$|^tools/discord-rpc/' {return 9}
+        '^plugins/(\.disabled/)?ManualTransmission\.(asi|ini)$' {return 10}
+        '^plugins/lucia_emotes/' {return 11}
+        '^plugins/intimacy/' {return 12}
+        default {return -1}
+    }
+}
+
+function Test-OptionalPayloadSelected([string]$Rel,[int]$Mask) {
+    $row = Get-OptionalPayloadRow $Rel
+    return ($row -lt 0 -or (Test-OptionalMod $Mask $row))
+}
+
+function Write-OptionalSelection([string]$TargetDir,[int]$Mask,$Journal) {
+    $path = Join-Path $TargetDir $OPTIONAL_SELECTION_REL
+    Write-InstallFile -Destination $path -Text ("[VITrainer]`r`nmask=$Mask`r`n") -Journal $Journal
+}
+
+function Remove-DeselectedOptionalFiles([string]$TargetDir,$Record,[int]$Mask,$Journal,[bool]$KeepPayload=$false) {
+    foreach ($rel in @($Record.Hashes.Keys)) {
+        $row = Get-OptionalPayloadRow $rel
+        if ($row -lt 0 -or (Test-OptionalMod $Mask $row) -or -not (Test-ManagedPayload -Rel $rel)) {continue}
+        if ($PRESERVED_PLUGIN_FILES -icontains $rel) {continue}
+        $liveRel = Resolve-DisabledRel -Dir $TargetDir -Rel $rel
+        $path = Join-Path $TargetDir ($liveRel.Replace('/','\'))
+        if (!(Test-Path -LiteralPath $path -PathType Leaf)) {continue}
+        if ((Get-FileSha256Lower -LiteralPath $path) -ine $Record.Hashes[$rel]) {
+            Write-Info "Preserved modified or independently installed $liveRel";continue
+        }
+        if ($KeepPayload) {
+            # Direct-to-runner extraction must keep the source for offline re-selection.
+            $cache = Join-Path (Join-Path $TargetDir '.vitrainer-optional-cache') ($rel.Replace('/','\'))
+            if (!(Test-Path -LiteralPath $cache -PathType Leaf)) {Write-InstallFile -Source $path -Destination $cache -Journal $Journal}
+        }
+        if ((Test-Path -LiteralPath "$path.pre-vitrainer.bak" -PathType Leaf) -and !$KeepPayload) {
+            Write-InstallFile -Source "$path.pre-vitrainer.bak" -Destination $path -Journal $Journal
+            Write-Info "Restored independently installed $liveRel"
+        } else {
+            $retired = Join-Path (Split-Path -Parent $path) ('.vitrainer-old-' + [IO.Path]::GetRandomFileName())
+            [IO.File]::Move($path,$retired)
+            $Journal.Push(@{Path=$path;Backup=$retired})
+        }
+    }
+}
+
+function Restore-OptionalPayloadCache([string]$TargetDir,$Record,[int]$Mask,$Journal) {
+    $cacheRoot = Join-Path $TargetDir '.vitrainer-optional-cache'
+    if (!(Test-Path -LiteralPath $cacheRoot -PathType Container)) {return}
+    foreach ($rel in @($Record.Hashes.Keys)) {
+        if ((Get-OptionalPayloadRow $rel) -lt 0 -or -not (Test-OptionalPayloadSelected $rel $Mask) -or -not (Test-ManagedPayload -Rel $rel)) {continue}
+        $cache = Join-Path $cacheRoot ($rel.Replace('/','\'))
+        $dest = Join-Path $TargetDir ($rel.Replace('/','\'))
+        if ((Test-Path -LiteralPath $cache -PathType Leaf) -and !(Test-Path -LiteralPath $dest) -and (Get-FileSha256Lower -LiteralPath $cache) -ieq $Record.Hashes[$rel]) {
+            Write-InstallFile -Source $cache -Destination $dest -Journal $Journal
+        }
+    }
 }
 
 function Copy-DirectoryRecursiveTracked {
@@ -1224,7 +1378,8 @@ function Copy-DirectoryRecursiveTracked {
         [Parameter(Mandatory = $true)][hashtable]$OldHashes,
         [Parameter(Mandatory = $true)][System.Collections.IDictionary]$NewHashes,
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][System.Collections.Stack]$Journal,
-        [string[]]$PreserveIfExists = @()
+        [string[]]$PreserveIfExists = @(),
+        [int]$OptionalMask = 8191
     )
     $normSrc = Normalize-DirPath $SourceDir
     if ([string]::IsNullOrWhiteSpace($normSrc) -or -not [System.IO.Directory]::Exists($normSrc)) {
@@ -1243,7 +1398,7 @@ function Copy-DirectoryRecursiveTracked {
     foreach ($f in $files) {
         $relInside = $f.FullName.Substring($normSrc.Length).TrimStart('\', '/')
         $relTarget = ($RelRoot + '/' + ($relInside -replace '\\', '/'))
-        if (-not (Test-ManagedPayload -Rel $relTarget)) { continue }
+        if (-not (Test-ManagedPayload -Rel $relTarget) -or -not (Test-OptionalPayloadSelected $relTarget $OptionalMask)) { continue }
         if ($SameFolder -and -not $OldHashes[$relTarget]) { continue }
         $destRel   = Resolve-DisabledRel -Dir $DestRoot -Rel $relTarget
         $destFile  = Join-Path $DestRoot ($destRel -replace '/', '\')
@@ -1461,6 +1616,12 @@ function Invoke-InstallCore {
     }
 
     Write-Host ''
+    $promptMods = $Interactive -or $env:VITRAINER_UPDATE_INTERACTIVE -eq '1'
+    $autoUpdate = Get-AutoUpdateOptIn $TargetDir
+    $launchTarget = if ($autoUpdate) { Resolve-LaunchTarget $TargetDir $RunnerExes } else { '' }
+    if ($autoUpdate -and !$launchTarget) { throw 'Select a valid launch target before enabling automatic updates.' }
+    $optionalMask = Select-OptionalModMask $TargetDir $promptMods
+    if ($optionalMask -lt 0) {Write-Info 'Install cancelled.'; return 0}
     Write-Info "Installing VITrainer into: $TargetDir"
     if ($sameFolder) {
         Write-Info 'Bundle is already extracted directly inside the runner folder; verifying layout in place.'
@@ -1481,6 +1642,8 @@ function Invoke-InstallCore {
             $listed = Read-BundleChecksums
             foreach ($rel in $listed.Keys) { $record.Hashes[$rel] = $listed[$rel] }
         }
+        if ($sameFolder) {Restore-OptionalPayloadCache $TargetDir $record $optionalMask $journal}
+        Remove-DeselectedOptionalFiles $TargetDir $record $optionalMask $journal $sameFolder
         $newHashes = [ordered]@{}
         $bridgeRel = 'mods/vitrainer-bootstrap.dll'
         $bridgeSource = Join-Path $BundleDir $bridgeRel
@@ -1561,15 +1724,15 @@ function Invoke-InstallCore {
         if ($newHashes['vise.ini']) { $trackedFiles.Add('vise.ini') }
 
         # 4. Copy profiles/, plugins/ (preserving user plugin configs), scripts/ (preserving user scripts), tools/.
-        $profilesCount = Copy-DirectoryRecursiveTracked -SourceDir (Join-Path $BundleDir 'profiles') -DestRoot $TargetDir -RelRoot 'profiles' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal
+        $profilesCount = Copy-DirectoryRecursiveTracked -SourceDir (Join-Path $BundleDir 'profiles') -DestRoot $TargetDir -RelRoot 'profiles' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal -OptionalMask $optionalMask
         Write-Ok "Installed profiles/ ($profilesCount file(s))"
 
         # Adopt a previously installed active first-person plugin; fresh installs start disabled.
         $existingFpActive = [System.IO.File]::Exists((Join-Path $TargetDir 'plugins/NativeFirstPerson.asi'))
         $fpGate = Join-Path $TargetDir 'plugins/VITrainer-NativeFirstPerson.ini'
         $hadFpGate = [System.IO.File]::Exists($fpGate)
-        $pluginsCount = Copy-DirectoryRecursiveTracked -SourceDir (Join-Path $BundleDir 'plugins') -DestRoot $TargetDir -RelRoot 'plugins' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal -PreserveIfExists $PRESERVED_PLUGIN_FILES
-        if (-not $sameFolder) {
+        $pluginsCount = Copy-DirectoryRecursiveTracked -SourceDir (Join-Path $BundleDir 'plugins') -DestRoot $TargetDir -RelRoot 'plugins' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal -PreserveIfExists $PRESERVED_PLUGIN_FILES -OptionalMask $optionalMask
+        if (-not $sameFolder -and (Test-OptionalMod $optionalMask 8)) {
             $fpGateText = [System.IO.File]::ReadAllText($fpGate)
             $liveValue = if ($fpGateText -match '(?im)^\s*live_enabled\s*=\s*(1|0|true|false)') { $Matches[1] } elseif ($hadFpGate -and $fpGateText -match '(?im)^\s*enabled\s*=\s*(1|0|true|false)') { $Matches[1] } elseif ($existingFpActive -and -not $hadFpGate) { '1' } else { '0' }
             if ($existingFpActive -and -not $hadFpGate) { $liveValue = '1' }
@@ -1577,7 +1740,7 @@ function Invoke-InstallCore {
             Write-InstallFile -Text $fpGateText -Destination $fpGate -Journal $journal
             $newHashes['plugins/VITrainer-NativeFirstPerson.ini'] = Get-FileSha256Lower -LiteralPath $fpGate
         }
-        if (-not $sameFolder) {
+        if (-not $sameFolder -and (Test-OptionalMod $optionalMask 10)) {
             $mtPath = Join-Path $TargetDir 'plugins/ManualTransmission.ini'
             if (Test-Path -LiteralPath $mtPath -PathType Leaf) {
                 $mtText = [System.IO.File]::ReadAllText($mtPath)
@@ -1593,7 +1756,7 @@ function Invoke-InstallCore {
         }
         Write-Ok "Installed plugins/ ($pluginsCount file(s))"
 
-        $scriptsCount = Copy-DirectoryRecursiveTracked -SourceDir (Join-Path $BundleDir 'scripts') -DestRoot $TargetDir -RelRoot 'scripts' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal
+        $scriptsCount = Copy-DirectoryRecursiveTracked -SourceDir (Join-Path $BundleDir 'scripts') -DestRoot $TargetDir -RelRoot 'scripts' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal -OptionalMask $optionalMask
         Write-Ok "Installed scripts/ ($scriptsCount file(s))"
 
         # Clean up legacy pre-v0.4 active starter files that were moved into
@@ -1604,6 +1767,7 @@ function Invoke-InstallCore {
             @{ Active = 'scripts\reminder.luau';     Moved = 'scripts\examples\reminder.luau' }
         )
         foreach ($item in $retiredDefaults) {
+            if (-not (Test-OptionalPayloadSelected $item.Active $optionalMask)) { continue }
             $oldFile   = Join-Path $TargetDir $item.Active
             $movedFile = Join-Path $TargetDir $item.Moved
             $activeRel = $item.Active -replace '\\', '/'
@@ -1644,7 +1808,7 @@ function Invoke-InstallCore {
 
         $bundleToolsDir = Join-Path $BundleDir 'tools'
         if ([System.IO.Directory]::Exists($bundleToolsDir)) {
-            $toolsCount = Copy-DirectoryRecursiveTracked -SourceDir $bundleToolsDir -DestRoot $TargetDir -RelRoot 'tools' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal -PreserveIfExists $PRESERVED_PLUGIN_FILES
+            $toolsCount = Copy-DirectoryRecursiveTracked -SourceDir $bundleToolsDir -DestRoot $TargetDir -RelRoot 'tools' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal -PreserveIfExists $PRESERVED_PLUGIN_FILES -OptionalMask $optionalMask
             Write-Ok "Installed tools/ ($toolsCount file(s))"
             Initialize-ShowroomCache $TargetDir
         }
@@ -1675,7 +1839,7 @@ function Invoke-InstallCore {
         $wardrobeRel = 'mods/car_wardrobe.dll'
         $wardrobeSource = Join-Path $BundleDir $wardrobeRel
         $wardrobeDest = Join-Path $TargetDir $wardrobeRel
-        if ([System.IO.File]::Exists($wardrobeSource)) {
+        if ((Test-OptionalMod $optionalMask 7) -and [System.IO.File]::Exists($wardrobeSource)) {
             $wardrobeHash = Get-FileSha256Lower -LiteralPath $wardrobeSource
             if (-not $sameFolder) {
                 if ([System.IO.File]::Exists($wardrobeDest) -and
@@ -1711,7 +1875,7 @@ function Invoke-InstallCore {
         # Seed VI CBBE Body Studio starter presets under plugins/body_studio/presets/
         # (kept out of mods/ so vise-vfs.asi stays in standby when the user has no VFS mods).
         $bundlePresetsDir = Join-Path $BundleDir 'plugins\body_studio\presets'
-        if ([System.IO.Directory]::Exists($bundlePresetsDir)) {
+        if ((Test-OptionalMod $optionalMask 4) -and [System.IO.Directory]::Exists($bundlePresetsDir)) {
             $presetSrcFiles = @(Get-ChildItem -LiteralPath $bundlePresetsDir -Filter '*.json' -File -ErrorAction SilentlyContinue)
             if ($presetSrcFiles.Count -gt 0) {
                 $seeded = 0
@@ -1769,12 +1933,35 @@ function Invoke-InstallCore {
             }
         }
 
+        Write-OptionalSelection $TargetDir $optionalMask $journal
+        $trackedFiles.Add($OPTIONAL_SELECTION_REL)
+        $newHashes[$OPTIONAL_SELECTION_REL] = Get-FileSha256Lower -LiteralPath (Join-Path $TargetDir $OPTIONAL_SELECTION_REL)
+        $launchFiles = @('Launch-VITrainer.cmd','tools/VITrainer-Update.cmd')
+        if ($autoUpdate) {
+            $source = Join-Path $BundleDir 'Launch-VITrainer.cmd'
+            if (!$sameFolder) { Write-InstallFile -Source $source -Destination (Join-Path $TargetDir $launchFiles[0]) -Journal $journal }
+            Write-InstallFile -Source $env:VITRAINER_SCRIPT_PATH -Destination (Join-Path $TargetDir $launchFiles[1]) -Journal $journal
+            foreach ($rel in $launchFiles) {
+                $trackedFiles.Add($rel)
+                $newHashes[$rel] = Get-FileSha256Lower -LiteralPath (Join-Path $TargetDir $rel)
+            }
+        } else {
+            foreach ($rel in $launchFiles) {
+                $old = Join-Path $TargetDir $rel
+                if ([IO.File]::Exists($old) -and $record.Hashes[$rel] -eq (Get-FileSha256Lower -LiteralPath $old)) {
+                    Remove-Retired -LiteralPath $old -Journal $journal
+                }
+            }
+        }
         # 6. Save clean install manifest for reliable future uninstall.
         $uniqueTracked = @($trackedFiles | Select-Object -Unique | Sort-Object)
         $manifestObj = [ordered]@{
             schema                    = 'vitrainer.installer_manifest.v1'
             installed_at_utc          = [DateTime]::UtcNow.ToString('o')
             bundle_name               = $BundleFolderName
+            optional_mod_mask         = $optionalMask
+            auto_update               = $autoUpdate
+            launch_target             = $launchTarget
             runner_exes               = @($RunnerExes)
             backed_up_existing_xinput = $hasXinputBackup
             installed_files           = $uniqueTracked
@@ -1785,6 +1972,7 @@ function Invoke-InstallCore {
         Write-InstallFile -Destination $manifestPath -Text $manifestJson -Journal $journal
 
         $committed = $true
+        if ($autoUpdate) { Write-Ok 'Use Launch-VITrainer.cmd inside your runner folder to check for updates before launch.' }
 
         # 7. Summary banner.
         $installedPlugins = @()
@@ -1802,6 +1990,7 @@ function Invoke-InstallCore {
         }
         Write-Host "  Plugins       : $($installedPlugins -join ', ')" -ForegroundColor White
         Write-Host "  Config        : vise.ini ($iniStatus)" -ForegroundColor White
+        Write-Host "  Optional mods : $(@(0..12 | Where-Object { Test-OptionalMod $optionalMask $_ }).Count)/13 selected" -ForegroundColor Cyan
         Write-Host ''
         Write-Host '  Next steps:' -ForegroundColor Cyan
         Write-Host '    1. Launch your runner as usual -- VITrainer loads automatically.' -ForegroundColor Gray
@@ -2063,7 +2252,10 @@ function Get-PackageVersion {
     param([string]$Directory)
     try {
         $manifest = Get-Content -LiteralPath (Join-Path $Directory 'vise-bundle.json') -Raw | ConvertFrom-Json
-        if ($manifest.trainer_version -match '^\d+\.\d+\.\d+$') { return [version]$manifest.trainer_version }
+        if ($manifest.trainer_version -match '^\d+\.\d+\.\d+$') {
+            if (!$manifest.PSObject.Properties['trainer_release_series'] -and ([version]$manifest.trainer_version).Major -ge 2) { return [version]'0.0.0' }
+            return [version]$manifest.trainer_version
+        }
     } catch {}
     return [version]'0.0.0'
 }
@@ -2075,6 +2267,7 @@ function Get-LatestTrainerRelease {
         throw 'GitHub did not return a stable VITrainer release.'
     }
     $version = [version]$Matches[1]
+    if ($version -eq [version]'2.4.45') { return $null }
     $name = "VITrainer-v$version-Windows-x64.zip"
     $assets = @($release.assets)
     $archive = @($assets | Where-Object { $_.name -ceq $name })
@@ -2112,18 +2305,102 @@ function Expand-VerifiedTrainerZip {
     [IO.Compression.ZipFile]::ExtractToDirectory($Archive, $Destination)
 }
 
+function Read-LaunchSettings([string]$Directory) {
+    $result = @{ Enabled = $false; Target = '' }
+    try {
+        $record = [IO.File]::ReadAllText((Join-Path $Directory $MANIFEST_NAME)) | ConvertFrom-Json
+        if ($record.PSObject.Properties['auto_update']) { $result.Enabled = $record.auto_update -eq $true }
+        if ($record.PSObject.Properties['launch_target']) { $result.Target = [string]$record.launch_target }
+    } catch {}
+    return $result
+}
+
+function Get-AutoUpdateOptIn([string]$Directory) {
+    if ($env:VITRAINER_AUTO_UPDATE -in @('0','1')) { return $env:VITRAINER_AUTO_UPDATE -eq '1' }
+    return (Read-LaunchSettings $Directory).Enabled
+}
+
+function Resolve-LaunchTarget([string]$Directory,[string[]]$RunnerExes,[string]$RequestedPath='') {
+    $target = $RequestedPath
+    if (!$target) { $target = $env:VITRAINER_LAUNCH_TARGET }
+    if (!$target) { $target = (Read-LaunchSettings $Directory).Target }
+    $lookupDirectory = [IO.Path]::GetFullPath($Directory).TrimEnd('\')
+    if ($target) {
+        $target = $target.Trim().Trim('"')
+        $path = if ([IO.Path]::IsPathRooted($target)) { $target } else { Join-Path $Directory $target }
+        if ([IO.File]::Exists($path) -and [IO.Path]::GetExtension($path) -in @('.exe','.cmd','.bat','.lnk')) { return $target }
+        if ([IO.Directory]::Exists($path)) {
+            $lookupDirectory = [IO.Path]::GetFullPath($path).TrimEnd('\')
+            $RunnerExes = @(Get-RunnerExesInDir $lookupDirectory)
+        } elseif ($RequestedPath) {
+            return ''
+        }
+    }
+    $candidates = @(
+        Get-ChildItem -LiteralPath $lookupDirectory -File -Filter '*-launcher.exe' -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -ExpandProperty Name
+        'series-x.cmd'
+        'series-s.cmd'
+        $RunnerExes
+    )
+    foreach ($candidate in $candidates) {
+        if ($candidate -and [IO.File]::Exists((Join-Path $lookupDirectory $candidate))) {
+            if ($lookupDirectory -ieq [IO.Path]::GetFullPath($Directory).TrimEnd('\')) { return $candidate }
+            return (Join-Path $lookupDirectory $candidate)
+        }
+    }
+    return ''
+}
+
+function Select-AutoUpdate([string]$Directory) {
+    $previous = (Read-LaunchSettings $Directory).Enabled
+    while ($true) {
+        $default = if ($previous) {'Y'} else {'N'}
+        $answer = Read-PromptLine "  Check GitHub for updates before launching with VITrainer? [Y/N, default $default]: "
+        if ($null -eq $answer -or !$answer.Trim()) { return $previous }
+        if ($answer.Trim() -match '^(y|yes)$') { return $true }
+        if ($answer.Trim() -match '^(n|no)$') { return $false }
+        Write-Warn 'Enter Y or N.'
+    }
+}
+
+function Invoke-GameLaunch([string]$TargetDir) {
+    $settings = Read-LaunchSettings $TargetDir
+    $runners = @(Get-RunnerExesInDir $TargetDir)
+    $target = Resolve-LaunchTarget $TargetDir $runners
+    if (!$target) { Write-Err 'No valid runner or launcher found. Rerun Install-VITrainer.cmd.'; return 1 }
+    $path = if ([IO.Path]::IsPathRooted($target)) { $target } else { Join-Path $TargetDir $target }
+    if ($settings.Enabled) {
+        try {
+            $latest = Get-LatestTrainerRelease
+            $installed = Get-PackageVersion $TargetDir
+            if ($null -ne $latest -and $latest.Version -gt $installed) {
+                $choice = Read-PromptLine "  VITrainer v$($latest.Version) is available. Install before starting the game? [Y/N]: "
+                if ($choice -and $choice.Trim() -match '^(y|yes)$') {
+                    $result = Invoke-InstallWithLatest -TargetDir $TargetDir -RunnerExes $runners -Interactive $false -LaunchOnly $true -Latest $latest
+                    if ($result -ne 0) { Write-Warn 'Update could not be installed. Starting the existing game installation.' }
+                }
+            } else {
+                Write-Ok "VITrainer v$installed is up to date."
+            }
+        } catch { Write-Warn "Update check unavailable: $($_.Exception.Message)" }
+    }
+    Start-Process -FilePath $path -WorkingDirectory (Split-Path -Parent $path)
+    return 0
+}
+
 function Invoke-InstallWithLatest {
-    param([string]$TargetDir, [string[]]$RunnerExes = @(), [bool]$Interactive = $true)
+    param([string]$TargetDir, [string[]]$RunnerExes = @(), [bool]$Interactive = $true, [bool]$LaunchOnly = $false, $Latest = $null)
     $localVersion = Get-PackageVersion $BundleDir
     $installedVersion = Get-PackageVersion $TargetDir
-    if ($env:VITRAINER_SKIP_UPDATE -ne '1') {
+    if ($env:VITRAINER_SKIP_UPDATE -ne '1' -and ($LaunchOnly -or (Get-AutoUpdateOptIn $TargetDir))) {
         $tempDir = $null
         $previousSkip = $env:VITRAINER_SKIP_UPDATE
+        $previousInteractive = $env:VITRAINER_UPDATE_INTERACTIVE
         $delegated = $false
         try {
             Write-Info "Checking GitHub for a VITrainer update (bundle v$localVersion)..."
-            $latest = Get-LatestTrainerRelease
-            if ($latest.Version -gt $localVersion -or -not (Test-BundleReady)) {
+            if ($null -eq $Latest) { $Latest = Get-LatestTrainerRelease }
+            if ($null -ne $latest -and ($latest.Version -gt $localVersion -or (!$LaunchOnly -and -not (Test-BundleReady)))) {
                 if ($latest.Version -lt $installedVersion) { throw "Latest stable release is older than installed v$installedVersion." }
                 Write-Info "Downloading VITrainer v$($latest.Version)..."
                 $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
@@ -2146,6 +2423,7 @@ function Invoke-InstallWithLatest {
                 if ((Get-PackageVersion $extracted) -ne $latest.Version -or -not (Test-Path -LiteralPath $child -PathType Leaf) -or -not (Test-Path -LiteralPath (Join-Path $extracted 'SHA256SUMS.txt') -PathType Leaf)) { throw 'Downloaded release has missing or mismatched installer metadata.' }
                 Write-Ok "Verified VITrainer v$($latest.Version). Installing into $TargetDir"
                 if (-not (Wait-ForRunnerClosed -TargetDir $TargetDir -Interactive $Interactive)) { return 3 }
+                $env:VITRAINER_UPDATE_INTERACTIVE = if ($Interactive) {'1'} else {'0'}
                 $env:VITRAINER_SKIP_UPDATE = '1'
                 $delegated = $true
                 & $child /install $TargetDir | Out-Host
@@ -2153,11 +2431,13 @@ function Invoke-InstallWithLatest {
             }
             Write-Ok "Local bundle is current (v$localVersion)."
         } catch {
+            if ($LaunchOnly) { Write-Warn "Launch update failed: $($_.Exception.Message)"; return 1 }
             if ($delegated) { Write-Err "Updated installer could not finish: $($_.Exception.Message)"; return 1 }
             Write-Warn "Update check unavailable: $($_.Exception.Message)"
             Write-Info 'Continuing with the extracted local bundle.'
         } finally {
             $env:VITRAINER_SKIP_UPDATE = $previousSkip
+            $env:VITRAINER_UPDATE_INTERACTIVE = $previousInteractive
             if ($null -ne $tempDir -and (Test-Path -LiteralPath $tempDir)) {
                 $resolved = [IO.Path]::GetFullPath($tempDir)
                 $parent = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
@@ -2167,6 +2447,7 @@ function Invoke-InstallWithLatest {
             }
         }
     }
+    if ($LaunchOnly) { return 0 }
     if ($installedVersion -gt $localVersion) { Write-Err "Installed v$installedVersion is newer than local v$localVersion. Download the current release to avoid downgrading."; return 1 }
     return (Invoke-InstallCore -TargetDir $TargetDir -RunnerExes $RunnerExes -Interactive $Interactive)
 }
@@ -2191,15 +2472,86 @@ function Invoke-InstallVITrainerInteractive {
         return
     }
 
-    $null = Invoke-InstallWithLatest -TargetDir $selection.DirPath -RunnerExes $selection.RunnerExes -Interactive $true
+    $previousOpt = $env:VITRAINER_AUTO_UPDATE
+    $previousTarget = $env:VITRAINER_LAUNCH_TARGET
+    try {
+        $autoUpdate = Select-AutoUpdate $selection.DirPath
+        $env:VITRAINER_AUTO_UPDATE = if ($autoUpdate) {'1'} else {'0'}
+        if ($autoUpdate) {
+            $defaultTarget = Resolve-LaunchTarget $selection.DirPath $selection.RunnerExes
+            while ($true) {
+                $target = Read-PromptLine "  Game runner folder or launcher [Enter for $defaultTarget]: "
+                if (!$target) { $target = $defaultTarget }
+                if ($target) {
+                    $resolvedTarget = Resolve-LaunchTarget $selection.DirPath $selection.RunnerExes $target
+                    if ($resolvedTarget) {
+                        $env:VITRAINER_LAUNCH_TARGET = $resolvedTarget
+                        Write-Ok "Launcher detected: $resolvedTarget"
+                        break
+                    }
+                }
+                Write-Warn 'Enter a runner folder containing a supported game launcher, or the launcher file.'
+            }
+        }
+        $null = Invoke-InstallWithLatest -TargetDir $selection.DirPath -RunnerExes $selection.RunnerExes -Interactive $true
+    } finally {
+        $env:VITRAINER_AUTO_UPDATE = $previousOpt
+        $env:VITRAINER_LAUNCH_TARGET = $previousTarget
+    }
     Wait-ForEnter
+}
+
+function Invoke-UninstallOptionalMods {
+    param([string]$TargetDir,[bool]$Interactive=$true)
+    if (-not (Wait-ForRunnerClosed -TargetDir $TargetDir -Interactive $Interactive)) { return 3 }
+    $record = Read-InstallRecord -Dir $TargetDir
+    if (!$record.Found) { Write-Warn 'No VITrainer install manifest was found. Independent mods are left in place.'; return 4 }
+    $mask = Select-OptionalModMask $TargetDir $Interactive $true
+    if ($mask -lt 0) {Write-Info 'Uninstall cancelled.';return 0}
+    $manifestPath = Join-Path $TargetDir $MANIFEST_NAME
+    $journal = [System.Collections.Stack]::new()
+    $committed = $false
+    try {
+        $sameFolder = ($TargetDir -ieq $BundleDir)
+        # Preserve selected modules and user settings. Remove only unchanged VITrainer-owned optional files.
+        Remove-DeselectedOptionalFiles $TargetDir $record $mask $journal $sameFolder
+        Write-OptionalSelection $TargetDir $mask $journal
+        $hashes = [ordered]@{}
+        foreach ($key in $record.Hashes.Keys) {
+            if (Test-OptionalPayloadSelected $key $mask) { $hashes[$key] = $record.Hashes[$key] }
+        }
+        $hashes[$OPTIONAL_SELECTION_REL] = Get-FileSha256Lower -LiteralPath (Join-Path $TargetDir $OPTIONAL_SELECTION_REL)
+        $remaining = @($record.Files | Where-Object { Test-OptionalPayloadSelected $_ $mask }) + @($OPTIONAL_SELECTION_REL)
+        $manifest = [ordered]@{}
+        if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
+            $existing = [IO.File]::ReadAllText($manifestPath) | ConvertFrom-Json
+            foreach ($prop in $existing.PSObject.Properties) { $manifest[$prop.Name] = $prop.Value }
+        }
+        $manifest['schema'] = 'vitrainer.installer_manifest.v1'
+        $manifest['optional_mod_mask'] = $mask
+        $manifest['installed_files'] = @($remaining | Select-Object -Unique | Sort-Object)
+        $manifest['file_hashes'] = $hashes
+        Write-InstallFile -Destination $manifestPath -Text (($manifest | ConvertTo-Json -Depth 5)+"`n") -Journal $journal
+        $committed = $true
+        Write-Ok 'Selected extra mods removed. VITrainer, its script extender and saved settings remain installed.'
+        Show-OptionalModList $mask
+        return 0
+    } catch {
+        Write-Err "Optional mod uninstall failed: $($_.Exception.Message)"
+        return 1
+    } finally {
+        Complete-InstallJournal -Journal $journal -Committed $committed
+    }
 }
 
 function Invoke-UninstallVITrainerInteractive {
     Show-Banner
-    Write-Host '  --- Uninstall VITrainer ---' -ForegroundColor White
-    Write-Host ''
-
+    Write-Host '  --- Uninstall VITrainer or Extra Mods ---' -ForegroundColor White
+    Write-Host '    [1] Uninstall VITrainer completely' -ForegroundColor Yellow
+    Write-Host '    [2] Uninstall extra mods only (keep VITrainer)' -ForegroundColor Cyan
+    Write-Host '    [0] Return to main menu' -ForegroundColor Gray
+    $choice = Read-PromptLine '  Choose [1-2, 0 to return]: '
+    if ($null -eq $choice -or $choice.Trim() -notin @('1','2')) {return}
     $selection = Resolve-TargetRunnerFolder -Mode 'uninstall'
     if ($null -eq $selection) {
         Write-Info 'Uninstall cancelled.'
@@ -2207,7 +2559,8 @@ function Invoke-UninstallVITrainerInteractive {
         return
     }
 
-    $null = Invoke-UninstallCore -TargetDir $selection.DirPath -Interactive $true
+    if ($choice.Trim() -eq '2') { $null = Invoke-UninstallOptionalMods -TargetDir $selection.DirPath -Interactive $true }
+    else { $null = Invoke-UninstallCore -TargetDir $selection.DirPath -Interactive $true }
     Wait-ForEnter
 }
 
@@ -2216,6 +2569,7 @@ function Show-CliUsage {
     Write-Host '  Install-VITrainer.cmd                           Launch interactive installer menu'
     Write-Host '  Install-VITrainer.cmd /install   "<runner_dir>" Non-interactive install / upgrade'
     Write-Host '  Install-VITrainer.cmd /uninstall "<runner_dir>" Non-interactive clean uninstall'
+    Write-Host '  Install-VITrainer.cmd /uninstall-mods "<runner_dir>" Remove optional mods only (use VITRAINER_OPTIONAL_MODS to select)'
     Write-Host '  Install-VITrainer.cmd /help                     Show this help text'
     Write-Host ''
     Write-Host 'Exit codes: 0=OK, 1=Error/Bad args, 2=Missing bundle DLLs, 3=Runner running/locked, 4=Nothing to uninstall'
@@ -2240,6 +2594,17 @@ if (-not [string]::IsNullOrWhiteSpace($arg1)) {
                 exit 1
             }
             $code = Invoke-InstallWithLatest -TargetDir $sel.DirPath -RunnerExes $sel.RunnerExes -Interactive $false
+            exit $code
+        }
+        '^(/|\-\-?)launch$' {
+            if ([string]::IsNullOrWhiteSpace($arg2)) { Write-Err 'Missing target folder for /launch.'; exit 1 }
+            exit (Invoke-GameLaunch ([IO.Path]::GetFullPath($arg2)))
+        }
+        '^(/|\-\-?)uninstall-mods$' {
+            if ([string]::IsNullOrWhiteSpace($arg2)) { Write-Err 'Missing target folder for /uninstall-mods.'; exit 1 }
+            $sel = Resolve-ExplicitTargetPath -RawPath $arg2 -Mode 'uninstall'
+            if ($null -eq $sel) {exit 1}
+            $code = Invoke-UninstallOptionalMods -TargetDir $sel.DirPath -Interactive $false
             exit $code
         }
         '^(/|\-\-?)uninstall$' {
@@ -2285,7 +2650,7 @@ while ($true) {
     Write-Host '  What would you like to do?' -ForegroundColor White
     Write-Host ''
     Write-Host '    [1] Install / Update VITrainer        (1-Click setup into your runner folder)' -ForegroundColor Green
-    Write-Host '    [2] Uninstall VITrainer               (Clean removal; keeps runner & saves)' -ForegroundColor Yellow
+    Write-Host '    [2] Uninstall VITrainer or Extra Mods (Clean removal; keeps runner & saves)' -ForegroundColor Yellow
     Write-Host '    [0] Exit' -ForegroundColor DarkGray
     Write-Host ''
 

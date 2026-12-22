@@ -17,8 +17,9 @@ The bundled script extender, compatibility adapters, plugin runtime, scripts and
 3. Extract all files to a normal folder. The ZIP includes the installer and its payload, plus license notices.
 4. Double-click `Install-VITrainer.cmd`. Select **1 — Install / Update VITrainer**.
 5. Select a discovered runner or browse to its installation folder. You can also drag the runner folder or executable onto the installer.
-6. Wait for the installation to finish. It validates the bundle, tracks installed files, and prepares the local showroom cache if the game archive can be found.
-7. Launch your runner normally, load story mode, and press F4 or RB + D-pad Left.
+6. Choose Yes or No for automatic updates. If enabled, select your normal launcher. Select the optional Mods you want to include.
+7. Wait for the installation to finish. It validates the bundle, tracks installed files, and prepares the local showroom cache if the game archive can be found.
+8. If you opted in, open `Launch-VITrainer.cmd` in the runner folder. Otherwise use your usual launcher. Load story mode and press F4 or RB + D-pad Left.
 
 A standard runner installation uses the XInput proxy and VISE core. An existing BBC Mod Manager XInput loader is preserved; `mods/vitrainer-bootstrap.dll` starts VITrainer through the existing loader. The installer protects existing compatible config files, custom mods and user data. The loader can discover the target title even when its executable name differs from the runner name.
 
@@ -44,17 +45,47 @@ A standard runner installation uses the XInput proxy and VISE core. An existing 
 
 The menu keeps its own appearance, profiles and saved vehicle/character/outfit data under `%LOCALAPPDATA%\VITrainer\data`, with runtime script state in the appropriate script storage directory. Keep this folder when updating. Some older installations migrate their original VISE settings and saved data to the current layout.
 
+## Choose optional mods
+
+After selecting the runner, the installer offers:
+
+| Option | Result |
+| --- | --- |
+| 1 — Yes | Install all thirteen extra mods. |
+| 2 — No | Install VITrainer and the built-in script extender with optional modules disabled. |
+| 3 — Custom | Select the exact add-ons to install by entering their list numbers, separated by commas. |
+
+The list shows the currently installed selection. Enter on the initial prompt retains the previous selection. Custom accepts `all`, `none`, or numbers such as `1,8,9,12`. All choices retain the basic trainer and VISE runtime. The shared integration plugin only initializes the chosen optional modules; a missing optional menu entry displays Not Installed, with instructions to rerun the installer.
+
+| Number | Optional module |
+| --- | --- |
+| 1 | Classic Mode |
+| 2 | Undress Wheel |
+| 3 | Mandy & Vicky Wardrobe Tab |
+| 4 | Chainsaw Weapon |
+| 5 | VI CBBE Body Studio & Naked Wardrobe |
+| 6 | Unlocked Photomode |
+| 7 | VI Emotes |
+| 8 | Car Trunk Wardrobe |
+| 9 | Native First Person |
+| 10 | Discord RPC |
+| 11 | Manual Transmission |
+| 12 | Lucia Emotes |
+| 13 | VISF |
+
+On updates, the installer removes deselected VITrainer-owned runtime files where their recorded content still matches; preserves independent mods and modified user configuration/presets; and keeps a shared hook only where a selected dependent module requires it. The stored selection is in `plugins/VITrainer-OptionalMods.ini`.
+
 ## Automatic updates
 
-Running Install / Update checks the official repository's latest stable release via GitHub's release API. This uses the `trainer_version` in the current `vise-bundle.json`; VISE's independent runtime version is not used to compare VITrainer releases.
+Choose Yes at installation to enable GitHub updates. The installer creates `Launch-VITrainer.cmd` in the selected runner folder. Use it each time you start the game to check the official repository's latest stable release via GitHub's release API. This uses the `trainer_version` in the current `vise-bundle.json`; VISE's independent runtime version is not used to compare VITrainer releases.
 
-- If a newer stable release exists, the installer fetches the precisely named Windows archive and matching `.sha256` release asset. It verifies file size, SHA-256, and the GitHub-provided digest when present.
+- If a newer stable release exists, choose Yes to update before launching or No to continue with your installed version. When accepted, the installer fetches the precisely named Windows archive and matching `.sha256` release asset. It verifies file size, SHA-256, and the GitHub-provided digest when present.
 - The ZIP is checked for unsafe paths, duplicated entries, symbolic links and unreasonable expanded sizes before extraction. Its embedded version must match the release tag.
 - The new installer is run against the selected runner with the update lookup suppressed in that child process. The normal manifest-based installation and rollback mechanisms perform the actual update. Temporary download/extraction files are removed afterward.
 - If GitHub has no stable release, is offline, rate limits the request, or verification fails, the local extracted bundle is used. A newer installed package is protected from an identifiable downgrade.
-- Download releases only from [MERCYisHERE/VITrainer](https://github.com/MERCYisHERE/VITrainer). The archive checksum ensures the downloaded artifact matches the value published with that release. It does not replace trust in the repository owner.
+- Download releases only from [MERCYisHERE/VITrainer](https://github.com/MERCYisHERE/VITrainer). The v1.0.0 public installer recognizes legacy 2.x development packages and migrates them into the new sequence. Download v1.0.0 once if you have an older pre-public installer. The archive checksum ensures the downloaded artifact matches the value published with that release. It does not replace trust in the repository owner.
 
-Install / Update checks once per install invocation. Uninstall is local and never queries GitHub.
+If you opt out, neither the installer nor the launch helper checks GitHub. Uninstall is local. The launcher checks and updates before starting the normal runner; a failed check or declined update launches the installed game.
 
 ### Manual and offline update
 
@@ -73,8 +104,8 @@ Use your actual runner path. Normal install/update preserves the menu preference
 The release ZIP has a separate SHA-256 sidecar named `VITrainer-v<version>-Windows-x64.zip.sha256`. Compare it to the hash printed by PowerShell:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\VITrainer-v2.4.45-Windows-x64.zip'
-Get-Content -LiteralPath '.\VITrainer-v2.4.45-Windows-x64.zip.sha256'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\VITrainer-v1.0.0-Windows-x64.zip'
+Get-Content -LiteralPath '.\VITrainer-v1.0.0-Windows-x64.zip.sha256'
 ```
 
 The package also contains `SHA256SUMS.txt` for installer-managed files. A checksum error means the downloaded or extracted payload is incomplete or has changed. Re-extract the verified archive before retrying.
@@ -94,8 +125,8 @@ The game root is the folder with `data.rpf`; the runner is the separate folder c
 
 1. Close the game and runner.
 2. Run `Install-VITrainer.cmd` from the extracted release.
-3. Select **2 — Uninstall VITrainer** and the original runner folder.
-4. Confirm the uninstall and wait for the result.
+3. Select **2 — Uninstall VITrainer or Extra Mods**. Choose the full trainer or extra mods only, and select the original runner folder.
+4. For extra mods only, choose **All** or **Custom**. Enter the numbers of the mods to remove; unselected mods and VITrainer remain installed. Full uninstall removes the managed trainer installation.
 
 The installer uses its installation record to remove files it owns, retain protected configuration and restore preserved loader backups where applicable. It leaves the game executable, archives, unrelated mods/scripts/plugins, and game saves in place. Existing compatible BBC Mod Manager files are protected. Do not manually erase the runner's entire `plugins`, `mods` or `scripts` folders on a shared installation.
 
@@ -106,6 +137,7 @@ Saved VITrainer settings and customizations remain available in `%LOCALAPPDATA%\
 ```bat
 Install-VITrainer.cmd /install "D:\Path\To\Runner"
 Install-VITrainer.cmd /uninstall "D:\Path\To\Runner"
+Install-VITrainer.cmd /uninstall-mods "D:\Path\To\Runner"
 Install-VITrainer.cmd /help
 ```
 
@@ -116,5 +148,7 @@ Install-VITrainer.cmd /help
 | 2 | Local payload DLLs missing and no downloaded bundle available |
 | 3 | Runner is still running or locked |
 | 4 | Nothing to uninstall |
+
+For unattended install or optional-mod removal, set `VITRAINER_OPTIONAL_MODS=all`, `none`, or a comma-separated list such as `1,8,9,12`. On `/install` the list is the set to keep; on `/uninstall-mods` it is the set to remove.
 
 If a transaction fails, review the installer output for the exact failing path. [Troubleshooting](TROUBLESHOOTING.md) lists useful diagnostic files and steps.

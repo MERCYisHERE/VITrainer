@@ -1,10 +1,10 @@
-//! `vitrainer-bbc.asi` — Native VITrainer plugin embedding BBC Mods directly into VITrainer:
+//! `vitrainer-bbc.asi` â€” Native VITrainer plugin embedding BBC Mods directly into VITrainer:
 //! - Classic Mode (Free Combat, Steal Any Car, Kill Essential Characters, Kill Mission Allies,
 //!   Free Karma, Reset Karma & Relationship to Positive Max)
 //! - Undress Wheel (CLOTHES tab in loadout wheel)
 //! - Mandy & Vicky Wardrobe Tab (safehouse wardrobe mix-and-match tab)
 //! - Chainsaw Weapon (WIP) (playable gas chainsaw with native icon, audio, IK, gore VFX)
-//! - VI CBBE — Body Studio & Naked Wardrobe (live morphs, hyper-bones, presets, Wardrobe Body Studio & Naked outfit)
+//! - VI CBBE â€” Body Studio & Naked Wardrobe (live morphs, hyper-bones, presets, Wardrobe Body Studio & Naked outfit)
 //!
 //! When BBC Mod Manager (`bbc_mods.dll`) is detected in the process, this plugin yields
 //! completely (installs ZERO hooks) and reports `overridden = 1` so BBC Mod Manager stays
@@ -14,6 +14,7 @@
 mod photo_mode;
 mod phone_folder;
 mod rpc;
+mod optional_mods;
 
 use std::ffi::{c_char, c_void};
 use std::fs::OpenOptions;
@@ -321,12 +322,12 @@ pub unsafe extern "C" fn vitrainer_plugin_init(
 
     INIT_ONCE.call_once(|| {
         init_logging();
-        rpc::start();
+        if optional_mods::enabled(9) { rpc::start(); }
 
         let bbc_overridden = is_bbc_dll_loaded();
         if bbc_overridden {
             OVERRIDDEN.store(true, Ordering::Release);
-            let msg = "vitrainer-bbc: bbc_mods.dll detected — yielding the 5 BBC mods to BBC Mod Manager (Unlocked Photomode remains active)";
+            let msg = "vitrainer-bbc: bbc_mods.dll detected â€” yielding the 5 BBC mods to BBC Mod Manager (Unlocked Photomode remains active)";
             tracing::info!("{msg}");
             host_log(host_ref, VITRAINER_LOG_INFO, msg);
         }
@@ -358,21 +359,23 @@ pub unsafe extern "C" fn vitrainer_plugin_init(
         GAME_BASE.store(base, Ordering::Release);
         let tls_index = unsafe { read_title_tls_index(base, image_size) };
 
-        initialize_car_wardrobe(base, tls_index);
+        if optional_mods::enabled(7) { initialize_car_wardrobe(base, tls_index); }
 
         // Unlocked Photomode + Live runs both standalone and alongside external BBC Mod Manager
         // (bbc_mods.dll does not touch any Photo Mode or timer hooks).
-        photo_mode::install(base);
-        PHOTO_READY.store(true, Ordering::Release);
+        if optional_mods::enabled(5) {
+            photo_mode::install(base);
+            PHOTO_READY.store(true, Ordering::Release);
+        }
 
         if bbc_overridden {
-            initialize_lucia_emotes(base, tls_index, true);
+            if optional_mods::enabled(11) { initialize_lucia_emotes(base, tls_index, true); }
             phone_folder::install_external(base);
             return;
         }
 
         let start_msg = format!(
-            "vitrainer-bbc v2.4.44 (BBC Mods 0.7.62) initializing standalone (base={base:#x}, size={image_size:#x}, tls_index={tls_index})"
+            "vitrainer-bbc v{} (BBC Mods 0.7.72) initializing standalone (base={base:#x}, size={image_size:#x}, tls_index={tls_index})", env!("CARGO_PKG_VERSION")
         );
         tracing::info!("{start_msg}");
         host_log(host_ref, VITRAINER_LOG_INFO, &start_msg);
@@ -385,21 +388,29 @@ pub unsafe extern "C" fn vitrainer_plugin_init(
         // 1. Shared text lookup hook (chained cleanly onto vitrainer_core.dll if present).
         bbc_mods::pause_entries::install_text_hook(base);
         // 2. Undress Wheel + Mandy & Vicki Wardrobe Tab (must install BEFORE Classic Mode patches 0x0012_AC20).
-        undress_wardrobe::install(base);
-        // 3. Classic Mode (6 toggles: Free Combat, Steal Any Car, Kill Essential, Kill Allies, Free Karma, Reset Karma).
-        classic_mode::install(base);
-        // 3b. VISF — VI Sex Framework (paired animation packs, phone apps, club & companion systems),
-        // installed where bbc_mods.dll installs it: after Undress and Classic Mode.
-        intimacy::install(base);
-        // 4. Chainsaw Weapon (WIP) (embedded icon & audio, IK, gore VFX, weapon wheel).
-        chainsaw::init_embedded(base, tls_index);
-        // 5. VI CBBE — Body Studio & Naked Wardrobe (morphs, hyper-bones, Wardrobe Body Studio & Naked outfit).
-        vi_body::init_embedded(base, tls_index);
-        initialize_lucia_emotes(base, tls_index, false);
+        let body_studio = optional_mods::enabled(4);
+        let wardrobe_tab = optional_mods::enabled(2);
+        let undress_wheel = optional_mods::enabled(1);
+        if undress_wheel || wardrobe_tab || body_studio {
+            undress_wardrobe::swap::install(base);
+        }
+        if undress_wheel { undress_wardrobe::undress::install(base); }
+        if wardrobe_tab || body_studio {
+            // Body Studio uses the shared wardrobe preview SDK, independently of the Mandy tab.
+            undress_wardrobe::wardrobe::install(base);
+            if !wardrobe_tab {
+                if let Some(switch) = bbc_mods::switches::find_switch("wardrobe.mv_tab") { switch.set(false); }
+            }
+        }
+        if optional_mods::enabled(0) { classic_mode::install(base); }
+        if optional_mods::enabled(12) { intimacy::install(base); }
+        if optional_mods::enabled(3) { chainsaw::init_embedded(base, tls_index); }
+        if body_studio { vi_body::init_embedded(base, tls_index); }
+        if optional_mods::enabled(11) { initialize_lucia_emotes(base, tls_index, false); }
         phone_folder::install(base);
 
         READY.store(true, Ordering::Release);
-        let done_msg = "vitrainer-bbc: all BBC mods + Unlocked Photomode initialized cleanly (standalone mode)";
+        let done_msg = "vitrainer-bbc: selected optional BBC modules initialized cleanly (standalone mode)";
         tracing::info!("{done_msg}");
         host_log(host_ref, VITRAINER_LOG_INFO, done_msg);
     });
@@ -477,7 +488,13 @@ pub extern "C" fn vitrainer_bbc_is_ready() -> u8 {
     u8::from(READY.load(Ordering::Acquire) && vitrainer_bbc_is_overridden() == 0)
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn vitrainer_bbc_optional_enabled(row: u32) -> u8 {
+    u8::from(optional_mods::enabled(row as usize))
+}
+
 fn switch_ready_for_key(key: &str) -> bool {
+    if key == "wardrobe.mv_tab" && !optional_mods::enabled(2) { return false; }
     if key.starts_with("lucia_emotes.") {
         lucia_emotes::ready()
     } else if key.starts_with("photo_mode.") {
@@ -495,6 +512,9 @@ pub extern "C" fn vitrainer_bbc_get_switch(key_ptr: *const u8, key_len: usize) -
     if !switch_ready_for_key(key) {
         return -1;
     }
+    if key == "wardrobe.transition" || key == "wardrobe.custom_transition" {
+        return i32::from(undress_wardrobe::wardrobe::transition_active(key == "wardrobe.custom_transition"));
+    }
     bbc_mods::switches::find_switch(key)
         .map(|sw| i32::from(sw.get()))
         .unwrap_or(-1)
@@ -507,6 +527,14 @@ pub extern "C" fn vitrainer_bbc_set_switch(key_ptr: *const u8, key_len: usize, v
     };
     if !switch_ready_for_key(key) {
         return -1;
+    }
+    if let Some(hash) = key.strip_prefix("wardrobe.identity.") {
+        let Ok(model) = u64::from_str_radix(hash, 16) else { return -1 };
+        undress_wardrobe::wardrobe::set_swap_identity(model);
+        return 0;
+    }
+    if key == "vi_body.startup_enabled" {
+        return if vi_body::set_enabled_at_start(value != 0) { 0 } else { -1 };
     }
     let Some(sw) = bbc_mods::switches::find_switch(key) else {
         return -1;
@@ -606,4 +634,9 @@ pub extern "C" fn vitrainer_bbc_clear_naked_guard() {
 #[unsafe(no_mangle)]
 pub extern "C" fn vitrainer_bbc_allow_content_tag(hash: u32, variant: u32) {
     allow_content_tag_impl(hash, variant);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn visf_contact_drawable_v1(handler:usize,category:u32,item:u32,drawable:usize) {
+    intimacy::receive_drawable(handler,category,item,drawable);
 }

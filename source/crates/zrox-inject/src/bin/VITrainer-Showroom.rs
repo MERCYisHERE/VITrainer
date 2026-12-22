@@ -9,7 +9,8 @@ fn run(game: &Path, output: &Path) -> io::Result<usize> {
     let count = showroom::prepare(game, &directory)?;
     let active = output.join("active.txt");
     let pending = output.join(format!("active-{}.tmp", std::process::id()));
-    fs::write(&pending, directory.to_string_lossy().as_bytes())?;
+    let name = directory.file_name().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "cache directory has no name"))?;
+    fs::write(&pending, name.to_string_lossy().as_bytes())?;
     fs::rename(pending, active)?;
     Ok(count)
 }

@@ -18,13 +18,14 @@ VITrainer is designed to be the only mod menu you need. Our most advanced releas
   <a href="#install-in-a-few-clicks">Install</a> · <a href="#automatic-github-updates">Update</a> · <a href="#one-menu-a-complete-toolkit">Features</a> · <a href="#controls">Controls</a> · <a href="#built-in-script-extender-and-mod-support">Script Extender</a> · <a href="#uninstall">Uninstall</a> · <a href="CREDITS.md">Credits</a>
 </p>
 
-## New in v2.4.45
+## New in v1.0.0
 
-- The installer checks GitHub for the newest stable version and automatically downloads and installs it when available.
+- Optional launch-time update checking with a Yes/No prompt before downloading a newer release.
 - Verified Windows release archive, build checks, detailed feature documentation, source code and credits.
-- Updated v2.4.45 menu footer, while retaining v2.4.44 gameplay and integrated mods.
+- Optional Mods selection: install all, install none, or choose any of thirteen components individually. Remove all or individual extra mods while keeping VITrainer.
+- First public version with the complete menu footer **VITrainer · V1.0.0**, preserving the preceding development feature set.
 
-Recent highlights include the expanding Mods phone folder, BBC 0.7.62, Physique, Fly, Disco Ride, game-native water and wind controls, named Respray and rim color recipes, and the VISE 0.9.1 runtime. [Full changelog](Changelog.txt).
+Recent highlights include the expanding Mods phone folder, BBC 0.7.72, Physique, Fly, Disco Ride, game-native water and wind controls, named Respray and rim color recipes, and the VISE 0.9.1 runtime. [Full changelog](Changelog.txt).
 
 ## Compatibility
 
@@ -47,19 +48,20 @@ Recent highlights include the expanding Mods phone folder, BBC 0.7.62, Physique,
 ## Install in a few clicks
 
 1. Close the game and its runner.
-2. Download `VITrainer-v2.4.45-Windows-x64.zip` from [Releases](https://github.com/MERCYisHERE/VITrainer/releases/latest), or the newer version listed there.
+2. Download `VITrainer-v1.0.0-Windows-x64.zip` from [Releases](https://github.com/MERCYisHERE/VITrainer/releases/latest), or the newer version listed there.
 3. Right-click the ZIP and choose **Extract All**. Open the extracted folder.
 4. Double-click `Install-VITrainer.cmd` and select **1 — Install / Update VITrainer**.
-5. Choose the folder containing your runner executable. The installer detects supported runners, preserves compatible loaders, and installs the required runtime, plugins, mods and scripts in their proper locations.
-6. Launch the game normally. Open VITrainer with **F4** or **RB + D-pad Left**.
+5. Choose your runner executable folder.
+6. Choose **Yes — all mods**, **No — trainer only**, or **Custom — select individual mods**. The installer installs the core and selected add-ons, retaining compatible loaders and saved settings.
+7. Launch the game normally. Open VITrainer with **F4** or **RB + D-pad Left**.
 
 If the installer cannot locate your game assets, you can still run the menu. The [installation guide](docs/INSTALL.md) explains the local showroom cache, explicit runner paths, manual/offline installations, verification and recovery.
 
 ### Automatic GitHub updates
 
-Run `Install-VITrainer.cmd` and choose **Install / Update** whenever you want the latest release. The installer checks this repository for its latest stable version. When a newer release is available, it downloads the Windows ZIP, validates its SHA-256 checksum and GitHub asset digest when supplied, extracts to a dedicated temporary directory, and delegates to the new release’s normal installer. Your existing settings, saved builds and other mods are handled by the same install/update process.
+Choose Yes when the installer asks whether to enable automatic updates, then select your normal game launcher. Start the game using `Launch-VITrainer.cmd` inside the runner folder. It checks the stable release on GitHub before opening your launcher. If a newer version is available, choose Yes to download and install it, or No to play the installed version.
 
-If GitHub is unavailable, the installer uses the complete local archive. It refuses to downgrade an identifiable newer installation. Updates are checked when installing or updating, so the game can run without a persistent updater process.
+The installer verifies the ZIP and its SHA-256 sidecar, preserves optional-mod choices and existing settings, and falls back to the installed game when the update service is unavailable. Choose No during installation to disable update checks entirely. Manual installation remains available from an extracted release. 
 
 ## One menu, a complete toolkit
 
@@ -114,7 +116,7 @@ VITrainer includes the VI Script Extender (VISE) runtime. It performs title/buil
 
 1. Close the game and runner.
 2. Run `Install-VITrainer.cmd` and choose **2 — Uninstall VITrainer**.
-3. Select the same runner folder and confirm.
+3. Choose **Uninstall VITrainer completely** or **Uninstall extra mods only**. Select the runner folder. For extra mods, choose All or Custom and enter the numbers of the components to remove.
 
 The installer uses its tracked-file manifest to remove VITrainer-owned files and restore preserved loader files where applicable. It retains game saves and unrelated mods. VITrainer profiles and saved customization data are kept in the user’s local VITrainer data directory. See the [uninstallation guide](docs/INSTALL.md) for command-line removal and optional profile cleanup.
 

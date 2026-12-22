@@ -1,6 +1,6 @@
 [package]
 name = "vitrainer-bbc"
-version = "2.4.44"
+version = "1.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "VITrainer native plugin hosting Classic Mode, Undress Wheel, Mandy & Vicki Wardrobe Tab, Chainsaw Weapon, VI CBBE Body Studio, Lucia Emotes, and VISF"

@@ -230,6 +230,7 @@ fn known(key: Key) -> Option<App> {
     let (id, icon, label) = match key {
         (0x14B8E63B, 0xE677E183) => (0x8E8B4A97, 0x13F9A5AAF10167D0, "Fappages"),
         (0x37EEDA44, 0xB9ED868A) => (0xD6DF6B4A, 0x59F80CD85776D231, "Pester"),
+        (0x37EEDA44, 0xF69BA673) => (0xC36F58B5, 0x7F76BAFA77B67264, "Strangers"),
         _ => return None,
     };
     Some(App {

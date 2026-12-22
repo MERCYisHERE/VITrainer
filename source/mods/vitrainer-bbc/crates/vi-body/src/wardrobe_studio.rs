@@ -268,7 +268,7 @@ impl StudioCategory {
 enum BodyShopView {
     None,
     CategoryMenu,
-    SliderRows(Option<StudioCategory>),
+    SliderRows(StudioCategory),
 }
 
 #[repr(C)]
@@ -720,6 +720,7 @@ fn resolve_focused_global_idx(
 struct RootInjection {
     injected: bool,
     wardrobe_node: usize,
+    outfits_node: usize,
     tab_node: usize,
     naked_node: usize,
     naked_candidates_ptr: usize,
@@ -739,6 +740,7 @@ impl RootInjection {
         Self {
             injected: false,
             wardrobe_node: 0,
+            outfits_node: 0,
             tab_node: 0,
             naked_node: 0,
             naked_candidates_ptr: 0,
@@ -1024,6 +1026,8 @@ pub(crate) fn active_shop_catalog() -> u32 {
     }
 }
 
+static WARDROBE_EVER_OPENED: AtomicBool = AtomicBool::new(false);
+pub(crate) fn wardrobe_ever_opened() -> bool { WARDROBE_EVER_OPENED.load(Ordering::Acquire) }
 static LAST_CATALOG: AtomicU32 = AtomicU32::new(0);
 static SHOP_CTX: AtomicUsize = AtomicUsize::new(0);
 static RESCAN_AFTER_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -1873,31 +1877,41 @@ fn collect_script_list_category_mask(list_ptr: usize, depth: u8, budget: &mut us
     mask
 }
 
-/// Infers the active `StudioCategory` from a captured `LIVE_ITEMS` table when `>= 2` rows belong
-/// to the same category.
-fn dominant_category_in_items(slot: CharacterSlot, items: &[LiveShopItem; MAX_ROWS]) -> Option<StudioCategory> {
-    let rows = rows_for_slot(slot);
-    let mut counts = [0usize; NUM_STUDIO_CATEGORIES];
-    for (i, it) in items.iter().enumerate() {
-        if it.addr != 0 {
-            if let Some(&row) = rows.get(i) {
-                counts[row_category(row).index()] += 1;
-            }
+/// Both wardrobe roots expose the current ItemSource wrapper at SHOP_ROOT + 0x110.
+/// A cached list can be reused in place by a store. Only fresh, indexed rows from
+/// the current source can authorize an edit, never cached labels or a focus pointer.
+fn slider_category_at_root(root: usize, catalog: u32, slot: CharacterSlot) -> Option<StudioCategory> {
+    let expected = if slot.is_male() { CAT_WARDROBE_JASON } else { CAT_WARDROBE_LUCIA };
+    if catalog != expected || !is_valid_ptr(root) {
+        return None;
+    }
+    let source = read_safe::<usize>(root + 0x110)?;
+    let mut items = [empty_live_item(); MAX_ROWS];
+    let mut budget = 4096;
+    if collect_script_list_rows(SHOP_ROOT, source, 0, &mut budget, &mut items) < 2 {
+        return None;
+    }
+    let mut first = None;
+    let mut confirmed = None;
+    for (i, item) in items.iter().enumerate() {
+        if item.addr == 0 || item.list_index == u32::MAX {
+            continue;
+        }
+        let cat = row_category(*rows_for_slot(slot).get(i)?);
+        let (first_cat, list, index) = *first.get_or_insert((cat, item.list_obj, item.list_index));
+        if cat != first_cat || list != item.list_obj {
+            return None;
+        }
+        if item.list_index != index {
+            confirmed = Some(cat);
         }
     }
-    let mut best_idx = 0usize;
-    let mut best_cnt = 0usize;
-    for (idx, &cnt) in counts.iter().enumerate() {
-        if cnt > best_cnt {
-            best_cnt = cnt;
-            best_idx = idx;
-        }
-    }
-    if best_cnt >= 2 {
-        StudioCategory::from_index(best_idx)
-    } else {
-        None
-    }
+    confirmed
+}
+
+fn live_slider_category(ctx: usize, slot: CharacterSlot) -> Option<StudioCategory> {
+    let (_, root, _) = resolve_live_shop_root(ctx)?;
+    slider_category_at_root(root, LAST_CATALOG.load(Ordering::Acquire), slot)
 }
 
 /// Captures `SHOP_ROOT` list updates from `0x044D_1230` (op=5), `0x044D_13A0` (op=1), and `0x044D_14C0` (op=2).
@@ -2190,40 +2204,10 @@ fn detect_live_body_shop_view(ctx_hint: usize) -> BodyShopView {
         .try_lock()
         .map(|s| s.active_slot)
         .unwrap_or_else(|_| active_player_slot());
-    if has_valid_live_list_for_ctx(ctx_hint) {
-        if let Ok(items) = LIVE_ITEMS.try_lock() {
-            let mut valid_rows = 0usize;
-            for (i, it) in items.iter().enumerate() {
-                if it.addr != 0
-                    && it.is_object
-                    && is_valid_ptr(it.list_obj)
-                    && it.list_index != u32::MAX
-                    && read_safe::<u64>(it.addr) == Some(it.expected_hdr)
-                {
-                    let mut matched = false;
-                    for wi in 0..64 {
-                        if (it.word_mask & (1u64 << wi)) != 0
-                            && read_safe::<u32>(it.addr + wi * 4).and_then(row_index_for_hash) == Some(i)
-                        {
-                            matched = true;
-                            break;
-                        }
-                    }
-                    if matched {
-                        valid_rows += 1;
-                        if valid_rows >= 2 {
-                            return BodyShopView::SliderRows(dominant_category_in_items(active_slot, &items));
-                        }
-                    }
-                }
-            }
-        }
+    if !is_wardrobe_catalog(LAST_CATALOG.load(Ordering::Acquire)) {
+        return BodyShopView::None;
     }
-    if rescan_shop_root_for_rows(ctx_hint, false) >= 2 {
-        let cat = LIVE_ITEMS
-            .try_lock()
-            .ok()
-            .and_then(|items| dominant_category_in_items(active_slot, &items));
+    if let Some(cat) = live_slider_category(ctx_hint, active_slot) {
         return BodyShopView::SliderRows(cat);
     }
     if live_shop_root_shows_category_menu(ctx_hint) {
@@ -2323,6 +2307,7 @@ extern "C" fn on_ui_event_cb(rdx: usize, r8: usize) {
         crate::accessory_guard::note_shop_ui();
     }
     let mut in_w = IN_WARDROBE.load(Ordering::Relaxed);
+    if !state::is_enabled() { return; }
     if in_w && scan_and_capture(false, root_hash, r8, true, 0, u32::MAX) {
         return;
     }
@@ -2365,7 +2350,7 @@ extern "C" fn on_ui_event_cb(rdx: usize, r8: usize) {
                     let mut active_in_w = !non_wardrobe_cat && (in_w || session_in_w);
                     // Self-heal if `in_wardrobe` ever drifted false while the live Safehouse
                     // Wardrobe tab bar (literally containing our `TXT_TAB_BODY` tab) is onscreen.
-                    if !active_in_w && vis == 1 && (2..=16).contains(&vis_count) {
+                    if !active_in_w && !non_wardrobe_cat && vis == 1 && (2..=16).contains(&vis_count) {
                         let cur_slot = active_player_slot();
                         let tree_injected = TREE
                             .try_lock()
@@ -3077,7 +3062,9 @@ fn format_row_label(row: WardrobeRowKind, view: &LabelView, draft: &BodyPreset) 
     // Never wrap text in `< ... >`: the game's Scaleform text parser treats `<...>` as HTML/XML tags!
     match row {
         WardrobeRowKind::PresetCycle => {
-            if view.saved_flash && !view.saved_is_face {
+            if slot == CharacterSlot::Jason && !state::jason_body_enabled() {
+                format!("Body Preset: {} [OFF in Mod Settings]", draft.name)
+            } else if view.saved_flash && !view.saved_is_face {
                 format!("Body Preset: {} [SAVED]", draft.name)
             } else if view.modified_sliders {
                 format!("Body Preset: {}* (L/R)", draft.name)
@@ -3990,6 +3977,11 @@ fn tick_naming_mode(now_ms: u64) -> bool {
             flush_live_shop_redraw();
         }
         Action::Confirm(kind, typed) => {
+            let slot = SESSION.lock().ok().map(|s| s.active_slot);
+            if slot.and_then(|s| live_slider_category(current_script_ctx(), s)) != Some(StudioCategory::Presets) {
+                cancel_naming_mode(now_ms);
+                return true;
+            }
             if let Ok(mut s) = SESSION.lock() {
                 s.last_select_ms = now_ms;
             }
@@ -5428,6 +5420,9 @@ fn leave_body_tab(reason: &str) {
 /// plus smooth hold-repeat Left/Right scrubbing (D-Pad, Left Stick, Arrow keys, or A/D) while
 /// the player is inside our native Wardrobe `"Body Studio"` tab.
 pub fn tick(now_ms: u64) {
+    if !state::is_enabled() {
+        return;
+    }
     // Drain any queued save/delete/reset feed toast safely on the game script thread.
     if let Some((title, body)) = PENDING_TOAST.try_lock().ok().and_then(|mut g| g.take()) {
         unsafe {
@@ -5530,7 +5525,7 @@ pub fn tick(now_ms: u64) {
                     }
                 }
                 enter_body_tab(now_ms);
-                if let BodyShopView::SliderRows(Some(cat)) = view {
+                if let BodyShopView::SliderRows(cat) = view {
                     enter_active_category(cat, now_ms);
                     active_cat = Some(cat);
                 }
@@ -5598,7 +5593,7 @@ pub fn tick(now_ms: u64) {
                     }
                 }
                 enter_body_tab(now_ms);
-                if let BodyShopView::SliderRows(Some(cat)) = view {
+                if let BodyShopView::SliderRows(cat) = view {
                     enter_active_category(cat, now_ms);
                     active_cat = Some(cat);
                 }
@@ -5628,7 +5623,7 @@ pub fn tick(now_ms: u64) {
                     if let Ok(mut s) = SESSION.lock() {
                         s.last_stale_check_ms = now_ms;
                     }
-                    if let BodyShopView::SliderRows(Some(live_cat)) = detect_live_body_shop_view(cur_ctx) {
+                    if let BodyShopView::SliderRows(live_cat) = detect_live_body_shop_view(cur_ctx) {
                         enter_active_category(live_cat, now_ms);
                         active_cat = Some(live_cat);
                     }
@@ -5749,11 +5744,9 @@ pub fn tick(now_ms: u64) {
                     }
                 }
                 BodyShopView::SliderRows(live_cat) => {
-                    if let Some(lc) = live_cat {
-                        if active_cat != Some(lc) {
-                            enter_active_category(lc, now_ms);
-                            active_cat = Some(lc);
-                        }
+                    if active_cat != Some(live_cat) {
+                        enter_active_category(live_cat, now_ms);
+                        active_cat = Some(live_cat);
                     }
                     if let Ok(mut s) = SESSION.lock() {
                         s.non_body_checks = 0;
@@ -5845,6 +5838,17 @@ pub fn tick(now_ms: u64) {
         }
     }
     if edge != 0 || repeat {
+        // Raw keyboard/controller polling bypasses SHOP_MENU. The category and
+        // focus sampled at the start of the tick may already have changed.
+        if !state::is_enabled()
+            || live_slider_category(current_script_ctx(), active_slot) != active_cat
+            || !SESSION.lock().is_ok_and(|s| {
+                s.in_wardrobe && s.on_body_tab && s.active_category == active_cat
+                    && s.active_slot == active_slot && s.focused_idx == focused
+            })
+        {
+            return;
+        }
         let dir = if r { 1.0 } else { -1.0 };
         step_row(global_idx, dir, fine, now_ms);
     }
@@ -5945,6 +5949,27 @@ fn collect_worn_and_fallback_refs(
     }
 }
 
+// The script copies a catalog span into a separate array for each slider row.
+// This limit applies only to the placeholder items that make Studio rows visible.
+// Keep collecting across all tabs before sampling so we don't bias the first tab.
+const STUDIO_VISIBILITY_LIMIT: usize = 32;
+
+fn compact_visibility_pool(pool: &mut Vec<[u8; 0x18]>, worn_hits: usize) {
+    if pool.len() <= STUDIO_VISIBILITY_LIMIT {
+        return;
+    }
+    // collect_worn_and_fallback_refs puts up to 32 distinct worn matches first.
+    let keep = worn_hits.min(STUDIO_VISIBILITY_LIMIT);
+    let slots = STUDIO_VISIBILITY_LIMIT - keep;
+    let candidates = pool.len() - keep;
+    for i in 0..slots {
+        // Read in increasing order, always from the destination index or later.
+        let j = i * (candidates - 1) / slots.saturating_sub(1).max(1);
+        pool[keep + i] = pool[keep + j];
+    }
+    pool.truncate(STUDIO_VISIBILITY_LIMIT);
+}
+
 /// Builds a protagonist-guaranteed item pool (`worn_items` first, followed by multi-tab fallback)
 /// plus a gender-valid 13-byte `leaf_meta` from the active player's matched worn subcategory.
 fn build_pool_and_leaf_meta(
@@ -6035,6 +6060,7 @@ fn build_pool_and_leaf_meta(
             pool.push(r);
         }
     }
+    compact_visibility_pool(&mut pool, worn_hits);
     (pool, matched_meta.unwrap_or(fallback_meta), worn_items.len(), worn_hits)
 }
 
@@ -6665,11 +6691,68 @@ fn inject_or_sync_root(
     cur_slot: CharacterSlot,
     slot_state: &mut RootInjection,
 ) {
+    let enabled = state::is_enabled();
+    if !enabled && !slot_state.injected { return; }
     let row_count = if is_male_root { MALE_ROWS.len() } else { FEMALE_ROWS.len() } as u16;
     let label = if is_male_root { "Jason" } else { "Lucia" };
 
+    let root = unsafe {
+        let f: extern "win64" fn(usize, u32, u32) -> usize = std::mem::transmute(b + RVA_CAT_FIND_ROOT);
+        f(arr, u32::from(count), catalog)
+    };
+    if !is_valid_ptr(root) {
+        return;
+    }
+    let (Some(root_kids), Some(root_num)) = (
+        unsafe { rd::<usize>(root + 0x08) },
+        unsafe { rd::<u16>(root + 0x10) },
+    ) else {
+        return;
+    };
+    let mut wardrobe_ptr = 0usize;
+    for i in 0..(root_num as usize).min(64) {
+        if let Some(child) = unsafe { rd::<usize>(root_kids + i * 8) } {
+            if unsafe { rd::<u32>(child) } == Some(NODE_WARDROBE) {
+                wardrobe_ptr = child;
+                break;
+            }
+        }
+    }
+    if !is_valid_ptr(wardrobe_ptr) {
+        return;
+    }
+    let (Some(w_kids), Some(w_num)) = (
+        unsafe { rd::<usize>(wardrobe_ptr + 0x18) },
+        unsafe { rd::<u16>(wardrobe_ptr + 0x20) },
+    ) else {
+        return;
+    };
+    if !is_valid_ptr(w_kids) || w_num == 0 || w_num > 64 {
+        return;
+    }
+
+    if slot_state.wardrobe_node != wardrobe_ptr {
+        *slot_state = RootInjection::empty();
+    }
     if slot_state.injected && is_valid_ptr(slot_state.wardrobe_node) {
         unsafe {
+            if !enabled {
+                if let Some(hashes) = bbc_mods::host::catalog_child_visibility(
+                    wardrobe_ptr, slot_state.tab_node, TXT_TAB_BODY, false, None,
+                ) {
+                    slot_state.raw_total_tabs = hashes.len() as u32;
+                    slot_state.raw_body_tab_idx = u32::MAX;
+                }
+                if is_valid_ptr(slot_state.outfits_node) {
+                    let _ = bbc_mods::host::catalog_child_visibility(slot_state.outfits_node, slot_state.naked_node,
+                        wardrobe_naked::TXT_OUTFIT_NAKED, false, None);
+                }
+                return;
+            }
+            if is_valid_ptr(slot_state.outfits_node) && is_valid_ptr(slot_state.naked_node) {
+                let _ = bbc_mods::host::catalog_child_visibility(slot_state.outfits_node, slot_state.naked_node,
+                    wardrobe_naked::TXT_OUTFIT_NAKED, true, None);
+            }
             let wn = &mut *(slot_state.wardrobe_node as *mut CatalogNode);
             // If this root matches the currently active protagonist and previously had 0 worn hits
             // (e.g. Jason's catalog was preloaded while playing Lucia), refresh its item pool now!
@@ -6719,85 +6802,18 @@ fn inject_or_sync_root(
                 let (worn_hashes, worn_slots) = collect_active_worn_state(b, is_male_root);
                 sync_naked_node_items_for_root(b, slot_state, &worn_hashes, &worn_slots);
             }
-            let mut n = wn.num_kids as usize;
-            let mut found_idx: Option<usize> = None;
-            for i in 0..n.min(64) {
-                let cp = *wn.kids.add(i);
-                if is_valid_ptr(cp as usize) && (*cp).hash == TXT_TAB_BODY {
-                    found_idx = Some(i);
-                    break;
-                }
-            }
-            if found_idx.is_none() && is_valid_ptr(slot_state.tab_node) {
-                let total_cap = (wn.cap_kids as usize).max(n);
-                let mut rebuilt: Vec<*mut CatalogNode> = Vec::with_capacity(total_cap + 1);
-                for i in 0..n.min(64) {
-                    let cp = *wn.kids.add(i);
-                    if is_valid_ptr(cp as usize) && (*cp).hash != TXT_TAB_BODY {
-                        rebuilt.push(cp);
-                    }
-                }
-                let body_pos = rebuilt.len();
-                rebuilt.push(slot_state.tab_node as *mut CatalogNode);
-                for i in n..total_cap.min(64) {
-                    let cp = *wn.kids.add(i);
-                    if is_valid_ptr(cp as usize) && (*cp).hash != TXT_TAB_BODY {
-                        rebuilt.push(cp);
-                    }
-                }
-                let new_cap = rebuilt.len() as u16;
-                let leaked: &'static mut [*mut CatalogNode] = Box::leak(rebuilt.into_boxed_slice());
-                wn.kids = leaked.as_mut_ptr();
-                wn.cap_kids = new_cap;
-                wn.num_kids = (body_pos + 1) as u16;
-                n = wn.num_kids as usize;
-                found_idx = Some(body_pos);
-                tracing::info!(
-                    "vi_body: restored 'Body Studio' tab visibility at index {body_pos} in {label} Wardrobe ({catalog:#010x})"
-                );
-            }
-            slot_state.raw_total_tabs = n as u32;
-            if let Some(i) = found_idx {
-                slot_state.raw_body_tab_idx = i as u32;
+            if let Some(hashes) = bbc_mods::host::catalog_child_visibility(
+                wardrobe_ptr, slot_state.tab_node, TXT_TAB_BODY, true, Some(0xBEBE_3000),
+            ) {
+                slot_state.raw_total_tabs = hashes.len() as u32;
+                slot_state.raw_body_tab_idx = hashes.iter().position(|&hash| hash == TXT_TAB_BODY)
+                    .map_or(u32::MAX, |index| index as u32);
             }
         }
         return;
     }
 
-    let root = unsafe {
-        let f: extern "win64" fn(usize, u32, u32) -> usize = std::mem::transmute(b + RVA_CAT_FIND_ROOT);
-        f(arr, u32::from(count), catalog)
-    };
-    if !is_valid_ptr(root) {
-        return;
-    }
-    let (Some(root_kids), Some(root_num)) = (
-        unsafe { rd::<usize>(root + 0x08) },
-        unsafe { rd::<u16>(root + 0x10) },
-    ) else {
-        return;
-    };
-    let mut wardrobe_ptr = 0usize;
-    for i in 0..(root_num as usize).min(64) {
-        if let Some(child) = unsafe { rd::<usize>(root_kids + i * 8) } {
-            if unsafe { rd::<u32>(child) } == Some(NODE_WARDROBE) {
-                wardrobe_ptr = child;
-                break;
-            }
-        }
-    }
-    if !is_valid_ptr(wardrobe_ptr) {
-        return;
-    }
-    let (Some(w_kids), Some(w_num)) = (
-        unsafe { rd::<usize>(wardrobe_ptr + 0x18) },
-        unsafe { rd::<u16>(wardrobe_ptr + 0x20) },
-    ) else {
-        return;
-    };
-    if !is_valid_ptr(w_kids) || w_num == 0 || w_num > 64 {
-        return;
-    }
+    if !enabled { return; }
 
     // Borrow authentic metadata bytes from `Tops` (or first non-One-Pieces tab with children).
     let mut tab_meta = [0u8; 13];
@@ -6915,21 +6931,11 @@ fn inject_or_sync_root(
     }));
     let tab_node_ptr = (tab_node as *mut CatalogNode) as usize;
 
-    let mut new_kids: Vec<*mut CatalogNode> = Vec::with_capacity(w_num as usize + 1);
-    for i in 0..w_num as usize {
-        let Some(p) = (unsafe { rd::<usize>(w_kids + i * 8) }) else { return };
-        new_kids.push(p as *mut CatalogNode);
-    }
-    let tab_idx = new_kids.len() as u32;
-    new_kids.push(tab_node as *mut CatalogNode);
-    let new_kids_leaked: &'static mut [*mut CatalogNode] = Box::leak(new_kids.into_boxed_slice());
-
-    unsafe {
-        let wn = &mut *(wardrobe_ptr as *mut CatalogNode);
-        wn.kids = new_kids_leaked.as_mut_ptr();
-        wn.cap_kids = (w_num + 1) as u16;
-        wn.num_kids = w_num + 1;
-    }
+    let Some(hashes) = (unsafe {
+        bbc_mods::host::catalog_child_visibility(wardrobe_ptr, tab_node_ptr, TXT_TAB_BODY, true, Some(0xBEBE_3000))
+    }) else { return };
+    let tab_idx = hashes.iter().position(|&hash| hash == TXT_TAB_BODY).unwrap_or(hashes.len()) as u32;
+    let total_tabs = hashes.len() as u32;
 
     // Also inject native `"Naked"` option into `NODE_OUTFITS` (`0x0EBA_FD9B`) as a child leaf node
     // backed by its OWN dedicated non-worn `0x04D4_C7F4` clothing buffer (NEVER `Body Studio`'s
@@ -7003,6 +7009,7 @@ fn inject_or_sync_root(
             let tmp_root = RootInjection {
                 injected: true,
                 wardrobe_node: wardrobe_ptr,
+                outfits_node: outfits_ptr,
                 tab_node: tab_node_ptr,
                 naked_node: naked_node_ptr,
                 naked_candidates_ptr: naked_cands_ptr,
@@ -7014,7 +7021,7 @@ fn inject_or_sync_root(
                 pool_worn_hits: worn_hits,
                 pool_retry_worn_len: worn_total,
                 raw_body_tab_idx: tab_idx,
-                raw_total_tabs: (w_num + 1) as u32,
+                raw_total_tabs: total_tabs,
             };
             let (worn_hashes, worn_slots) = collect_active_worn_state(b, is_male_root);
             let (initial_live, init_hash_excl, init_slot_excl) =
@@ -7027,6 +7034,7 @@ fn inject_or_sync_root(
 
     slot_state.injected = true;
     slot_state.wardrobe_node = wardrobe_ptr;
+    slot_state.outfits_node = outfits_ptr;
     slot_state.tab_node = tab_node_ptr;
     slot_state.naked_node = naked_node_ptr;
     slot_state.naked_candidates_ptr = naked_cands_ptr;
@@ -7038,7 +7046,7 @@ fn inject_or_sync_root(
     slot_state.pool_worn_hits = worn_hits;
     slot_state.pool_retry_worn_len = worn_total;
     slot_state.raw_body_tab_idx = tab_idx;
-    slot_state.raw_total_tabs = (w_num + 1) as u32;
+    slot_state.raw_total_tabs = total_tabs;
     tracing::info!(
         "vi_body: injected native 'Body Studio' tab into {label} Wardrobe ({catalog:#010x}: {cat_cnt} categories, {row_count} rows, pool={pool_len}, worn={worn_hits}/{worn_total}, tab_meta={tab_meta:02x?}, cat_meta={cat_meta:02x?}, leaf_meta={leaf_meta:02x?}) at raw tab index {tab_idx}"
     );
@@ -7084,7 +7092,7 @@ fn ensure_wardrobe_tab_injected() {
             s.active_slot = cur_slot;
         }
     }
-    refresh_all_labels(0);
+    if state::is_enabled() { refresh_all_labels(0); }
 }
 
 fn read_path(path_arr: usize) -> (u32, [u32; 3]) {
@@ -7106,6 +7114,17 @@ unsafe extern "win64" fn hook_cat_subcats(catalog: u32, path_arr: usize, flags: 
     let mut resync_tabs = false;
     if catalog != 0 {
         LAST_CATALOG.store(catalog, Ordering::Release);
+    }
+    if is_wardrobe_catalog(catalog) {
+        let (count, path) = read_path(path_arr);
+        if count == 1 && path[0] == NODE_WARDROBE && resolve_live_shop_root(0).is_some() {
+            WARDROBE_EVER_OPENED.store(true, Ordering::Release);
+        }
+    }
+    if is_wardrobe_catalog(catalog) && !state::is_enabled() {
+        if TREE.try_lock().is_ok_and(|tree| tree.lucia.injected || tree.jason.injected) {
+            ensure_wardrobe_tab_injected();
+        }
     }
     if is_wardrobe_catalog(catalog) && state::is_enabled() {
         ensure_wardrobe_tab_injected();
@@ -7355,7 +7374,9 @@ unsafe extern "win64" fn hook_ui_push_event(mgr: usize, channel: u32, ev_ptr: *c
         }
     }
     if channel == CHAN_SHOP_MENU && state::is_enabled() {
-        if NAMING_ACTIVE.load(Ordering::Acquire) {
+        if NAMING_ACTIVE.load(Ordering::Acquire)
+            && is_wardrobe_catalog(LAST_CATALOG.load(Ordering::Acquire))
+        {
             return; // Swallow ALL Wardrobe events while typing a custom preset name!
         }
         if let Some(ev) = unsafe { rd::<[u32; 6]>(ev_ptr as usize) } {
@@ -7466,7 +7487,7 @@ unsafe extern "win64" fn hook_ui_push_event(mgr: usize, channel: u32, ev_ptr: *c
                             }
                         }
                         enter_body_tab(now);
-                        if let BodyShopView::SliderRows(Some(cat)) = view {
+                        if let BodyShopView::SliderRows(cat) = view {
                             enter_active_category(cat, now);
                         }
                         on_body = true;
@@ -7491,7 +7512,10 @@ unsafe extern "win64" fn hook_ui_push_event(mgr: usize, channel: u32, ev_ptr: *c
                         let ctx = current_script_ctx();
                         let shop_live = resolve_live_shop_root(ctx)
                             .is_some_and(|(_, r, _)| (0x1_0000_0000..0x7FFF_FFFF_FFFF).contains(&r));
-                        if shop_live {
+                        if !shop_live {
+                            // No live view to confirm this action. Pass it to the game.
+                            on_body = false;
+                        } else {
                             match detect_live_body_shop_view(ctx) {
                                 BodyShopView::None => {
                                     tracing::info!(
@@ -7507,13 +7531,13 @@ unsafe extern "win64" fn hook_ui_push_event(mgr: usize, channel: u32, ev_ptr: *c
                                         active_cat = None;
                                     }
                                 }
-                                BodyShopView::SliderRows(Some(live_cat)) => {
+                                BodyShopView::SliderRows(live_cat) => {
                                     if active_cat != Some(live_cat) {
                                         enter_active_category(live_cat, now);
-                                        active_cat = Some(live_cat);
+                                        // Do not apply a key from the previous screen to row zero.
+                                        on_body = false;
                                     }
                                 }
-                                BodyShopView::SliderRows(None) => {}
                             }
                         }
                     }
@@ -7923,6 +7947,77 @@ pub fn install(base_addr: usize) {
 mod tests {
     use super::*;
 
+    fn sample_refs(count: usize) -> Vec<[u8; 0x18]> {
+        (0..count).map(|n| {
+            let mut r = [0u8; 0x18];
+            r[..4].copy_from_slice(&(n as u32).to_le_bytes());
+            r
+        }).collect()
+    }
+
+    #[test]
+    fn catalog_test_preserves_worn_and_samples_across_tabs() {
+        for (len, worn) in [(240, 0), (244, 4), (244, 5), (242, 3)] {
+            let original = sample_refs(len);
+            let mut pool = original.clone();
+            compact_visibility_pool(&mut pool, worn);
+            assert_eq!(pool.len(), 32);
+            assert_eq!(&pool[..worn], &original[..worn]);
+            for tab in original[worn..].chunks(80).take(3) {
+                assert!(tab.iter().any(|item| pool.contains(item)));
+            }
+            assert_eq!(pool.last(), original.last());
+            assert_eq!(0x28 + pool.len() * 0x18, 808);
+        }
+    }
+
+    #[test]
+    fn catalog_test_preserves_short_lists_and_handles_full_worn_prefix() {
+        for len in [0, 1, 16, 31, 32, 33, 240, 512] {
+            let original = sample_refs(len);
+            for worn in 0..=len.min(32) {
+                let mut pool = original.clone();
+                compact_visibility_pool(&mut pool, worn);
+                assert_eq!(pool.len(), len.min(32));
+                if len <= 32 {
+                    assert_eq!(pool, original);
+                }
+                assert_eq!(pool[..worn], original[..worn]);
+                assert!(pool.iter().all(|r| original.contains(r)));
+                assert!(pool.windows(2).all(|w| w[0] != w[1]));
+                let first = pool.clone();
+                compact_visibility_pool(&mut pool, worn);
+                assert_eq!(first, pool);
+            }
+        }
+    }
+
+    #[test]
+    fn studio_pool_limits_the_actual_list_used_by_wardrobe_rows() {
+        // Three tabs each have eight leaves of ten items, like the 240-item
+        // fallback observed on reload. Keep all backing storage alive for rd().
+        let mut refs = sample_refs(240);
+        let mut leaves: Vec<CatalogNode> = refs.chunks_mut(10).map(|items| CatalogNode {
+            hash: 1, meta: [0; 13], _pad0: [0; 7],
+            kids: std::ptr::null_mut(), num_kids: 0, cap_kids: 0, _pad1: 0,
+            items: items.as_mut_ptr().cast(), num_items: 10, cap_items: 10, _pad2: 0,
+        }).collect();
+        let mut ptrs: Vec<*mut CatalogNode> = leaves.iter_mut().map(std::ptr::from_mut).collect();
+        let mut tabs: Vec<CatalogNode> = ptrs.chunks_mut(8).map(|kids| CatalogNode {
+            hash: NODE_TOPS, meta: [0; 13], _pad0: [0; 7],
+            kids: kids.as_mut_ptr(), num_kids: 8, cap_kids: 8, _pad1: 0,
+            items: std::ptr::null_mut(), num_items: 0, cap_items: 0, _pad2: 0,
+        }).collect();
+        let roots: Vec<*mut CatalogNode> = tabs.iter_mut().map(std::ptr::from_mut).collect();
+        let (pool, _, _, hits) = build_pool_and_leaf_meta(
+            0, roots.as_ptr() as usize, roots.len(), [0; 13],
+        );
+        assert_eq!(hits, 0);
+        assert_eq!(pool.len(), 32);
+        assert!(refs.chunks(80).all(|tab| tab.iter().any(|r| pool.contains(r))));
+        assert_eq!(refs, sample_refs(240));
+    }
+
     #[test]
     fn male_and_female_wardrobe_rows_are_strictly_gender_separated() {
         assert_eq!(rows_for_slot(CharacterSlot::Jason).len(), MALE_ROWS.len());
@@ -8065,6 +8160,41 @@ mod tests {
         assert_eq!(compute_visible_body_tab_idx(7, 0), 6);
         // Lucia if One Pieces hidden + Mandy & Vicki visible (7 visible tabs, 1 trailing): index 5
         assert_eq!(compute_visible_body_tab_idx(7, 1), 5);
+    }
+
+    #[test]
+    fn store_reusing_the_wardrobe_list_cannot_authorize_preset_input() {
+        // Exercise the real read-only list walk with bank A and bank B hashes.
+        let mut rows = Box::new([[0u32; 64]; 2]);
+        rows[0][10] = TXT_ROW_BASE_A;
+        rows[1][10] = TXT_ROW_BASE_B + 1;
+        let mut list = Box::new([0usize; 8]);
+        list[1] = 2 | (2usize << 32);
+        list[5] = rows[0].as_ptr() as usize;
+        list[6] = rows[1].as_ptr() as usize;
+        let mut root = Box::new([0usize; 0x120 / 8]);
+        root[0x110 / 8] = list.as_ptr() as usize;
+        let ptr = root.as_ptr() as usize;
+        assert_eq!(slider_category_at_root(ptr, CAT_WARDROBE_LUCIA, CharacterSlot::Jason), None);
+        for (catalog, slot) in [
+            (CAT_WARDROBE_JASON, CharacterSlot::Jason),
+            (CAT_WARDROBE_LUCIA, CharacterSlot::Lucia),
+        ] {
+            assert_eq!(slider_category_at_root(ptr, catalog, slot), Some(StudioCategory::Presets));
+            assert_eq!(slider_category_at_root(0, catalog, slot), None);
+            for shop in [0, 0x39C5_D33F, 0x9D28_EA9C, 0x817A_7937, 0x3A7D_C748, 0x78A1_6518] {
+                assert_eq!(slider_category_at_root(ptr, shop, slot), None);
+            }
+        }
+        // Same list address, stale catalog, new contents. One remaining row is insufficient.
+        rows[1][10] = 0;
+        assert_eq!(slider_category_at_root(ptr, CAT_WARDROBE_JASON, CharacterSlot::Jason), None);
+        rows[1][10] = TXT_ROW_BASE_A + 10; // Character Swap, not Presets
+        assert_eq!(slider_category_at_root(ptr, CAT_WARDROBE_JASON, CharacterSlot::Jason), None);
+        rows[1][10] = TXT_ROW_BASE_A + 1;
+        root[0x108 / 8] = list.as_ptr() as usize;
+        root[0x110 / 8] = 0;
+        assert_eq!(slider_category_at_root(ptr, CAT_WARDROBE_JASON, CharacterSlot::Jason), None);
     }
 
     #[test]

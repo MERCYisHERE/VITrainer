@@ -19,7 +19,7 @@ static STATUS: AtomicI32=AtomicI32::new(0); // Off, Running, External, Error
 static WORKER: Mutex<Option<JoinHandle<()>>>=Mutex::new(None);
 
 fn wide(s:&std::ffi::OsStr)->Vec<u16>{s.encode_wide().chain(Some(0)).collect()}
-fn root()->Option<PathBuf>{
+pub(super) fn root()->Option<PathBuf>{
     let module=unsafe{GetModuleHandleA(c"vise_core.dll".as_ptr().cast())};
     if module.is_null(){return None;}
     let mut buf=[0u16;32768];
