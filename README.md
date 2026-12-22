@@ -15,8 +15,83 @@ VITrainer is designed to be the only mod menu you need. Our most advanced releas
 </p>
 
 <p align="center">
-  <a href="#install-in-a-few-clicks">Install</a> · <a href="#automatic-github-updates">Update</a> · <a href="#one-menu-a-complete-toolkit">Features</a> · <a href="#controls">Controls</a> · <a href="#built-in-script-extender-and-mod-support">Script Extender</a> · <a href="#uninstall">Uninstall</a> · <a href="CREDITS.md">Credits</a>
+  <a href="#menu-showcase">Showcase</a> · <a href="#install-in-a-few-clicks">Install</a> · <a href="#automatic-github-updates">Update</a> · <a href="#one-menu-a-complete-toolkit">Features</a> · <a href="#controls">Controls</a> · <a href="#built-in-script-extender-and-mod-support">Script Extender</a> · <a href="#uninstall">Uninstall</a> · <a href="CREDITS.md">Credits</a>
 </p>
+
+## Menu showcase
+
+Explore the controller-friendly interface, from the main menu to detailed customization. Select any screenshot to view it at full resolution.
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top"><strong>Main menu</strong><br><a href="docs/assets/showcase/main-menu.png"><img src="docs/assets/showcase/main-menu.png" width="280" alt="Main menu screenshot"></a></td>
+    <td width="33%" align="center" valign="top"><strong>Vehicle customization</strong><br><a href="docs/assets/showcase/vehicle-customization.png"><img src="docs/assets/showcase/vehicle-customization.png" width="280" alt="Vehicle customization screenshot"></a></td>
+    <td width="33%" align="center" valign="top"><strong>Character customization</strong><br><a href="docs/assets/showcase/character-customization.png"><img src="docs/assets/showcase/character-customization.png" width="280" alt="Character customization screenshot"></a></td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>Player & character customization</strong></summary>
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top"><strong>Player controls</strong><br><a href="docs/assets/showcase/player.png"><img src="docs/assets/showcase/player.png" width="280" alt="Player controls screenshot"></a></td>
+    <td width="33%" align="center" valign="top"><strong>Character & clothes</strong><br><a href="docs/assets/showcase/character-clothes.png"><img src="docs/assets/showcase/character-clothes.png" width="280" alt="Character & clothes screenshot"></a></td>
+    <td width="33%" align="center" valign="top"><strong>Character Swap</strong><br><a href="docs/assets/showcase/character-swap.png"><img src="docs/assets/showcase/character-swap.png" width="280" alt="Character Swap screenshot"></a></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><strong>Clothing catalog</strong><br><a href="docs/assets/showcase/clothes.png"><img src="docs/assets/showcase/clothes.png" width="280" alt="Clothing catalog screenshot"></a></td>
+    <td width="33%" align="center" valign="top"><strong>Peds & bodyguards</strong><br><a href="docs/assets/showcase/bodyguards.png"><img src="docs/assets/showcase/bodyguards.png" width="280" alt="Peds & bodyguards screenshot"></a></td>
+  </tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>Vehicles, weapons & camera</strong></summary>
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top"><strong>Vehicle tools</strong><br><a href="docs/assets/showcase/vehicle.png"><img src="docs/assets/showcase/vehicle.png" width="280" alt="Vehicle tools screenshot"></a></td>
+    <td width="33%" align="center" valign="top"><strong>Weapons & loadouts</strong><br><a href="docs/assets/showcase/weapons.png"><img src="docs/assets/showcase/weapons.png" width="280" alt="Weapons & loadouts screenshot"></a></td>
+    <td width="33%" align="center" valign="top"><strong>Camera tools</strong><br><a href="docs/assets/showcase/camera.png"><img src="docs/assets/showcase/camera.png" width="280" alt="Camera tools screenshot"></a></td>
+  </tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>World, travel & progression</strong></summary>
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top"><strong>World & physics</strong><br><a href="docs/assets/showcase/world.png"><img src="docs/assets/showcase/world.png" width="280" alt="World & physics screenshot"></a></td>
+    <td width="33%" align="center" valign="top"><strong>Teleport & saved spots</strong><br><a href="docs/assets/showcase/teleport.png"><img src="docs/assets/showcase/teleport.png" width="280" alt="Teleport & saved spots screenshot"></a></td>
+    <td width="33%" align="center" valign="top"><strong>Progression</strong><br><a href="docs/assets/showcase/progression.png"><img src="docs/assets/showcase/progression.png" width="280" alt="Progression screenshot"></a></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><strong>Graphics & filters</strong><br><a href="docs/assets/showcase/graphics.png"><img src="docs/assets/showcase/graphics.png" width="280" alt="Graphics & filters screenshot"></a></td>
+    <td width="33%" align="center" valign="top"><strong>Quick access</strong><br><a href="docs/assets/showcase/quick-access.png"><img src="docs/assets/showcase/quick-access.png" width="280" alt="Quick access screenshot"></a></td>
+    <td width="33%" align="center" valign="top"><strong>More features & scripting</strong><br><a href="docs/assets/showcase/more-features.png"><img src="docs/assets/showcase/more-features.png" width="280" alt="More features & scripting screenshot"></a></td>
+  </tr>
+</table>
+
+</details>
+
+<details>
+<summary><strong>Integrated mods & menu settings</strong></summary>
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top"><strong>Integrated mods</strong><br><a href="docs/assets/showcase/mods.png"><img src="docs/assets/showcase/mods.png" width="280" alt="Integrated mods screenshot"></a></td>
+    <td width="33%" align="center" valign="top"><strong>Menu appearance</strong><br><a href="docs/assets/showcase/menu-appearance.png"><img src="docs/assets/showcase/menu-appearance.png" width="280" alt="Menu appearance screenshot"></a></td>
+    <td width="33%" align="center" valign="top"><strong>Menu behavior & animations</strong><br><a href="docs/assets/showcase/menu-behavior.png"><img src="docs/assets/showcase/menu-behavior.png" width="280" alt="Menu behavior & animations screenshot"></a></td>
+  </tr>
+</table>
+
+</details>
+
+<sub>Actual in-game menu screenshots captured during development (v2.4.44). The public v1.0.0 release includes subsequent fixes and features.</sub>
 
 ## New in v1.0.0
 
