@@ -128,6 +128,9 @@ class MenuView extends Sprite {
 	var counter:TextField;
 	var labels:Array<TextField> = [];
 	var details:Array<TextField> = [];
+	var rainbowRows:Array<Bool> = [];
+	var rainbowActive = false;
+	var rainbowPhase = 0.0;
 	var footer:TextField;
 	var description:TextField;
 	/** A trainer message ("Game speed: Normal"), shown above the menu while it is open. */
@@ -170,6 +173,7 @@ class MenuView extends Sprite {
 		for (i in 0...MAX_ROWS) {
 			labels.push(text(regular, 19, TEXT, TextFormatAlign.LEFT));
 			details.push(text(bold, 16, TEXT, TextFormatAlign.RIGHT));
+			rainbowRows.push(false);
 		}
 		footer = text(regular, 13, TEXT_DIM, TextFormatAlign.CENTER);
 		description = text(regular, 16, TEXT, TextFormatAlign.LEFT);
@@ -304,10 +308,12 @@ class MenuView extends Sprite {
 		highlighted = window.highlighted;
 		panelHeader = BANNER_H;
 		selectedY = y - Y + Math.max(0, highlighted) * ROW_H + ROW_H / 2;
+		rainbowActive = false;
 		for (i in 0...MAX_ROWS) {
 			var on = i < lines.length;
 			labels[i].visible = on;
 			details[i].visible = on;
+			rainbowRows[i] = false;
 			if (!on) continue;
 			var f = lines[i].split("\t");
 			var hi = i == highlighted;
@@ -543,6 +549,14 @@ class MenuView extends Sprite {
 	function drawRowText(i:Int, fields:Array<String>, x:Float, y:Float, width:Float, height:Float, color:Int, highlighted:Bool) {
 		var kind = fields[0];
 		var value = fields.length > 2 ? fields[2] : "";
+		var isRainbow = value.length >= 2 && value.charCodeAt(0) == 1 && value.charCodeAt(1) == 82;
+		if (isRainbow) {
+			value = value.substr(2);
+			rainbowRows[i] = true;
+			rainbowActive = true;
+		} else {
+			rainbowRows[i] = false;
+		}
 		var adjustable = fields.length > 3 && fields[3] == "1";
 		var slider = fields.length > 4;
 		if (kind == "1" || kind == "0") {
@@ -568,6 +582,7 @@ class MenuView extends Sprite {
 			detail.width = slider ? maxWidth : Math.min(maxWidth, Math.ceil(detail.textWidth) + 6);
 			detail.x = end - detail.width;
 			fitRowText(detail, bold, 15, detailColor, slider ? TextFormatAlign.CENTER : TextFormatAlign.RIGHT, y, height - (slider ? 5 : 0));
+			if (isRainbow) paintRainbowRow(i);
 			if (slider) {
 				var trackWidth = Math.max(0, detail.width - 14);
 				var trackX = detail.x + 7;
@@ -655,10 +670,12 @@ class MenuView extends Sprite {
 		selectedY = y - top + Math.max(0, highlighted) * ROW + ROW / 2;
 		var shown = lines.length == 0 ? 1 : lines.length;
 		rect(MX, y, MW, shown * ROW, PANEL, PANEL_ALPHA);
+		rainbowActive = false;
 		for (i in 0...MAX_ROWS) {
 			var on = i < lines.length;
 			labels[i].visible = on;
 			details[i].visible = on;
+			rainbowRows[i] = false;
 			if (!on) continue;
 			var f = lines[i].split("\t");
 			var hi = i == highlighted;
@@ -725,7 +742,7 @@ class MenuView extends Sprite {
 			staticPosition();
 			return;
 		}
-		if (tryMotion(0) && (transitionPhase < 1 || motion.background != 0 || motionLogo != 0 || noticeOverflow > 0)) attachFrame();
+		if (tryMotion(0) && (transitionPhase < 1 || motion.background != 0 || motionLogo != 0 || noticeOverflow > 0 || rainbowActive)) attachFrame();
 	}
 
 	function attachFrame() {
@@ -753,7 +770,7 @@ class MenuView extends Sprite {
 			return;
 		}
 		if (!tryMotion(dt)) return;
-		if (transitionPhase == 1 && motion.background == 0 && motionLogo == 0 && noticeOverflow == 0) stopFrame();
+		if (transitionPhase == 1 && motion.background == 0 && motionLogo == 0 && noticeOverflow == 0 && !rainbowActive) stopFrame();
 	}
 
 	function staticPosition() {
@@ -847,6 +864,43 @@ class MenuView extends Sprite {
 		if (noticeOverflow > 0) {
 			noticeAge += dt;
 			noticeField.y = -noticeScroll();
+		}
+		if (rainbowActive) {
+			rainbowPhase = (rainbowPhase + dt * 0.42) % 1.0;
+			for (i in 0...MAX_ROWS) {
+				if (rainbowRows[i] && details[i].visible) paintRainbowRow(i);
+			}
+		}
+	}
+
+	function hsvRgb(h:Float, s:Float, v:Float):Int {
+		var hh = (h % 1.0 + 1.0) % 1.0 * 6.0;
+		var sector = Math.floor(hh);
+		var f = hh - sector;
+		var p = v * (1.0 - s);
+		var q = v * (1.0 - s * f);
+		var t = v * (1.0 - s * (1.0 - f));
+		var r = 0.0, g = 0.0, b = 0.0;
+		switch (sector % 6) {
+			case 0: r = v; g = t; b = p;
+			case 1: r = q; g = v; b = p;
+			case 2: r = p; g = v; b = t;
+			case 3: r = p; g = q; b = v;
+			case 4: r = t; g = p; b = v;
+			default: r = v; g = p; b = q;
+		}
+		return (Std.int(r * 255) << 16) | (Std.int(g * 255) << 8) | Std.int(b * 255);
+	}
+
+	function paintRainbowRow(i:Int) {
+		var d = details[i];
+		var len = d.text.length;
+		if (len <= 0) return;
+		var fmt = new TextFormat();
+		for (k in 0...len) {
+			var hue = (rainbowPhase - k * 0.055 + 10.0) % 1.0;
+			fmt.color = hsvRgb(hue, 0.80, 1.0);
+			d.setTextFormat(fmt, k, k + 1);
 		}
 	}
 

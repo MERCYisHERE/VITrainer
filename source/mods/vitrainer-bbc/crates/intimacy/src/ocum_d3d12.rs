@@ -1106,7 +1106,33 @@ fn wide_z(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
+fn graphics_hook_conflict() -> Option<&'static str> {
+    // A runner-local DXGI proxy can return a wrapped factory whose original
+    // methods are owned by another overlay. Patching that factory during boot
+    // can enter an incomplete ReShade/Streamline/NVIDIA hook chain.
+    if std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join("dxgi.dll")))
+        .is_some_and(|proxy| proxy.is_file())
+    {
+        return Some("runner-local DXGI proxy detected");
+    }
+    let rtss = wide_z("RTSSHooks64.dll");
+    let nvidia = wide_z("NvPresent64.dll");
+    if unsafe {
+        !GetModuleHandleW(rtss.as_ptr()).is_null()
+            && !GetModuleHandleW(nvidia.as_ptr()).is_null()
+    } {
+        return Some("RTSS and NVIDIA presentation overlays detected");
+    }
+    None
+}
+
 fn install_worker() {
+    if let Some(reason) = graphics_hook_conflict() {
+        tracing::warn!("intimacy[ocum_d3d12]: secondary graphics overlay unavailable: {reason}; leaving the existing swap-chain hooks untouched");
+        return;
+    }
     match load_ocum_assets() {
         Ok((dir, assets)) => {
             tracing::info!(
@@ -1142,6 +1168,12 @@ fn install_worker() {
     }
     if h_d3d12.is_null() || h_dxgi.is_null() {
         tracing::error!("intimacy[ocum_d3d12]: timed out waiting for d3d12.dll + dxgi.dll");
+        return;
+    }
+
+    // Overlays may have loaded while the runner initialized DXGI.
+    if let Some(reason) = graphics_hook_conflict() {
+        tracing::warn!("intimacy[ocum_d3d12]: secondary graphics overlay unavailable: {reason}; leaving the existing swap-chain hooks untouched");
         return;
     }
 

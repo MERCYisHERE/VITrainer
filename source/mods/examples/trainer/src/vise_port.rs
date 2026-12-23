@@ -4,7 +4,6 @@
 //! * Vehicle > Doors: Lock doors.
 //! * Vehicle tools: Burnout, Handbrake, Interior light, Mute siren, Engine health, Add nitrous.
 //! * Weapon tools: Damage multiplier, Long guns you can carry.
-//! * Time & Physics: Pause game, Hide HUD, Hide minimap, Next radio track.
 //! * Teleport: Nearest road.
 //! * Chaos: Black hole.
 //!
@@ -41,18 +40,10 @@ const OVERRIDE_NITROUS_CAPACITY: u64 = 0x2004_0CD6_E831_8D64;
 const SET_NITROUS_LEVEL: u64 = 0xF860_8BD9_6BB7_A1E7;
 /// `(Ped, i32 damage type 0..18, f32)`: how much damage the ped deals of that type.
 const SET_DAMAGE_MODIFIER_FOR_DAMAGE_TYPE: u64 = 0x3820_10F8_E2E7_29CB;
-/// `(bool)`.
-const SET_GAME_PAUSED: u64 = 0xD74E_21B5_0513_F772;
-/// `(bool)`.
-const SET_HUD_ENABLED: u64 = 0xE517_4438_7071_BD00;
-/// `(bool)`.
-const SET_SHOW_MINIMAP_OVERRIDE: u64 = 0xA1EA_197B_4968_2366;
 /// `(Ped) -> i32`: the ped's weapon inventory (0 or -1: none).
 const GET_INVENTORY_ID_FROM_PED: u64 = 0x5C09_919C_EC2D_CB5D;
 /// `(i32 inventory, u32 limit 0..50) -> bool`: how many long guns the inventory holds (2 normally).
 const SET_LONGARM_CARRY_LIMIT: u64 = 0x8534_B36C_6846_E0EF;
-/// `()`.
-const SKIP_RADIO_FORWARD: u64 = 0x71D1_63DA_9224_4226;
 /// `(Vec3, AlignedVec3* out position, f32* out heading in radians, i32 flags) -> bool`.
 const GET_CLOSEST_VEHICLE_NODE_WITH_HEADING: u64 = 0x34DB_CCAB_DC30_02B3;
 
@@ -60,26 +51,6 @@ const DAMAGE_TYPES: i32 = 19;
 
 fn run(hash: u64, args: &Args) -> Result<Results> {
     zrox::core_plugin::call_native_hash(hash, args).ok_or(Error::Refused("the VITrainer core couldn't run that game command"))
-}
-
-/// The script command pauses the script threads, so its dispatcher cannot run the
-/// unpause command. Call the verified underlying implementation's resume branch.
-fn set_game_paused(paused: bool) -> Result<()> {
-    if paused {
-        let mut a=Args::new();
-        a.bool(true);
-        return run(SET_GAME_PAUSED,&a).map(|_| ());
-    }
-    use zrox::__private::rt::{engine,link,sys};
-    const HEAD:[u8;16]=[0x56,0x48,0x83,0xec,0x30,0x84,0xc9,0x74,0x26,0xe8,0xe2,0x06,0x39,0xfe,0x48,0x8d];
-    let address=link::game_addr(0x03e9_6360);
-    if link::game_timestamp()!=0x6af7_83d4 || !sys::query(address).is_some_and(|r| r.readable() && address+16<=r.base+r.size)
-        || unsafe { engine::rd::<[u8;16]>(address) }!=HEAD {
-        return Err(Error::Unsupported("native game pause on this build"));
-    }
-    let resume:extern "C" fn(u8)=unsafe { core::mem::transmute(address) };
-    resume(0);
-    Ok(())
 }
 
 fn vehicle_args(g: &Game<'_>) -> Result<Args> {
@@ -106,24 +77,22 @@ pub struct Pages {
     pub doors: u32,
     pub vehicle_tools: u32,
     pub weapon_tools: u32,
-    pub world: u32,
     pub teleport: u32,
     pub chaos: u32,
 }
 
-static PAGES: [AtomicU32; 6] = [const { AtomicU32::new(u32::MAX) }; 6];
-static FIRST: [AtomicUsize; 6] = [const { AtomicUsize::new(usize::MAX) }; 6];
+static PAGES: [AtomicU32; 5] = [const { AtomicU32::new(u32::MAX) }; 5];
+static FIRST: [AtomicUsize; 5] = [const { AtomicUsize::new(usize::MAX) }; 5];
 
 const DOORS: usize = 0;
 const VEHICLE: usize = 1;
 const WEAPONS: usize = 2;
-const WORLD: usize = 3;
-const TELEPORT: usize = 4;
-const CHAOS: usize = 5;
+const TELEPORT: usize = 3;
+const CHAOS: usize = 4;
 
 /// Tells the module which pages are which (once, at start).
 pub fn set_pages(p: Pages) {
-    for (i, id) in [p.doors, p.vehicle_tools, p.weapon_tools, p.world, p.teleport, p.chaos].into_iter().enumerate() {
+    for (i, id) in [p.doors, p.vehicle_tools, p.weapon_tools, p.teleport, p.chaos].into_iter().enumerate() {
         PAGES[i].store(id, Ordering::Relaxed);
     }
 }
@@ -141,9 +110,6 @@ static HANDBRAKE: AtomicBool = AtomicBool::new(false);
 static INTERIOR_LIGHT: AtomicBool = AtomicBool::new(false);
 static SIREN_MUTED: AtomicBool = AtomicBool::new(false);
 static DOORS_LOCKED: AtomicBool = AtomicBool::new(false);
-static PAUSED: AtomicBool = AtomicBool::new(false);
-static HUD_HIDDEN: AtomicBool = AtomicBool::new(false);
-static MINIMAP_HIDDEN: AtomicBool = AtomicBool::new(false);
 /// Index into [`ENGINE_HEALTH`] (last: full).
 static ENGINE: AtomicUsize = AtomicUsize::new(ENGINE_HEALTH.len() - 1);
 /// Index into [`DAMAGE_MULT`] (0: the game's own).
@@ -220,12 +186,6 @@ fn rows_for(slot: usize) -> Vec<Row> {
                 .with_horizontal_adjustment(true)
                 .description("Left / Right: how healthy the engine of the vehicle you're in is. Select applies it again."),
             Row::action("Add nitrous").description("Gives the vehicle you're in a full nitrous tank, even one that has none."),
-        ],
-        WORLD => alloc::vec![
-            Row::toggle("Pause game", flag(&PAUSED)).description("Stops the world until you turn it off again."),
-            Row::toggle("Hide HUD", flag(&HUD_HIDDEN)).description("Hides the game's HUD."),
-            Row::toggle("Hide minimap", flag(&MINIMAP_HIDDEN)).description("Hides the minimap."),
-            Row::action("Next radio track").description("Skips to the next track on the radio station playing."),
         ],
         TELEPORT => alloc::vec![
             Row::action("Nearest road").description("Puts you (and your vehicle) on the closest road, facing along it."),
@@ -311,22 +271,6 @@ pub fn event(g: &Game<'_>, menu: &mut Menu, event: &Event) -> Result<bool> {
             crate::say(g, &format!("Long guns you can carry: {}", LONGARMS[i].1));
             Ok(())
         }
-        (WORLD, 0) => toggle(&PAUSED, Some(on.unwrap_or_else(|| !flag(&PAUSED))), set_game_paused),
-        (WORLD, 1) => toggle(&HUD_HIDDEN, on, |v| {
-            let mut a = Args::new();
-            a.bool(!v);
-            run(SET_HUD_ENABLED, &a).map(|_| ())
-        }),
-        (WORLD, 2) => toggle(&MINIMAP_HIDDEN, on, |v| {
-            let mut a = Args::new();
-            a.bool(!v);
-            run(SET_SHOW_MINIMAP_OVERRIDE, &a).map(|_| ())
-        }),
-        (WORLD, 3) => {
-            run(SKIP_RADIO_FORWARD, &Args::new())?;
-            crate::say(g, "Next radio track");
-            Ok(())
-        }
         (TELEPORT, 0) => crate::locations::record(g, || nearest_road(g)),
         (CHAOS, 0) => {
             black_hole(g)?;
@@ -344,9 +288,6 @@ pub fn event(g: &Game<'_>, menu: &mut Menu, event: &Event) -> Result<bool> {
         }
         reset_flag(slot, i, on);
         return Err(e);
-    }
-    if slot==WORLD && i==0 {
-        if let Some(r)=menu.page_mut().and_then(|p|p.rows.get_mut(row)) { r.kind=zrox::menu::RowKind::Toggle(flag(&PAUSED)); }
     }
     Ok(true)
 }
@@ -366,9 +307,6 @@ fn reset_flag(slot: usize, i: usize, on: Option<bool>) {
         (VEHICLE, 1) => &HANDBRAKE,
         (VEHICLE, 2) => &INTERIOR_LIGHT,
         (VEHICLE, 3) => &SIREN_MUTED,
-        (WORLD, 0) => &PAUSED,
-        (WORLD, 1) => &HUD_HIDDEN,
-        (WORLD, 2) => &MINIMAP_HIDDEN,
         _ => return,
     };
     a.store(!v, Ordering::Relaxed);
@@ -615,22 +553,6 @@ fn start(g: &Game<'_>) {
 
 /// Puts back what the game keeps on its own when VITrainer unloads.
 pub fn unload(g: &Game<'_>) {
-    if flag(&PAUSED) {
-        let _ = set_game_paused(false);
-        PAUSED.store(false, Ordering::Relaxed);
-    }
-    if flag(&HUD_HIDDEN) {
-        let mut a = Args::new();
-        a.bool(true);
-        let _ = run(SET_HUD_ENABLED, &a);
-        HUD_HIDDEN.store(false, Ordering::Relaxed);
-    }
-    if flag(&MINIMAP_HIDDEN) {
-        let mut a = Args::new();
-        a.bool(true);
-        let _ = run(SET_SHOW_MINIMAP_OVERRIDE, &a);
-        MINIMAP_HIDDEN.store(false, Ordering::Relaxed);
-    }
     if ONE_HIT.swap(false, Ordering::Relaxed) || DAMAGE_PICK.load(Ordering::Relaxed) != 0 {
         let _ = apply_damage(g, 1.0);
         DAMAGE_PICK.store(0, Ordering::Relaxed);
@@ -648,7 +570,7 @@ mod tests {
 
     #[test]
     fn rows_go_at_the_end_and_are_found_again() {
-        set_pages(Pages { doors: 9001, vehicle_tools: 9002, weapon_tools: 9003, world: 9004, teleport: 9005, chaos: 9006 });
+        set_pages(Pages { doors: 9001, vehicle_tools: 9002, weapon_tools: 9003, teleport: 9005, chaos: 9006 });
         let mut rows = alloc::vec![Row::action("a"), Row::action("b")];
         append(9005, &mut rows);
         assert_eq!(rows.len(), 3);

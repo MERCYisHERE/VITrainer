@@ -1,7 +1,7 @@
 param([Parameter(Mandatory=$true)][string]$Bundle)
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
-$installer=Join-Path $Bundle 'Install-VITrainer.cmd'
+$installer=Join-Path $Bundle 'VITrainer-Setup.exe'
 $fixture=Join-Path ([IO.Path]::GetTempPath()) ('VITrainer-components-test-'+[guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($fixture)
 [IO.File]::WriteAllBytes((Join-Path $fixture 'vodka.exe'),[byte[]]@())
@@ -10,8 +10,8 @@ $env:VITRAINER_SKIP_UPDATE='1'
 $env:VITRAINER_AUTO_UPDATE='0'
 function Run([string]$Operation,[string]$Mods) {
     $env:VITRAINER_OPTIONAL_MODS=$Mods
-    & $installer $Operation $fixture | Out-Host
-    if($LASTEXITCODE -ne 0){throw "$Operation $Mods failed ($LASTEXITCODE)"}
+    $p = Start-Process -FilePath $installer -ArgumentList $Operation, "`"$fixture`"" -Wait -PassThru
+    if($p.ExitCode -ne 0){throw "$Operation $Mods failed ($($p.ExitCode))"}
 }
 function Present([string]$Rel,[bool]$Expected) {
     if ((Test-Path -LiteralPath (Join-Path $fixture $Rel)) -ne $Expected) {throw "Unexpected file state: $Rel expected=$Expected"}
@@ -23,11 +23,11 @@ function Mask([int]$Expected) {
 try {
     Run /install none
     Mask 0; Present 'vise_core.dll' $true; Present 'plugins/vise-menu.asi' $true
-    Present 'Launch-VITrainer.cmd' $false; Present 'tools/VITrainer-Update.cmd' $false
+    Present 'Launch-VITrainer.cmd' $false; Present 'tools/VITrainer-Update.exe' $false
     Present 'plugins/vitrainer-bbc.asi' $true; Present 'plugins/NativeFirstPerson.asi' $false; Present 'plugins/ManualTransmission.asi' $false; Present 'mods/car_wardrobe.dll' $false; Present 'scripts/discord_rpc.luau' $false; Present 'plugins/lucia_emotes/poses/01_tease_sway.panim' $false; Present 'plugins/vi-emotes-pose.asi' $false
     $env:VITRAINER_AUTO_UPDATE='1'
     Run /install '1,8,9,12'; Mask 2433
-    Present 'Launch-VITrainer.cmd' $true; Present 'tools/VITrainer-Update.cmd' $true
+    Present 'Launch-VITrainer.cmd' $true; Present 'tools/VITrainer-Update.exe' $true
     $manifest=Get-Content -LiteralPath (Join-Path $fixture '.vitrainer-install-manifest.json') -Raw | ConvertFrom-Json
     if (!$manifest.auto_update -or $manifest.launch_target -ne 'vodka.exe') { throw 'Opt-in launch settings were not preserved' }
     Present 'mods/car_wardrobe.dll' $true; Present 'plugins/NativeFirstPerson.asi' $true; Present 'plugins/lucia_emotes/poses/01_tease_sway.panim' $true; Present 'plugins/ManualTransmission.asi' $false; Present 'scripts/discord_rpc.luau' $false
@@ -36,7 +36,7 @@ try {
     Present 'mods/car_wardrobe.dll' $false; Present 'plugins/lucia_emotes/poses/01_tease_sway.panim' $false; Present 'plugins/NativeFirstPerson.asi' $true; Present 'vise_core.dll' $true
     $env:VITRAINER_AUTO_UPDATE='0'
     Run /install all; Mask 8191
-    Present 'Launch-VITrainer.cmd' $false; Present 'tools/VITrainer-Update.cmd' $false
+    Present 'Launch-VITrainer.cmd' $false; Present 'tools/VITrainer-Update.exe' $false
     Present 'plugins/ManualTransmission.asi' $true; Present 'scripts/discord_rpc.luau' $true; Present 'plugins/vi-emotes-pose.asi' $true; Present 'mods/car_wardrobe.dll' $true
     Run /uninstall-mods all; Mask 0
     Present 'plugins/ManualTransmission.asi' $false; Present 'scripts/discord_rpc.luau' $false; Present 'plugins/vi-emotes-pose.asi' $false; Present 'mods/car_wardrobe.dll' $false; Present 'vise_core.dll' $true; Present 'plugins/vise-menu.asi' $true

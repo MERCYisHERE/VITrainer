@@ -99,7 +99,7 @@ const GRAPHICS: u32 = 31;
 // Where this module's rows go on the trainer's pages (the trainer's own rows fill the rest, in
 // lib.rs's order).
 const PLAYER_AT: [usize; 3] = [17, 18, 19];
-const VEHICLE_AT: [usize; 7] = [5, 9, 10, 11, 12, 13, 18];
+const VEHICLE_AT: [usize; 7] = [5, 10, 11, 12, 13, 14, 19];
 /// Vehicle > Keep Vehicle Clean (under No cosmetic damage).
 const VEHICLE_KEEP_CLEAN: usize = 5;
 const WORLD_AT: [usize; 3] = [1, 2, 3];
@@ -132,7 +132,6 @@ pub fn vise_pages() -> crate::vise_port::Pages {
         doors: P_DOORS,
         vehicle_tools: P_VEH_TOOLS,
         weapon_tools: P_WEAPON_TOOLS,
-        world: P_WORLD_MORE,
         teleport: P_TELEPORT,
         chaos: P_CHAOS,
     }
@@ -1001,12 +1000,12 @@ mod routing_tests {
     #[test]
     fn vehicle_and_camera_rows_go_where_they_belong() {
         let lib: Vec<Row> = ["Repair & clean", "Spawn vehicle", "Flip upright", "Invincible vehicle", "No cosmetic damage",
-            "More power", "Infinite Boost", "Customization", "Vehicle Utilities", "Boost", "Remove Tracker", "Clone Key"]
+            "More power", "Infinite Boost", "Never Fall", "Customization", "Vehicle Utilities", "Boost", "Remove Tracker", "Clone Key"]
             .iter().map(|l| Row::action(*l)).collect();
         let page = with_rows(Page::new(VEHICLE, "Vehicle", lib));
         let labels: Vec<_> = page.rows.iter().map(|row| row.label.as_str()).collect();
         assert_eq!(labels, ["Repair & clean", "Spawn vehicle", "Flip upright", "Invincible vehicle", "No cosmetic damage",
-            "Keep Vehicle Clean", "More power", "Infinite Boost", "Customization", "Vehicle tools", "Lights & Dirt",
+            "Keep Vehicle Clean", "More power", "Infinite Boost", "Never Fall", "Customization", "Vehicle tools", "Lights & Dirt",
             "Doors", "Autopilot", "Stunts", "Vehicle Utilities", "Boost", "Remove Tracker", "Clone Key", "Delete current vehicle"]);
         let camera = with_rows(Page::new(CAMERA, "Camera", vec![Row::toggle("Drift mode", false), Row::submenu("Drift mode settings")]));
         let labels: Vec<_> = camera.rows.iter().map(|row| row.label.as_str()).collect();
@@ -2400,8 +2399,8 @@ impl Extras {
                 say(g, &format!("Keep Vehicle Clean: {}", yes(value)));
             }
             Event::Selected { page: VEHICLE, row } if VEHICLE_AT.contains(&row) && row != VEHICLE_KEEP_CLEAN => match row {
-                9 => menu.push(Self::veh_tools_page()),
-                10 => {
+                10 => menu.push(Self::veh_tools_page()),
+                11 => {
                     with_vehicle(g, |vehicle| {
                         let target = vehicle.handle()?;
                         let mut state = self.shared.borrow_mut();
@@ -2419,9 +2418,9 @@ impl Extras {
                     })?;
                     menu.push(Self::looks_page());
                 }
-                11 => menu.push(Self::doors_page()),
-                12 => menu.push(Self::autopilot_page()),
-                13 => menu.push(Self::stunts_page()),
+                12 => menu.push(Self::doors_page()),
+                13 => menu.push(Self::autopilot_page()),
+                14 => menu.push(Self::stunts_page()),
                 // Delete current vehicle: Vehicle tools' delete.
                 _ => self.vehicle_action(g, menu, 0)?,
             },

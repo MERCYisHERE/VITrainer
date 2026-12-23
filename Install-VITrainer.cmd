@@ -2392,6 +2392,9 @@ function Invoke-InstallWithLatest {
     param([string]$TargetDir, [string[]]$RunnerExes = @(), [bool]$Interactive = $true, [bool]$LaunchOnly = $false, $Latest = $null)
     $localVersion = Get-PackageVersion $BundleDir
     $installedVersion = Get-PackageVersion $TargetDir
+    if (!$LaunchOnly -and $installedVersion -gt $localVersion -and (Test-BundleReady)) {
+        return (Invoke-InstallCore -TargetDir $TargetDir -RunnerExes $RunnerExes -Interactive $Interactive)
+    }
     if ($env:VITRAINER_SKIP_UPDATE -ne '1' -and ($LaunchOnly -or (Get-AutoUpdateOptIn $TargetDir))) {
         $tempDir = $null
         $previousSkip = $env:VITRAINER_SKIP_UPDATE
@@ -2400,8 +2403,8 @@ function Invoke-InstallWithLatest {
         try {
             Write-Info "Checking GitHub for a VITrainer update (bundle v$localVersion)..."
             if ($null -eq $Latest) { $Latest = Get-LatestTrainerRelease }
+            if ($LaunchOnly -and $null -ne $latest -and $latest.Version -le $installedVersion) { return 0 }
             if ($null -ne $latest -and ($latest.Version -gt $localVersion -or (!$LaunchOnly -and -not (Test-BundleReady)))) {
-                if ($latest.Version -lt $installedVersion) { throw "Latest stable release is older than installed v$installedVersion." }
                 Write-Info "Downloading VITrainer v$($latest.Version)..."
                 $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
                 $tempDir = Join-Path $tempRoot ('VITrainer-update-' + [guid]::NewGuid().ToString('N'))
@@ -2448,7 +2451,6 @@ function Invoke-InstallWithLatest {
         }
     }
     if ($LaunchOnly) { return 0 }
-    if ($installedVersion -gt $localVersion) { Write-Err "Installed v$installedVersion is newer than local v$localVersion. Download the current release to avoid downgrading."; return 1 }
     return (Invoke-InstallCore -TargetDir $TargetDir -RunnerExes $RunnerExes -Interactive $Interactive)
 }
 

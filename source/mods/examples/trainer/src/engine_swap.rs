@@ -1041,12 +1041,10 @@ fn choose(g: &Game<'_>, part: Part, choice: Option<usize>) -> Result<()> {
 
 // --- Induction volume ---------------------------------------------------------------------------
 //
-// The game's turbo and supercharger sound parts each have an update (their class's slot 0x10)
-// that plays the part's spin sound (turbo spool, supercharger whine) through one shared step and,
-// for the turbo, the dump valve (blowoff) through another. Both steps set the sound's volume to
-// the part's own volume plus the audio entity's volume offset (entity +0x308, in dB). The
-// replacement updates below make the same calls in the same order, with the vehicle's chosen
-// offset added to that entity value around each step.
+// The native turbo loop carries the spool and, on some engines, the release flutter.
+// The dump-valve event is a separate one-shot. Route the shared loop using the same
+// boost/pressure state as the game's release step, and set the one-shot's own voice gain.
+// The engine's normal sound graph, pressure parameter and playback stay active.
 
 /// The game's level on the sliders (0-100).
 const FACTORY_VOLUME: u8 = 50;
@@ -1065,6 +1063,14 @@ const SET_PARAM: u32 = 0x04eb_eeb0;
 const PART_ENTITY: usize = 0x40;
 const PART_SPIN: usize = 0x68;
 const PART_PRESSURE: usize = 0x158;
+const LAST_DUMP_TIME: usize = 0x164;
+const AUDIO_TIME: u32 = 0x0abb_ef40;
+const DUMP_VOICE: usize = 0x148;
+const RPM_COMPONENT: u32 = 0x04dd_9c70;
+const VOICE_FROM_HANDLE: u32 = 0x04da_31b0;
+const VOICE_GAIN: u32 = 0x04e6_3040;
+const VOICE_POOL: u32 = 0x0ab7_3aa0;
+const VOICE_STRIDE: u32 = 0x0ab7_3a8c;
 /// Parameters the updates publish: turbo spin, turbo pressure, supercharger spin.
 const TURBO_SPIN_PARAM: u32 = 0x5ecf_02f8;
 const TURBO_PRESSURE_PARAM: u32 = 0x2e05_3e74;
@@ -1091,13 +1097,55 @@ fn level_text(level: u8) -> String {
     }
 }
 
-/// The vehicle's offset in dB for one sound (0 turbo spool, 1 blowoff, 2 supercharger).
-fn volume_offset(entity: usize, sound: usize) -> f32 {
-    if entity == 0 || !readable(entity, ENTITY_SETTINGS + 0x10) { return 0.0; }
+/// All three offsets for this live vehicle, fetched once per audio update.
+fn volume_offsets(entity: usize) -> [f32; 3] {
+    if entity == 0 { return [0.0; 3]; }
     let vehicle = unsafe { engine::rd::<usize>(entity + ENTITY_OWNER) };
-    if vehicle == 0 || !is_entity(entity, vehicle) { return 0.0; }
-    (0..OVERRIDE_SLOTS).find(|&i| VOLUME_VEHICLE[i].load(Ordering::Acquire) == vehicle)
-        .map_or(0.0, |i| f32::from_bits(VOLUME_DB[i][sound].load(Ordering::Acquire)))
+    if vehicle == 0 { return [0.0; 3]; }
+    let Some(index) = (0..OVERRIDE_SLOTS).find(|&i| VOLUME_VEHICLE[i].load(Ordering::Acquire) == vehicle) else {
+        return [0.0; 3];
+    };
+    if !is_entity(entity, vehicle) { return [0.0; 3]; }
+    core::array::from_fn(|sound| f32::from_bits(VOLUME_DB[index][sound].load(Ordering::Acquire)))
+}
+
+// Identical ECS lookup to the native spin and dump steps (0xa9f449, 0xa9f647).
+unsafe fn rpm_state(entity: usize) -> Option<usize> {
+    let vtable = engine::rd::<usize>(entity);
+    let ecs: extern "C" fn(usize) -> usize = core::mem::transmute(engine::rd::<usize>(vtable + 0x160));
+    let get: extern "C" fn(usize, u32) -> usize = core::mem::transmute(link::game_addr(RPM_COMPONENT));
+    let component = get(ecs(entity), 0x1324_c9da);
+    if component == 0 { return None; }
+    let state = engine::rd::<usize>(component + 0x68);
+    (state != 0 && engine::rd::<u32>(state + 0x18) != 3).then_some(state)
+}
+
+// Use the same descriptor-to-voice conversion as the native loop (0xa9f569).
+// Both the continuous graph and the dump-valve event accept absolute dB here.
+unsafe fn voice_gain(handle: usize, db: f32) {
+    if !db.is_finite() { return; }
+    let resolve: extern "C" fn(usize) -> usize = core::mem::transmute(link::game_addr(VOICE_FROM_HANDLE));
+    let descriptor = resolve(handle);
+    if descriptor == 0 { return; }
+    let bank = engine::rd::<u8>(descriptor + 0x7e) as usize;
+    let index = engine::rd::<u16>(descriptor + 0xd4) as usize;
+    let pool = engine::rd::<usize>(link::game_addr(VOICE_POOL));
+    let stride = engine::rd::<u32>(link::game_addr(VOICE_STRIDE)) as usize;
+    if bank >= 15 || index == 0xffff || pool == 0 || stride == 0 { return; }
+    let buffer = engine::rd::<usize>(pool + bank * 0x8ad0 + 0x8ac0);
+    if buffer == 0 { return; }
+    let set: extern "C" fn(usize, f32) = core::mem::transmute(link::game_addr(VOICE_GAIN));
+    set(buffer + index * stride, db.clamp(-300.0, 24.0));
+}
+
+unsafe fn part_base_db(part: usize, entity: usize, state: usize) -> Option<f32> {
+    let settings = engine::rd::<usize>(part + 0x48);
+    if settings == 0 { return None; }
+    let config = engine::rd::<usize>(settings + 0x10);
+    if config == 0 { return None; }
+    let base = engine::rd::<i32>(config + 0xc) as f32 * 0.01
+        + engine::rd::<f32>(state + 0x478) + engine::rd::<f32>(entity + ENTITY_VOLUME);
+    base.is_finite().then_some(base)
 }
 
 /// Runs `step` with `db` added to the entity's volume offset, then puts the offset back.
@@ -1121,25 +1169,59 @@ unsafe fn set_param(entity: usize, name: u32, value: f32) {
     set(entity, name, value);
 }
 
-/// The turbo part's update, as the game's: spin sound, dump valve, then its two parameters.
+/// The turbo part's update, as in the title: loop, dump valve, then parameters.
 unsafe extern "C" fn turbo_update(part: usize) {
     let entity = engine::rd::<usize>(part + PART_ENTITY);
-    with_volume(entity, volume_offset(entity, 0), || part_step(SPIN_SOUND, part));
-    with_volume(entity, volume_offset(entity, 1), || part_step(DUMP_VALVE, part));
+    let [spool, blowoff, _] = volume_offsets(entity);
+    let state = if spool != 0.0 || blowoff != 0.0 { rpm_state(entity) } else { None };
+    let release = state.is_some_and(|state| {
+        let last_dump = engine::rd::<u32>(part + LAST_DUMP_TIME);
+        let now = engine::rd::<u32>(link::game_addr(AUDIO_TIME));
+        engine::rd::<f32>(state + 0x214) == 0.0
+            && (engine::rd::<f32>(part + PART_PRESSURE) > 0.0 || engine::rd::<f32>(part + PART_SPIN) > 0.0
+                || (last_dump != 0 && now.wrapping_sub(last_dump) < 750))
+    });
+    let loop_db = if release { blowoff } else { spool };
+    if let Some(base) = state.and_then(|state| part_base_db(part, entity, state)) {
+        // The title calculates the loop's native gain on each update. Add only
+        // the selected phase's offset and keep its pitch and filter curves.
+        let loop_offset = if loop_db == 0.0 { 0.0 } else { (base + loop_db).clamp(-300.0, 24.0) - base };
+        with_volume(entity, loop_offset, || part_step(SPIN_SOUND, part));
+        // Seed the new one-shot using its original creation parameters, then
+        // explicitly set its own active voice as well. This covers sounds whose
+        // creation graph uses a different gain initialization path.
+        let offset = (base + blowoff).clamp(-300.0, 24.0) - base;
+        with_volume(entity, if blowoff == 0.0 { 0.0 } else { offset }, || part_step(DUMP_VALVE, part));
+        if blowoff != 0.0 { voice_gain(part + DUMP_VOICE, base + blowoff); }
+    } else {
+        part_step(SPIN_SOUND, part);
+        part_step(DUMP_VALVE, part);
+    }
     set_param(engine::rd::<usize>(part + PART_ENTITY), TURBO_SPIN_PARAM, engine::rd::<f32>(part + PART_SPIN));
     set_param(engine::rd::<usize>(part + PART_ENTITY), TURBO_PRESSURE_PARAM, engine::rd::<f32>(part + PART_PRESSURE));
 }
 
-/// The supercharger part's update, as the game's: spin sound, then its parameter.
+/// The supercharger part's update, as in the title: loop, then parameter.
 unsafe extern "C" fn supercharger_update(part: usize) {
     let entity = engine::rd::<usize>(part + PART_ENTITY);
-    with_volume(entity, volume_offset(entity, 2), || part_step(SPIN_SOUND, part));
+    let db = volume_offsets(entity)[2];
+    with_volume(entity, db, || part_step(SPIN_SOUND, part));
     set_param(engine::rd::<usize>(part + PART_ENTITY), SUPERCHARGER_SPIN_PARAM, engine::rd::<f32>(part + PART_SPIN));
 }
 
 fn install_volume_hooks() -> Result<()> {
     if VOLUME_HOOKED.load(Ordering::Acquire) { return Ok(()); }
     if link::game_timestamp() != 0x6af7_83d4 { return Err(Error::Unsupported("induction volume on this game build")); }
+    for (rva, head) in [
+        (RPM_COMPONENT, [0x48,0x83,0xec,0x28,0xe8,0x17,0x00,0x00,0x00,0x48,0x85,0xc0,0x74,0x08,0x48,0x8b]),
+        (VOICE_FROM_HANDLE, [0x44,0x0f,0xb6,0x41,0x06,0x44,0x89,0xc2,0x83,0xe2,0x0f,0x48,0x83,0xfa,0x0f,0x75]),
+        (VOICE_GAIN, [0xc5,0xf9,0x7e,0xc8,0x25,0xff,0xff,0xff,0x7f,0x3d,0xff,0xff,0x7f,0x7f,0x7f,0x37]),
+    ] {
+        let address = link::game_addr(rva);
+        if !readable(address, 16) || unsafe { engine::rd::<[u8; 16]>(address) } != head {
+            return Err(Error::Unsupported("induction volume (the game's voice code has changed)"));
+        }
+    }
     let turbo = link::game_addr(TURBO_CLASS) + CLASS_UPDATE;
     let charger = link::game_addr(SUPERCHARGER_CLASS) + CLASS_UPDATE;
     unsafe {
@@ -1181,8 +1263,8 @@ fn sync_volumes() {
 }
 
 const VOLUME_ROWS: [(&str, &str); 3] = [
-    ("Turbo Sound", "Volume of the turbo's spool and whistle as boost builds. Left and Right change it; select to return to the factory level. Saved with the vehicle."),
-    ("Turbo Blowoff Sound", "Volume of the turbo's blowoff (dump valve) when you lift off. Left and Right change it; select to return to the factory level. Saved with the vehicle."),
+    ("Turbo Spool Sound", "Volume of the turbo's spool and whistle as boost builds. Left and Right change it; select to return to the factory level. Saved with the vehicle."),
+    ("Turbo Blowoff Sound", "Volume of the turbo's blowoff and wastegate flutter when you lift off or shift. Left and Right change it; select to return to the factory level. Saved with the vehicle."),
     ("Supercharger Sound", "Volume of the supercharger whine. Left and Right change it; select to return to the factory level. Saved with the vehicle."),
 ];
 

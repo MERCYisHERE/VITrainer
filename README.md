@@ -93,14 +93,14 @@ Explore the controller-friendly interface, from the main menu to detailed custom
 
 <sub>Actual in-game menu screenshots captured during development (v2.4.44). The public v1.0.0 release includes subsequent fixes and features.</sub>
 
-## New in v1.0.0
+## New in v1.0.1
 
-- Optional launch-time update checking with a Yes/No prompt before downloading a newer release.
-- Verified Windows release archive, build checks, detailed feature documentation, source code and credits.
-- Optional Mods selection: install all, install none, or choose any of thirteen components individually. Remove all or individual extra mods while keeping VITrainer.
-- First public version with the complete menu footer **VITrainer · V1.0.0**, preserving the preceding development feature set.
+- **Redesigned native GUI installer (`VITrainer-Setup.exe`):** Standalone Windows x64 installer with auto-detected runner chips (`LMB`, `VODKA`, `Whiskey`, `Larp`, and custom layers), one-click **Optional Mods** customization with smart **Select All / Deselect All**, **Desktop & Start Menu shortcuts**, **Verify Files** SHA-256 repair, organized in-app **`vise.log` & install log viewer**, and live **Changelog** viewer. Can be downloaded standalone (fetches & verifies the latest release from GitHub automatically) or run offline inside the full release ZIP.
+- **Fast silent launch-time GitHub updates:** `Launch-VITrainer.exe` silently checks GitHub before opening your launcher (~1s, zero popup unless an update exists), with **Update Now**, scrollable **Changelog**, and **Skip Update** support.
+- **In-game `More Features > GitHub` row:** Shows live **`Up to Date`** or **`Update Available`** status in smooth rainbow scrolling text, opens GitHub or a quick **Update Available** submenu (**Open GitHub Release**, **View Changelog**, **Run Updater on Exit**).
+- **Gameplay, audio & compatibility upgrades:** Locked Wanted Level, **Gameplay** submenu (**Hide HUD**, **Pause Game**, track-aware **Radio** controls, fixed **Mute Combat & Wanted Music** across all wanted and free-roam combat music stems), **Vehicle > Never Fall**, independent **Induction Volume** turbo spool/blowoff & supercharger controls, nearby character copying with native outfits & physique preservation, and safer DXGI overlay conflict handling on LMB/RTSS/NVIDIA stacks.
 
-Recent highlights include the expanding Mods phone folder, BBC 0.7.72, Physique, Fly, Disco Ride, game-native water and wind controls, named Respray and rim color recipes, and the VISE 0.9.1 runtime. [Full changelog](Changelog.txt).
+[Full changelog](Changelog.txt).
 
 ## Compatibility
 
@@ -123,20 +123,34 @@ Recent highlights include the expanding Mods phone folder, BBC 0.7.72, Physique,
 ## Install in a few clicks
 
 1. Close the game and its runner.
-2. Download `VITrainer-v1.0.0-Windows-x64.zip` from [Releases](https://github.com/MERCYisHERE/VITrainer/releases/latest), or the newer version listed there.
-3. Right-click the ZIP and choose **Extract All**. Open the extracted folder.
-4. Double-click `Install-VITrainer.cmd` and select **1 — Install / Update VITrainer**.
-5. Choose your runner executable folder.
-6. Choose **Yes — all mods**, **No — trainer only**, or **Custom — select individual mods**. The installer installs the core and selected add-ons, retaining compatible loaders and saved settings.
-7. Launch the game normally. Open VITrainer with **F4** or **RB + D-pad Left**.
+2. Download **`VITrainer-Setup.exe`** (standalone web installer — automatically fetches & SHA-256 verifies the latest release) **or** the full offline **`VITrainer-v1.0.1-Windows-x64.zip`** from [Releases](https://github.com/MERCYisHERE/VITrainer/releases/latest).
+3. Double-click **`VITrainer-Setup.exe`** *(if using the ZIP, extract all files first and run `VITrainer-Setup.exe` from the extracted folder)*.
+4. Pick your detected runner chip (`LMB`, `VODKA`, `Whiskey`, `Larp`, etc.) or click **Browse...** to select any custom runner folder.
+5. Keep or customize **Optional mods (13/13)**, **Check updates on launch**, and **Desktop & Start shortcut**, then click **Install now**.
+6. Launch using your new **VITrainer** Desktop/Start Menu shortcut (or `Launch-VITrainer.exe`), then press **F4** or **RB + D-pad Left** in-game to open VITrainer.
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top"><strong>Installer Home &amp; Runner Selector</strong><br><a href="docs/assets/installer/setup-install.jpg"><img src="docs/assets/installer/setup-install.jpg" width="280" alt="VITrainer Setup — Installer Home and Runner Selector"></a></td>
+    <td width="33%" align="center" valign="top"><strong>Optional Mods Selection</strong><br><a href="docs/assets/installer/setup-optional-mods.jpg"><img src="docs/assets/installer/setup-optional-mods.jpg" width="280" alt="VITrainer Setup — Optional Mods Selection"></a></td>
+    <td width="33%" align="center" valign="top"><strong>Live Installation Progress</strong><br><a href="docs/assets/installer/setup-progress.jpg"><img src="docs/assets/installer/setup-progress.jpg" width="280" alt="VITrainer Setup — Live Installation Progress"></a></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><strong>Installation Complete</strong><br><a href="docs/assets/installer/setup-ready.jpg"><img src="docs/assets/installer/setup-ready.jpg" width="280" alt="VITrainer Setup — Installation Complete"></a></td>
+    <td width="33%" align="center" valign="top"><strong>In-App Install &amp; Session Log Viewer</strong><br><a href="docs/assets/installer/setup-log.jpg"><img src="docs/assets/installer/setup-log.jpg" width="280" alt="VITrainer Setup — In-App Install and Session Log Viewer"></a></td>
+    <td width="33%" align="center" valign="top"><strong>Live GitHub Changelog</strong><br><a href="docs/assets/installer/setup-changelog.jpg"><img src="docs/assets/installer/setup-changelog.jpg" width="280" alt="VITrainer Setup — Live GitHub Changelog"></a></td>
+  </tr>
+</table>
+
+<sub>Select any screenshot to view it at full resolution. Built-in tools include one-click <strong>Verify Files</strong> (SHA-256 repair), an organized in-app <strong>Open Logs</strong> (<code>vise.log</code>) reader with clipboard copy, and a live <strong>Changelog</strong> viewer.</sub>
 
 If the installer cannot locate your game assets, you can still run the menu. The [installation guide](docs/INSTALL.md) explains the local showroom cache, explicit runner paths, manual/offline installations, verification and recovery.
 
 ### Automatic GitHub updates
 
-Choose Yes when the installer asks whether to enable automatic updates, then select your normal game launcher. Start the game using `Launch-VITrainer.cmd` inside the runner folder. It checks the stable release on GitHub before opening your launcher. If a newer version is available, choose Yes to download and install it, or No to play the installed version.
+**Check updates on launch** is enabled by default in `VITrainer-Setup.exe`. Starting the game through your **VITrainer** Desktop/Start Menu shortcut (or `Launch-VITrainer.exe` inside the runner folder) silently checks GitHub in the background (~1 second, no popup when up to date) before opening your launcher (`vodka-launcher.exe`, `larp-launcher.exe`, `whiskey-launcher.exe`, etc.).
 
-The installer verifies the ZIP and its SHA-256 sidecar, preserves optional-mod choices and existing settings, and falls back to the installed game when the update service is unavailable. Choose No during installation to disable update checks entirely. Manual installation remains available from an extracted release. 
+When a newer release is available, the **Update Available** prompt opens showing your current and new versions, a live scrollable **Changelog**, **Update Now** (SHA-256 verified download and atomic install preserving all settings & optional mod choices), and **Skip Update** (remembers the skipped version and launches immediately). Inside the game, **More Features → GitHub** also shows live update status and lets you open the release, read the changelog, or trigger the updater on game exit.
 
 ## One menu, a complete toolkit
 
@@ -190,8 +204,8 @@ VITrainer includes the VI Script Extender (VISE) runtime. It performs title/buil
 ## Uninstall
 
 1. Close the game and runner.
-2. Run `Install-VITrainer.cmd` and choose **2 — Uninstall VITrainer**.
-3. Choose **Uninstall VITrainer completely** or **Uninstall extra mods only**. Select the runner folder. For extra mods, choose All or Custom and enter the numbers of the components to remove.
+2. Open `VITrainer-Setup.exe` and switch to the **Uninstall** tab.
+3. Choose **Remove VITrainer completely** or **Remove extra mods only**, select your runner chip, and click **Uninstall now**.
 
 The installer uses its tracked-file manifest to remove VITrainer-owned files and restore preserved loader files where applicable. It retains game saves and unrelated mods. VITrainer profiles and saved customization data are kept in the user’s local VITrainer data directory. See the [uninstallation guide](docs/INSTALL.md) for command-line removal and optional profile cleanup.
 

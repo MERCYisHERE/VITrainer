@@ -13,13 +13,12 @@ The bundled script extender, compatibility adapters, plugin runtime, scripts and
 ## Install
 
 1. Close the game and runner, including any game process using the target folder.
-2. Download the latest stable Windows x64 ZIP from [VITrainer Releases](https://github.com/MERCYisHERE/VITrainer/releases/latest).
-3. Extract all files to a normal folder. The ZIP includes the installer and its payload, plus license notices.
-4. Double-click `Install-VITrainer.cmd`. Select **1 — Install / Update VITrainer**.
-5. Select a discovered runner or browse to its installation folder. You can also drag the runner folder or executable onto the installer.
-6. Choose Yes or No for automatic updates. If enabled, select your normal launcher. Select the optional Mods you want to include.
-7. Wait for the installation to finish. It validates the bundle, tracks installed files, and prepares the local showroom cache if the game archive can be found.
-8. If you opted in, open `Launch-VITrainer.cmd` in the runner folder. Otherwise use your usual launcher. Load story mode and press F4 or RB + D-pad Left.
+2. Download **`VITrainer-Setup.exe`** (standalone web installer) **or** the latest full Windows x64 ZIP from [VITrainer Releases](https://github.com/MERCYisHERE/VITrainer/releases/latest).
+3. Double-click **`VITrainer-Setup.exe`** (if using the ZIP, extract all files to a normal folder first and run `VITrainer-Setup.exe` from there).
+4. Pick a detected runner chip (`LMB`, `VODKA`, `Whiskey`, `Larp`, etc.), click **Browse...**, or drag and drop your runner folder onto the installer window.
+5. Configure **Optional mods**, **Check updates on launch**, and **Desktop & Start shortcut** (all checked by default), then click **Install now**.
+6. Wait for installation to finish. You can click **Show Log** to inspect the installation timeline, **Verify Files** anytime to check SHA-256 integrity, or **Open Logs** to view an organized summary of `vise.log`.
+7. Launch using your new **VITrainer** Desktop/Start Menu shortcut (or `Launch-VITrainer.exe`), load story mode, and press **F4** or **RB + D-pad Left**.
 
 A standard runner installation uses the XInput proxy and VISE core. An existing BBC Mod Manager XInput loader is preserved; `mods/vitrainer-bootstrap.dll` starts VITrainer through the existing loader. The installer protects existing compatible config files, custom mods and user data. The loader can discover the target title even when its executable name differs from the runner name.
 
@@ -82,7 +81,7 @@ Choose Yes at installation to enable GitHub updates. The installer creates `Laun
 - If a newer stable release exists, choose Yes to update before launching or No to continue with your installed version. When accepted, the installer fetches the precisely named Windows archive and matching `.sha256` release asset. It verifies file size, SHA-256, and the GitHub-provided digest when present.
 - The ZIP is checked for unsafe paths, duplicated entries, symbolic links and unreasonable expanded sizes before extraction. Its embedded version must match the release tag.
 - The new installer is run against the selected runner with the update lookup suppressed in that child process. The normal manifest-based installation and rollback mechanisms perform the actual update. Temporary download/extraction files are removed afterward.
-- If GitHub has no stable release, is offline, rate limits the request, or verification fails, the local extracted bundle is used. A newer installed package is protected from an identifiable downgrade.
+- If GitHub has no stable release, is offline, rate limits the request, or verification fails, the local extracted bundle is used. An explicitly selected older local bundle can be installed even with automatic updates enabled. Launch-time updates install only newer releases.
 - Download releases only from [MERCYisHERE/VITrainer](https://github.com/MERCYisHERE/VITrainer). The v1.0.0 public installer recognizes legacy 2.x development packages and migrates them into the new sequence. Download v1.0.0 once if you have an older pre-public installer. The archive checksum ensures the downloaded artifact matches the value published with that release. It does not replace trust in the repository owner.
 
 If you opt out, neither the installer nor the launch helper checks GitHub. Uninstall is local. The launcher checks and updates before starting the normal runner; a failed check or declined update launches the installed game.

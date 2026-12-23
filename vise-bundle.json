@@ -36,7 +36,7 @@
     "tools/discord-rpc/config.json"
   ],
   "trainer": "VITrainer",
-  "trainer_version": "1.0.0",
+  "trainer_version": "1.0.1",
   "compatibility_bootstrap": "mods/vitrainer-bootstrap.dll",
   "bundled_native_mods": [
     "mods/car_wardrobe.dll"

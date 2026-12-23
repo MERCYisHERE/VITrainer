@@ -118,6 +118,10 @@ mod bbc_mods;
 mod integrated_mods;
 mod scripts_mods;
 mod vise_port;
+mod gameplay;
+mod combat_music;
+mod motorcycle;
+mod hud_visibility;
 use zrox::Vec3;
 use zrox::{
     catalog, vehicle, AccountKind, CriminalStatus, DamageType, Entity, Error, Flow, Game, Key, Mod, Model,
@@ -241,6 +245,9 @@ fn register(m: &mut Mod) {
         adaptive_fp::unload();
         steering_wheel::unload();
         vise_port::unload(g);
+        gameplay::unload(g);
+        combat_music::unload(g);
+        motorcycle::unload(g);
         unload_showcase.borrow_mut().release(g);
         release_prefetch(g, &unload_prefetch);
         hud.stop(g);
@@ -275,6 +282,7 @@ fn register(m: &mut Mod) {
         Ok(())
     });
     m.on_start(move |g| {
+        if let Err(error) = hud_visibility::recover(g) { zrox::log!("HUD recovery: {error}"); }
         start_physique.start(g);
         if g.store().get("menu_defaults_revision").as_deref() != Some("2.1") {
             reset_menu_look(g)?;
@@ -299,6 +307,7 @@ fn register(m: &mut Mod) {
         bbc_mods::start(g);
         engine_swap::start(g);
         integrated_mods::start();
+        city::trigger_background_update_check();
         let carry = start_carry.clone();
         g.every(250, move |g| {
             carry.borrow_mut().tick(g);
@@ -363,6 +372,7 @@ fn register(m: &mut Mod) {
         NO_COSMETIC.store(g.store().get_bool("veh_no_cosmetic").unwrap_or(false), core::sync::atomic::Ordering::Relaxed);
         DELETE_PREVIOUS.store(g.store().get_bool("spawn_delete_previous").unwrap_or(true), core::sync::atomic::Ordering::Relaxed);
         load_vehicle_switches(g);
+        combat_music::load(g);
         watch_cosmetic_damage(g, cosmetic_damage.clone());
         watch_vehicle_switches(g);
         DRIFT_MODE.store(g.store().get_bool("veh_drift").unwrap_or(false), core::sync::atomic::Ordering::Relaxed);
@@ -393,6 +403,17 @@ fn register(m: &mut Mod) {
                 if let Ok(me) = g.player() {
                     if me.wanted_level().unwrap_or(0) > 0 || !me.ignored_by_police().unwrap_or(true) {
                         let _ = me.never_wanted(true);
+                    }
+                }
+            }
+            Ok(Flow::Continue)
+        });
+        g.every(200, |g| {
+            let level = LOCKED_WANTED.load(core::sync::atomic::Ordering::Relaxed);
+            if level <= 6 {
+                if let Ok(me) = g.player() {
+                    if me.wanted_level().is_ok_and(|now| now != level) {
+                        let _ = me.set_wanted_level(level);
                     }
                 }
             }
@@ -1001,6 +1022,7 @@ fn delete_car(g: &Game<'_>, n: usize) -> Result<()> {
 /// Switches "never wanted" on or off (the menu toggle and F8).
 fn set_never_wanted(g: &Game<'_>, on: bool) -> Result<()> {
     g.player()?.never_wanted(on)?;
+    if on { LOCKED_WANTED.store(u32::MAX, core::sync::atomic::Ordering::Relaxed); }
     NEVER_WANTED.store(on, core::sync::atomic::Ordering::Relaxed);
     g.store().set("pref.player.never_wanted", on)?;
     zrox::log!("never wanted: {}", if on { "on" } else { "off" });
@@ -1186,9 +1208,10 @@ const MAIN_WORLD: usize = 4;
 const MAIN_CAMERA: usize = 6;
 const MAIN_GRAPHICS: usize = 7;
 const MAIN_MODS: usize = 8;
-const MAIN_SETTINGS: usize = 9;
-const MAIN_QUICK: usize = 11;
-const MAIN_MORE: usize = 12;
+const MAIN_SETTINGS: usize = 10;
+const MAIN_QUICK: usize = 12;
+const MAIN_MORE: usize = 13;
+const MAIN_GAMEPLAY: usize = 9;
 /// Graphics: the game's own picture effects.
 const GRAPHICS: u32 = 31;
 /// Graphics > Default Filters, its row on the Graphics page (after Screen filters and Detail
@@ -1631,7 +1654,7 @@ const NPCS_CITY: usize = 2;
 const NPCS_CLOTHING: usize = 3;
 const MISSIONS: u32 = 40;
 const PROGRESSION: u32 = 380;
-const MAIN_PROGRESSION: usize = 10;
+const MAIN_PROGRESSION: usize = 11;
 const CUSTOM_GROUP: u32 = 46;
 const MISSION_SKIP_CUTSCENE: usize = 0;
 const MISSION_SKIP_MISSION: usize = 1;
@@ -1658,11 +1681,12 @@ const VEHICLE_INVINCIBLE: usize = 3;
 const VEHICLE_NO_COSMETIC: usize = 4;
 const VEHICLE_POWER: usize = 6;
 const VEHICLE_INFINITE_BOOST: usize = 7;
-const VEHICLE_CUSTOM: usize = 8;
-const VEHICLE_UTILITIES: usize = 14;
-const VEHICLE_BOOST: usize = 15;
-const VEHICLE_TRACKER: usize = 16;
-const VEHICLE_CLONE_KEY: usize = 17;
+const VEHICLE_NEVER_FALL: usize = 8;
+const VEHICLE_CUSTOM: usize = 9;
+const VEHICLE_UTILITIES: usize = 15;
+const VEHICLE_BOOST: usize = 16;
+const VEHICLE_TRACKER: usize = 17;
+const VEHICLE_CLONE_KEY: usize = 18;
 /// Camera: Drift mode and its settings.
 const CAMERA: u32 = 28;
 const CAMERA_DRIFT: usize = 0;
@@ -1948,12 +1972,16 @@ const NO_STARS_GRACE_MS: u64 = 60_000;
 const WANTED: u32 = 19;
 /// Whether "never wanted" (F8) is on; the Wanted level page switches it off to raise the level.
 static NEVER_WANTED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+static LOCKED_WANTED: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(u32::MAX);
+static WANTED_GRACE_GENERATION: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
 /// The Player page's Wanted level row detail: "never wanted", or the stars you have.
 fn wanted_detail(g: &Game<'_>) -> String {
     if NEVER_WANTED.load(core::sync::atomic::Ordering::Relaxed) {
         return String::from("never wanted");
     }
+    let locked = LOCKED_WANTED.load(core::sync::atomic::Ordering::Relaxed);
+    if locked <= 6 { return alloc::format!("{locked} stars · Locked"); }
     match g.player().and_then(|me| me.wanted_level()) {
         Ok(0) => String::from("No Stars"),
         Err(_) => String::from("Unavailable"),
@@ -1985,6 +2013,7 @@ fn load_vehicle_switches(g: &Game<'_>) {
     VEH_INVINCIBLE.store(g.store().get_bool("veh_invincible").unwrap_or(false), Relaxed);
     VEH_POWER.store(g.store().get_bool("veh_more_power").unwrap_or(false), Relaxed);
     VEH_INFINITE_BOOST.store(g.store().get_bool("veh_infinite_boost").unwrap_or(false), Relaxed);
+    motorcycle::load(g);
 }
 
 /// Keeps the saved vehicle switches on the vehicle you're in, whichever it is: a new one (spawned,
@@ -3868,16 +3897,12 @@ impl TrainerMenu {
 
     fn copy_npc_look(&mut self, g: &Game<'_>, ped: &zrox::Ped<'_>) -> Result<()> {
         let model = ped.model()?;
-        let items = ped.worn_items(g)?;
         let label = self.model_changer.label_of(model);
-        if character_swap::use_for_model_changer(g) {
-            if !ped.is_human()? {
-                return Err(Error::Refused("choose a person to copy onto Jason or Lucia"));
-            }
-            let lead = character_swap::lead_for(g, model, self.model_changer.asset_of(model))?;
-            return character_swap::wear_nearby(g, lead, model, &label, &items, self.outfit_edit.clone());
+        if !ped.is_human()? {
+            return Err(Error::Refused("choose a person to copy onto Jason or Lucia"));
         }
-        self.model_changer.load(g, model, label, items, true, self.outfit_edit.clone())
+        let lead = character_swap::lead_for(g, model, self.model_changer.asset_of(model))?;
+        character_swap::wear_live_nearby(g, lead, ped, &label, self.outfit_edit.clone())
     }
 
     /// The "People seen" page.
@@ -3918,6 +3943,8 @@ impl TrainerMenu {
                 if n == 0 { row.description("Clears your wanted level and calls off the search; for a minute the police add no stars.") } else { row }
             }))
             .collect();
+        rows.push(Row::toggle("Lock Wanted Level", LOCKED_WANTED.load(core::sync::atomic::Ordering::Relaxed) <= 6)
+            .description("Keeps the selected wanted level, even when you escape or commit more crimes."));
         rows.push(Row::submenu("Maximum Wanted Level").detail(alloc::format!("{} stars", g.max_wanted_level())));
         Page::new(WANTED, "Wanted level", rows)
     }
@@ -4373,7 +4400,7 @@ impl TrainerMenu {
         extras::with_rows(Page::new(
             VEHICLE,
             "Vehicle",
-            // In row order (the extras module puts its rows in at 5, 9–13 and 18).
+            // In row order (the extras module puts its rows in at 5, 10–14 and 19).
             alloc::vec![
                 Row::action("Repair & clean").description("Fixes the vehicle you're in."),
                 Row::submenu("Spawn vehicle").description("Your saved vehicles, and every vehicle by type: super, sports, muscle, SUVs, pickups, trucks, trailers, motorcycles, military, helicopters, planes, boats and more."),
@@ -4386,6 +4413,7 @@ impl TrainerMenu {
                     .description("Half again the top speed and pull, on every vehicle you drive."),
                 Row::toggle("Infinite Boost", VEH_INFINITE_BOOST.load(Relaxed))
                     .description("Keeps the car's fitted nitrous full while you drive. Use the game's normal boost control."),
+                Row::toggle("Never Fall", motorcycle::enabled()).description("Stay on motorcycles during crashes, wheelies and stoppies."),
                 Row::submenu("Customization").description("Every part every mod shop offers for the vehicle you're in, by part. Works on any vehicle, stolen ones too."),
                 Row::submenu("Vehicle Utilities").description("Remember a vehicle, mark it or clear its stolen status."),
                 Row::action("Boost").description("Shoots it forward."),
@@ -6013,6 +6041,7 @@ impl MenuHandler for TrainerMenu {
                 Row::submenu("Camera").description("Drift mode, the free camera and camera views."),
                 Row::submenu("Graphics").description("Screen filters, night and thermal vision, detail distance."),
                 bbc_mods::main_row(),
+                Row::submenu("Gameplay").description("Hide the HUD, pause the world and control radio playback."),
                 Row::submenu("Menu Settings").description("Theme, colors, opacity, size, and position."),
                 Row::submenu("Progression"),
                 Row::submenu("Quick Access").description("Search, favorites, recent actions, profiles, player tools, and Script Hook status."),
@@ -6216,6 +6245,7 @@ impl TrainerMenu {
         if vise_port::event(g, menu, &event)? {
             return Ok(());
         }
+        if gameplay::event(g, menu, &event)? { return Ok(()); }
         if self.camera_effects.event(g, menu, &event)? {
             return Ok(());
         }
@@ -6260,6 +6290,7 @@ impl TrainerMenu {
                     apply_cosmetic_protection(g, &self.cosmetic_damage);
                     DELETE_PREVIOUS.store(g.store().get_bool("spawn_delete_previous").unwrap_or(true), Relaxed);
                     load_vehicle_switches(g);
+                    combat_music::load(g);
                     DRIFT_MODE.store(g.store().get_bool("veh_drift").unwrap_or(false), Relaxed);
                     load_drift_settings(g);
                     restore_player_preferences(g, true);
@@ -6337,9 +6368,11 @@ impl TrainerMenu {
         match event {
             Event::Selected { page: MAIN, row: MAIN_QUICK } => menu.push(quick::Quick::page()),
             Event::Selected { page: MAIN, row: MAIN_MORE } => menu.push(city::City::tools_page()),
+            Event::Selected { page: MAIN, row: MAIN_GAMEPLAY } => menu.push(gameplay::page()),
             Event::Selected { page: city::TOOLS, row: 0 } => menu.push(self.props.page(g)),
             Event::Selected { page: city::TOOLS, row: 1 } => menu.push(self.hud.page(g)),
             Event::Selected { page: city::TOOLS, row: 2 } => menu.push(self.overlay.page()),
+            Event::Selected { page: city::TOOLS, row: 4 } => city::handle_github_select(g, menu),
             Event::Selected { page: shop_capture::PAGE, row } => shop_capture::handle(g, menu, row)?,
             Event::Toggled { page: MISSIONS, row: 3, on } => self.city.set_auto_skip(g, on),
             Event::Selected { page: MISSIONS, row: 4 } => city::playing_cutscenes(g),
@@ -7088,6 +7121,13 @@ impl TrainerMenu {
                 })?;
                 say(g, what);
             }
+            Event::Toggled { page: VEHICLE, row: VEHICLE_NEVER_FALL, on } => {
+                let result = motorcycle::set(g, on);
+                if let Some(row) = menu.page_mut().and_then(|p| p.rows.get_mut(VEHICLE_NEVER_FALL)) {
+                    row.kind = zrox::menu::RowKind::Toggle(motorcycle::enabled());
+                }
+                result?;
+            }
             Event::Toggled { page: VEHICLE, row: VEHICLE_POWER, on } => {
                 VEH_POWER.store(on, core::sync::atomic::Ordering::Relaxed);
                 g.store().set("veh_more_power", on)?;
@@ -7671,7 +7711,21 @@ impl TrainerMenu {
                 }
             }
             Event::Selected { page: PLAYER, row: PLAYER_WANTED } => menu.push(Self::wanted_page(g)),
-            Event::Selected { page: WANTED, row: 8 } => menu.push(quick::wanted_cap_page(g)),
+            Event::Selected { page: WANTED, row: 9 } => menu.push(quick::wanted_cap_page(g)),
+            Event::Toggled { page: WANTED, row: 8, on } => {
+                use core::sync::atomic::Ordering::Relaxed;
+                if on {
+                    let level = g.player()?.wanted_level()?;
+                    if NEVER_WANTED.load(Relaxed) { set_never_wanted(g, false)?; }
+                    WANTED_GRACE_GENERATION.fetch_add(1, Relaxed);
+                    g.player()?.set_ignored_by_police(false)?;
+                    LOCKED_WANTED.store(level, Relaxed);
+                } else {
+                    LOCKED_WANTED.store(u32::MAX, Relaxed);
+                }
+                if let Some(p) = menu.page_mut() { refill(p, Self::wanted_page(g)); }
+                show_wanted_on_player_page(g, menu);
+            }
             Event::Toggled { page: WANTED, row: 0, on } => {
                 set_never_wanted(g, on)?;
                 say(g, &alloc::format!("Never wanted: {}", on_off(on)));
@@ -7686,19 +7740,23 @@ impl TrainerMenu {
                 let me = g.player()?;
                 let level = row as u32 - 1;
                 // Raising does nothing while the police ignore the player.
-                if level > 0 && NEVER_WANTED.swap(false, core::sync::atomic::Ordering::Relaxed) {
-                    me.never_wanted(false)?;
-                    zrox::log!("never wanted: off (wanted level set)");
+                use core::sync::atomic::Ordering::Relaxed;
+                let locked = LOCKED_WANTED.load(Relaxed) <= 6;
+                let grace = WANTED_GRACE_GENERATION.fetch_add(1, Relaxed).wrapping_add(1);
+                if level > 0 {
+                    if NEVER_WANTED.load(Relaxed) { set_never_wanted(g, false)?; }
+                    me.set_ignored_by_police(false)?;
                 }
                 me.set_wanted_level(level)?;
+                if locked { LOCKED_WANTED.store(level, Relaxed); }
                 if level == 0 {
                     // Called off for good: the clear-wanted command too, and no new stars for a
                     // while, so the search that was on can't put them back at once.
                     me.clear_wanted_level()?;
-                    if !NEVER_WANTED.load(core::sync::atomic::Ordering::Relaxed) {
+                    if !locked && !NEVER_WANTED.load(Relaxed) {
                         me.set_ignored_by_police(true)?;
-                        g.after(NO_STARS_GRACE_MS, |g| {
-                            if !NEVER_WANTED.load(core::sync::atomic::Ordering::Relaxed) {
+                        g.after(NO_STARS_GRACE_MS, move |g| {
+                            if !NEVER_WANTED.load(Relaxed) && WANTED_GRACE_GENERATION.load(Relaxed) == grace {
                                 g.player()?.set_ignored_by_police(false)?;
                                 zrox::log!("wanted: the police notice crimes again");
                             }

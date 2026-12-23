@@ -69,8 +69,11 @@ try {
     $script:offline = $true
     if ((Invoke-InstallWithLatest -TargetDir $target -Interactive $false) -ne 0 -or $script:localCalls -ne 2) { throw 'Offline fallback failed' }
     '{"trainer_version":"1.0.2","trainer_release_series":1}' | Set-Content -LiteralPath (Join-Path $target 'vise-bundle.json') -Encoding ASCII
-    if ((Invoke-InstallWithLatest -TargetDir $target -Interactive $false) -ne 1 -or $script:localCalls -ne 2) { throw 'Downgrade protection failed' }
+    $beforeDowngradeChecks = $script:checks
+    if ((Invoke-InstallWithLatest -TargetDir $target -Interactive $false) -ne 0 -or $script:localCalls -ne 3 -or $script:checks -ne $beforeDowngradeChecks) { throw 'Offline manual downgrade failed' }
     $script:offline = $false
+    if ((Invoke-InstallWithLatest -TargetDir $target -Interactive $false) -ne 0 -or $script:localCalls -ne 4 -or $script:checks -ne $beforeDowngradeChecks) { throw 'Online manual downgrade did not use the selected local package' }
+    if ((Invoke-InstallWithLatest -TargetDir $target -Interactive $false -LaunchOnly $true) -ne 0 -or $script:localCalls -ne 4) { throw 'Launch updater tried to downgrade' }
     "$digest  $archiveName" | Set-Content -LiteralPath $checksum -Encoding ASCII
     '{"trainer_version":"1.0.0","trainer_release_series":1}' | Set-Content -LiteralPath (Join-Path $target 'vise-bundle.json') -Encoding ASCII
     [IO.File]::WriteAllText((Join-Path $target 'vodka.exe'),'fixture')
@@ -95,7 +98,7 @@ try {
     $blocked = $false
     try { Expand-VerifiedTrainerZip -Archive $unsafe -Destination (Join-Path $temp 'unsafe') } catch { $blocked = $true }
     if (!$blocked) { throw 'Path traversal was not rejected' }
-    Write-Host 'PASS: release discovery, verified ZIP delegation, exit code, checksum rejection, offline fallback, downgrade protection, traversal rejection.'
+    Write-Host 'PASS: release discovery, verified ZIP delegation, exit code, checksum rejection, offline fallback, manual downgrade, launch update protection, traversal rejection.'
 } finally {
     $env:VITRAINER_SKIP_UPDATE = $previousSkip
     $env:VITRAINER_AUTO_UPDATE = $previousOpt

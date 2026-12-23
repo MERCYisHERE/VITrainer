@@ -61,7 +61,7 @@ const CONTROLS: &[(usize, u32, u32)] = &[
 
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct Dof {
+pub(crate) struct Dof {
     id: u32,
     value: f32,
     present: u32,
@@ -82,13 +82,17 @@ fn backend(ped: usize, values: &mut [Dof], apply: bool) -> Result<()> {
 fn slot(g: &Game<'_>) -> Option<usize> {
     crate::character_swap::playing(g)
 }
-fn key(lead: usize, region: usize) -> alloc::string::String {
-    alloc::format!("physique.{lead}.{region}")
+fn key(g: &Game<'_>, lead: usize, region: usize) -> alloc::string::String {
+    if let Some((_, model)) = crate::character_swap::active_swap(g) {
+        alloc::format!("physique.{lead}.{:016x}.{region}", model.hash())
+    } else {
+        alloc::format!("physique.{lead}.{region}")
+    }
 }
 fn levels(g: &Game<'_>, lead: usize) -> [i64; 12] {
     core::array::from_fn(|i| {
         g.store()
-            .get_i64(&key(lead, i))
+            .get_i64(&key(g, lead, i))
             .unwrap_or(0)
             .clamp(if i % 2 == 0 { -40 } else { -100 }, 120)
     })
@@ -120,6 +124,8 @@ struct RankChange {
 struct Binding {
     handle: ScriptHandle,
     lead: usize,
+    model: Option<zrox::Model>,
+    generation: u32,
     base: Vec<Dof>,
     last: Vec<Dof>,
     fights: Vec<u8>,
@@ -158,6 +164,41 @@ fn blank() -> Vec<Dof> {
         })
         .collect()
 }
+
+pub(crate) fn capture(ped: &zrox::Ped<'_>) -> Vec<Dof> {
+    let mut values = blank();
+    if backend(ped.address(), &mut values, false).is_err() { return Vec::new(); }
+    values.retain(|d| d.present == 1 && d.value.is_finite());
+    values
+}
+
+pub(crate) fn apply(ped: &zrox::Ped<'_>, values: &[Dof]) -> Result<()> {
+    if values.is_empty() { return Ok(()); }
+    let mut actual = values.to_vec();
+    backend(ped.address(), &mut actual, true)
+}
+
+pub(crate) fn encode(values: &[Dof]) -> alloc::string::String {
+    if values.is_empty() { return alloc::string::String::from("none"); }
+    values.iter().map(|v| alloc::format!("{:08x}:{:08x}", v.id, v.value.to_bits())).collect::<Vec<_>>().join(",")
+}
+
+pub(crate) fn decode(encoded: &str) -> Vec<Dof> {
+    let allowed = blank();
+    encoded.split(',').filter_map(|part| {
+        let (id, bits) = part.split_once(':')?;
+        let id = u32::from_str_radix(id, 16).ok()?;
+        let value = f32::from_bits(u32::from_str_radix(bits, 16).ok()?);
+        (allowed.iter().any(|d| d.id == id) && (-0.5..=1.5).contains(&value)).then_some(Dof { id, value, present: 1 })
+    }).take(48).collect()
+}
+
+pub(crate) fn reset_for_copy(g: &Game<'_>, lead: usize, model: zrox::Model) -> Result<()> {
+    for region in 0..REGIONS.len() {
+        g.store().set(&alloc::format!("physique.{lead}.{:016x}.{region}", model.hash()), 0)?;
+    }
+    Ok(())
+}
 fn slider(label: &str, value: i64, lo: i64, hi: i64) -> Row {
     Row::action(label)
         .detail(alloc::format!("{value:+}%"))
@@ -190,6 +231,14 @@ impl State {
         };
         let player = g.player()?;
         let handle = player.handle()?;
+        let model = crate::character_swap::active_swap(g).map(|(_, model)| model);
+        let generation = crate::character_swap::appearance_generation(lead);
+        if self.binding.as_ref().is_some_and(|b| b.handle == handle && (b.model != model || b.generation != generation)) {
+            // The same protagonist now has another model's body. Its previous
+            // binding must not restore the old body's morphs onto the new one.
+            self.binding = None;
+        }
+        if crate::character_swap::is_restoring() { return Ok(Flow::Continue); }
         let values = levels(g, lead);
         if self.binding.as_ref().is_some_and(|b| b.handle != handle || b.lead != lead) {
             self.restore(g);
@@ -210,6 +259,8 @@ impl State {
             self.binding = Some(Binding {
                 handle,
                 lead,
+                model,
+                generation,
                 base: actual.clone(),
                 last: blank(),
                 fights: alloc::vec![0;actual.len()],
@@ -446,7 +497,7 @@ impl Physique {
                 return Err(Error::Refused("no compatible body controls"));
             }
             for (i, value) in v.into_iter().enumerate() {
-                g.store().set(&key(lead, i), value)?;
+                g.store().set(&key(g, lead, i), value)?;
             }
             let mut s = self.0.borrow_mut();
             if let Some(b) = s.binding.as_mut() {

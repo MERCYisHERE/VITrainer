@@ -1,3 +1,21 @@
+VITrainer v1.0.1 — New GUI Installer, Gameplay, Audio & Updates
+- Redesigned native Windows x64 GUI installer (`VITrainer-Setup.exe`) with smooth fade-in/fade-out animations, standalone web-installer mode (downloads & verifies from GitHub when run alone) or offline ZIP install, clickable auto-detected runner chips, smart Select All / Deselect All for all 13 optional mods, Desktop & Start Menu shortcuts, one-click Verify Files (SHA-256 repair), organized in-app `vise.log` & install log viewer with clipboard copy, and always-accessible live GitHub Changelog viewer.
+- Fast silent launch-time GitHub update checking (`Check updates on launch`, enabled by default) via `Launch-VITrainer.exe`: zero popup when up to date, or sleek Update Available window with Current -> New version, Changelog, Update Now, and Skip Update.
+- Added `More Features > GitHub` in-game with rainbow scrolling `Up to Date` / `Update Available` status, direct browser launch, and an Update Available submenu (`Open GitHub Release`, `View Changelog`, `Run Updater on Exit`).
+- Lock Wanted Level maintains the selected wanted level and supersedes Never Wanted when enabled.
+- Gameplay contains Hide HUD, Pause Game, Radio, and Mute Combat & Wanted Music. Removed the separate Hide Minimap action.
+- Mute Combat & Wanted Music suppresses both wanted music and free-roam combat music stems via per-frame `INTERACTIVE_MUSIC`, `MUSIC_ONESHOT`, and mix variable hooks, restoring native gain when disabled or out of combat.
+- Hide HUD changes the game's captured UI preference fields temporarily, restores the original values on disable/unload and records a recovery snapshot for an unexpected exit.
+- Pause Game uses the title's world-pause flag setters without suspending the trainer's script scheduler.
+- Radio advances or rewinds across the actual neighboring track boundary and seeks to the beginning. Restart Song seeks to zero on the current track.
+- Nearby character copying preserves the native outfit collection, original variants and captured physique controls. Compatible protagonists retain their inventory, phone and story identity. Saved copies restore their original item variants and body values; previous physique adjustments are scoped to the selected model.
+
+- Manual installation supports older local releases even when automatic updates are enabled. Launch updates only install newer releases.
+- Gameplay is directly below Mods on the main menu. Mute Combat & Wanted Music holds the game's WantedMusicDisabled flag and suppresses the score stem gain while the player is wanted or in combat, restoring native gain afterward.
+- Vehicle > Never Fall is directly above Customization. Motorcycle rider protection restores the ped's original knock-off mode on dismount or disable.
+- Induction Volume controls the turbo spool and release phase of the shared loop independently, applies the blowoff gain to the dump-valve voice, and retains the supercharger gain control.
+- Avoid optional secondary DXGI overlay initialization with a runner-local DXGI proxy or simultaneous RTSS and NVIDIA presentation overlays. This addresses the LMB 0.8.1 startup access violation in the swap-chain creation chain. The optional secondary renderer is unavailable in these configurations; the trainer and remaining mod functions retain their existing initialization.
+
 VITrainer v1.0.0 — First public release
 - New installer mod selection: Yes (all), No (trainer only), or Custom numbered selections for all thirteen Mods entries, remembered across updates.
 - New uninstall choice: remove the full trainer or extra mods only, with All or Custom individual removal; retains the trainer and saved user data when only mods are removed.

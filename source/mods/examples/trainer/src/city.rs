@@ -1,4 +1,5 @@
-use alloc::{format, vec, vec::Vec};
+use alloc::{format, string::String, vec, vec::Vec};
+use core::ffi::c_void;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use zrox::__private::rt::layout::{game as cmd, Command};
 use zrox::commands::Args;
@@ -10,12 +11,339 @@ pub const VEHICLE: u32 = 311;
 pub const POPULATION: u32 = 313;
 pub const REGEN: u32 = 314;
 pub const TOOLS: u32 = 315;
+pub const GITHUB_UPDATE: u32 = 316;
+pub const GITHUB_CHANGELOG: u32 = 317;
 
 static AMBIENT: AtomicU32 = AtomicU32::new(0);
 static RECHARGE: zrox::host::Mutex<Option<ScriptHandle>> = zrox::host::Mutex::new(None);
 static VEHICLE_MARK: zrox::host::Mutex<Option<Blip>> = zrox::host::Mutex::new(None);
 static AUTO_SKIP: AtomicBool = AtomicBool::new(false);
 static DATE_BEFORE_EDIT: zrox::host::Mutex<Option<Date>> = zrox::host::Mutex::new(None);
+static UPDATE_CHECK_SPAWNED: AtomicBool = AtomicBool::new(false);
+static RUN_UPDATER_ON_EXIT: AtomicBool = AtomicBool::new(false);
+static PENDING_BROWSER_URL: zrox::host::Mutex<String> = zrox::host::Mutex::new(String::new());
+
+const GITHUB_URL: &str = "https://github.com/MERCYisHERE/VITrainer";
+const GITHUB_RELEASES_URL: &str = "https://github.com/MERCYisHERE/VITrainer/releases/latest";
+
+struct UpdateCache {
+    update_available: bool,
+    latest_version: String,
+    release_url: String,
+    changelog: String,
+}
+
+fn utf16_nul(s: &str) -> Vec<u16> {
+    let mut w: Vec<u16> = s.encode_utf16().collect();
+    w.push(0);
+    w
+}
+
+fn update_status_path() -> Option<String> {
+    if let Some(dir) = zrox::host::data_dir() {
+        return Some(format!("{dir}update_status.json"));
+    }
+    zrox::host::env_var("LOCALAPPDATA").map(|base| {
+        format!("{}\\VITrainer\\data\\update_status.json", base.trim_end_matches(['\\', '/']))
+    })
+}
+
+fn json_update_available(json: &str) -> bool {
+    let Some(pos) = json.find("\"update_available\"") else {
+        return false;
+    };
+    let rest = &json[pos + "\"update_available\"".len()..];
+    let Some(colon) = rest.find(':') else {
+        return false;
+    };
+    rest[colon + 1..].trim_start().starts_with("true")
+}
+
+fn json_string_field(json: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{key}\"");
+    let pos = json.find(&needle)?;
+    let rest = &json[pos + needle.len()..];
+    let colon = rest.find(':')?;
+    let after = rest[colon + 1..].trim_start();
+    if !after.starts_with('"') {
+        return None;
+    }
+    let mut out = String::new();
+    let mut chars = after[1..].chars();
+    while let Some(c) = chars.next() {
+        if c == '"' {
+            return Some(out);
+        }
+        if c == '\\' {
+            match chars.next() {
+                Some('n') => out.push('\n'),
+                Some('r') => {}
+                Some('t') => out.push(' '),
+                Some('"') => out.push('"'),
+                Some('\\') => out.push('\\'),
+                Some('/') => out.push('/'),
+                Some(other) => out.push(other),
+                None => break,
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    Some(out)
+}
+
+fn read_update_cache() -> UpdateCache {
+    let raw = update_status_path()
+        .and_then(|path| zrox::host::read_host_file(&path, 65_536))
+        .and_then(|bytes| String::from_utf8(bytes).ok());
+    let Some(text) = raw else {
+        return UpdateCache {
+            update_available: false,
+            latest_version: String::new(),
+            release_url: String::from(GITHUB_RELEASES_URL),
+            changelog: String::new(),
+        };
+    };
+    UpdateCache {
+        update_available: json_update_available(&text),
+        latest_version: json_string_field(&text, "latest_version").unwrap_or_default(),
+        release_url: json_string_field(&text, "release_url")
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| String::from(GITHUB_RELEASES_URL)),
+        changelog: json_string_field(&text, "changelog").unwrap_or_default(),
+    }
+}
+
+/// Returns the rainbow-prefixed right-hand status string for the `GitHub` row in More Features.
+pub fn github_status_detail() -> &'static str {
+    if read_update_cache().update_available {
+        "\x01RUpdate Available"
+    } else {
+        "\x01RUp to Date"
+    }
+}
+
+unsafe extern "system" fn open_browser_thread(_: *mut c_void) -> u32 {
+    type LoadLibraryW = unsafe extern "system" fn(*const u16) -> *const u8;
+    type ShellExecuteW = unsafe extern "system" fn(
+        *mut c_void,
+        *const u16,
+        *const u16,
+        *const u16,
+        *const u16,
+        i32,
+    ) -> isize;
+    let url_str = {
+        let g = PENDING_BROWSER_URL.lock();
+        if g.is_empty() { String::from(GITHUB_URL) } else { g.clone() }
+    };
+    let shell_proc = unsafe {
+        zrox::host::resolve_proc("shell32.dll", "ShellExecuteW").or_else(|| {
+            let load_ptr = zrox::host::resolve_proc("kernel32.dll", "LoadLibraryW")?;
+            let load: LoadLibraryW = core::mem::transmute(load_ptr);
+            let dll = utf16_nul("shell32.dll");
+            let base = load(dll.as_ptr());
+            if base.is_null() {
+                return None;
+            }
+            zrox::host::find_export(base, "ShellExecuteW")
+        })
+    };
+    let Some(proc_ptr) = shell_proc else {
+        return 1;
+    };
+    let shell_exec: ShellExecuteW = unsafe { core::mem::transmute(proc_ptr) };
+    let verb = utf16_nul("open");
+    let url = utf16_nul(&url_str);
+    // SW_SHOWNORMAL = 1
+    let res = unsafe {
+        shell_exec(
+            core::ptr::null_mut(),
+            verb.as_ptr(),
+            url.as_ptr(),
+            core::ptr::null(),
+            core::ptr::null(),
+            1,
+        )
+    };
+    if res > 32 { 0 } else { 1 }
+}
+
+fn open_url_in_browser(g: &Game<'_>, url: &str, notice: &str) {
+    {
+        let mut slot = PENDING_BROWSER_URL.lock();
+        slot.clear();
+        slot.push_str(url);
+    }
+    let ok = unsafe { zrox::host::spawn_host_thread(open_browser_thread) }.is_ok();
+    if ok {
+        crate::say(g, notice);
+    } else {
+        crate::say(g, "Could not launch browser");
+    }
+}
+
+fn spawn_updater_with_arg(arg: &str, hidden: bool) {
+    type CreateProcessW = unsafe extern "system" fn(
+        *const u16,
+        *mut u16,
+        *mut c_void,
+        *mut c_void,
+        i32,
+        u32,
+        *mut c_void,
+        *const u16,
+        *const u8,
+        *mut [usize; 3],
+    ) -> i32;
+    type CloseHandle = unsafe extern "system" fn(*mut c_void) -> i32;
+
+    let Some(core_dir) = zrox::core_plugin::core_dir() else {
+        return;
+    };
+    let runner_dir = core_dir.trim_end_matches(['\\', '/']);
+    let updater_exe = format!("{runner_dir}\\tools\\VITrainer-Update.exe");
+    let (Some(cp_ptr), Some(ch_ptr)) = (unsafe {
+        (
+            zrox::host::resolve_proc("kernel32.dll", "CreateProcessW"),
+            zrox::host::resolve_proc("kernel32.dll", "CloseHandle"),
+        )
+    }) else {
+        return;
+    };
+    let create_proc: CreateProcessW = unsafe { core::mem::transmute(cp_ptr) };
+    let close_handle: CloseHandle = unsafe { core::mem::transmute(ch_ptr) };
+
+    let app_w = utf16_nul(&updater_exe);
+    let mut cmd_w = utf16_nul(&format!("\"{updater_exe}\" {arg} \"{runner_dir}\""));
+    let dir_w = utf16_nul(runner_dir);
+    let mut si = [0u8; 104]; // sizeof(STARTUPINFOW) on x64
+    si[0..4].copy_from_slice(&104u32.to_le_bytes());
+    let mut pi = [0usize; 3]; // PROCESS_INFORMATION (24 bytes)
+    let flags: u32 = if hidden { 0x0800_0000 } else { 0 };
+    let ok = unsafe {
+        create_proc(
+            app_w.as_ptr(),
+            cmd_w.as_mut_ptr(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            0,
+            flags,
+            core::ptr::null_mut(),
+            dir_w.as_ptr(),
+            si.as_ptr(),
+            &mut pi,
+        )
+    };
+    if ok != 0 {
+        if pi[0] != 0 {
+            unsafe { close_handle(pi[0] as *mut c_void) };
+        }
+        if pi[1] != 0 {
+            unsafe { close_handle(pi[1] as *mut c_void) };
+        }
+    }
+}
+
+unsafe extern "system" fn bg_update_check_thread(_: *mut c_void) -> u32 {
+    spawn_updater_with_arg("/check-only", true);
+    0
+}
+
+/// Silently refreshes `update_status.json` in the background once per session so the GitHub row stays accurate.
+pub fn trigger_background_update_check() {
+    if !UPDATE_CHECK_SPAWNED.swap(true, Relaxed) {
+        let _ = unsafe { zrox::host::spawn_host_thread(bg_update_check_thread) };
+    }
+}
+
+fn github_update_page() -> Page {
+    let cache = read_update_cache();
+    let ver_detail = if cache.latest_version.is_empty() {
+        String::from("\x01RUpdate Available")
+    } else {
+        format!("\x01Rv{}", cache.latest_version)
+    };
+    Page::new(
+        GITHUB_UPDATE,
+        "VITrainer Update",
+        vec![
+            Row::action("Open GitHub Release")
+                .detail(ver_detail)
+                .description("Open the newest VITrainer release page in your default browser."),
+            Row::submenu("View Changelog")
+                .description("Read the release notes for the new VITrainer version right inside the menu."),
+            Row::toggle("Run Updater on Exit", RUN_UPDATER_ON_EXIT.load(Relaxed))
+                .description("Automatically open the VITrainer Update window as soon as you close the game."),
+        ],
+    )
+}
+
+fn clean_md_line(line: &str) -> String {
+    let mut s = line.trim();
+    while let Some(rest) = s.strip_prefix('#') {
+        s = rest.trim_start();
+    }
+    if let Some(rest) = s.strip_prefix("- ").or_else(|| s.strip_prefix("* ")) {
+        s = rest.trim_start();
+    }
+    s.replace("**", "").replace('`', "")
+}
+
+fn truncate_label(text: &str, max_chars: usize) -> String {
+    let mut out = String::new();
+    for (i, ch) in text.chars().enumerate() {
+        if i >= max_chars {
+            out.push_str("...");
+            break;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn github_changelog_page() -> Page {
+    let cache = read_update_cache();
+    let title = if cache.latest_version.is_empty() {
+        String::from("Release Changelog")
+    } else {
+        format!("Changelog v{}", cache.latest_version)
+    };
+    let mut rows: Vec<Row> = Vec::new();
+    for raw in cache.changelog.lines() {
+        let clean = clean_md_line(raw);
+        if clean.is_empty() {
+            continue;
+        }
+        let label = truncate_label(&clean, 40);
+        rows.push(Row::action(label).description(clean));
+        if rows.len() >= 40 {
+            break;
+        }
+    }
+    if rows.is_empty() {
+        rows.push(
+            Row::action("No cached changelog yet")
+                .description("Select Open Release in Browser below to view the full release notes on GitHub."),
+        );
+    }
+    rows.push(
+        Row::action("Open Release in Browser")
+            .detail("\x01RGitHub")
+            .description("Open this VITrainer release page in your default browser."),
+    );
+    Page::new(GITHUB_CHANGELOG, title, rows)
+}
+
+/// Handles selecting the `GitHub` row in More Features:
+/// opens the Update submenu when an update is available, or opens GitHub directly when up to date.
+pub fn handle_github_select(g: &Game<'_>, menu: &mut Menu) {
+    if read_update_cache().update_available {
+        menu.push(github_update_page());
+    } else {
+        open_url_in_browser(g, GITHUB_URL, "Opened VITrainer GitHub in your browser");
+    }
+}
 
 const AMBIENT_OPTIONS: [(&str, Command); 3] = [
     ("Disable Ambient Trains", cmd::SET_RANDOM_TRAINS),
@@ -86,6 +414,9 @@ pub fn unload(g: &Game<'_>) {
     reset_recharge(g);
     remove_marker(g);
     AUTO_SKIP.store(false, Relaxed);
+    if RUN_UPDATER_ON_EXIT.swap(false, Relaxed) {
+        spawn_updater_with_arg("/update-on-exit", false);
+    }
 }
 
 fn remove_marker(g: &Game<'_>) {
@@ -204,6 +535,16 @@ impl City {
     }
 
     pub fn tools_page() -> Page {
+        let has_update = read_update_cache().update_available;
+        let github_row = if has_update {
+            Row::submenu("GitHub")
+                .detail("\x01RUpdate Available")
+                .description("A newer VITrainer release is available — view changelog, open GitHub, or run the updater on exit.")
+        } else {
+            Row::action("GitHub")
+                .detail("\x01RUp to Date")
+                .description("Open the official VITrainer GitHub page in your browser.")
+        };
         Page::new(
             TOOLS,
             "More Features",
@@ -212,6 +553,7 @@ impl City {
                 Row::submenu("HUD Readout"),
                 Row::submenu("Entity Overlay"),
                 crate::scripts_mods::ScriptsMods::main_row(),
+                github_row,
             ],
         )
     }
@@ -419,6 +761,33 @@ impl City {
                         g.call(&cmd::STOP_ENTITY_FIRE, &args, 0);
                     }
                     crate::say(g, "Vehicle extinguish requested");
+                }
+            }
+            Event::Selected { page: GITHUB_UPDATE, row: 0 } => {
+                let url = read_update_cache().release_url;
+                open_url_in_browser(g, &url, "Opened VITrainer release in your browser");
+            }
+            Event::Selected { page: GITHUB_UPDATE, row: 1 } => {
+                menu.push(github_changelog_page());
+            }
+            Event::Toggled { page: GITHUB_UPDATE, row: 2, on } => {
+                RUN_UPDATER_ON_EXIT.store(on, Relaxed);
+                crate::say(
+                    g,
+                    if on {
+                        "VITrainer updater will open when you exit the game"
+                    } else {
+                        "Run updater on exit disabled"
+                    },
+                );
+            }
+            Event::Selected { page: GITHUB_CHANGELOG, row } => {
+                let is_last = menu
+                    .page()
+                    .is_some_and(|p| row + 1 == p.rows.len());
+                if is_last {
+                    let url = read_update_cache().release_url;
+                    open_url_in_browser(g, &url, "Opened VITrainer release in your browser");
                 }
             }
             _ => return Ok(false),
