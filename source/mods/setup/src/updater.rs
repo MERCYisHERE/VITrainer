@@ -138,7 +138,7 @@ fn http_get(
     mut on_chunk: impl FnMut(&[u8]) -> Result<(), String>,
 ) -> Result<u32, String> {
     unsafe {
-        let agent = to_wide_null("VITrainer-Setup/1.0.1");
+        let agent = to_wide_null("VITrainer-Setup/1.0.2");
         let session = WinHttpOpen(
             agent.as_ptr(),
             WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,

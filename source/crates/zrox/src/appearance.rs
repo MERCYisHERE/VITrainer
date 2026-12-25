@@ -331,6 +331,7 @@ impl Outfit {
                 return finish(g, Err(Error::EntityGone));
             }
             let id = self.request_id();
+            zrox_rt::character_swap::mark_trainer_request(id[0]);
             let mut a = Args::new();
             a.handle(target).u64(id[0]).u64(id[1]).bool(false);
             // SAFETY: (Handle ped, 12-byte request id in two slots, bool) -> bool.

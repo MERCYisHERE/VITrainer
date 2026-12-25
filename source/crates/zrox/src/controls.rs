@@ -156,3 +156,94 @@ pub fn enable(_: &Game<'_>, control: Control) {
     // SAFETY: (i32 pad, u32 control).
     unsafe { raw::call(&cmd::ENABLE_CONTROL_ACTION, &a, 0) };
 }
+
+/// Raw analog axes and digital buttons read directly from the host's XInput controller,
+/// bypassing game control-disable flags and working even while the trainer menu is open.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PadAxes {
+    /// Left stick X (-1.0 left .. +1.0 right).
+    pub lx: f32,
+    /// Left stick Y (-1.0 down/back .. +1.0 up/forward).
+    pub ly: f32,
+    /// Right stick X (-1.0 left .. +1.0 right).
+    pub rx: f32,
+    /// Right stick Y (-1.0 down .. +1.0 up).
+    pub ry: f32,
+    /// Left trigger (0.0 .. 1.0).
+    pub lt: f32,
+    /// Right trigger (0.0 .. 1.0).
+    pub rt: f32,
+    /// Raw XInput `wButtons` bitmask (`0x0040` = LS, `0x0080` = RS, `0x0100` = LB, `0x0200` = RB).
+    pub buttons: u16,
+}
+
+fn deadzone_stick(raw: i16, dz: f32) -> f32 {
+    let v = (f32::from(raw) / 32767.0).clamp(-1.0, 1.0);
+    let a = v.abs();
+    if a <= dz {
+        0.0
+    } else {
+        v.signum() * ((a - dz) / (1.0 - dz))
+    }
+}
+
+fn deadzone_trigger(raw: u8, dz: f32) -> f32 {
+    let v = f32::from(raw) / 255.0;
+    if v <= dz { 0.0 } else { (v - dz) / (1.0 - dz) }
+}
+
+/// Reads the first active XInput controller's raw sticks, triggers and buttons directly from Windows
+/// (via `vise_xinput_get_raw_state` / `XInputGetState`), so features like Fly and Free Camera stay
+/// responsive on a controller even when game movement controls are disabled or the menu is open.
+pub fn host_pad_axes() -> Option<PadAxes> {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    type GetState = unsafe extern "system" fn(u32, *mut XInputState) -> u32;
+    #[repr(C)]
+    #[derive(Default)]
+    struct XInputState {
+        packet: u32,
+        buttons: u16,
+        left_trigger: u8,
+        right_trigger: u8,
+        thumbs: [i16; 4],
+    }
+    static FUNC: AtomicUsize = AtomicUsize::new(0);
+    let mut addr = FUNC.load(Ordering::Acquire);
+    if addr == 0 {
+        let found = unsafe { zrox_rt::win32::resolve_proc("xinput1_4.dll", "vise_xinput_get_raw_state") }
+            .or_else(|| unsafe { zrox_rt::win32::resolve_proc("vise_core.dll", "vise_xinput_get_raw_state") })
+            .or_else(|| {
+                ["xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"]
+                    .iter()
+                    .find_map(|m| unsafe { zrox_rt::win32::resolve_proc(m, "XInputGetState") })
+            });
+        addr = found.map_or(1, |p| p as usize);
+        FUNC.store(addr, Ordering::Release);
+    }
+    if addr <= 1 {
+        return None;
+    }
+    let get: GetState = unsafe { core::mem::transmute(addr) };
+    let mut connected = false;
+    let mut out = PadAxes::default();
+    for user in 0..4u32 {
+        let mut s = XInputState::default();
+        if unsafe { get(user, &mut s) } == 0 {
+            connected = true;
+            let lx = deadzone_stick(s.thumbs[0], 0.16);
+            let ly = deadzone_stick(s.thumbs[1], 0.16);
+            let rx = deadzone_stick(s.thumbs[2], 0.16);
+            let ry = deadzone_stick(s.thumbs[3], 0.16);
+            let lt = deadzone_trigger(s.left_trigger, 0.08);
+            let rt = deadzone_trigger(s.right_trigger, 0.08);
+            if lx.abs() > out.lx.abs() { out.lx = lx; }
+            if ly.abs() > out.ly.abs() { out.ly = ly; }
+            if rx.abs() > out.rx.abs() { out.rx = rx; }
+            if ry.abs() > out.ry.abs() { out.ry = ry; }
+            if lt > out.lt { out.lt = lt; }
+            if rt > out.rt { out.rt = rt; }
+            out.buttons |= s.buttons;
+        }
+    }
+    connected.then_some(out)
+}

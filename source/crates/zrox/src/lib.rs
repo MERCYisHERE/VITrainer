@@ -74,6 +74,7 @@ mod runtime;
 pub mod scaleform;
 pub mod schedule;
 pub mod scripts;
+pub mod stash_bag;
 pub mod stats;
 pub mod storage;
 pub mod story;

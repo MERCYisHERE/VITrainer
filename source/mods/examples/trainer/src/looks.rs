@@ -13,7 +13,48 @@ use zrox::{Error, Flow, Game, Model, Result, ScriptHandle};
 
 use crate::{openvi_assets, say, ward_item_key, wardrobe};
 
-const MODEL_WARDROBE_WAIT_MS: u64 = 5_000;
+const MODEL_WARDROBE_WAIT_MS: u64 = 6_000;
+
+/// Keeps donor population wardrobes streamed in for the currently applied outfit/item so
+/// NPC-sourced clothes (holsters, swimwear, heels, etc.) stay registered in GTA VI's item registry.
+static DONOR_HOLDS: zrox::host::Mutex<Vec<(u64, zrox::__private::rt::engine::PedOutfitRequest)>> =
+    zrox::host::Mutex::new(Vec::new());
+
+pub fn clear_donor_holds() {
+    DONOR_HOLDS.lock().clear();
+}
+
+fn hold_donor_outfit(g: &Game<'_>, src: Model) -> bool {
+    let mut guard = DONOR_HOLDS.lock();
+    if guard.iter().any(|(h, _)| *h == src.hash()) {
+        return true;
+    }
+    if let Some(req) = g.hold_population_outfit(src) {
+        if guard.len() >= 16 {
+            guard.remove(0);
+        }
+        guard.push((src.hash(), req));
+        return true;
+    }
+    false
+}
+
+fn donor_holds_ready(hashes: &[u64]) -> bool {
+    let guard = DONOR_HOLDS.lock();
+    hashes.iter().all(|h| {
+        guard
+            .iter()
+            .find(|(m, _)| m == h)
+            .is_none_or(|(_, req)| req.ready())
+    })
+}
+
+fn donor_source_of(item: Item) -> Option<Model> {
+    openvi_assets::wardrobe_item(item)
+        .or_else(|| openvi_assets::wardrobe_item(Item { hash: item.hash, variant: openvi_assets::DEFAULT_VARIANT }))
+        .or_else(|| openvi_assets::wardrobe_item_by_hash(item.hash))
+        .and_then(|garment| garment.source)
+}
 
 /// A try-on waits less: once the items are in, the game dresses the character within a frame or
 /// two, so a piece it hasn't put on by then won't go on (it doesn't fit this character).
@@ -262,13 +303,17 @@ pub fn wear_over(
         .source
         .filter(|&m| me.model().ok() != Some(m) && !g.item_wardrobe_info(item.hash).exists);
     if let Some(source) = source {
-        if g.request_model(source).is_ok() {
+        if hold_donor_outfit(g, source) {
             say(g, "Loading the wardrobe item…");
+            let src_hash = source.hash();
             g.when(
                 MODEL_WARDROBE_WAIT_MS,
-                move |g| !active(g, target) || g.item_wardrobe_info(item.hash).exists,
+                move |g| {
+                    !active(g, target)
+                        || (donor_holds_ready(&[src_hash]) && g.item_wardrobe_info(item.hash).exists)
+                },
                 move |g, _| {
-                    apply_wear(g, target, entry, replace, dye, base, state, Some(source));
+                    apply_wear(g, target, entry, replace, dye, base, state, None);
                     Ok(())
                 },
             );
@@ -324,14 +369,16 @@ fn apply_wear(
         let entry_cat = entry
             .modmee_cat()
             .or_else(|| crate::modmee_catalog::cat_for_item(item.hash, entry.slot));
-        let stacking = entry_cat.is_some_and(crate::modmee_catalog::is_stacking);
-        let alt_mask = entry_cat.map_or(0u64, crate::modmee_catalog::alternatives_mask);
-        let uncover_mask = if state.get().uncover {
-            entry_cat.map_or(0u64, crate::modmee_catalog::preview_uncover_mask)
-        } else {
-            0u64
-        };
-        let conflict_mask = alt_mask | uncover_mask;
+        // Only immutable head/body/hair/morph attribute slots replace their own single slot.
+        // Every clothing, footwear, headwear, mask, eyewear, bag, armor, jewelry, accessory,
+        // makeup, nail, tattoo, facial-hair, chest-hair, and grill item stacks freely without
+        // automatically removing any other equipped item (even across conflicting or identical
+        // categories such as Bodysuit + Jacket, multiple tops, or multiple necklaces/bracelets).
+        let single_slot_attribute = entry.is_body_part()
+            || wardrobe::is_body_setting(entry.slot)
+            || entry.slot == wardrobe::HAIR_STYLE_SLOT
+            || entry.slot == wardrobe::HAIR_COLOR_SLOT
+            || matches!(entry_cat, Some(31 | 32 | 34 | 35));
         let same_category = |old: Item| entry.slot != 0 && wardrobe::part(g, model, old).0 == entry.slot;
         let replaced: Vec<_> = existing
             .iter()
@@ -344,12 +391,13 @@ fn apply_wear(
                 if dye.is_some_and(|color| color.hash != old.hash && old_slot == wardrobe::HAIR_COLOR_SLOT) {
                     return true;
                 }
-                if !replace {
+                if !replace || !single_slot_attribute {
                     return false;
                 }
-                // Never strip core body meshes or body-shape/anatomy settings when equipping garments.
+                // Never strip core body meshes or body-shape/anatomy settings unless equipping that body part.
                 if (wardrobe::core_slot(old_slot, old_drawable) || wardrobe::is_body_setting(old_slot))
                     && !entry.is_body_part()
+                    && !wardrobe::is_body_setting(entry.slot)
                 {
                     return false;
                 }
@@ -357,16 +405,16 @@ fn apply_wear(
                     return true;
                 }
                 if let Some(old_cat) = crate::modmee_catalog::cat_for_item(old.hash, old_slot) {
-                    if !stacking && entry_cat == Some(old_cat) {
-                        return true;
-                    }
-                    if old_cat < 64 && (conflict_mask & (1u64 << old_cat)) != 0 {
+                    if entry_cat == Some(old_cat) {
                         return true;
                     }
                 }
                 false
             })
             .collect();
+        // Protect core body meshes (head, hands, feet, eyes, body skin) from accidental loss,
+        // without blocking or rolling back when the game's own engine replaces a same-slot
+        // makeup/nail/overlay item on apply.
         let protected: Vec<_> = existing
             .iter()
             .copied()
@@ -375,7 +423,7 @@ fn apply_wear(
                     return false;
                 }
                 let (slot, drawable) = wardrobe::part(g, model, old);
-                wardrobe::core_slot(slot, drawable) || (!replace && same_category(old))
+                wardrobe::core_slot(slot, drawable)
             })
             .collect();
         for old in &replaced {
@@ -411,23 +459,50 @@ fn apply_wear(
                 return Err(Error::Refused("the saved hair color isn't available on this model"));
             }
         }
-        if !includes(&outfit.items(g), &protected) {
+        if !protected.is_empty() && !protected.iter().all(|p| outfit.items(g).iter().any(|w| w.hash == p.hash)) {
             outfit.release(g);
-            return Err(Error::Refused("the game would discard an equipped layer"));
+            return Err(Error::Refused("the game would discard a core body layer"));
         }
+        let changing_variant = prior.is_some();
+        let is_overlay = crate::wardrobe_piece::is_non_readback_overlay(item.hash);
+        let applied_outfit_items = outfit.items(g);
         let previous = Outfit::of(g, &me).inspect_err(|_| outfit.release(g))?;
         let previous_items = previous.items(g);
         let done = done_state.clone();
         let (wait, wanted) = waits(&done_state);
-        let result = outfit.apply_owned_waiting(
+        let overlay_polls = Cell::new(0u8);
+        let result = outfit.apply_owned_observed(
             g,
             &me,
             Vec::new(),
             wait,
             wanted,
+            |g, ped| ped.worn_items(g),
             move |have| {
-                includes(have, &[item])
-                    && includes(have, &protected)
+                let item_ok = if changing_variant {
+                    have.iter().any(|&w| {
+                        same(w, item)
+                            || (w.hash == item.hash
+                                && (w.variant == item.variant
+                                    || w.variant == 0
+                                    || item.variant == 0
+                                    || w.variant == openvi_assets::DEFAULT_VARIANT))
+                    })
+                } else {
+                    have.iter().any(|w| w.hash == item.hash)
+                };
+                let settled_overlay = if is_overlay && !item_ok {
+                    // GTA VI visibly applies face makeup/overlay shaders on `PED_APPLY_OUTFIT_REQUEST`
+                    // without echoing their item hashes back in `OUTFIT_CAPTURE_PED`. Once the
+                    // request has settled a few frames with core body intact, accept it.
+                    let n = overlay_polls.get().saturating_add(1);
+                    overlay_polls.set(n);
+                    n >= 4
+                } else {
+                    false
+                };
+                (item_ok || settled_overlay)
+                    && protected.iter().all(|p| have.iter().any(|w| w.hash == p.hash))
                     && dye.is_none_or(|dye| includes(have, &[dye]))
                     && replaced.iter().all(|i| have.iter().all(|w| i.hash != w.hash))
             },
@@ -438,6 +513,11 @@ fn apply_wear(
                 match result {
                     Ok(()) => {
                         previous.release(g);
+                        let mut tracked = applied_outfit_items;
+                        if is_overlay && !tracked.iter().any(|w| w.hash == item.hash) {
+                            tracked.push(item);
+                        }
+                        crate::wardrobe_piece::sync_applied_overlays(target, &tracked);
                         if let Some(dye) = dye.or((entry.slot == wardrobe::HAIR_COLOR_SLOT).then_some(item)) {
                             let _ = g.store().set(wardrobe::HAIR_COLOR_KEY, crate::item_list(&[dye]));
                         }
@@ -473,8 +553,34 @@ pub fn remove(g: &Game<'_>, items: Vec<Item>, state: EditState) -> Result<()> {
     let target = me.handle()?;
     let outfit = Outfit::of(g, &me)?;
     let have = outfit.items(g);
+    let requested_hashes: Vec<u32> = items.iter().map(|i| i.hash).collect();
+    let overlay_removed = crate::wardrobe_piece::remove_applied_overlays(target, &requested_hashes);
     let items: Vec<_> = items.into_iter().filter(|&i| have.iter().any(|&w| same(w, i))).collect();
     if items.is_empty() {
+        if overlay_removed {
+            // Re-applying the captured outfit (without the removed makeup overlay) clears the face shader.
+            begin(&state).inspect_err(|_| outfit.release(g))?;
+            let done_state = state.clone();
+            let (wait, wanted) = waits(&state);
+            let polls = Cell::new(0u8);
+            let _ = outfit.apply_owned_waiting(
+                g,
+                &me,
+                Vec::new(),
+                wait,
+                wanted,
+                move |_| {
+                    let n = polls.get().saturating_add(1);
+                    polls.set(n);
+                    n >= 3
+                },
+                move |g, _| {
+                    finish(g, &done_state, "Removed");
+                    Ok(())
+                },
+            );
+            return Ok(());
+        }
         outfit.release(g);
         return Err(Error::Refused("the selected clothing isn't worn"));
     }
@@ -554,47 +660,47 @@ pub fn restore(g: &Game<'_>, items: Vec<Item>, state: EditState) -> Result<()> {
     let target = me.handle()?;
     let actor_model = me.model().ok();
     begin(&state)?;
-    // Preload source models for any saved items (e.g. unbought hairstyles/clothes) whose wardrobe
-    // definitions aren't registered in memory yet. Wait for `item_wardrobe_info(h).exists` (not
-    // `is_model_loaded`, which flips true before the model's wardrobe items finish registering).
+    // Preload donor population wardrobes (NOT plain `request_model`, which omits the NPC's
+    // wardrobe archive!) for any saved items whose definitions aren't registered in memory yet.
     let mut missing_items: Vec<u32> = Vec::new();
-    let mut sources: Vec<Model> = Vec::new();
+    let mut donor_hashes: Vec<u64> = Vec::new();
     for &item in &items {
         if !g.item_wardrobe_info(item.hash).exists {
-            let src = openvi_assets::wardrobe_item(item)
-                .or_else(|| openvi_assets::wardrobe_item(Item { hash: item.hash, variant: openvi_assets::DEFAULT_VARIANT }))
-                .and_then(|garment| garment.source);
-            if let Some(src) = src {
+            if let Some(src) = donor_source_of(item) {
                 if actor_model != Some(src) {
-                    if !sources.contains(&src) && g.request_model(src).is_ok() {
-                        sources.push(src);
+                    if !donor_hashes.contains(&src.hash()) && hold_donor_outfit(g, src) {
+                        donor_hashes.push(src.hash());
                     }
-                    if sources.contains(&src) {
+                    if donor_hashes.contains(&src.hash()) {
                         missing_items.push(item.hash);
                     }
                 }
             }
         }
     }
-    if !sources.is_empty() {
+    if !donor_hashes.is_empty() {
         let wait_items = missing_items;
+        let wait_donors = donor_hashes;
         g.when(
-            3_500,
-            move |g| !active(g, target) || wait_items.iter().all(|&h| g.item_wardrobe_info(h).exists),
+            MODEL_WARDROBE_WAIT_MS,
+            move |g| {
+                !active(g, target)
+                    || (donor_holds_ready(&wait_donors)
+                        && wait_items.iter().all(|&h| g.item_wardrobe_info(h).exists))
+            },
             move |g, _| {
-                apply_restore(g, target, items, state, sources);
+                apply_restore(g, target, items, state);
                 Ok(())
             },
         );
         return Ok(());
     }
-    apply_restore(g, target, items, state, Vec::new());
+    apply_restore(g, target, items, state);
     Ok(())
 }
 
-fn apply_restore(g: &Game<'_>, target: ScriptHandle, items: Vec<Item>, state: EditState, sources: Vec<Model>) {
+fn apply_restore(g: &Game<'_>, target: ScriptHandle, items: Vec<Item>, state: EditState) {
     let done_state = state.clone();
-    let sources_done = sources.clone();
     let r = (|| {
         if !active(g, target) {
             return Err(Error::Refused("the player changed while the outfit was loading"));
@@ -606,11 +712,12 @@ fn apply_restore(g: &Game<'_>, target: ScriptHandle, items: Vec<Item>, state: Ed
                 Ok(current)
             } else {
                 let fresh = Outfit::new(g)?;
-                if items.iter().all(|&i| add_item(g, fresh, i)) {
+                let all_added = items.iter().all(|&i| add_item(g, fresh, i));
+                if all_added && includes(&fresh.items(g), &items) {
                     Ok(fresh)
                 } else {
-                    // Some pieces won't go into a new outfit (a model's own body and head pieces among
-                    // them): edit what the character wears into the look instead, so those stay.
+                    // Some pieces won't go into a new outfit (a model's own body/head pieces or
+                    // native/layered pieces among them): edit what the character wears instead.
                     fresh.release(g);
                     let current = Outfit::of(g, &me)?;
                     for have in current.items(g) {
@@ -632,31 +739,46 @@ fn apply_restore(g: &Game<'_>, target: ScriptHandle, items: Vec<Item>, state: Ed
             }
         })?;
         let expected = outfit.items(g);
+        let verify_expected: Vec<Item> = expected
+            .iter()
+            .copied()
+            .filter(|piece| !crate::wardrobe_piece::is_non_readback_overlay(piece.hash))
+            .collect();
+        let has_overlays = verify_expected.len() < expected.len();
+        let overlay_items = expected.clone();
         let native_missing: Vec<Item> = items
             .iter()
             .copied()
-            .filter(|piece| {
-                !expected.iter().any(|&have| same(have, *piece))
-                    && crate::reference_data::appearance(piece.hash).is_some()
-            })
+            .filter(|piece| !expected.iter().any(|&have| same(have, *piece)))
             .collect();
+        if !native_missing.is_empty() {
+            zrox::log!(
+                "outfit restore: requested {} items, outfit accepted {}, trying native fallback for {} item(s)",
+                items.len(),
+                expected.len(),
+                native_missing.len()
+            );
+        }
         let (wait, wanted) = waits(&done_state);
         let wait = Wait { change_ms: wait.change_ms.max(2_500), ..wait };
-        // `expected` comes from `outfit.items(g)`, so every piece is observable through fast
-        // `ped.worn_items(g)` (~0.07 ms) without polling `vitrainer_core_wardrobe_worn` (~50 ms/poll).
+        let restore_polls = Cell::new(0u8);
+        // `verify_expected` excludes non-readback face overlays (Makeup cat 36), so every checked
+        // piece is observable through fast `ped.worn_items(g)` (~0.07 ms).
         g.time("wardrobe.outfit-submit", || outfit.apply_owned_waiting(
             g,
             &me,
             alloc::vec![crate::npc_body::FEMALE_TAG, crate::npc_body::MALE_TAG],
             wait,
             wanted,
-            move |have| includes(have, &expected),
+            move |have| {
+                let n = restore_polls.get().saturating_add(1);
+                restore_polls.set(n);
+                (!has_overlays || n >= 3) && includes(have, &verify_expected)
+            },
             move |g, result| {
-                for src in &sources_done {
-                    g.release_model(*src);
-                }
                 match result {
                     Ok(()) => {
+                        crate::wardrobe_piece::sync_applied_overlays(target, &overlay_items);
                         if !native_missing.is_empty() {
                             let finish_state = done_state.clone();
                             crate::wardrobe_piece::equip_native_items(
@@ -677,9 +799,6 @@ fn apply_restore(g: &Game<'_>, target: ScriptHandle, items: Vec<Item>, state: Ed
         ))
     })();
     if let Err(e) = r {
-        for src in &sources {
-            g.release_model(*src);
-        }
         finish(g, &state, &format!("Couldn't restore the look ({e})"));
     }
 }

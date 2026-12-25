@@ -12,7 +12,7 @@ use zrox::{Game, Model, Result};
 
 use crate::{catalog_data, garment_names, modmee_catalog, openvi_assets, presets, ward_item_key, wd_tables, CLOTHES, WARDROBE, WARDROBE_ITEM, WARDROBE_LIST};
 
-const GROUP: u32 = 38;
+pub const GROUP: u32 = 38;
 const FILTER: u32 = 39;
 pub const BODY_VALUES: u32 = 501;
 /// Clothes & customization > All Clothes: every clothing item in the game.
@@ -272,6 +272,35 @@ pub fn is_clothing(slot: u32, drawable: &str) -> bool {
     matches!(classify(slot, drawable).0, 2..=6)
         && !core_slot(slot, drawable)
         && wd_tables::category(slot).is_none_or(|(name, _)| !matches!(name, "Hands" | "Feet"))
+}
+
+/// True for persistent character identity layers (hair, hair color, face/makeup, brows, lashes,
+/// nails, tattoos, body hair, body shapes, anatomy, and core body meshes) that must stick when
+/// the game changes clothes, hats, glasses, or mission outfits outside the trainer.
+pub fn is_identity_slot(slot: u32, drawable: &str) -> bool {
+    if core_slot(slot, drawable)
+        || is_body_setting(slot)
+        || slot == HAIR_STYLE_SLOT
+        || slot == HAIR_COLOR_SLOT
+    {
+        return true;
+    }
+    let lower = drawable.to_ascii_lowercase();
+    if lower.contains("fingernail")
+        || lower.contains("toenail")
+        || lower.starts_with("head_")
+        || lower.starts_with("hand_")
+        || lower.starts_with("feet_")
+        || lower.starts_with("hair")
+        || lower.starts_with("brow")
+        || lower.starts_with("lash")
+        || lower.starts_with("beard")
+        || lower.starts_with("makeup")
+    {
+        return true;
+    }
+    let (group, _) = classify(slot, drawable);
+    matches!(group, 0 | 1 | 7 | 8 | 10)
 }
 
 /// True for headwear, masks, eyewear, gloves, bags, and similar accessories toggled from the
@@ -721,6 +750,8 @@ enum List {
 
 #[derive(Clone, Copy)]
 enum ListRow {
+    Undo,
+    Redo,
     Item(usize),
     BodyValues(usize),
     /// Take off what is worn in the section / category.
@@ -1075,6 +1106,7 @@ impl Browser {
             WARDROBE_ITEM => Some(self.choice().map_or("Full", |entry| {
                 entry.cat.map_or(entry.section, modmee_catalog::showcase_for_cat)
             })),
+            crate::stash_bags::PAGE => Some("Full"),
             _ => None,
         }
     }
@@ -1098,6 +1130,9 @@ impl Browser {
         for variants in self.families.values() {
             if let Some(entry) = variants.iter().map(|&i| &self.catalog[i]).find(|e| self.shows(e)) {
                 if let Some(c) = entry.cat {
+                    if c == 27 && entry.slot == crate::stash_bags::DUFFEL_SLOT_HASH {
+                        continue;
+                    }
                     if (c as usize) < counts.len() {
                         counts[c as usize] += 1;
                     }
@@ -1105,6 +1140,28 @@ impl Browser {
             }
         }
         counts
+    }
+
+    /// Number of wearable backpack/parachute clothing items (excluding kit-object duffel bags).
+    pub fn backpack_count(&self) -> usize {
+        self.cat_counts()[27]
+    }
+
+    /// ModMee category index for a row on `MODMEE_TAB`, if any.
+    pub fn tab_cat_for_row(&self, row: usize) -> Option<u8> {
+        row.checked_sub(3).and_then(|i| self.tab_cats.get(i).copied())
+    }
+
+    /// Opens the wearable Parachute & Backpacks list (`cat == 27`, excluding non-wearable duffel kits).
+    pub fn open_backpacks_list(&mut self, g: &Game<'_>, menu: &mut Menu) {
+        self.all = true;
+        self.face = false;
+        self.page = 0;
+        let list = List::Cat(27);
+        self.list = Some(list);
+        let mut page = self.list_page(g, list, "");
+        page.title = String::from("Parachute & Backpacks");
+        menu.push(page);
     }
 
     /// The wardrobe page's Undo and Redo rows.
@@ -1286,18 +1343,36 @@ impl Browser {
             .cats()
             .iter()
             .copied()
-            .filter(|&c| counts[c as usize] > 0)
+            .filter(|&c| counts[c as usize] > 0 || c == 27)
             .collect();
-        let total: usize = self.tab_cats.iter().map(|&c| counts[c as usize]).sum();
+        let bag_extra = if self.tab_cats.contains(&27) {
+            zrox::stash_bag::CURATED_BAGS.len()
+        } else {
+            0
+        };
+        let total: usize = self.tab_cats.iter().map(|&c| counts[c as usize]).sum::<usize>() + bag_extra;
+        let [undo, redo] = self.undo_rows();
         let mut rows = vec![
+            undo,
+            redo,
             Row::submenu(tab.search_label())
                 .detail(format!("{total}"))
                 .description("Search every item in this section by name, color or hash."),
         ];
         rows.extend(self.tab_cats.iter().map(|&c| {
+            let count = if c == 27 {
+                zrox::stash_bag::CURATED_BAGS.len() + counts[c as usize]
+            } else {
+                counts[c as usize]
+            };
+            let desc = if c == 27 {
+                "Preview and customize duffel/stash bag colors & textures, plus wearable backpacks."
+            } else {
+                "Browse and live-preview items in this category."
+            };
             Row::submenu(modmee_catalog::cat_name(c))
-                .detail(format!("{}", counts[c as usize]))
-                .description("Browse and live-preview items in this category.")
+                .detail(format!("{count}"))
+                .description(desc)
         }));
         Page::new(MODMEE_TAB, tab.title(), rows)
     }
@@ -1334,15 +1409,20 @@ impl Browser {
         let counts = self.counts();
         self.groups = FACE_GROUPS.into_iter().filter(|&i| counts[i] > 0).collect();
         let total: usize = self.groups.iter().map(|&i| counts[i]).sum();
-        let mut rows = vec![Row::submenu("Search all items").detail(format!("{total}"))
-            .description("Search this model's body shapes, anatomy, heads, eyes, teeth and effects.")];
+        let [undo, redo] = self.undo_rows();
+        let mut rows = vec![
+            undo,
+            redo,
+            Row::submenu("Search all items").detail(format!("{total}"))
+                .description("Search this model's body shapes, anatomy, heads, eyes, teeth and effects."),
+        ];
         rows.extend(self.groups.iter().map(|&i| Row::submenu(GROUPS[i]).detail(format!("{}", counts[i]))));
         Page::new(FACE_BODY_HAIR, "Body & Face", rows)
     }
 
     /// The first group row of the open scope page.
     fn first_group_row(&self) -> usize {
-        if self.all { 2 } else { 1 }
+        if self.face { 3 } else if self.all { 2 } else { 1 }
     }
 
     fn group_page(&mut self, group: usize) -> Page {
@@ -1358,7 +1438,9 @@ impl Browser {
             }
         }
         self.sections = sections.keys().copied().collect();
-        let rows = sections.into_iter().map(|(name, n)| Row::submenu(name).detail(format!("{n}"))).collect();
+        let [undo, redo] = self.undo_rows();
+        let mut rows = vec![undo, redo];
+        rows.extend(sections.into_iter().map(|(name, n)| Row::submenu(name).detail(format!("{n}"))));
         Page::new(GROUP, GROUPS[group], rows)
     }
 
@@ -1419,8 +1501,9 @@ impl Browser {
             .filter(|(_, e)| {
                 self.shows(e)
                     && match list {
-                        List::All => true,
-                        List::Tab(tab) => e.cat.is_some_and(|c| tab.cats().contains(&c)),
+                        List::All => e.slot != crate::stash_bags::DUFFEL_SLOT_HASH,
+                        List::Tab(tab) => e.cat.is_some_and(|c| tab.cats().contains(&c)) && e.slot != crate::stash_bags::DUFFEL_SLOT_HASH,
+                        List::Cat(27) => e.cat == Some(27) && e.slot != crate::stash_bags::DUFFEL_SLOT_HASH,
                         List::Cat(cat) => e.cat == Some(cat),
                         List::Section(group, section) => e.group == group && e.section == section,
                     }
@@ -1435,7 +1518,10 @@ impl Browser {
         let end = (start + PAGE_SIZE).min(there);
         let worn = g.player().and_then(|ped| crate::wardrobe_piece::worn(g, &ped)).unwrap_or_default();
         self.list_rows.clear();
-        let mut rows = Vec::new();
+        let [undo, redo] = self.undo_rows();
+        self.list_rows.push(ListRow::Undo);
+        self.list_rows.push(ListRow::Redo);
+        let mut rows = vec![undo, redo];
         match list {
             List::Cat(cat) if modmee_catalog::can_remove_category(cat) => {
                 let worn_here = self.worn_in_cat(g, cat, &worn).len();
@@ -1479,7 +1565,7 @@ impl Browser {
             self.row_variants.insert(i, selected);
             rows.push(self.garment_row(i, selected, &worn));
         }
-        if rows.is_empty() {
+        if rows.len() <= 2 {
             rows.push(Row::action("No matches").description("Try a shorter name or change the Show filter."));
         }
         let title = match list {
@@ -1504,9 +1590,11 @@ impl Browser {
                 .then_with(|| a.section.cmp(b.section))
                 .then_with(|| a.label.cmp(&b.label))
         });
-        let mut rows: Vec<_> = self.worn.iter()
-            .map(|e| e.row(true, e.color.or_else(|| garment_names::catalog_label(e.item.hash).style))).collect();
-        if rows.is_empty() {
+        let [undo, redo] = self.undo_rows();
+        let mut rows: Vec<_> = vec![undo, redo];
+        rows.extend(self.worn.iter()
+            .map(|e| e.row(true, e.color.or_else(|| garment_names::catalog_label(e.item.hash).style))));
+        if rows.len() <= 2 {
             rows.push(Row::action("No worn items reported"));
         }
         Ok(Page::new(CLOTHES, "Worn Now", rows).with_verbatim_text())
@@ -1529,7 +1617,7 @@ impl Browser {
     }
 
     pub fn body_value(&self, row: usize) -> Option<&Entry> {
-        self.body_values.get(row).and_then(|&index| self.catalog.get(index))
+        row.checked_sub(2).and_then(|i| self.body_values.get(i)).and_then(|&index| self.catalog.get(index))
     }
 
     fn body_values_page(&mut self, g: &Game<'_>, entry: usize) -> Page {
@@ -1557,13 +1645,16 @@ impl Browser {
         let selected = self.body_values.iter().position(|&index| {
             worn.iter().any(|&item| ward_item_key(item) == ward_item_key(self.catalog[index].item))
         }).unwrap_or(0);
-        Page::new(BODY_VALUES, group.label.clone(), options).with_selected(selected).with_verbatim_text()
+        let [undo, redo] = self.undo_rows();
+        let mut rows = vec![undo, redo];
+        rows.extend(options);
+        Page::new(BODY_VALUES, group.label.clone(), rows).with_selected(selected + 2).with_verbatim_text()
     }
 
     fn refresh_body_values(&self, g: &Game<'_>, page: &mut Page) {
         let worn = g.player().and_then(|ped| crate::wardrobe_piece::worn(g, &ped)).unwrap_or_default();
         for (row, &index) in self.body_values.iter().enumerate() {
-            if let (Some(value), Some(r)) = (self.catalog.get(index), page.rows.get_mut(row)) {
+            if let (Some(value), Some(r)) = (self.catalog.get(index), page.rows.get_mut(row + 2)) {
                 r.detail = if worn.iter().any(|&item| ward_item_key(item) == ward_item_key(value.item)) {
                     String::from("Equipped")
                 } else {
@@ -1681,7 +1772,10 @@ impl Browser {
         } else {
             texture_row("Texture", &self.item_options(true), choice.color, self.selected_variant)
         };
+        let [undo, redo] = self.undo_rows();
         let mut rows = vec![
+            undo,
+            redo,
             Row::action("Wear").detail(detail)
                 .description("Keep this item with the selected texture and style."),
             texture,
@@ -1694,14 +1788,16 @@ impl Browser {
         }
         rows.push(Row::action("Remove Item").detail(remove)
             .description("Take off the equipped item from this garment."));
-        Ok(Some(Page::new(WARDROBE_ITEM, self.selected_label.clone(), rows).with_verbatim_text()))
+        Ok(Some(Page::new(WARDROBE_ITEM, self.selected_label.clone(), rows).with_selected(2).with_verbatim_text()))
     }
 
     pub fn show_commit(&self, menu: &mut Menu, worn: &[Item]) {
         let Some(choice) = self.choice() else { return };
         let Some(page) = menu.open_page_mut(WARDROBE_ITEM) else { return };
         let equipped = worn.iter().any(|&piece| ward_item_key(piece) == ward_item_key(choice.item));
-        page.rows[0].detail = if equipped { "Equipped" } else { "Not Equipped" }.into();
+        if let Some(wear) = page.rows.get_mut(2) {
+            wear.detail = if equipped { "Equipped" } else { "Not Equipped" }.into();
+        }
         if !choice.is_body_part() {
             if let Some(remove) = page.rows.last_mut() {
                 remove.detail = if worn.iter().any(|&piece| choice.same_garment(piece)) {
@@ -1810,23 +1906,25 @@ impl Browser {
             Event::Selected { page: WARDROBE, row: 10 } => menu.push(self.tab_page(Tab::MakeupNails)),
             Event::Selected { page: WARDROBE, row: 11 } => menu.push(crate::tattoos::page()),
             Event::Selected { page: WARDROBE, row: 12 } => menu.push(self.face_page()),
+            Event::Selected { page: MODMEE_TAB, row: 0 | 1 } => return Ok(false),
             Event::Selected { page: MODMEE_TAB, row } => {
                 self.all = true;
                 self.face = false;
-                if row == 0 {
+                if row == 2 {
                     if let Some(tab) = self.active_tab {
                         self.page = 0;
                         let list = List::Tab(tab);
                         self.list = Some(list);
                         menu.push(self.list_page(g, list, ""));
                     }
-                } else if let Some(&cat) = self.tab_cats.get(row - 1) {
+                } else if let Some(&cat) = row.checked_sub(3).and_then(|i| self.tab_cats.get(i)) {
                     self.page = 0;
                     let list = List::Cat(cat);
                     self.list = Some(list);
                     menu.push(self.list_page(g, list, ""));
                 }
             }
+            Event::Selected { page: FACE_BODY_HAIR, row: 0 | 1 } => return Ok(false),
             Event::Selected { page: ALL_CLOTHES, row: 0 } => {
                 self.all = true;
                 let rows = Fit::OPTIONS
@@ -1869,8 +1967,9 @@ impl Browser {
                     }
                 }
             }
+            Event::Selected { page: GROUP, row: 0 | 1 } => return Ok(false),
             Event::Selected { page: GROUP, row } => {
-                if let Some(&section) = self.sections.get(row) {
+                if let Some(&section) = row.checked_sub(2).and_then(|i| self.sections.get(i)) {
                     let list = List::Section(self.group, section);
                     self.list = Some(list);
                     self.page = 0;
@@ -1889,9 +1988,9 @@ impl Browser {
                 }
             }
             Event::Selected { page: WARDROBE_LIST, row } => match self.list_rows.get(row).copied() {
-                // Kept by the trainer's try-on, which knows what was worn before the preview.
+                // Undo/Redo and Keep are handled by the trainer.
+                Some(ListRow::Undo | ListRow::Redo | ListRow::Item(_) | ListRow::Remove) => return Ok(false),
                 Some(ListRow::BodyValues(index)) => menu.push(self.body_values_page(g, index)),
-                Some(ListRow::Item(_) | ListRow::Remove) => return Ok(false),
                 Some(nav @ (ListRow::Next | ListRow::Previous)) => {
                     self.page = if matches!(nav, ListRow::Previous) {
                         self.page.saturating_sub(1)
@@ -1935,8 +2034,9 @@ impl Browser {
                     page.rows[row] = self.garment_row(index, next, worn);
                 }
             }
+            Event::Selected { page: CLOTHES, row: 0 | 1 } => return Ok(false),
             Event::Selected { page: CLOTHES, row } => {
-                if let Some(item) = self.worn.get(row).cloned() {
+                if let Some(item) = row.checked_sub(2).and_then(|i| self.worn.get(i)).cloned() {
                     let label = item.label.clone();
                     self.choose(item, label, true);
                     if let Some(page) = self.item_page(g, pending)? {
@@ -1950,8 +2050,8 @@ impl Browser {
             } => {
                 let row = menu.page().map_or(0, |page| page.selected());
                 let options = match row {
-                    1 => self.item_options(true),
-                    2 => self.item_options(false),
+                    3 => self.item_options(true),
+                    4 => self.item_options(false),
                     _ => return Ok(true),
                 };
                 let n = options.len();
@@ -1959,11 +2059,11 @@ impl Browser {
                     let current = self.choice().unwrap();
                     let index = options.iter().position(|&i| {
                         let item = &self.variants[i];
-                        if row == 1 { item.texture_key() == current.texture_key() } else { item.model_style() == current.model_style() }
+                        if row == 3 { item.texture_key() == current.texture_key() } else { item.model_style() == current.model_style() }
                     }).unwrap_or(0);
                     let next = options[(index + if right { 1 } else { n - 1 }) % n];
                     let style = self.variants[next].model_style();
-                    self.selected_variant = if row == 2 {
+                    self.selected_variant = if row == 4 {
                         self.chosen_textures.get(&style).copied().unwrap_or(next)
                     } else {
                         next

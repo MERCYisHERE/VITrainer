@@ -51,9 +51,14 @@ pub mod character_swap;
 pub mod focus;
 pub mod cam_smooth;
 pub mod camera_shake;
+pub mod outfit_layering;
+pub mod pad_filter;
 pub mod postfx_guard;
+pub mod stash_bag;
 pub mod sys;
+pub mod tire_grip;
 pub mod ui;
+pub mod wheel_angle;
 pub mod win32;
 
 pub use zrox_layout as layout;

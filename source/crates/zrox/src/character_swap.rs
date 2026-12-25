@@ -128,6 +128,65 @@ impl Game<'_> {
         zrox_rt::character_swap::clear_wardrobe_intercept(lead);
     }
 
+    /// Starting game outfit captured at session boot (`build_entered` at `TICKS == 0`) for `lead`.
+    pub fn initial_game_outfit(&self, lead: usize) -> Vec<crate::appearance::Item> {
+        zrox_rt::character_swap::initial_game_outfit(lead)
+            .into_iter()
+            .map(|(hash, variant)| crate::appearance::Item { hash, variant })
+            .collect()
+    }
+
+    /// Reads GTA VI's own Outfit Director stored baseline (stored appearance + active wardrobe
+    /// collection) for `lead` (`LUCIA` or `JASON`). Strictly read-only: never releases or mutates
+    /// the engine-owned collection handles.
+    pub fn director_outfit_baseline(&self, lead: usize) -> Vec<crate::appearance::Item> {
+        use zrox_rt::command::Args;
+        const PERSCHAR_LUCIA: u32 = 0xD058_819F;
+        const PERSCHAR_JASON: u32 = 0x072B_3FF4;
+        const ORIG_APPEARANCE: u32 = 0x3DB5_F65A;
+        const GET_ACTIVE_KEY: u64 = 0x191B_F9A5_3177_25A0;
+        const GET_STORED_COLL: u64 = 0x0E21_C276_1D0F_B0EB;
+
+        let who = match lead {
+            LUCIA => PERSCHAR_LUCIA,
+            JASON => PERSCHAR_JASON,
+            _ => return Vec::new(),
+        };
+        let mut a = Args::new();
+        a.u32(who).bool(false);
+        let Some(active_key) = crate::core_plugin::call_native_hash(GET_ACTIVE_KEY, &a)
+            .map(|r| r.u32())
+            .filter(|&k| k != 0)
+        else {
+            return Vec::new();
+        };
+        let read_coll = |key: u32| -> Vec<crate::appearance::Item> {
+            let mut args = Args::new();
+            args.u32(who).u32(key);
+            let Some(handle) = crate::core_plugin::call_native_hash(GET_STORED_COLL, &args)
+                .map(|r| r.u32())
+                .filter(|&h| h != 0 && (h & 0xFFFF) != 0xFFFF)
+            else {
+                return Vec::new();
+            };
+            // SAFETY: inside script tick hook; `outfit_items` locks and validates handle.
+            unsafe { zrox_rt::engine::outfit_items(handle) }
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|&[hash, _]| hash != 0)
+                .map(|[hash, variant]| crate::appearance::Item { hash, variant })
+                .collect()
+        };
+        let mut items = read_coll(ORIG_APPEARANCE);
+        let clothes = read_coll(active_key);
+        for item in clothes {
+            if !items.iter().any(|existing| existing.hash == item.hash) {
+                items.push(item);
+            }
+        }
+        items
+    }
+
     /// Requests resolution of a Ready-Made Outfit's `(hash, variant)` pieces on the main thread.
     pub fn request_ready_made_outfit(&self, outfit_hash: u32) {
         zrox_rt::character_swap::request_ready_made_outfit(outfit_hash);

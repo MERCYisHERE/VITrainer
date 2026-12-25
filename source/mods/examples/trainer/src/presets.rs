@@ -76,7 +76,7 @@ impl Kind {
         rows.extend(self.records(g).into_iter().map(|id| Row::submenu(self.name(g, id))));
         let title = match self {
             Self::Outfit => "Saved Outfits",
-            Self::Loadout => "Saved Weapon Loadouts",
+            Self::Loadout => "Weapon Loadouts",
         };
         Page::new(self.id(), title, rows)
     }
@@ -133,7 +133,12 @@ fn save_outfit(g: &Game<'_>, state: &looks::EditState) -> Result<String> {
     // Store the active swapped character model when Character Swap is active so applying this
     // saved outfit on another character knows it came from a different character.
     let model = crate::character_swap::active_model(g).unwrap_or(ped.model()?);
-    Ok(format!("{:016x}|{}", model.hash(), crate::item_list(&worn)))
+    let bag = crate::stash_bags::saved_hash(g);
+    if bag != 0 {
+        Ok(format!("{:016x}|{}|bag={bag:08x}", model.hash(), crate::item_list(&worn)))
+    } else {
+        Ok(format!("{:016x}|{}", model.hash(), crate::item_list(&worn)))
+    }
 }
 
 fn item_part_resolved(g: &Game<'_>, model: Model, item: zrox::appearance::Item) -> (u32, &'static str) {
@@ -144,8 +149,15 @@ fn item_part_resolved(g: &Game<'_>, model: Model, item: zrox::appearance::Item) 
     if let Some(w) = crate::openvi_assets::wardrobe_item(zrox::appearance::Item {
         hash: item.hash,
         variant: crate::openvi_assets::DEFAULT_VARIANT,
-    }) {
+    })
+    .or_else(|| crate::openvi_assets::wardrobe_item_by_hash(item.hash))
+    {
         return (if slot != 0 { slot } else { w.slot }, w.drawable);
+    }
+    if slot == 0 {
+        if let Some(mm) = crate::modmee_catalog::find(item.hash) {
+            return (mm.slot, "");
+        }
     }
     (slot, drawable)
 }
@@ -185,7 +197,13 @@ fn is_outfit_garment(g: &Game<'_>, model: Model, own_body: &[u32], item: zrox::a
     matches!(group, 2 | 3 | 4 | 5 | 6)
         || crate::wardrobe::is_clothing(slot, drawable)
         || crate::wardrobe::is_quick_accessory(g, model, item)
-        || crate::reference_data::appearance(item.hash).is_some_and(|r| matches!(r.category, 0..=29))
+        || crate::modmee_catalog::find(item.hash)
+            .is_some_and(|e| matches!(e.cat, 0..=30 | 39 | 40 | 42))
+        || crate::reference_data::appearance(item.hash)
+            .is_some_and(|r| matches!(r.category, 0..=30 | 39 | 40 | 42))
+        || crate::catalog_data::WARDROBE
+            .iter()
+            .any(|&(h, _, slot_idx, _, _)| h == item.hash && slot_idx >= 5)
 }
 
 /// Keeps the active character's identity (head, face, eyes, skin, hair, brows, lashes, makeup,
@@ -229,7 +247,11 @@ pub(crate) fn merge_garments_onto(
 }
 
 fn load_outfit(g: &Game<'_>, value: &str, _name: String, state: looks::EditState) -> Result<()> {
-    let (model, list) = value.split_once('|').ok_or(Error::Refused("saved outfit is incomplete"))?;
+    let (model, rest) = value.split_once('|').ok_or(Error::Refused("saved outfit is incomplete"))?;
+    let (list, saved_bag) = match rest.split_once("|bag=") {
+        Some((items, bag)) => (items, u32::from_str_radix(bag.trim(), 16).ok()),
+        None => (rest, None),
+    };
     let saved_model = Model::from_hash(u64::from_str_radix(model, 16).map_err(|_| Error::Refused("saved outfit has an invalid model"))?);
     let items = crate::parse_item_list(list);
     if items.is_empty() {
@@ -256,7 +278,13 @@ fn load_outfit(g: &Game<'_>, value: &str, _name: String, state: looks::EditState
         && (current_swapped.is_none()
             || crate::character_swap::has_intact_body(g, ped_model, current_swapped, &items));
     if same_character {
-        return looks::restore(g, items, state);
+        let res = crate::npc_clothes::restore_with_anatomy(g, &ped, current_effective, items, state);
+        if res.is_ok() {
+            if let Some(bag) = saved_bag {
+                crate::stash_bags::apply_from_outfit(g, bag);
+            }
+        }
+        return res;
     }
 
     // Saved on a different character: keep the current character's head, face, body, skin, hair,
@@ -289,7 +317,13 @@ fn load_outfit(g: &Game<'_>, value: &str, _name: String, state: looks::EditState
     if added == 0 {
         return Err(Error::Refused("no wearable clothing items found in this saved outfit"));
     }
-    looks::restore(g, merged, state)
+    let res = crate::npc_clothes::restore_with_anatomy(g, &ped, current_effective, merged, state);
+    if res.is_ok() {
+        if let Some(bag) = saved_bag {
+            crate::stash_bags::apply_from_outfit(g, bag);
+        }
+    }
+    res
 }
 
 fn owned_weapons(g: &Game<'_>) -> Result<Vec<WeaponModel>> {

@@ -170,14 +170,92 @@ static BYPASS_WAY_BACK: [AtomicBool; LEADS] = [AtomicBool::new(false), AtomicBoo
 /// and loads files without calling `dress_player(default_look)`, because the caller is applying
 /// an explicit saved outfit directly via `looks::restore`.
 static SKIP_NEXT_DRESS: [AtomicBool; LEADS] = [AtomicBool::new(false), AtomicBool::new(false)];
-/// Most recent in-game wardrobe/store composed outfit intercepted by `outfit_entered` because it
-/// carried the wrong character's body (e.g. Lucia's or a startup NPC's body instead of the active
-/// character). Consumed by `BodyKeeper` to merge the selected garments onto the active character.
+/// Most recent genuine GTA VI game dress (`kind == 3` composed or `kind == 4` default, excluding
+/// VITrainer's own `PED_APPLY_OUTFIT_REQUEST` calls) observed by `outfit_entered` for each lead.
+/// Consumed by `BodyKeeper` to compute exact in-game deltas (radial ITEMS wheel, safehouse
+/// wardrobe, clothing stores, mission outfits) against GTA VI's baseline outfit.
 static WARDROBE_INTERCEPT: [Spin<Option<(u64, u64, Pieces)>>; LEADS] = [Spin::new(None), Spin::new(None)];
 static WARDROBE_INTERCEPT_SEQ: [AtomicU64; LEADS] = [AtomicU64::new(0), AtomicU64::new(0)];
+/// Starting game outfit captured at session boot (`build_entered` when `TICKS == 0`), before any
+/// trainer edits or swaps run.
+static INITIAL_GAME_OUTFIT: [Spin<Pieces>; LEADS] = [Spin::new(Vec::new()), Spin::new(Vec::new())];
+/// Ring buffer of recent VITrainer outfit request IDs `(id, filed, expire_ms)` so `outfit_entered`
+/// and `outfit_layering` distinguish VITrainer's own outfits from genuine GTA VI game dresses with
+/// 100% certainty.
+static TRAINER_REQUESTS: Spin<[(u32, u32, u64); 64]> = Spin::new([(0, 0, 0); 64]);
+static TRAINER_REQ_NEXT: AtomicUsize = AtomicUsize::new(0);
+
+/// Jason's core head/body component hashes so composed outfits built by companion mods (such as
+/// `vi_body [composer]`) for default Jason are also recognized as player composed outfits.
+const JASON_CORE_BODY: [u32; 4] = [0x6324_C736, 0x025F_155A, 0x5D08_BCE5, 0xC8C7_3DA0];
+
+/// Marks the 12-byte outfit request ID whose first 8 bytes are `lo` (`id | filed << 32`) as a
+/// VITrainer-originated outfit request for the next 60 seconds.
+pub fn mark_trainer_request(lo: u64) {
+    let id = lo as u32;
+    let filed = (lo >> 32) as u32;
+    if id == 0 && filed == 0 {
+        return;
+    }
+    let exp = crate::sys::now_ms().saturating_add(60_000);
+    let slot = TRAINER_REQ_NEXT.fetch_add(1, Relaxed) & 63;
+    TRAINER_REQUESTS.lock()[slot] = (id, filed, exp);
+}
+
+/// Returns `true` when the raw 64-bit `id_lo` (`id | filed << 32`) belongs to a recent VITrainer
+/// outfit request (safe to call from MetaPed worker threads).
+pub fn is_trainer_request_lo(lo: u64) -> bool {
+    let id = lo as u32;
+    let filed = (lo >> 32) as u32;
+    if id == 0 && filed == 0 {
+        return false;
+    }
+    let now = crate::sys::now_ms();
+    let reqs = TRAINER_REQUESTS.lock();
+    reqs.iter().any(|&(rid, rfiled, exp)| rid == id && rfiled == filed && now <= exp)
+}
+
+/// Returns `true` when `hashes` (from a `kind == 3` composed `COutfitBuilder`) contains any core
+/// head/body hash belonging to Lucia, Jason, Mandy, Vicki, or an active Character-Swapped model.
+/// Used by `outfit_layering` so companion composers (like `vi_body [composer]` CBBE skin updates)
+/// never trigger `COutfitBuilder::ResolveConflicts` and strip the player's layered clothes, while
+/// keeping ambient NPC outfits untouched.
+pub fn is_player_composed_hashes(hashes: &[u32]) -> bool {
+    if hashes.iter().any(|h| {
+        LUCIA_BODY.contains(h) || MANDY_VICKI_BODY.contains(h) || JASON_CORE_BODY.contains(h)
+    }) {
+        return true;
+    }
+    for lead in 0..LEADS {
+        if key_of(lead) != 0 {
+            let body = CHARACTER[lead].lock();
+            if !body.body.is_empty() && hashes.iter().any(|h| body.body.contains(h)) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn is_trainer_request(appearance: u64) -> bool {
+    if appearance < 0x1_0000 {
+        return false;
+    }
+    let (Some(id), Some(filed)) = (mem::u32(appearance as usize), mem::u32(appearance as usize + 4)) else {
+        return false;
+    };
+    is_trainer_request_lo(u64::from(id) | (u64::from(filed) << 32))
+}
+
+pub fn initial_game_outfit(lead: usize) -> Vec<(u32, u32)> {
+    if lead >= LEADS {
+        return Vec::new();
+    }
+    INITIAL_GAME_OUTFIT[lead].lock().clone()
+}
 
 fn record_wardrobe_intercept(lead: usize, pieces: &Pieces) {
-    if lead >= LEADS || pieces.len() < 10 {
+    if lead >= LEADS || pieces.len() < 4 {
         return;
     }
     let seq = WARDROBE_INTERCEPT_SEQ[lead].fetch_add(1, Relaxed) + 1;
@@ -792,6 +870,7 @@ pub fn install() -> Result<(), String> {
         *lead.seen.lock() = Some((0, 0, true));
     }
     INSTALLED.store(true, Relaxed);
+    crate::outfit_layering::ensure_installed();
     if shared > 0 {
         say(format_args!(
             "5 hooks placed (dress, build, repeat filter, session, every frame); {shared} of them shared with another mod's hooks (the bbc mod's Character Swap): keep both leads as themselves there"
@@ -1464,8 +1543,23 @@ unsafe extern "C" fn outfit_entered(regs: *mut Regs) {
         return;
     };
     let wearing = lead.wearing();
-    let is_player = regs.rcx == local_player() && TICKS.load(Relaxed) > 240;
-    if let Some(look) = lead.worn(regs.rdx, is_player) {
+    let is_player = regs.rcx == local_player();
+    if is_player && is_trainer_request(regs.rdx) {
+        // VITrainer's own outfit apply: always allow straight through without intercepting or
+        // treating it as a GTA VI game dress.
+        return;
+    }
+    if is_player && TICKS.load(Relaxed) > 30 && regs.rdx >= 0x1_0000 {
+        let kind = mem::u8(regs.rdx as usize + 8).map_or(0, |b| b & 0xf);
+        if kind == 3 || kind == 4 {
+            if let Some(pieces) = look_pieces(regs.rdx) {
+                if pieces.len() >= 4 {
+                    record_wardrobe_intercept(lead.index, &pieces);
+                }
+            }
+        }
+    }
+    if let Some(look) = lead.worn(regs.rdx, false) {
         lead.files_this_session(look);
         say_often(format_args!(
             "{} dressed in {}",
@@ -1493,6 +1587,9 @@ unsafe extern "C" fn dress_called(regs: *mut Regs) {
     let Some(lead) = mem::u64(regs.rcx as usize + 0x20).and_then(lead_of_record) else {
         return;
     };
+    if regs.rcx == local_player() && is_trainer_request(regs.rdx) {
+        return;
+    }
     if lead.worn(regs.rdx, false).is_none() {
         return;
     }
@@ -1531,6 +1628,13 @@ unsafe extern "C" fn build_entered(regs: *mut Regs) {
     // protagonist instead of the startup-swapped NPC. `sync_leads()` dresses the swapped character
     // ~80ms later on the first game frame (still behind the loading screen).
     if TICKS.load(Relaxed) == 0 {
+        if regs.rdx >= 0x1_0000 {
+            if let Some(pieces) = look_pieces(regs.rdx) {
+                if pieces.len() >= 4 {
+                    *INITIAL_GAME_OUTFIT[lead.index].lock() = pieces;
+                }
+            }
+        }
         return;
     }
     let wearing = lead.wearing();

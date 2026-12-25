@@ -196,17 +196,27 @@ impl State {
         let keys = zrox::__private::rt::keys::read_keyboard();
         let key = |k| !g.text_prompt_open() && keys.is_down(k);
         let keyboard = |a: bool, b: bool| i32::from(a) as f32 - i32::from(b) as f32;
-        let fwd = -axes(controls::MOVE_UD, "INPUT_VEH_MOVE_UD");
-        let side = axes(controls::MOVE_LR, "INPUT_VEH_MOVE_LR");
+        let pad = if g.text_prompt_open() { None } else { controls::host_pad_axes() };
+        let pad_fwd = pad.map_or(0.0, |p| p.ly);
+        let pad_side = pad.map_or(0.0, |p| p.lx);
+        let pad_rt = pad.map_or(0.0, |p| p.rt);
+        let pad_lt = pad.map_or(0.0, |p| p.lt);
+        let pad_boost = pad.is_some_and(|p| p.buttons & 0x0040 != 0); // Left Stick click (LS)
+        let game_fwd = -axes(controls::MOVE_UD, "INPUT_VEH_MOVE_UD");
+        let game_side = axes(controls::MOVE_LR, "INPUT_VEH_MOVE_LR");
+        let fwd = if pad_fwd.abs() > game_fwd.abs() { pad_fwd } else { game_fwd };
+        let side = if pad_side.abs() > game_side.abs() { pad_side } else { game_side };
         let kf = keyboard(key(Key::W) || key(Key::Z), key(Key::S));
         let ks = keyboard(key(Key::D), key(Key::A) || key(Key::Q));
         let fwd = if kf != 0.0 { kf } else { fwd };
         let side = if ks != 0.0 { ks } else { side };
         let ku = keyboard(key(Key::Space) || key(Key::E), key(Key::Ctrl));
-        let rt = controls::raw_value(g, Control::named("INPUT_VEH_ACCELERATE"))
+        let rt = pad_rt
+            .max(controls::raw_value(g, Control::named("INPUT_VEH_ACCELERATE")))
             .max(controls::raw_value(g, Control::named("INPUT_ATTACK")))
             .clamp(0.0, 1.0);
-        let lt = controls::raw_value(g, Control::named("INPUT_VEH_BRAKE"))
+        let lt = pad_lt
+            .max(controls::raw_value(g, Control::named("INPUT_VEH_BRAKE")))
             .max(controls::raw_value(g, Control::named("INPUT_AIM")))
             .clamp(0.0, 1.0);
         let up = (ku + rt - lt).clamp(-1.0, 1.0);
@@ -218,7 +228,9 @@ impl State {
             libm::sinf(pitch),
         );
         let right = Vec3::new(libm::cosf(yaw), libm::sinf(yaw), 0.0);
-        let speed = self.speed as f32 * if key(Key::Shift) { 4.0 } else { 1.0 } * if key(Key::Alt) { 0.25 } else { 1.0 };
+        let speed = self.speed as f32
+            * if key(Key::Shift) || pad_boost { 4.0 } else { 1.0 }
+            * if key(Key::Alt) { 0.25 } else { 1.0 };
         h.position = h.position + (forward * fwd + right * side + Vec3::new(0.0, 0.0, up)) * (speed * dt);
         for name in [
             "INPUT_MOVE_LR",

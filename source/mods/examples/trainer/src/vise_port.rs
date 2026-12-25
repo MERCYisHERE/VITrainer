@@ -2,7 +2,6 @@
 //! end of the VITrainer page it belongs on (no page of its own, nothing twice):
 //!
 //! * Vehicle > Doors: Lock doors.
-//! * Vehicle tools: Burnout, Handbrake, Interior light, Mute siren, Engine health, Add nitrous.
 //! * Weapon tools: Damage multiplier, Long guns you can carry.
 //! * Teleport: Nearest road.
 //! * Chaos: Black hole.
@@ -24,20 +23,6 @@ use zrox::{Error, Flow, Game, Result, Vec3};
 
 /// `(Vehicle, i32 lock state)`: 1 unlocked, 2 locked.
 const SET_VEHICLE_DOORS_LOCKED: u64 = 0xF8A2_AA26_6908_7595;
-/// `(Vehicle, bool)`.
-const SET_VEHICLE_BURNOUT: u64 = 0x7DC6_79BC_88D6_D0F1;
-/// `(Vehicle, bool)`.
-const SET_VEHICLE_HANDBRAKE: u64 = 0x3B16_68EF_6E41_AE51;
-/// `(Vehicle, bool)`.
-const SET_VEHICLE_INTERIOR_LIGHT: u64 = 0x0A0E_B658_A091_99B2;
-/// `(Vehicle, bool)`: the lightbar stays on, the siren goes quiet.
-const SET_VEHICLE_HAS_MUTED_SIRENS: u64 = 0xA8F2_1F3C_1960_BF50;
-/// `(Vehicle, f32 0..1)`.
-const SET_VEHICLE_ENGINE_HEALTH: u64 = 0x74B9_AB10_7423_A466;
-/// `(Vehicle, f32)`.
-const OVERRIDE_NITROUS_CAPACITY: u64 = 0x2004_0CD6_E831_8D64;
-/// `(Vehicle, f32 0..1)`.
-const SET_NITROUS_LEVEL: u64 = 0xF860_8BD9_6BB7_A1E7;
 /// `(Ped, i32 damage type 0..18, f32)`: how much damage the ped deals of that type.
 const SET_DAMAGE_MODIFIER_FOR_DAMAGE_TYPE: u64 = 0x3820_10F8_E2E7_29CB;
 /// `(Ped) -> i32`: the ped's weapon inventory (0 or -1: none).
@@ -75,24 +60,22 @@ fn on_vehicle(g: &Game<'_>, hash: u64, extra: impl FnOnce(&mut Args)) -> Result<
 /// built).
 pub struct Pages {
     pub doors: u32,
-    pub vehicle_tools: u32,
     pub weapon_tools: u32,
     pub teleport: u32,
     pub chaos: u32,
 }
 
-static PAGES: [AtomicU32; 5] = [const { AtomicU32::new(u32::MAX) }; 5];
-static FIRST: [AtomicUsize; 5] = [const { AtomicUsize::new(usize::MAX) }; 5];
+static PAGES: [AtomicU32; 4] = [const { AtomicU32::new(u32::MAX) }; 4];
+static FIRST: [AtomicUsize; 4] = [const { AtomicUsize::new(usize::MAX) }; 4];
 
 const DOORS: usize = 0;
-const VEHICLE: usize = 1;
-const WEAPONS: usize = 2;
-const TELEPORT: usize = 3;
-const CHAOS: usize = 4;
+const WEAPONS: usize = 1;
+const TELEPORT: usize = 2;
+const CHAOS: usize = 3;
 
 /// Tells the module which pages are which (once, at start).
 pub fn set_pages(p: Pages) {
-    for (i, id) in [p.doors, p.vehicle_tools, p.weapon_tools, p.teleport, p.chaos].into_iter().enumerate() {
+    for (i, id) in [p.doors, p.weapon_tools, p.teleport, p.chaos].into_iter().enumerate() {
         PAGES[i].store(id, Ordering::Relaxed);
     }
 }
@@ -105,13 +88,7 @@ fn slot_of(page: u32) -> Option<usize> {
 // State
 // ------------------------------------------------------------------------------------------------
 
-static BURNOUT: AtomicBool = AtomicBool::new(false);
-static HANDBRAKE: AtomicBool = AtomicBool::new(false);
-static INTERIOR_LIGHT: AtomicBool = AtomicBool::new(false);
-static SIREN_MUTED: AtomicBool = AtomicBool::new(false);
 static DOORS_LOCKED: AtomicBool = AtomicBool::new(false);
-/// Index into [`ENGINE_HEALTH`] (last: full).
-static ENGINE: AtomicUsize = AtomicUsize::new(ENGINE_HEALTH.len() - 1);
 /// Index into [`DAMAGE_MULT`] (0: the game's own).
 static DAMAGE_PICK: AtomicUsize = AtomicUsize::new(0);
 static ONE_HIT: AtomicBool = AtomicBool::new(false);
@@ -138,14 +115,9 @@ pub fn restore_one_hit(g: &Game<'_>, on: bool) {
     }
 }
 
-/// Index into [`LONGARMS`] (0: the game's two).
-static LONGARM_PICK: AtomicUsize = AtomicUsize::new(0);
 static STARTED: AtomicBool = AtomicBool::new(false);
 
-const ENGINE_HEALTH: [(&str, f32); 5] = [("Wrecked", 0.0), ("25%", 0.25), ("50%", 0.5), ("75%", 0.75), ("Full", 1.0)];
 const DAMAGE_MULT: [(&str, f32); 7] = [("Normal", 1.0), ("1.5x", 1.5), ("2x", 2.0), ("3x", 3.0), ("5x", 5.0), ("10x", 10.0), ("0.5x", 0.5)];
-
-const LONGARMS: [(&str, u32); 7] = [("2 (normal)", 2), ("3", 3), ("4", 4), ("5", 5), ("10", 10), ("25", 25), ("50", 50)];
 
 const BLACK_HOLE_AHEAD_M: f32 = 12.0;
 const BLACK_HOLE_RADIUS_M: f32 = 40.0;
@@ -166,27 +138,9 @@ pub fn weapon_damage_row() -> Row {
         .description("D-pad Left or Right changes the damage you deal.")
 }
 
-pub fn weapon_carry_row() -> Row {
-    Row::action("Long Guns You Can Carry")
-        .detail(LONGARMS[LONGARM_PICK.load(Ordering::Relaxed)].0)
-        .with_horizontal_adjustment(true)
-        .description("D-pad Left or Right changes the inventory limit. Give All Weapons fills existing carry slots.")
-}
-
 fn rows_for(slot: usize) -> Vec<Row> {
     match slot {
         DOORS => alloc::vec![Row::toggle("Lock doors", flag(&DOORS_LOCKED)).description("Locks or unlocks the doors of the vehicle you're in.")],
-        VEHICLE => alloc::vec![
-            Row::toggle("Burnout", flag(&BURNOUT)).description("Holds the vehicle you're in in a burnout: the wheels spin, it stays put."),
-            Row::toggle("Handbrake", flag(&HANDBRAKE)).description("Holds the handbrake of the vehicle you're in."),
-            Row::toggle("Interior light", flag(&INTERIOR_LIGHT)).description("Turns the cabin light of the vehicle you're in on or off."),
-            Row::toggle("Mute siren (lights only)", flag(&SIREN_MUTED)).description("Keeps an emergency vehicle's lights going with its siren silent."),
-            Row::action("Engine health")
-                .detail(ENGINE_HEALTH[ENGINE.load(Ordering::Relaxed)].0)
-                .with_horizontal_adjustment(true)
-                .description("Left / Right: how healthy the engine of the vehicle you're in is. Select applies it again."),
-            Row::action("Add nitrous").description("Gives the vehicle you're in a full nitrous tank, even one that has none."),
-        ],
         TELEPORT => alloc::vec![
             Row::action("Nearest road").description("Puts you (and your vehicle) on the closest road, facing along it."),
         ],
@@ -220,7 +174,6 @@ pub fn event(g: &Game<'_>, menu: &mut Menu, event: &Event) -> Result<bool> {
     let i = if slot == WEAPONS {
         match row {
             crate::extras::WT_DAMAGE => 0,
-            crate::extras::WT_LONGARM => 1,
             _ => return Ok(false),
         }
     } else {
@@ -241,34 +194,11 @@ pub fn event(g: &Game<'_>, menu: &mut Menu, event: &Event) -> Result<bool> {
     };
     let done = match (slot, i) {
         (DOORS, 0) => toggle(&DOORS_LOCKED, on, |v| on_vehicle(g, SET_VEHICLE_DOORS_LOCKED, |a| { a.i32(if v { 2 } else { 1 }); })),
-        (VEHICLE, 0) => toggle(&BURNOUT, on, |v| on_vehicle(g, SET_VEHICLE_BURNOUT, |a| { a.bool(v); }).or_else(|e| if v { Ok(()) } else { Err(e) })),
-        (VEHICLE, 1) => toggle(&HANDBRAKE, on, |v| on_vehicle(g, SET_VEHICLE_HANDBRAKE, |a| { a.bool(v); })),
-        (VEHICLE, 2) => toggle(&INTERIOR_LIGHT, on, |v| on_vehicle(g, SET_VEHICLE_INTERIOR_LIGHT, |a| { a.bool(v); })),
-        (VEHICLE, 3) => toggle(&SIREN_MUTED, on, |v| on_vehicle(g, SET_VEHICLE_HAS_MUTED_SIRENS, |a| { a.bool(v); })),
-        (VEHICLE, 4) => {
-            let i = step(&ENGINE, ENGINE_HEALTH.len(), right);
-            show_detail(menu, row, ENGINE_HEALTH[i].0);
-            on_vehicle(g, SET_VEHICLE_ENGINE_HEALTH, |a| { a.f32(ENGINE_HEALTH[i].1); })
-                .map(|_| crate::say(g, &format!("Engine health: {}", ENGINE_HEALTH[i].0)))
-        }
-        (VEHICLE, 5) => {
-            on_vehicle(g, OVERRIDE_NITROUS_CAPACITY, |a| { a.f32(100.0); })?;
-            on_vehicle(g, SET_NITROUS_LEVEL, |a| { a.f32(1.0); })?;
-            crate::say(g, "Nitrous added and filled");
-            Ok(())
-        }
         (WEAPONS, 0) => {
             let i = step(&DAMAGE_PICK, DAMAGE_MULT.len(), right.or(Some(true)));
             show_detail(menu, row, DAMAGE_MULT[i].0);
             apply_damage(g, DAMAGE_MULT[i].1)?;
             crate::say(g, &format!("Damage multiplier: {}", DAMAGE_MULT[i].0));
-            Ok(())
-        }
-        (WEAPONS, 1) => {
-            let i = step(&LONGARM_PICK, LONGARMS.len(), right.or(Some(true)));
-            show_detail(menu, row, LONGARMS[i].0);
-            apply_longarms(g, LONGARMS[i].1)?;
-            crate::say(g, &format!("Long guns you can carry: {}", LONGARMS[i].1));
             Ok(())
         }
         (TELEPORT, 0) => crate::locations::record(g, || nearest_road(g)),
@@ -301,15 +231,9 @@ fn toggle(a: &AtomicBool, on: Option<bool>, apply: impl FnOnce(bool) -> Result<(
 
 fn reset_flag(slot: usize, i: usize, on: Option<bool>) {
     let Some(v) = on else { return };
-    let a = match (slot, i) {
-        (DOORS, 0) => &DOORS_LOCKED,
-        (VEHICLE, 0) => &BURNOUT,
-        (VEHICLE, 1) => &HANDBRAKE,
-        (VEHICLE, 2) => &INTERIOR_LIGHT,
-        (VEHICLE, 3) => &SIREN_MUTED,
-        _ => return,
-    };
-    a.store(!v, Ordering::Relaxed);
+    if (slot, i) == (DOORS, 0) {
+        DOORS_LOCKED.store(!v, Ordering::Relaxed);
+    }
 }
 
 /// Moves a choice one step (wrapping); `None` keeps it.
@@ -345,20 +269,6 @@ fn apply_damage_to(h: zrox::ScriptHandle, mult: f32, one_hit: bool) -> Result<()
     Ok(())
 }
 
-/// Sets how many long guns the player's inventory holds; the inventory it went on.
-fn apply_longarms(g: &Game<'_>, limit: u32) -> Result<i32> {
-    let mut a = Args::new();
-    a.handle(g.player()?.handle()?);
-    let inventory = run(GET_INVENTORY_ID_FROM_PED, &a)?.i32();
-    if inventory == 0 || inventory == -1 {
-        return Err(Error::Refused("this character has no weapon inventory"));
-    }
-    let mut a = Args::new();
-    a.i32(inventory).u32(limit.min(50));
-    run(SET_LONGARM_CARRY_LIMIT, &a)?;
-    Ok(inventory)
-}
-
 /// Moves the player, or the vehicle they're in, to `to` (facing `heading` when given).
 fn move_to(g: &Game<'_>, to: Vec3, heading: Option<f32>) -> Result<()> {
     let me = g.player()?;
@@ -380,24 +290,29 @@ fn move_to(g: &Game<'_>, to: Vec3, heading: Option<f32>) -> Result<()> {
     }
 }
 
-fn nearest_road(g: &Game<'_>) -> Result<()> {
+/// Finds the closest vehicle road node near `at`, returning `(position, heading)`.
+pub fn closest_road_point(at: Vec3) -> Option<(Vec3, Option<f32>)> {
     #[repr(C, align(16))]
     struct Out([f32; 4]);
-    let me = g.player()?;
-    let at = me.position()?;
     let mut node = Out([0.0; 4]);
     let mut heading = 0.0f32;
     let mut a = Args::new();
     a.vec3(at).ptr(node.0.as_mut_ptr()).ptr(&mut heading as *mut f32).i32(1);
-    if !run(GET_CLOSEST_VEHICLE_NODE_WITH_HEADING, &a)?.bool() {
-        return Err(Error::Refused("no road nearby"));
+    if !run(GET_CLOSEST_VEHICLE_NODE_WITH_HEADING, &a).ok()?.bool() {
+        return None;
     }
-    let to = Vec3::new(node.0[0], node.0[1], node.0[2] + 0.75);
-    if !to.is_finite() || to.z < -100.0 {
-        return Err(Error::Refused("no road nearby"));
+    let pos = Vec3::new(node.0[0], node.0[1], node.0[2]);
+    if !pos.is_finite() || pos.z < -100.0 {
+        return None;
     }
-    let heading = if heading.is_finite() { Some(heading) } else { None };
-    move_to(g, to, heading)
+    Some((pos, heading.is_finite().then_some(heading)))
+}
+
+fn nearest_road(g: &Game<'_>) -> Result<()> {
+    let me = g.player()?;
+    let at = me.position()?;
+    let (pos, heading) = closest_road_point(at).ok_or(Error::Refused("no road nearby"))?;
+    move_to(g, Vec3::new(pos.x, pos.y, pos.z + 0.75), heading)
 }
 
 /// Pulls the people and cars within reach toward a point ahead of the player, for a few seconds.
@@ -492,32 +407,13 @@ fn old_spots(text: &[u8]) -> Vec<(alloc::string::String, Vec3, f32)> {
 // Keeping things on
 // ------------------------------------------------------------------------------------------------
 
-/// Starts the background upkeep once: the burnout is held, and the damage multiplier follows the
-/// character you play.
+/// Starts the background upkeep once: the damage multiplier follows the character you play.
 fn start(g: &Game<'_>) {
     if STARTED.swap(true, Ordering::AcqRel) {
         return;
     }
-    let mut last_burnout: Option<zrox::ScriptHandle> = None;
     let mut damage_on: Option<(zrox::ScriptHandle, usize, bool)> = None;
-    let mut longarms_on: Option<(i32, usize)> = None;
     g.every(750, move |g| {
-        // Burnout: the game lets go of it by itself, so it's asked for again.
-        if flag(&BURNOUT) {
-            let veh = g.player().ok().and_then(|p| p.vehicle().ok().flatten().and_then(|v| v.handle().ok()));
-            if let Some(h) = veh {
-                let mut a = Args::new();
-                a.handle(h).bool(true);
-                let _ = run(SET_VEHICLE_BURNOUT, &a);
-                last_burnout = Some(h);
-            }
-        } else if let Some(h) = last_burnout.take() {
-            if g.entity_from_handle(h).is_ok() {
-                let mut a = Args::new();
-                a.handle(h).bool(false);
-                let _ = run(SET_VEHICLE_BURNOUT, &a);
-            }
-        }
         // Damage multiplier: on the character played now (a model change makes a new one).
         let want = DAMAGE_PICK.load(Ordering::Relaxed);
         let lethal = one_hit();
@@ -533,20 +429,6 @@ fn start(g: &Game<'_>) {
                 }
             }
         }
-        // Long guns: on the inventory of the character played now.
-        let want = LONGARM_PICK.load(Ordering::Relaxed);
-        if want != 0 || longarms_on.is_some() {
-            let mut a = Args::new();
-            if let Ok(h) = g.player().and_then(|p| p.handle()) {
-                a.handle(h);
-                if let Ok(r) = run(GET_INVENTORY_ID_FROM_PED, &a) {
-                    let inventory = r.i32();
-                    if inventory != 0 && inventory != -1 && longarms_on != Some((inventory, want)) && apply_longarms(g, LONGARMS[want].1).is_ok() {
-                        longarms_on = (want != 0).then_some((inventory, want));
-                    }
-                }
-            }
-        }
         Ok(Flow::Continue)
     });
 }
@@ -557,11 +439,6 @@ pub fn unload(g: &Game<'_>) {
         let _ = apply_damage(g, 1.0);
         DAMAGE_PICK.store(0, Ordering::Relaxed);
     }
-    if LONGARM_PICK.load(Ordering::Relaxed) != 0 {
-        let _ = apply_longarms(g, LONGARMS[0].1);
-        LONGARM_PICK.store(0, Ordering::Relaxed);
-    }
-    BURNOUT.store(false, Ordering::Relaxed);
 }
 
 #[cfg(test)]
@@ -570,7 +447,7 @@ mod tests {
 
     #[test]
     fn rows_go_at_the_end_and_are_found_again() {
-        set_pages(Pages { doors: 9001, vehicle_tools: 9002, weapon_tools: 9003, teleport: 9005, chaos: 9006 });
+        set_pages(Pages { doors: 9001, weapon_tools: 9003, teleport: 9005, chaos: 9006 });
         let mut rows = alloc::vec![Row::action("a"), Row::action("b")];
         append(9005, &mut rows);
         assert_eq!(rows.len(), 3);

@@ -25,7 +25,7 @@ use windows_sys::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, SHGetKn
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const DRIVE_FIXED: u32 = 3;
 
-pub const APP_VERSION: &str = "1.0.1";
+pub const APP_VERSION: &str = "1.0.2";
 pub const MANIFEST_NAME: &str = ".vitrainer-install-manifest.json";
 pub const CLI_MANIFEST_NAME: &str = ".vise-manage-manifest.json";
 pub const OPTIONAL_SELECTION_REL: &str = "plugins/VITrainer-OptionalMods.ini";

@@ -310,6 +310,7 @@ pub fn unload() -> i32 {
     zrox_rt::cam_guard::uninstall();
     zrox_rt::cam_smooth::uninstall();
     zrox_rt::postfx_guard::uninstall();
+    zrox_rt::outfit_layering::uninstall();
     zrox_rt::focus::uninstall();
     zrox_rt::engine::files::timecycle_restore_modifier();
     zrox_rt::engine::files::timecycle_unskip_all();
@@ -630,7 +631,8 @@ impl Runtime {
         if let Some(p) = pad_share::page(now) {
             pad_share::set_open(p, false);
         }
-        host_pad::set_mask(false, false);
+        host_pad::set_mask(false, false, false);
+        zrox_rt::pad_filter::uninstall();
         let _ = crate::core_plugin::controller_buttons(false);
         crate::core_plugin::menu_open_changed(false);
         crate::menu::OPEN.store(false, Ordering::Release);
@@ -690,8 +692,17 @@ impl Runtime {
             // The VITrainer core passes it on to scripts and the mouse-and-keyboard plug-in.
             crate::core_plugin::menu_open_changed(open);
             let page = pad_share::page(now);
-            host_pad::set_mask(open, typing);
-            let title_pad = crate::core_plugin::controller_buttons(open).map(pad_share::gameinput_buttons);
+            // Always pass `open = false` to vise_core so its coarse X|Y-only GameInput filter stays
+            // transparent while our Rust `pad_filter` applies the exact Pause/Horn/RB-left rules.
+            let core_pad = crate::core_plugin::controller_buttons(false);
+            let direct_pad = zrox_rt::pad_filter::update(open, typing, now);
+            let title_pad = match (direct_pad, core_pad) {
+                (Some(d), Some(c)) => Some(d | c),
+                (Some(d), None) => Some(d),
+                (None, Some(c)) => Some(c),
+                (None, None) => None,
+            }
+            .map(pad_share::gameinput_buttons);
             let shared = page.map(pad_share::menu_buttons);
             if !open && mr.pad.blocking {
                 mr.pad.source = None;
@@ -704,6 +715,8 @@ impl Runtime {
                 host
             }, pad_buttons);
             let held = held & !keyboard_pad_aliases(&table);
+            let rb_held = !open && !typing && (held & PAD_RB) != 0;
+            host_pad::set_mask(open, typing, rb_held);
             if held != 0 && mr.pad.source != Some(source) {
                 let host_status = if host_polled { pad_status(host) } else { "skipped" };
                 crate::log!("pad: menu buttons from {}; shared={}, GameInput={}, XInput={host_status}",
@@ -712,6 +725,16 @@ impl Runtime {
             }
             let source = mr.pad.source.unwrap_or(source);
             let from_game = source == PadSource::GameControls;
+            if rb_held {
+                // Defense-in-depth for runners using pad_share or GameControls: while holding RB
+                // to open the menu, suppress D-pad Left so it never toggles the left turn signal.
+                // Never disable PAD_CONTROLS aliases when reading from GameControls itself.
+                for control in RB_LEFT_TURN_BLOCKED {
+                    if !from_game || !PAD_CONTROLS.iter().any(|(_, aliases)| aliases.contains(&control)) {
+                        crate::controls::disable_raw(control);
+                    }
+                }
+            }
             if let Some(p) = page {
                 pad_share::set_open(p, open);
             }
@@ -1295,6 +1318,7 @@ struct MenuRuntime {
     /// What the movie shows now (`None`: hidden).
     shown: Option<View>,
     shown_notice: Option<String>,
+    shown_lang_epoch: u32,
     backspace_owned: bool,
     /// Suppress controller/virtual-pad menu inputs until this timestamp (ms) after typing ends.
     typing_until: u64,
@@ -1511,8 +1535,8 @@ const PAD_CONTROLS: [(u8, [Control; 2]); 8] = [
 ];
 
 /// Kept from the game while the menu is open: the D-pad,
-/// A, B and the shoulder buttons. Sticks and triggers stay with the game.
-const PAD_BLOCKED: [Control; 16] = [
+/// A, B and the shoulder buttons. Pause, horn (L3), X, Y, sticks and triggers stay with the game.
+const PAD_BLOCKED: [Control; 15] = [
     Control::named("INPUT_FRONTEND_UP"),
     Control::named("INPUT_FRONTEND_DOWN"),
     Control::named("INPUT_FRONTEND_LEFT"),
@@ -1528,26 +1552,31 @@ const PAD_BLOCKED: [Control; 16] = [
     Control::named("INPUT_SCRIPT_RDOWN"),
     Control::named("INPUT_SCRIPT_RRIGHT"),
     Control::named("INPUT_PHONE"),
-    Control::named("INPUT_FRONTEND_PAUSE"),
 ];
 
-/// Actions on View, Menu and stick clicks that some host masks leave behind.
-const HOST_PAD_BLOCKED: [Control; 15] = [
+/// Actions on View and right-stick click that some host masks leave behind.
+/// Pause (Start) and Horn (L3) are intentionally NOT blocked so they work with the menu open.
+const HOST_PAD_BLOCKED: [Control; 10] = [
     Control::named("INPUT_NEXT_CAMERA"),
     Control::named("INPUT_FRONTEND_SELECT"),
     Control::named("INPUT_SCRIPT_SELECT"),
-    Control::named("INPUT_FRONTEND_PAUSE"),
-    Control::named("INPUT_FRONTEND_PAUSE_ALTERNATE"),
     Control::named("INPUT_MAP"),
     Control::named("INPUT_DUCK"),
     Control::named("INPUT_VEH_DUCK"),
-    Control::named("INPUT_VEH_HORN"),
     Control::named("INPUT_LOOK_BEHIND"),
-    Control::named("INPUT_FRONTEND_LS"),
     Control::named("INPUT_FRONTEND_RS"),
-    Control::named("INPUT_SCRIPT_LS"),
     Control::named("INPUT_SCRIPT_RS"),
     Control::named("INPUT_SPECIAL_ABILITY"),
+];
+
+/// Controls suppressed while RB is held with the menu closed so `RB + D-pad Left` never trips
+/// the vehicle's left turn signal.
+const RB_LEFT_TURN_BLOCKED: [Control; 5] = [
+    Control::named("INPUT_FRONTEND_LEFT"),
+    Control::named("INPUT_SCRIPT_PAD_LEFT"),
+    Control::named("INPUT_VEH_PREV_RADIO"),
+    Control::named("INPUT_VEH_INDICATOR_LEFT"),
+    Control::named("INPUT_VEH_TURN_SIGNAL_LEFT"),
 ];
 
 /// The game's own actions on the menu's buttons (D-pad, A, B, LB, RB), kept from the game while
@@ -1733,6 +1762,15 @@ fn menu_pad_sample(
         return (PadSource::Shared, shared_buttons | title_buttons);
     }
     if title_buttons != 0 {
+        // While RB is held with the menu closed, xinput1_4.dll masks DPAD_LEFT upstream of
+        // runners (like VODKA) that feed GameInput from XInput, so GameInput sees only PAD_RB.
+        // Merge raw XInput when PAD_RB is active so RB + D-pad Left always opens/closes the menu
+        // while still keeping DPAD_LEFT stripped from the game (blocking the left turn signal).
+        if title_buttons & PAD_RB != 0 {
+            if let Some(host_buttons) = xinput() {
+                return (PadSource::GameInput, title_buttons | host_buttons);
+            }
+        }
         return (PadSource::GameInput, title_buttons);
     }
     let host = xinput();
@@ -2024,10 +2062,13 @@ mod host_pad {
     type GetState = unsafe extern "system" fn(u32, *mut XInputState) -> u32;
     type SetMask = unsafe extern "system" fn(u16);
 
-    // The adapter masks digital buttons only. X and Y, both triggers, and stick axes pass through.
-    pub(super) const MENU_MASK: u16 = !(0x4000 | 0x8000);
+    // The adapter masks digital buttons only. Start/Pause (0x0010), L3/Horn (0x0040),
+    // X (0x4000), Y (0x8000), both triggers, and stick axes pass through while the menu is open.
+    pub(super) const MENU_MASK: u16 = !(0x0010 | 0x0040 | 0x4000 | 0x8000);
+    /// XINPUT_GAMEPAD_DPAD_LEFT: masked while RB is held with the menu closed to block the left turn signal.
+    pub(super) const DPAD_LEFT_MASK: u16 = 0x0004;
 
-    pub fn set_mask(open: bool, typing: bool) {
+    pub fn set_mask(open: bool, typing: bool, rb_held: bool) {
         static SET: AtomicUsize = AtomicUsize::new(0);
         static LAST: core::sync::atomic::AtomicU16 = core::sync::atomic::AtomicU16::new(0);
         let mut address = SET.load(Ordering::Acquire);
@@ -2040,7 +2081,15 @@ mod host_pad {
         if address == 1 {
             return;
         }
-        let mask = if typing { 0xFFFF } else if open { MENU_MASK } else { 0 };
+        let mask = if typing {
+            0xFFFF
+        } else if open {
+            MENU_MASK
+        } else if rb_held {
+            DPAD_LEFT_MASK
+        } else {
+            0
+        };
         if LAST.swap(mask, Ordering::AcqRel) != mask {
             let set = unsafe { core::mem::transmute::<usize, SetMask>(address) };
             unsafe { set(mask) };
@@ -2241,6 +2290,7 @@ impl MenuRuntime {
             failed: false,
             shown: None,
             shown_notice: None,
+            shown_lang_epoch: 0,
             backspace_owned: false,
             typing_until: 0,
             style_shown: None,
@@ -2261,14 +2311,17 @@ impl MenuRuntime {
             crate::menu::notice(now)
         } else {
             if let Some(text) = crate::menu::take_notice(now) {
-                zrox_rt::engine::show_text(&text);
+                let tr = crate::menu::translate(&text);
+                zrox_rt::engine::show_text(&tr);
             }
             None
         };
-        let restyle = !style.is_empty() && self.style_shown.as_deref() != Some(style);
+        let lang_epoch = crate::menu::translation_epoch();
+        let lang_changed = open && lang_epoch != self.shown_lang_epoch;
+        let restyle = (!style.is_empty() && self.style_shown.as_deref() != Some(style)) || lang_changed;
         let viewport_changed = open && self.movie.as_ref().and_then(ui::Movie::extent) != self.viewport_shown;
         if self.failed || (self.menu.matches_view(self.shown.as_ref()) && notice == self.shown_notice
-            && !(open && (restyle || viewport_changed))) {
+            && !lang_changed && !(open && (restyle || viewport_changed))) {
             return;
         }
         let view = self.menu.view();
@@ -2295,10 +2348,20 @@ impl MenuRuntime {
         let viewport = movie.extent();
         let restyle = restyle || viewport != self.viewport_shown;
         let movie_style = restyle.then(|| {
+            use core::fmt::Write;
             let mut spec = match viewport {
                 Some((width, height)) => alloc::format!("{style}\nviewport_width={width}\nviewport_height={height}"),
                 None => String::from(style),
             };
+            let on_l = crate::menu::translate("On");
+            let off_l = crate::menu::translate("Off");
+            let mm_l = crate::menu::translate("MAIN MENU");
+            let srch_l = crate::menu::translate("Search");
+            let nm_l = crate::menu::translate("No matches");
+            let _ = write!(
+                spec,
+                "\non_label={on_l}\noff_label={off_l}\nmain_menu_label={mm_l}\nsearch_label={srch_l}\nno_matches_label={nm_l}"
+            );
             if self.static_movie {
                 spec.push_str("\nmotion_bg=0\nmotion_logo=0\nmotion_transition=0");
             }
@@ -2321,15 +2384,31 @@ impl MenuRuntime {
         let done = match &view {
             Some(v) => {
                 let counter = alloc::format!("{}/{}", v.position, v.count);
+                let translated = crate::menu::is_translated();
                 let trainer_style = !v.verbatim_text && style.lines().any(|line| line == "name=VITrainer");
-                let title = if trainer_style { title_case(&v.title) } else { v.title.clone() };
-                let rows = encode_rows(&v.rows, trainer_style);
+                let raw_title = if v.verbatim_text {
+                    alloc::borrow::Cow::Borrowed(v.title.as_str())
+                } else {
+                    crate::menu::translate(&v.title)
+                };
+                let title = if trainer_style && !translated {
+                    title_case(&raw_title)
+                } else {
+                    raw_title.into_owned()
+                };
+                let rows = encode_rows(&v.rows, trainer_style, v.verbatim_text);
+                let desc_tr = if v.verbatim_text {
+                    alloc::borrow::Cow::Borrowed(v.description.as_str())
+                } else {
+                    crate::menu::translate(&v.description)
+                };
                 let description = match notice.as_ref() {
                     Some(text) => {
-                        let text = text.replace('\u{1}', " ");
-                        alloc::format!("\u{1}{text}\u{1}{}", v.description)
+                        let tr_notice = crate::menu::translate(text);
+                        let clean_notice = tr_notice.replace('\u{1}', " ");
+                        alloc::format!("\u{1}{clean_notice}\u{1}{desc_tr}")
                     }
-                    None => v.description.clone(),
+                    None => desc_tr.into_owned(),
                 };
                 let highlighted = v.highlighted.map_or(-1, |h| h as i32);
                 let search = v.search.as_deref().map_or(ui::Arg::Null, ui::Arg::Str);
@@ -2385,6 +2464,7 @@ impl MenuRuntime {
             }
             self.shown = view;
             self.shown_notice = notice;
+            self.shown_lang_epoch = lang_epoch;
         } else if view.is_none() {
             // Closing must release the controls and take the draw component off screen even
             // when the ActionScript close method refuses the update.
@@ -2431,9 +2511,30 @@ fn title_case(s: &str) -> String {
     out
 }
 
+fn main_menu_icon_key(label: &str) -> Option<&'static str> {
+    match label.trim().to_ascii_lowercase().as_str() {
+        "player" => Some("player"),
+        "vehicle" => Some("vehicle"),
+        "weapons" => Some("weapons"),
+        "teleport" => Some("teleport"),
+        "world" => Some("world"),
+        "peds & bodyguards" => Some("peds & bodyguards"),
+        "camera" => Some("camera"),
+        "graphics" => Some("graphics"),
+        "mods" => Some("mods"),
+        "gameplay" => Some("gameplay"),
+        "menu settings" => Some("menu settings"),
+        "progression" => Some("progression"),
+        "quick access" => Some("quick access"),
+        "more features" => Some("more features"),
+        _ => None,
+    }
+}
+
 /// The rows as the movie takes them: kind, label, detail, horizontal control, optional slider.
-fn encode_rows(rows: &[Row], trainer_style: bool) -> String {
+fn encode_rows(rows: &[Row], trainer_style: bool, verbatim: bool) -> String {
     let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
+    let translated = !verbatim && crate::menu::is_translated();
     let mut out = String::new();
     for (i, r) in rows.iter().enumerate() {
         if i > 0 {
@@ -2446,10 +2547,34 @@ fn encode_rows(rows: &[Row], trainer_style: bool) -> String {
             RowKind::Toggle(true) => "1",
         });
         out.push('\t');
-        let label = clean(&r.label);
-        if trainer_style { out.push_str(&title_case(&label)); } else { out.push_str(&label); }
+        let raw_label = clean(&r.label);
+        let tr_label = if verbatim {
+            alloc::borrow::Cow::Borrowed(raw_label.as_str())
+        } else {
+            crate::menu::translate(&raw_label)
+        };
+        let display_label = if trainer_style && !translated {
+            title_case(&tr_label)
+        } else {
+            tr_label.into_owned()
+        };
+        // Preserve main-menu vector icon identity across all languages using a `\x02key\x02` tag
+        // when the label was translated into another language.
+        if translated {
+            if let Some(icon_key) = main_menu_icon_key(&raw_label) {
+                out.push('\u{2}');
+                out.push_str(icon_key);
+                out.push('\u{2}');
+            }
+        }
+        out.push_str(&display_label);
         out.push('\t');
-        out.push_str(&clean(&r.detail));
+        let raw_detail = clean(&r.detail);
+        if verbatim {
+            out.push_str(&raw_detail);
+        } else {
+            out.push_str(&crate::menu::translate(&raw_detail));
+        }
         if r.horizontal_adjustment {
             out.push_str("\t1");
             if let Some(value) = r.slider {
@@ -2507,7 +2632,7 @@ mod tests {
             super::Row::toggle("Always On", true),
         ];
         assert_eq!(
-            super::encode_rows(&rows, true),
+            super::encode_rows(&rows, true, false),
             "s\tDay Cycle Speed\tNormal\ns\tTime\t12:30\t1\na\tDrunk\t35%\t1\t35\n1\tAlways On\t"
         );
     }
@@ -2568,8 +2693,8 @@ mod tests {
                 self.0.contains(&key)
             }
         }
-        let both_down = MenuKeyboard(&Keys(&[Key::Down, Key::Numpad2]));
-        let released = MenuKeyboard(&Keys(&[]));
+        let both_down = MenuKeyboard { keys: &Keys(&[Key::Down, Key::Numpad2]), typing: false };
+        let released = MenuKeyboard { keys: &Keys(&[]), typing: false };
         let mut keys = KeyPresses::new();
         let mut vertical = VerticalNavigation::default();
         assert_eq!(keys.poll(&both_down, 10), vec![Key::Down]);
@@ -2641,11 +2766,32 @@ mod tests {
                 assert!(!HOST_PAD_BLOCKED.contains(&control));
             }
         }
-        for name in ["INPUT_SCRIPT_SELECT", "INPUT_FRONTEND_PAUSE", "INPUT_SCRIPT_LS", "INPUT_SCRIPT_RS"] {
+        for name in ["INPUT_SCRIPT_SELECT", "INPUT_SCRIPT_RS"] {
             assert!(HOST_PAD_BLOCKED.contains(&Control::named(name)), "{name}");
         }
-        assert_eq!(super::host_pad::MENU_MASK & 0xC000, 0);
+        for name in ["INPUT_FRONTEND_PAUSE", "INPUT_FRONTEND_PAUSE_ALTERNATE", "INPUT_VEH_HORN", "INPUT_FRONTEND_LS", "INPUT_SCRIPT_LS"] {
+            assert!(!HOST_PAD_BLOCKED.contains(&Control::named(name)), "{name}");
+            assert!(!PAD_BLOCKED.contains(&Control::named(name)), "{name}");
+        }
+        assert_eq!(super::host_pad::MENU_MASK & (0x0010 | 0x0040 | 0x4000 | 0x8000), 0);
         assert_eq!(super::host_pad::MENU_MASK & 0x330F, 0x330F);
+    }
+
+    #[test]
+    fn rb_dpad_left_opens_menu_when_xinput_masks_dpad_left_upstream_of_gameinput() {
+        let menu = Menu::new();
+        let mut pad = PadMenu::default();
+        // Tick 1: user holds RB; xinput1_4.dll has not masked anything yet, GameInput reports RB.
+        let (_, held1) = menu_pad_sample(None, Some(PAD_RB), None, || Some(PAD_RB), || 0);
+        assert_eq!(held1, PAD_RB);
+        assert_eq!(pad.poll(held1, 10, &menu, true), (false, vec![]));
+        // Tick 2: xinput1_4.dll masks DPAD_LEFT so GameInput still only sees PAD_RB, while raw
+        // XInput (vise_xinput_get_raw_state) sees PAD_RB | PAD_LEFT.
+        let (source, held2) = menu_pad_sample(None, Some(PAD_RB), Some(PadSource::GameInput),
+            || Some(PAD_RB | PAD_LEFT), || 0);
+        assert_eq!(source, PadSource::GameInput);
+        assert_eq!(held2, PAD_RB | PAD_LEFT);
+        assert_eq!(pad.poll(held2, 20, &menu, true), (true, vec![]));
     }
 
     #[test]

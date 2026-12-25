@@ -541,6 +541,27 @@ fn submenu_row(label: &str, active_detail: String, desc: &str) -> Row {
     }
 }
 
+const ROOT_OPT_INDEX: [usize; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12];
+
+pub fn native_fp_row() -> Row {
+    if !bridge::optional_enabled(8) {
+        Row::action("Native First Person")
+            .detail("Not Installed")
+            .description("Run VITrainer-Setup.exe and select Native First Person in Optional Mods to install it.")
+    } else {
+        Row::submenu("Native First Person")
+            .description("Native first-person camera and individual FOV settings.")
+    }
+}
+
+pub fn open_native_fp(g: &Game<'_>, menu: &mut Menu) {
+    if !bridge::optional_enabled(8) {
+        crate::say(g, "Native First Person was not selected during installation. Run VITrainer-Setup.exe and select it under Optional Mods.");
+    } else {
+        crate::integrated_mods::open(menu, crate::integrated_mods::FIRST_PERSON);
+    }
+}
+
 fn root_page(g: &Game<'_>) -> Page {
     let classic_active = CLASSIC_SWITCHES
         .iter()
@@ -611,7 +632,6 @@ fn root_page(g: &Game<'_>) -> Page {
                 None => Row::action("Car Trunk Wardrobe").detail(MISSING_TEXT)
                     .description("The Car Trunk Wardrobe plugin has not initialized."),
             },
-            Row::submenu("Native First Person").description("Native first-person camera and individual FOV settings."),
             Row::submenu("Discord RPC").description("Discord Rich Presence, display fields, presets and update alerts."),
             Row::submenu("Manual Transmission").description("Manual gearbox, clutch, shift bindings and gauge."),
             Row::submenu("Lucia Emotes").description("Native emote wheel, animation choices, custom poses and settings."),
@@ -619,10 +639,12 @@ fn root_page(g: &Game<'_>) -> Page {
                 .description("BBC's paired animation framework: animation packs, phone apps (WhatUp!, Fappages, Pester), companions, flirting, the strip club job and pole dancing, with all of its settings and keys."),
         ],
     );
-    for (index, row) in page.rows.iter_mut().enumerate() {
-        if !bridge::optional_enabled(index) {
-            *row = Row::action(row.label.clone()).detail("Not Installed")
-                .description("Run Install-VITrainer.cmd and choose Custom to install this optional mod.");
+    for (row_idx, row) in page.rows.iter_mut().enumerate() {
+        if let Some(&opt) = ROOT_OPT_INDEX.get(row_idx) {
+            if !bridge::optional_enabled(opt) {
+                *row = Row::action(row.label.clone()).detail("Not Installed")
+                    .description("Run VITrainer-Setup.exe and select this mod under Optional Mods.");
+            }
         }
     }
     page
@@ -1064,9 +1086,11 @@ pub fn event(
         _ => return Ok(false),
     };
     if let Event::Selected { page: PAGE_ROOT, row } | Event::Toggled { page: PAGE_ROOT, row, .. } = *event {
-        if !bridge::optional_enabled(row) {
-            crate::say(g, "This mod was not selected during installation. Run Install-VITrainer.cmd and choose Custom.");
-            return Ok(true);
+        if let Some(&opt) = ROOT_OPT_INDEX.get(row) {
+            if !bridge::optional_enabled(opt) {
+                crate::say(g, "This mod was not selected during installation. Run VITrainer-Setup.exe and select it under Optional Mods.");
+                return Ok(true);
+            }
         }
     }
     if crate::integrated_mods::event(g, menu, event)? { return Ok(true); }
@@ -1086,11 +1110,10 @@ pub fn event(
             5 => menu.push(photomode_page(g)),
             6 => scripts.open_emotes(menu),
             7 => crate::say(g, if bridge::is_overridden() { "Car Trunk Wardrobe is managed by BBC Mod Manager." } else { "Car Trunk Wardrobe has not initialized. Check logs/car-wardrobe.log." }),
-            8 => crate::integrated_mods::open(menu, crate::integrated_mods::FIRST_PERSON),
-            9 => scripts.open_discord_rpc(menu),
-            10 => crate::integrated_mods::open(menu, crate::integrated_mods::TRANSMISSION),
-            11 => menu.push(lucia_page(g)),
-            12 => menu.push(visf_page(g, PAGE_VISF)),
+            8 => scripts.open_discord_rpc(menu),
+            9 => crate::integrated_mods::open(menu, crate::integrated_mods::TRANSMISSION),
+            10 => menu.push(lucia_page(g)),
+            11 => menu.push(visf_page(g, PAGE_VISF)),
             _ => {}
         },
         Event::Toggled { page: PAGE_ROOT, row, on } => match row {

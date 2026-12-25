@@ -93,12 +93,13 @@ Explore the controller-friendly interface, from the main menu to detailed custom
 
 <sub>Actual in-game menu screenshots captured during development (v2.4.44). The public v1.0.0 release includes subsequent fixes and features.</sub>
 
-## New in v1.0.1
+## New in v1.0.2
 
-- **Redesigned native GUI installer (`VITrainer-Setup.exe`):** Standalone Windows x64 installer with auto-detected runner chips (`LMB`, `VODKA`, `Whiskey`, `Larp`, and custom layers), one-click **Optional Mods** customization with smart **Select All / Deselect All**, **Desktop & Start Menu shortcuts**, **Verify Files** SHA-256 repair, organized in-app **`vise.log` & install log viewer**, and live **Changelog** viewer. Can be downloaded standalone (fetches & verifies the latest release from GitHub automatically) or run offline inside the full release ZIP.
-- **Fast silent launch-time GitHub updates:** `Launch-VITrainer.exe` silently checks GitHub before opening your launcher (~1s, zero popup unless an update exists), with **Update Now**, scrollable **Changelog**, and **Skip Update** support.
-- **In-game `More Features > GitHub` row:** Shows live **`Up to Date`** or **`Update Available`** status in smooth rainbow scrolling text, opens GitHub or a quick **Update Available** submenu (**Open GitHub Release**, **View Changelog**, **Run Updater on Exit**).
-- **Gameplay, audio & compatibility upgrades:** Locked Wanted Level, **Gameplay** submenu (**Hide HUD**, **Pause Game**, track-aware **Radio** controls, fixed **Mute Combat & Wanted Music** across all wanted and free-roam combat music stems), **Vehicle > Never Fall**, independent **Induction Volume** turbo spool/blowoff & supercharger controls, nearby character copying with native outfits & physique preservation, and safer DXGI overlay conflict handling on LMB/RTSS/NVIDIA stacks.
+- **Multi-language support & automatic game language sync:** Full translation across all 12 GTA VI languages with embedded Unicode/CJK menu fonts (`Menu Settings > Language > Game's Set Language`, or pick any menu language independently).
+- **Menu UI & branding refresh:** Minimalist icons on every main menu category, seamless animated **Original Gradient** on both the **`VI`** header and bold centered **`By MERCY`** footer, adjustable **Menu Length** (+0 to +4 rows), and **Undo / Redo** pinned to the top of every customization submenu.
+- **Character Customization overhaul:** Full **Duffel / Stash Bag** color & texture customization inside **`Clothes > Bags`** (all 19+ game styles, live preview, live loot-preserving swap for already-carried bags, and Saved Outfits support), total-freedom clothing/accessory layering without auto-removal, sticky character identity across in-game wardrobe/radial/mission changes, fixed **Makeup** application, fixed **Saved Outfits** restoration, and skin-tone-matched anatomy on every swapped character and outfit.
+- **Vehicle handling & customization upgrades:** New dual-hook **Wheel Angle** control (`0.40x`–`2.00x`, drift-assist aware with safe Ackermann clamping so wheels never stick or fight countersteer mid-drift), independent **Front & Rear Tire Grip** in fine `0.05` steps under **Vehicle Customization**, full-color **Wheel Lights** in **Underglow**, fixed **Autopilot** waypoint driving and speed control, and a streamlined **Vehicle** menu.
+- **Controls, camera & graphics polish:** Full controller support in **Fly** and **Free Camera** (even with the menu open), **Pause** & **Horn** pass-through while the menu is open, **RB + D-pad Left** turn-signal suppression, **Camera > First Person** grouping, **Time & Physics** moved above Water with live clock display, and direct `0–200` **Screen Filters** sliders with working **Saturation**.
 
 [Full changelog](Changelog.txt).
 
@@ -123,7 +124,7 @@ Explore the controller-friendly interface, from the main menu to detailed custom
 ## Install in a few clicks
 
 1. Close the game and its runner.
-2. Download **`VITrainer-Setup.exe`** (standalone web installer — automatically fetches & SHA-256 verifies the latest release) **or** the full offline **`VITrainer-v1.0.1-Windows-x64.zip`** from [Releases](https://github.com/MERCYisHERE/VITrainer/releases/latest).
+2. Download **`VITrainer-Setup.exe`** (standalone web installer — automatically fetches & SHA-256 verifies the latest release) **or** the full offline **`VITrainer-v1.0.2-Windows-x64.zip`** from [Releases](https://github.com/MERCYisHERE/VITrainer/releases/latest).
 3. Double-click **`VITrainer-Setup.exe`** *(if using the ZIP, extract all files first and run `VITrainer-Setup.exe` from the extracted folder)*.
 4. Pick your detected runner chip (`LMB`, `VODKA`, `Whiskey`, `Larp`, etc.) or click **Browse...** to select any custom runner folder.
 5. Keep or customize **Optional mods (13/13)**, **Check updates on launch**, and **Desktop & Start shortcut**, then click **Install now**.

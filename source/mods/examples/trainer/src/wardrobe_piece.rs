@@ -13,6 +13,50 @@ type Read = unsafe extern "C" fn(usize, *mut Component, u32) -> i32;
 static WORN_FN: AtomicUsize = AtomicUsize::new(0);
 static PIECE_FN: AtomicUsize = AtomicUsize::new(0);
 static NATIVE_REVISION: AtomicU32 = AtomicU32::new(0);
+/// Tracks non-readback face overlay items (such as Makeup, ModMee cat 36) that GTA VI visibly
+/// applies via `PED_APPLY_OUTFIT_REQUEST` without echoing back in `OUTFIT_CAPTURE_PED`.
+static APPLIED_OVERLAYS: zrox::host::Mutex<Option<(ScriptHandle, Vec<Item>)>> =
+    zrox::host::Mutex::new(None);
+
+pub fn is_non_readback_overlay(hash: u32) -> bool {
+    crate::modmee_catalog::cat_for_item(hash, 0) == Some(36)
+}
+
+/// Synchronizes tracked non-readback overlay items for `target` to the overlays present in `items`.
+pub fn sync_applied_overlays(target: ScriptHandle, items: &[Item]) {
+    let overlays: Vec<Item> = items
+        .iter()
+        .copied()
+        .filter(|i| is_non_readback_overlay(i.hash))
+        .collect();
+    let mut guard = APPLIED_OVERLAYS.lock();
+    if overlays.is_empty() {
+        if guard.as_ref().is_some_and(|(h, _)| *h == target) {
+            *guard = None;
+        }
+    } else {
+        *guard = Some((target, overlays));
+    }
+}
+
+pub fn remove_applied_overlays(target: ScriptHandle, hashes: &[u32]) -> bool {
+    let mut guard = APPLIED_OVERLAYS.lock();
+    let Some((h, list)) = guard.as_mut() else { return false };
+    if *h != target {
+        return false;
+    }
+    let before = list.len();
+    list.retain(|item| !hashes.contains(&item.hash));
+    let removed = list.len() != before;
+    if list.is_empty() {
+        *guard = None;
+    }
+    removed
+}
+
+pub fn clear_applied_overlays() {
+    *APPLIED_OVERLAYS.lock() = None;
+}
 
 pub fn native_revision() -> u32 {
     NATIVE_REVISION.load(Ordering::Acquire)
@@ -60,6 +104,17 @@ pub fn worn_with_base(ped: &zrox::Ped<'_>, mut items: Vec<Item>) -> Vec<Item> {
             }
         }
     }
+    if let Ok(handle) = ped.handle() {
+        if let Some((tracked, overlays)) = APPLIED_OVERLAYS.lock().as_ref() {
+            if *tracked == handle {
+                for &ov in overlays {
+                    if !items.iter().any(|item| item.hash == ov.hash) {
+                        items.push(ov);
+                    }
+                }
+            }
+        }
+    }
     items
 }
 
@@ -95,6 +150,7 @@ impl Piece {
     }
 
     fn equip(self, ped: ScriptHandle) -> bool {
+        zrox::__private::rt::character_swap::mark_trainer_request(self.lo);
         let mut args = Args::new();
         args.handle(ped).u64(self.lo).u32(self.hi).bool(true);
         let ok = zrox::core_plugin::call_native_hash(0x33E8_0177_B03D_A5B6, &args).is_some_and(|r| r.bool());
@@ -460,10 +516,11 @@ pub fn equip_native_items(
     };
     let mut pieces = Vec::new();
     for item in items {
-        let Some(record) = reference_data::appearance(item.hash) else { continue };
+        let pack = reference_data::appearance(item.hash).map_or(0, |record| record.pack);
+        zrox::bbc_mods::allow_content_tag(item.hash, item.variant);
         zrox::bbc_mods::allow_content_tag(item.hash, openvi_assets::DEFAULT_VARIANT);
         let mut piece = Piece { stream, item: item.hash, lo: 0, hi: 0 };
-        if piece.call(me.address(), record.pack, 0) == 1 && (piece.loaded() || piece.call(0, 0, 2) == 1) {
+        if piece.call(me.address(), pack, 0) == 1 && (piece.loaded() || piece.call(0, 0, 2) == 1) {
             pieces.push(piece);
         }
     }

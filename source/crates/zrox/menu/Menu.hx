@@ -20,10 +20,10 @@ import flash.geom.Rectangle;
 import flash.Lib;
 import flash.net.URLRequest;
 
-@:font("DejaVuSans.ttf", "\u0020-\u007E\u00A0-\u00FF\u2026\u203A")
+@:font("VITrainerFont.ttf", "\u0020-\uFFEF")
 class MenuFont extends Font {}
 
-@:font("DejaVuSans-Bold.ttf", "\u0020-\u007E\u00A0-\u00FF\u2026\u203A")
+@:font("VITrainerFont-Bold.ttf", "\u0020-\uFFEF")
 class MenuFontBold extends Font {}
 
 class MenuView extends Sprite {
@@ -37,7 +37,8 @@ class MenuView extends Sprite {
 	static inline var ROW_H = 36.0;
 	static inline var FOOT_H = 26.0;
 	static inline var PAD = 14.0;
-	static inline var MAX_ROWS = 10;
+	static inline var BASE_ROWS = 10;
+	static inline var MAX_ROWS = 14;
 	static inline var STAGE_W = 1920.0;
 	static inline var STAGE_H = 1080.0;
 	static inline var TRAINER_X = 115.0;
@@ -56,6 +57,11 @@ class MenuView extends Sprite {
 
 	function footerBrand():String { return version == "" ? NAME : NAME + " · " + version; }
 	var TAG = "MOD MENU";
+	var ON_LABEL = "On";
+	var OFF_LABEL = "Off";
+	var MAIN_MENU_LABEL = "MAIN MENU";
+	var SEARCH_LABEL = "Search";
+	var NO_MATCHES_LABEL = "No matches";
 	var BANNER_TOP = 0x161616;
 	var BANNER_BOTTOM = 0x050505;
 	var ACCENT = 0x2FD46B;
@@ -74,6 +80,8 @@ class MenuView extends Sprite {
 	var HIGHLIGHT_ALPHA = 0.83;
 	var THIN_LINE = true;
 	var SCALE_NOW = SCALE;
+	var EFFECTIVE_SCALE = SCALE;
+	var EXTRA_ROWS = 0;
 	var WIDTH_PERCENT = 100.0;
 	var POSITION_X = 0.0;
 	var POSITION_Y = 0.0;
@@ -131,7 +139,10 @@ class MenuView extends Sprite {
 	var rainbowRows:Array<Bool> = [];
 	var rainbowActive = false;
 	var rainbowPhase = 0.0;
+	var footerMercySize = 17;
 	var footer:TextField;
+	var footerBy:TextField;
+	var footerMercy:TextField;
 	var description:TextField;
 	/** A trainer message ("Game speed: Normal"), shown above the menu while it is open. */
 	var noticeField:TextField;
@@ -176,6 +187,8 @@ class MenuView extends Sprite {
 			rainbowRows.push(false);
 		}
 		footer = text(regular, 13, TEXT_DIM, TextFormatAlign.CENTER);
+		footerBy = text(regular, 16, 0xFFFFFF, TextFormatAlign.LEFT);
+		footerMercy = text(bold, 17, 0xFFFFFF, TextFormatAlign.LEFT);
 		description = text(regular, 16, TEXT, TextFormatAlign.LEFT);
 		description.wordWrap = true;
 		description.multiline = true;
@@ -296,7 +309,7 @@ class MenuView extends Sprite {
 
 		// Page bar: search and list position.
 		rect(X, y, W, SUB_H, PANEL, 0.95);
-		var subText = search == null ? (main ? "MAIN MENU" : "") : "SEARCH: " + search.toUpperCase() + "_";
+		var subText = search == null ? (main ? MAIN_MENU_LABEL : "") : SEARCH_LABEL.toUpperCase() + ": " + search.toUpperCase() + "_";
 		place(sub, X + PAD, y + 8, W - 2 * PAD - 90, SUB_H, subText, ACCENT);
 		place(counter, X + W - PAD - 90, y + 8, 90, SUB_H, counterText, TEXT_DIM);
 		y += SUB_H;
@@ -324,13 +337,13 @@ class MenuView extends Sprite {
 			} else {
 				rect(X, y, W, ROW_H, PANEL, PANEL_ALPHA);
 			}
-			drawRowText(i, f, X, y, W, ROW_H, color, hi);
+			drawRowText(i, f, X, y, W, ROW_H, color, hi, main);
 			y += ROW_H;
 		}
 		if (lines.length == 0) {
 			rect(X, y, W, ROW_H, PANEL, PANEL_ALPHA);
 			labels[0].visible = true;
-			place(labels[0], X + PAD + 2, y + 6, W - 2 * PAD, ROW_H, "No matches", TEXT_DIM);
+			place(labels[0], X + PAD + 2, y + 6, W - 2 * PAD, ROW_H, NO_MATCHES_LABEL, TEXT_DIM);
 			y += ROW_H;
 		}
 
@@ -338,7 +351,9 @@ class MenuView extends Sprite {
 		rect(X, y, W, 1, 0x2A2A2A, 1.0);
 		y += 1;
 		rect(X, y, W, FOOT_H, PANEL, 0.95);
-		place(footer, X, y + 4, W, FOOT_H, footerBrand() + "  ·  " + (counterText == null ? "" : counterText), TEXT_DIM);
+		footer.defaultTextFormat = new TextFormat(regular, 12, TEXT_DIM, null, null, null, null, null, TextFormatAlign.LEFT);
+		place(footer, X + 10, y + 4, W * 0.4, FOOT_H, footerBrand(), TEXT_DIM);
+		placeFooterCredit(X, y, W, FOOT_H, 14, 15);
 		y += FOOT_H;
 		footerBottom = y - Y;
 		motionRowHeight = ROW_H;
@@ -395,7 +410,9 @@ class MenuView extends Sprite {
 		var roomX = viewportWidth - 2 * left;
 		var roomY = viewportHeight - 2 * top;
 		var screenInset = 12.0;
-		var scale = SCALE_NOW;
+		var maxScaleH = height > 0 ? (viewportHeight - 2 * screenInset) / height : SCALE_NOW;
+		var scale = Math.min(SCALE_NOW, maxScaleH);
+		EFFECTIVE_SCALE = scale;
 		var screenX = left + Math.max(0, roomX - width * scale) * POSITION_X / 100;
 		var screenY = Math.max(screenInset, Math.min(viewportHeight - height * scale - screenInset,
 			top + Math.max(0, roomY - height * scale) * POSITION_Y / 100));
@@ -422,12 +439,12 @@ class MenuView extends Sprite {
 			previewCard.visible = false;
 			return;
 		}
-		var left = x + previewLeft * SCALE_NOW;
-		var right = left + previewMenuWidth * SCALE_NOW;
-		var availableLeft = (left - 12) / SCALE_NOW - 10;
-		var availableRight = (viewportWidth - right - 12) / SCALE_NOW - 10;
+		var left = x + previewLeft * EFFECTIVE_SCALE;
+		var right = left + previewMenuWidth * EFFECTIVE_SCALE;
+		var availableLeft = (left - 12) / EFFECTIVE_SCALE - 10;
+		var availableRight = (viewportWidth - right - 12) / EFFECTIVE_SCALE - 10;
 		var maxWidth = Math.min(300, Math.max(availableLeft, availableRight));
-		var maxImageHeight = Math.max(0, (viewportHeight - 24) / SCALE_NOW - 68);
+		var maxImageHeight = Math.max(0, (viewportHeight - 24) / EFFECTIVE_SCALE - 68);
 		var width = Math.min(maxWidth, (maxImageHeight * 2) + 20);
 		if (width < 122) {
 			previewCard.visible = false;
@@ -438,9 +455,9 @@ class MenuView extends Sprite {
 		var imageHeight = imageWidth / 2;
 		var labelHeight = 54.0;
 		var cardHeight = labelHeight + imageHeight + 11;
-		var screenTop = clamp(y + previewTop * SCALE_NOW, 12, viewportHeight - 12 - cardHeight * SCALE_NOW);
+		var screenTop = clamp(y + previewTop * EFFECTIVE_SCALE, 12, viewportHeight - 12 - cardHeight * EFFECTIVE_SCALE);
 		previewCard.x = beside;
-		previewCard.y = (screenTop - y) / SCALE_NOW;
+		previewCard.y = (screenTop - y) / EFFECTIVE_SCALE;
 		previewCard.visible = true;
 
 		var gfx = previewBackground.graphics;
@@ -501,12 +518,18 @@ class MenuView extends Sprite {
 		return true;
 	}
 
-	/** Show fewer rows when the viewport is short, keeping text and panel width at the chosen scale. */
+	/** Show up to `BASE_ROWS + EXTRA_ROWS` rows; scale proportionally in `placeMenu` if the viewport is tight. */
 	function visibleRows(rows:String, highlighted:Int, top:Float, chrome:Float, rowHeight:Float) {
 		var lines = rows == null || rows == "" ? [] : rows.split("\n");
-		var room = (viewportHeight - 2 * top) / SCALE_NOW - chrome - DESCRIPTION_H - 25;
-		if (noticeText != "") room -= NOTICE_MAX + NOTICE_GAP;
-		var count = Std.int(clamp(Math.floor(room / rowHeight), 1, MAX_ROWS));
+		var targetMax = BASE_ROWS + EXTRA_ROWS;
+		var count:Int;
+		if (EXTRA_ROWS > 0) {
+			count = Std.int(clamp(targetMax, 1, MAX_ROWS));
+		} else {
+			var room = (viewportHeight - 2 * top) / SCALE_NOW - chrome - DESCRIPTION_H - 25;
+			if (noticeText != "") room -= NOTICE_MAX + NOTICE_GAP;
+			count = Std.int(clamp(Math.floor(room / rowHeight), 1, BASE_ROWS));
+		}
 		var first = Std.int(clamp(highlighted - count + 1, 0, Math.max(0, lines.length - count)));
 		return {lines: lines.slice(first, first + count), highlighted: highlighted - first};
 	}
@@ -546,7 +569,203 @@ class MenuView extends Sprite {
 		bg.graphics.lineStyle();
 	}
 
-	function drawRowText(i:Int, fields:Array<String>, x:Float, y:Float, width:Float, height:Float, color:Int, highlighted:Bool) {
+	function iconLine(cx:Float, cy:Float, sc:Float, x1:Float, y1:Float, x2:Float, y2:Float) {
+		bg.graphics.moveTo(cx + x1 * sc, cy + y1 * sc);
+		bg.graphics.lineTo(cx + x2 * sc, cy + y2 * sc);
+	}
+
+	function iconPoly(cx:Float, cy:Float, sc:Float, pts:Array<Float>, closed:Bool) {
+		if (pts.length < 4) return;
+		bg.graphics.moveTo(cx + pts[0] * sc, cy + pts[1] * sc);
+		var k = 2;
+		while (k + 1 < pts.length) {
+			bg.graphics.lineTo(cx + pts[k] * sc, cy + pts[k + 1] * sc);
+			k += 2;
+		}
+		if (closed) bg.graphics.lineTo(cx + pts[0] * sc, cy + pts[1] * sc);
+	}
+
+	function iconArc(cx:Float, cy:Float, sc:Float, ox:Float, oy:Float, rx:Float, ry:Float, a0Deg:Float, a1Deg:Float, steps:Int) {
+		var r0 = a0Deg * Math.PI / 180.0;
+		var r1 = a1Deg * Math.PI / 180.0;
+		var s = steps < 4 ? 4 : steps;
+		for (k in 0...(s + 1)) {
+			var a = r0 + (r1 - r0) * (k / s);
+			var px = cx + (ox + Math.cos(a) * rx) * sc;
+			var py = cy + (oy + Math.sin(a) * ry) * sc;
+			if (k == 0) bg.graphics.moveTo(px, py); else bg.graphics.lineTo(px, py);
+		}
+	}
+
+	function iconRRect(cx:Float, cy:Float, sc:Float, x1:Float, y1:Float, x2:Float, y2:Float, r:Float) {
+		bg.graphics.drawRoundRect(cx + x1 * sc, cy + y1 * sc, (x2 - x1) * sc, (y2 - y1) * sc, r * 2 * sc, r * 2 * sc);
+	}
+
+	function drawMainIcon(label:String, cx:Float, cy:Float, sz:Float, color:Int):Bool {
+		if (label == null || label == "") return false;
+		var key = label.toLowerCase();
+		var sc = sz / 24.0;
+		var lw = Math.max(1.35, 1.85 * sc);
+		var g = bg.graphics;
+		g.lineStyle(lw, color, 1.0);
+		switch (key) {
+			case "player":
+				g.drawCircle(cx, cy - 4.8 * sc, 3.6 * sc);
+				iconArc(cx, cy, sc, 0, 8.8, 7.6, 6.8, 195, 345, 14);
+				iconLine(cx, cy, sc, -7.2, 7.2, 7.2, 7.2);
+			case "vehicle":
+				iconPoly(cx, cy, sc, [-7.8, 0.2, -5.0, -5.2, 5.0, -5.2, 7.8, 0.2], false);
+				iconRRect(cx, cy, sc, -9.2, 0.0, 9.2, 5.2, 2.0);
+				g.lineStyle();
+				g.beginFill(color, 1.0);
+				g.drawCircle(cx - 5.6 * sc, cy + 2.5 * sc, 1.2 * sc);
+				g.drawCircle(cx + 5.6 * sc, cy + 2.5 * sc, 1.2 * sc);
+				iconRRect(cx, cy, sc, -7.6, 5.2, -4.4, 7.6, 0.8);
+				iconRRect(cx, cy, sc, 4.4, 5.2, 7.6, 7.6, 0.8);
+				g.endFill();
+			case "weapons":
+				iconPoly(cx, cy, sc, [-8.8, -4.2, 8.4, -4.2, 8.4, -0.4, -1.4, -0.4, -3.8, 7.4, -7.8, 7.4, -5.8, 0.2, -8.8, 0.2], true);
+				g.lineStyle(Math.max(1.1, lw * 0.8), color, 1.0);
+				iconPoly(cx, cy, sc, [-1.4, -0.4, 2.2, -0.4, 1.4, 2.8, -2.2, 2.8], false);
+			case "teleport":
+				iconArc(cx, cy, sc, 0, -2.0, 6.2, 6.2, 150, 390, 18);
+				iconPoly(cx, cy, sc, [-5.3, 1.2, 0.0, 9.2, 5.3, 1.2], false);
+				g.drawCircle(cx, cy - 2.0 * sc, 2.3 * sc);
+			case "world":
+				g.drawCircle(cx, cy, 8.2 * sc);
+				g.lineStyle(Math.max(1.1, lw * 0.8), color, 1.0);
+				iconArc(cx, cy, sc, 0, 0, 4.0, 8.2, 0, 360, 20);
+				iconLine(cx, cy, sc, -8.0, 0.0, 8.0, 0.0);
+				g.lineStyle(Math.max(1.0, lw * 0.7), color, 1.0);
+				iconLine(cx, cy, sc, -6.6, -4.2, 6.6, -4.2);
+				iconLine(cx, cy, sc, -6.6, 4.2, 6.6, 4.2);
+			case "bodyguards" | "peds & bodyguards":
+				g.drawCircle(cx - 2.8 * sc, cy - 4.5 * sc, 3.1 * sc);
+				iconArc(cx, cy, sc, -2.8, 8.5, 6.4, 6.0, 195, 345, 14);
+				iconLine(cx, cy, sc, -8.8, 7.2, 3.2, 7.2);
+				g.drawCircle(cx + 4.8 * sc, cy - 3.2 * sc, 2.4 * sc);
+				iconArc(cx, cy, sc, 4.8, 7.2, 4.8, 4.6, 215, 345, 12);
+			case "camera":
+				iconRRect(cx, cy, sc, -8.6, -4.0, 8.6, 6.8, 2.2);
+				iconPoly(cx, cy, sc, [-3.8, -4.0, -2.4, -7.0, 2.4, -7.0, 3.8, -4.0], false);
+				g.drawCircle(cx, cy + 1.4 * sc, 3.2 * sc);
+				g.lineStyle();
+				g.beginFill(color, 1.0);
+				g.drawCircle(cx + 5.6 * sc, cy - 1.2 * sc, 1.0 * sc);
+				g.endFill();
+			case "graphics":
+				g.drawCircle(cx, cy, 3.8 * sc);
+				for (k in 0...8) {
+					var rad = k * Math.PI / 4.0;
+					iconLine(cx, cy, sc, Math.cos(rad) * 5.8, Math.sin(rad) * 5.8, Math.cos(rad) * 8.4, Math.sin(rad) * 8.4);
+				}
+			case "mods":
+				iconPoly(cx, cy, sc, [0.0, -8.4, 7.6, -4.2, 7.6, 4.2, 0.0, 8.4, -7.6, 4.2, -7.6, -4.2], true);
+				iconLine(cx, cy, sc, 0.0, 0.0, 0.0, 8.4);
+				iconLine(cx, cy, sc, 0.0, 0.0, 7.6, -4.2);
+				iconLine(cx, cy, sc, 0.0, 0.0, -7.6, -4.2);
+			case "gameplay":
+				iconRRect(cx, cy, sc, -9.0, -4.6, 9.0, 4.6, 4.4);
+				g.lineStyle(Math.max(1.2, lw * 0.9), color, 1.0);
+				iconLine(cx, cy, sc, -5.4, 0.0, -2.6, 0.0);
+				iconLine(cx, cy, sc, -4.0, -1.4, -4.0, 1.4);
+				g.lineStyle();
+				g.beginFill(color, 1.0);
+				g.drawCircle(cx + 3.6 * sc, cy - 1.3 * sc, 1.1 * sc);
+				g.drawCircle(cx + 5.5 * sc, cy + 0.6 * sc, 1.1 * sc);
+				g.drawCircle(cx + 1.8 * sc, cy + 0.6 * sc, 1.1 * sc);
+				g.endFill();
+			case "menu settings":
+				g.drawCircle(cx, cy, 3.0 * sc);
+				g.drawCircle(cx, cy, 5.8 * sc);
+				g.lineStyle(Math.max(1.6, lw * 1.35), color, 1.0);
+				for (k in 0...8) {
+					var rad = k * Math.PI / 4.0;
+					iconLine(cx, cy, sc, Math.cos(rad) * 6.0, Math.sin(rad) * 6.0, Math.cos(rad) * 8.5, Math.sin(rad) * 8.5);
+				}
+			case "progression":
+				iconPoly(cx, cy, sc, [-5.2, -7.2, 5.2, -7.2, 4.2, 0.6, 0.0, 3.2, -4.2, 0.6], true);
+				iconArc(cx, cy, sc, -5.6, -4.2, 2.4, 2.4, 90, 270, 10);
+				iconArc(cx, cy, sc, 5.6, -4.2, 2.4, 2.4, 270, 450, 10);
+				iconLine(cx, cy, sc, 0.0, 3.2, 0.0, 7.4);
+				iconLine(cx, cy, sc, -4.0, 7.4, 4.0, 7.4);
+			case "quick access":
+				iconPoly(cx, cy, sc, [1.4, -8.4, -6.2, 1.0, -0.4, 1.0, -1.8, 8.4, 6.2, -1.2, 0.4, -1.2], true);
+			case "more features":
+				iconRRect(cx, cy, sc, -7.4, -7.4, -1.2, -1.2, 1.6);
+				iconRRect(cx, cy, sc, 1.2, -7.4, 7.4, -1.2, 1.6);
+				iconRRect(cx, cy, sc, -7.4, 1.2, -1.2, 7.4, 1.6);
+				iconRRect(cx, cy, sc, 1.2, 1.2, 7.4, 7.4, 1.6);
+			default:
+				g.lineStyle();
+				return false;
+		}
+		g.lineStyle();
+		return true;
+	}
+
+	function placeFooterCredit(barX:Float, barY:Float, barW:Float, barH:Float, bySize:Int, mercySize:Int) {
+		var hc = headerColor();
+		footerMercySize = mercySize;
+		footerBy.visible = true;
+		footerMercy.visible = true;
+		footerBy.alpha = 1.0;
+		footerMercy.alpha = 1.0;
+		footerBy.defaultTextFormat = new TextFormat(regular, bySize, 0xFFFFFF, null, null, null, null, null, TextFormatAlign.LEFT);
+		footerBy.text = "By";
+		var byW = footerBy.textWidth + 2;
+		var byH = footerBy.textHeight + 4;
+		var solid = hc >= 0 ? hc : 0xF317AC;
+		footerMercy.defaultTextFormat = new TextFormat(bold, mercySize, solid, null, null, null, null, null, TextFormatAlign.LEFT);
+		footerMercy.text = "MERCY";
+		if (hc < 0) {
+			paintFooterMercyGradient(rainbowPhase);
+		}
+		var mercyW = footerMercy.textWidth + 4;
+		var mercyH = footerMercy.textHeight + 4;
+		var gap = 5.0;
+		var totalW = byW + gap + mercyW;
+		var startX = barX + (barW - totalW) / 2.0;
+		var baseY = barY + Math.max(0, (barH - mercyH) / 2.0);
+		footerBy.x = startX;
+		footerBy.y = baseY + Math.max(0, mercyH - byH) * 0.55;
+		footerBy.width = byW + 4;
+		footerBy.height = byH + 2;
+		footerMercy.x = startX + byW + gap;
+		footerMercy.y = baseY;
+		footerMercy.width = mercyW + 4;
+		footerMercy.height = mercyH + 2;
+	}
+
+	function lerpColor(a:Int, b:Int, t:Float):Int {
+		var ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
+		var br = (b >> 16) & 0xFF, bg = (b >> 8) & 0xFF, bb = b & 0xFF;
+		var r = Std.int(ar + (br - ar) * t);
+		var g = Std.int(ag + (bg - ag) * t);
+		var bl = Std.int(ab + (bb - ab) * t);
+		return (r << 16) | (g << 8) | bl;
+	}
+
+	function originalGradientColor(phase:Float):Int {
+		var stops = [0xA319FF, 0xF317AC, 0xFF7958, 0xF317AC, 0xA319FF];
+		var p = ((phase % 1.0) + 1.0) % 1.0 * 4.0;
+		var seg = Std.int(Math.floor(p));
+		if (seg >= 4) seg = 3;
+		var frac = p - seg;
+		return lerpColor(stops[seg], stops[seg + 1], frac);
+	}
+
+	function paintFooterMercyGradient(phase:Float) {
+		var len = footerMercy.text.length;
+		if (len <= 0) return;
+		var fmt = new TextFormat(bold, footerMercySize, 0xF317AC, null, null, null, null, null, TextFormatAlign.LEFT);
+		for (k in 0...len) {
+			fmt.color = originalGradientColor(phase - k * 0.14);
+			footerMercy.setTextFormat(fmt, k, k + 1);
+		}
+	}
+
+	function drawRowText(i:Int, fields:Array<String>, x:Float, y:Float, width:Float, height:Float, color:Int, highlighted:Bool, showMainIcons:Bool) {
 		var kind = fields[0];
 		var value = fields.length > 2 ? fields[2] : "";
 		var isRainbow = value.length >= 2 && value.charCodeAt(0) == 1 && value.charCodeAt(1) == 82;
@@ -560,7 +779,7 @@ class MenuView extends Sprite {
 		var adjustable = fields.length > 3 && fields[3] == "1";
 		var slider = fields.length > 4;
 		if (kind == "1" || kind == "0") {
-			var state = kind == "1" ? "On" : "Off";
+			var state = kind == "1" ? ON_LABEL : OFF_LABEL;
 			value = value == "" ? state : state + " · " + value;
 		}
 		var detailColor = highlighted ? color : TEXT_DIM;
@@ -599,8 +818,21 @@ class MenuView extends Sprite {
 			end -= 13;
 		}
 		if (adjustable || detail.visible) end -= 6;
+		var labelText = fields[1];
+		var iconKey = labelText;
+		if (labelText != null && labelText.length > 2 && labelText.charCodeAt(0) == 2) {
+			var endIcon = labelText.indexOf(String.fromCharCode(2), 1);
+			if (endIcon > 1) {
+				iconKey = labelText.substring(1, endIcon);
+				labelText = labelText.substr(endIcon + 1);
+			}
+		}
+		var labelX = x + 11;
+		if (showMainIcons && drawMainIcon(iconKey, x + 22, y + height / 2, 18.0, color)) {
+			labelX = x + 38;
+		}
 		var label = labels[i];
-		rowText(label, regular, 19, color, TextFormatAlign.LEFT, x + 11, y, end - x - 11, height, fields[1]);
+		rowText(label, regular, 19, color, TextFormatAlign.LEFT, labelX, y, Math.max(20, end - labelX), height, labelText);
 		fitRowText(label, regular, 19, color, TextFormatAlign.LEFT, y, height);
 	}
 
@@ -651,7 +883,7 @@ class MenuView extends Sprite {
 		counter.visible = false;
 		var y = top;
 
-		drawHeader(titleText, MX, y, MW, BANNER);
+		var main = drawHeader(titleText, MX, y, MW, BANNER);
 		y += BANNER;
 
 		// The search, when the page has one.
@@ -659,7 +891,7 @@ class MenuView extends Sprite {
 			rect(MX, y, MW, SEARCH_H, dim(PANEL, 100), 0.95);
 			sub.visible = true;
 			sub.defaultTextFormat = new TextFormat(bold, 15, ACCENT, null, null, null, null, null, TextFormatAlign.LEFT);
-			place(sub, MX + 12, y + 6, MW - 24, SEARCH_H, "Search: " + search + "_", ACCENT);
+			place(sub, MX + 12, y + 6, MW - 24, SEARCH_H, SEARCH_LABEL + ": " + search + "_", ACCENT);
 			y += SEARCH_H;
 		}
 
@@ -685,23 +917,28 @@ class MenuView extends Sprite {
 				// The highlight's own strength: the list shows through a little.
 				rect(MX, y, MW, ROW, PANEL, (1 - HIGHLIGHT_ALPHA) * PANEL_ALPHA);
 			}
-			drawRowText(i, f, MX, y, MW, ROW, color, hi);
+			drawRowText(i, f, MX, y, MW, ROW, color, hi, main);
 			y += ROW;
 		}
 		if (lines.length == 0) {
 			labels[0].visible = true;
-			place(labels[0], MX + 11, y + 7, MW - 22, ROW, "No matches", TEXT_DIM);
+			place(labels[0], MX + 11, y + 7, MW - 22, ROW, NO_MATCHES_LABEL, TEXT_DIM);
 			y += ROW;
 		}
 
-		// The footer: a thin line, then the counter.
+		// The footer: a thin line, then version (left), "By MERCY" (center), and counter (right).
 		if (THIN_LINE) rect(MX, y, MW, 1, 0xFFFFFF, 0.9);
-		rect(MX, y + (THIN_LINE ? 1 : 0), MW, FOOT, dim(PANEL, 100), Math.min(1, PANEL_ALPHA + 0.15));
+		var footTop = y + (THIN_LINE ? 1 : 0);
+		rect(MX, footTop, MW, FOOT, dim(PANEL, 100), Math.min(1, PANEL_ALPHA + 0.15));
+		placeFooterCredit(MX, footTop, MW, FOOT, 16, 17);
+		var leftW = Math.max(60, footerBy.x - (MX + 12) - 4);
+		var rightStart = footerMercy.x + footerMercy.width + 4;
+		var rightW = Math.max(40, (MX + MW - 12) - rightStart);
 		counter.visible = true;
 		counter.defaultTextFormat = new TextFormat(regular, 16, COUNT_TEXT, null, null, null, null, null, TextFormatAlign.RIGHT);
-		place(counter, MX + MW - 12 - 140, y + 9, 140, FOOT, counterText == null ? "" : counterText, COUNT_TEXT);
+		place(counter, MX + MW - 12 - rightW, footTop + 8, rightW, FOOT, counterText == null ? "" : counterText, COUNT_TEXT);
 		footer.defaultTextFormat = new TextFormat(regular, 13, COUNT_TEXT, null, null, null, null, null, TextFormatAlign.LEFT);
-		place(footer, MX + 12, y + 11, MW - 170, FOOT, footerBrand(), COUNT_TEXT);
+		place(footer, MX + 12, footTop + 10, leftW, FOOT, footerBrand(), COUNT_TEXT);
 		footer.alpha = 0.7;
 		y += FOOT + (THIN_LINE ? 1 : 0);
 		footerBottom = y - TRAINER_Y;
@@ -742,7 +979,7 @@ class MenuView extends Sprite {
 			staticPosition();
 			return;
 		}
-		if (tryMotion(0) && (transitionPhase < 1 || motion.background != 0 || motionLogo != 0 || noticeOverflow > 0 || rainbowActive)) attachFrame();
+		if (tryMotion(0) && (transitionPhase < 1 || motion.background != 0 || motionLogo != 0 || noticeOverflow > 0 || rainbowActive || headerColor() < 0)) attachFrame();
 	}
 
 	function attachFrame() {
@@ -770,7 +1007,7 @@ class MenuView extends Sprite {
 			return;
 		}
 		if (!tryMotion(dt)) return;
-		if (transitionPhase == 1 && motion.background == 0 && motionLogo == 0 && noticeOverflow == 0 && !rainbowActive) stopFrame();
+		if (transitionPhase == 1 && motion.background == 0 && motionLogo == 0 && noticeOverflow == 0 && !rainbowActive && headerColor() >= 0) stopFrame();
 	}
 
 	function staticPosition() {
@@ -778,7 +1015,7 @@ class MenuView extends Sprite {
 		scrollRect = null;
 		x = panelX;
 		y = panelY;
-		scaleX = scaleY = SCALE_NOW;
+		scaleX = scaleY = EFFECTIVE_SCALE;
 		alpha = overallOpacity;
 	}
 
@@ -807,11 +1044,11 @@ class MenuView extends Sprite {
 		alpha = overallOpacity * ease;
 		x = panelX;
 		y = panelY;
-		scaleX = scaleY = SCALE_NOW;
+		scaleX = scaleY = EFFECTIVE_SCALE;
 		switch (transition) {
 			case 1: x -= t * viewportWidth * 0.015 * transitionStrength;
 			case 3:
-				var shrink = 0.05 * t * transitionStrength * SCALE_NOW;
+				var shrink = 0.05 * t * transitionStrength * EFFECTIVE_SCALE;
 				scaleX -= shrink;
 				scaleY -= shrink;
 				x += (panelLeft + panelWidthNow / 2) * shrink;
@@ -821,13 +1058,13 @@ class MenuView extends Sprite {
 				x += t * 42 * transitionStrength;
 				y += t * 7 * transitionStrength;
 			case 8:
-				var grow = 0.11 * t * transitionStrength * SCALE_NOW;
+				var grow = 0.11 * t * transitionStrength * EFFECTIVE_SCALE;
 				scaleX += grow;
 				scaleY += grow;
 				x -= (panelLeft + panelWidthNow / 2) * grow;
 				y -= (panelTop + panelHeight / 2) * grow;
 			case 9:
-				var fold = 0.52 * t * Math.min(1.4, transitionStrength) * SCALE_NOW;
+				var fold = 0.52 * t * Math.min(1.4, transitionStrength) * EFFECTIVE_SCALE;
 				scaleY -= fold;
 				y += panelTop * fold;
 			case 10:
@@ -865,10 +1102,17 @@ class MenuView extends Sprite {
 			noticeAge += dt;
 			noticeField.y = -noticeScroll();
 		}
-		if (rainbowActive) {
+		var origGrad = headerColor() < 0;
+		if (rainbowActive || origGrad) {
 			rainbowPhase = (rainbowPhase + dt * 0.42) % 1.0;
-			for (i in 0...MAX_ROWS) {
-				if (rainbowRows[i] && details[i].visible) paintRainbowRow(i);
+			if (rainbowActive) {
+				for (i in 0...MAX_ROWS) {
+					if (rainbowRows[i] && details[i].visible) paintRainbowRow(i);
+				}
+			}
+			if (origGrad) {
+				branding.animateOriginalGradient(rainbowPhase);
+				if (footerMercy.visible) paintFooterMercyGradient(rainbowPhase);
 			}
 		}
 	}
@@ -1006,6 +1250,11 @@ class MenuView extends Sprite {
 				case "name": NAME = value;
 				case "version": version = value;
 				case "tag": TAG = value;
+				case "on_label": if (value != "") ON_LABEL = value;
+				case "off_label": if (value != "") OFF_LABEL = value;
+				case "main_menu_label": if (value != "") MAIN_MENU_LABEL = value;
+				case "search_label": if (value != "") SEARCH_LABEL = value;
+				case "no_matches_label": if (value != "") NO_MATCHES_LABEL = value;
 				case "accent": if (colour != null) ACCENT = colour;
 				case "accent_dark": if (colour != null) ACCENT_DARK = colour;
 				case "banner_top": if (colour != null) BANNER_TOP = colour;
@@ -1018,6 +1267,7 @@ class MenuView extends Sprite {
 				case "panel_alpha": if (number >= 0) PANEL_ALPHA = clamp(number, 0, 1);
 				case "opacity": if (number >= 0) overallOpacity = clamp(number, 0.05, 1);
 				case "scale": if (number >= 0) SCALE_NOW = clamp(number, 0.5, 3);
+				case "extra_rows": if (number >= 0) EXTRA_ROWS = Std.int(clamp(number, 0, 4));
 				case "width": if (number >= 0) WIDTH_PERCENT = clamp(number, 100, 160);
 				case "position_x": if (number >= 0) POSITION_X = clamp(number, 0, 100);
 				case "position_y": if (number >= 0) POSITION_Y = clamp(number, 0, 100);

@@ -2,8 +2,8 @@
 1 24 "app.manifest"
 
 1 VERSIONINFO
-FILEVERSION 1,0,1,0
-PRODUCTVERSION 1,0,1,0
+FILEVERSION 1,0,2,0
+PRODUCTVERSION 1,0,2,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS 0x40004L
@@ -16,12 +16,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "MERCYisHERE"
             VALUE "FileDescription", "VITrainer Setup Installer for GTA VI"
-            VALUE "FileVersion", "1.0.1.0"
+            VALUE "FileVersion", "1.0.2.0"
             VALUE "InternalName", "VITrainer-Setup"
             VALUE "LegalCopyright", "Copyright (C) 2026 MERCYisHERE (GPL-3.0-or-later)"
             VALUE "OriginalFilename", "VITrainer-Setup.exe"
             VALUE "ProductName", "VITrainer"
-            VALUE "ProductVersion", "1.0.1"
+            VALUE "ProductVersion", "1.0.2"
         END
     END
     BLOCK "VarFileInfo"

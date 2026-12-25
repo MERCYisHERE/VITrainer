@@ -1,4 +1,68 @@
-# VITrainer v1.0.1 — New GUI Installer, Gameplay, Audio & Updates
+# VITrainer v1.0.2 — Duffel Bags, Wheel Angle, Multi-Language, Total-Freedom Layering & UI Overhaul
+
+### Character Customization, Duffel Bags & Persistence
+- **Duffel / Stash Bag Customization (`Character Customization > Clothes > Bags`):**
+  - Replaced the non-working clothing-table duffel entries with GTA VI's real carriable kit-object duffel/stash bag system (`PED::_SET_PRESET_OUTFIT_FOR_PED`, `OBJECT::_CREATE_KIT_OBJECT_ASYNC`, `TASK::TASK_CARRIABLE`, and live Kit Catalog discovery).
+  - Includes all **19 verified GTA VI duffel/stash bag colors & textures** (with automatic clothing-ID fallbacks for styles 17 and 18) plus runtime Kit Catalog discovery for any additional duffel kits, a **Default (Character's Usual Bag)** reset option, and a **Parachute & Backpacks** submenu at the bottom for wearable backpacks.
+  - **Live preview:** Highlighting any duffel bag in `Bags` previews it directly on your character (when not already carrying a real loot bag), and cleanly detaches and deletes the temporary preview bag when leaving `Bags`, closing the menu, or unloading.
+  - **Live carried-bag swap (loot preserved):** Selecting a new duffel bag while already carrying one swaps the bag on your character immediately while transferring all stored loot items (drugs, jewelry, marked bills, etc.) and leftover loot cash—never deleting your old bag until the replacement is spawned and loaded.
+  - Persists your chosen duffel bag per character (Lucia, Jason, and Character Swapped models), applies it automatically whenever you pick up drugs, jewelry, marked bills, or cash, and saves/restores it inside **Saved Outfits**.
+- **Total-Freedom Outfit Layering:**
+  - Overhauled clothing application so equipping any garment, jewelry piece, or accessory never auto-removes other items or categories (e.g., layer a bodysuit under a jacket, stack multiple clothing pieces, or combine multiple jewelry & accessories freely).
+- **Sticky Character Identity & Outfit Persistence:**
+  - Closing the mod menu or changing clothes in-game (hats, glasses, or masks from the radial wheel, shirts/shorts at a wardrobe or shop, or mission outfit changes) no longer reverts your hair, makeup, body shapes, anatomy, or unrelated equipped clothes—only the specific item changed in-game updates while everything else sticks.
+- **Makeup Application Fix:**
+  - Fixed makeup items visibly previewing on the character and then failing to equip with *"The game refused: the ped didn't change in time"* or *"The game didn't finish applying that appearance"*.
+- **Saved Outfits Full-Layer Restoration:**
+  - Fixed **Saved Outfits** skipping multiple worn items on load so every equipped clothing piece, accessory, layer, and matching duffel bag restores completely.
+- **Skin-Tone-Matched Anatomy for Every Character:**
+  - Ensured every Character Swapped ped and Saved Outfit spawns with complete, skin-tone-matched anatomy (nipples and genitalia—female anatomy for women, male anatomy for men).
+
+### Vehicle Customization, Physics, Wheel Angle, Tire Grip & Autopilot
+- **New: Wheel Angle (`Vehicle Customization > Wheel Angle`, below Tire Grip):**
+  - Lets you increase or reduce front wheel steering angle (`0.40x`–`2.00x`) on top of whatever wheel kit (`Drift`, `Race`, `Street`, etc.) is currently fitted without changing wheel kits or mutating shared handling templates.
+  - Dual-hook steering architecture (`GetVehicleSteeringLock` + wheel steering applicator) informs the game's drift/countersteer controller of your expanded lock, smoothly cancels opposing mid-drift recentering fight when Wheel Angle is increased so you can hold deeper drift angles cleanly, leaves `steer_assist` and rear-wheel steering uncorrupted, and strictly clamps front angles below `75°` so Ackermann geometry never crosses `90°` or latches wheels stuck turned or straight.
+- **Independent Front & Rear Tire Grip (`Vehicle Customization > Tire Grip`, under Restore Condition):**
+  - Moved **Tire Grip** into **Vehicle Customization** directly below **Restore Condition** and split it into independent **Front Tire Grip** and **Rear Tire Grip** controls with finer **0.05** step increments (`1.05`, `1.10`, `1.15`, ...).
+  - Fixed live per-axle traction scaling so front and rear tire grip genuinely adjust traction on top of the active wheel kit (e.g., dialing extra grip into a Drift wheel kit without replacing it).
+- **Wheel Lights Restored in Underglow:**
+  - Added full color-selectable **Wheel Lights** directly inside **Vehicle Customization > Cosmetics > Underglow** (matching underglow's full color selection) and removed old/duplicate entries.
+- **Autopilot Fixes (`Drive to Waypoint` & `Autopilot Speed`):**
+  - Fixed **Drive to Waypoint** leaving the vehicle stationary and **Autopilot Speed** ignoring speed settings; the car now drives reliably to your map waypoint at the selected speed.
+- **Vehicle Menu Reorganization:**
+  - Moved **Vehicle Customization** directly below **Spawn Vehicle**.
+  - Moved **Infinite Fuel** and **Invisible Vehicle** out of Vehicle Tools directly into **Vehicle** under **Infinite Boost**.
+  - Moved the **Drift Mode** toggle inside Drift Mode Settings and renamed the submenu to **Drift Mode**.
+  - Removed the redundant **Vehicle Tools** submenu and obsolete options (`Auto-Repair`, `Fly Mode`, `Handbrake`, `Add Nitrous`, `Engine Health`, `Interior Light`, `Mute Siren (Lights Only)`, `Refuel`, `Auto-Flip`, `Freeze Vehicle`, `Burnout`).
+
+### Multi-Language Support
+- **Automatic Game Language Detection & Full Menu Translation (`Menu Settings > Language`):**
+  - Automatically translates every menu title, option, detail, and description into all **12 GTA VI languages** (`English`, `Spanish`, `Latin American Spanish`, `French`, `German`, `Italian`, `Portuguese (Brazil)`, `Polish`, `Russian`, `Japanese`, `Korean`, `Chinese`).
+  - **`Game's Set Language`** (top option, enabled by default) automatically follows the language configured in your game; choosing any other language switches only VITrainer's menu while keeping the game in its original language.
+  - Embedded custom Unicode/CJK Scaleform fonts (`VITrainerFont.ttf` / `VITrainerFont-Bold.ttf`) into `menu.gfx` for crisp Cyrillic, Japanese, Korean, and Chinese rendering.
+
+### Menu UI, Branding & Organization
+- **Minimalist Main Menu Icons:** Added clean, custom vector icons to the left of every main menu category.
+- **Seamless Animated `Original Gradient` Header & Footer:** Both the **`VI`** header logo and the footer now feature a smooth, continuous left-to-right animated gradient matching the speed of the rainbow GitHub status text—with exact glyph-fitted knot projection on **`VI`** so it loops smoothly with zero snapback.
+- **Centered Footer Branding (`By MERCY`):** Added white **`By`** and bold **`MERCY`** centered in the footer (dynamically matching the active Header Logo color or animated gradient).
+- **Adjustable Menu Length (`Menu Settings > Menu Size > Menu Length`):** Extend visible menu rows from default up to **+4 additional rows** with clean, readable proportions.
+- **Consistent Top Undo / Redo:** **Undo Last Change** and **Redo Last Change** are now always pinned to the top of every customization submenu.
+- **Menu Cleanup:**
+  - Renamed **Peds & Bodyguards** → **Bodyguards**.
+  - Moved **World > Time & Physics** above **Water Menu** and added live clock display on the **Time & Physics** row.
+  - Renamed **Saved Weapon Loadouts** → **Weapon Loadouts**; moved **Remove All Weapons**, **Refill Ammo**, **Fill All Owned Ammo Types**, and **Remove All Ammo** into **Weapons** below Weapon Tools; grouped weapon lists (**Assault Rifles** through **All Weapons**) under **Weapons > Weapons**; removed **Give All Weapons**, **No Reload**, and **Long Guns You Can Carry**.
+  - Created **Camera > First Person** submenu containing **Native First Person**, **Adaptive First Person**, and **Realistic Steering Wheel**; removed the legacy **Camera View** menu.
+
+### Controls, Camera & Graphics
+- **Controller Support in Fly & Free Camera:** Both **Fly** and **Free Camera** now accept full controller movement alongside keyboard, including while the mod menu is open.
+- **Pause & Horn Pass-Through While Menu Is Open:** Pressing **Start / Pause** or clicking **Left Thumbstick (Horn)** on a controller now works without closing the mod menu.
+- **RB + D-pad Left Turn-Signal Suppression:** Holding **RB** blocks the vehicle's left turn signal so opening or closing VITrainer with **RB + D-pad Left** no longer flips your blinker on, while normal D-pad Left turn signals work as usual when RB is not held.
+- **Screen Filters Sliders & Working Saturation:** Converted **Graphics > Screen Filters** (**Filter Strength**, **Exposure**, **Saturation**, and **Contrast**) into direct **0–200** sliders (100 = default) and fixed **Saturation** so live saturation adjustments actually take effect.
+
+### Installation
+Download **`VITrainer-Setup.exe`** directly (standalone web installer) or extract **`VITrainer-v1.0.2-Windows-x64.zip`** and double-click **`VITrainer-Setup.exe`**. Select your runner, click **Install now** (or **Update now**), and open the menu in-game with **F4** or **RB + D-pad Left**. [README](README.md) · [Installation and removal](docs/INSTALL.md).
+
+## VITrainer v1.0.1 — New GUI Installer, Gameplay, Audio & Updates
 
 ### Redesigned Native Installer & Updater (`VITrainer-Setup.exe`)
 - **All-new native Windows x64 GUI installer (`VITrainer-Setup.exe`):** Replaces the command-prompt installer with a sleek Vice City-themed setup experience featuring smooth fade-in on launch and smooth fade-out on **Done**, **Launch Game**, and **Skip Update** (instant close via top-right **X**).

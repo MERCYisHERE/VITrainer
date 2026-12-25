@@ -1,6 +1,7 @@
 import flash.display.GradientType;
 import flash.display.Loader;
 import flash.display.Shape;
+import flash.display.SpreadMethod;
 import flash.display.Sprite;
 import flash.events.Event;
 import flash.events.IOErrorEvent;
@@ -117,6 +118,9 @@ class HeaderBrand extends Sprite {
 	var lastWithTitle = false;
 	var lastTint = -1;
 	var lastLogoScale = 0.0;
+	var originalGrad = false;
+	var logoReady = false;
+	var gradPhase = 0.0;
 
 	public function new() {
 		super();
@@ -129,7 +133,11 @@ class HeaderBrand extends Sprite {
 		logoGroup.addChild(shine);
 		addChild(logoGroup);
 		addChild(rule);
-		logo.onReady = function(ready) { fallbackLogo.visible = !ready; };
+		logo.onReady = function(ready) {
+			logoReady = ready;
+			fallbackLogo.visible = originalGrad || !ready;
+			logo.visible = !originalGrad && ready;
+		};
 	}
 
 	public function images(backdropPath:String, logoPath:String) {
@@ -146,6 +154,9 @@ class HeaderBrand extends Sprite {
 		lastWithTitle = withTitle;
 		lastTint = tint;
 		lastLogoScale = logoScale;
+		originalGrad = tint < 0;
+		fallbackLogo.visible = originalGrad || !logoReady;
+		logo.visible = !originalGrad && logoReady;
 		var color = tint < 0 ? DEFAULT_ACCENT : tint;
 		var shade = new Matrix();
 		shade.createGradientBox(width, height, Math.PI / 2, 0, 0);
@@ -166,7 +177,7 @@ class HeaderBrand extends Sprite {
 		logoGroup.x = logoX;
 		logoGroup.y = logoY;
 		fallbackLogo.graphics.clear();
-		drawOutline(-logoW / 2, -logoH / 2, logoW, logoH, tint);
+		drawOutline(-logoW / 2, -logoH / 2, logoW, logoH, tint, gradPhase);
 		logo.arrange(-logoW / 2, -logoH / 2, logoW, logoH);
 
 		contrast.graphics.clear();
@@ -257,12 +268,74 @@ class HeaderBrand extends Sprite {
 		shine.graphics.endFill();
 	}
 
-	function drawOutline(x:Float, y:Float, width:Float, height:Float, tint:Int) {
+	public function animateOriginalGradient(phase:Float) {
+		if (!originalGrad || logoW <= 0 || logoH <= 0) return;
+		gradPhase = phase;
+		fallbackLogo.visible = true;
+		logo.visible = false;
+		fallbackLogo.graphics.clear();
+		drawOutline(-logoW / 2, -logoH / 2, logoW, logoH, -1, phase);
+	}
+
+	function lerpColor(a:Int, b:Int, t:Float):Int {
+		var ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
+		var br = (b >> 16) & 0xFF, bg = (b >> 8) & 0xFF, bb = b & 0xFF;
+		var r = Std.int(ar + (br - ar) * t);
+		var g = Std.int(ag + (bg - ag) * t);
+		var bl = Std.int(ab + (bb - ab) * t);
+		return (r << 16) | (g << 8) | bl;
+	}
+
+	function knotColor(k:Int):Int {
+		return switch (((k % 4) + 4) % 4) {
+			case 0: 0xA319FF;
+			case 1: 0xF317AC;
+			case 2: 0xFF7958;
+			default: 0xF317AC;
+		}
+	}
+
+	function originalGradientColor(phase:Float):Int {
+		var p = ((phase % 1.0) + 1.0) % 1.0 * 4.0;
+		var seg = Std.int(Math.floor(p));
+		if (seg >= 4) seg = 3;
+		return lerpColor(knotColor(seg), knotColor(seg + 1), p - seg);
+	}
+
+	function drawOutline(x:Float, y:Float, width:Float, height:Float, tint:Int, phase:Float = 0.0) {
 		var g = fallbackLogo.graphics;
 		if (tint < 0) {
+			// Keep a stationary gradient box fitted directly to the VI glyphs (x = 5..96 of 384)
+			// and project the exact piecewise-linear knots of the periodic Purple -> Pink -> Coral -> Pink
+			// loop onto [0..255]. This uses at most 4 stops (always safe in Scaleform GFx), matches
+			// the wide spread of the original VI gradient, and wraps with zero seam or cut.
+			var viLeft = x + width * (5.0 / 384.0);
+			var viWidth = width * (91.0 / 384.0);
+			var spread = 0.48;
+			var pStart = ((phase % 1.0) + 1.0) % 1.0;
+			var pEnd = pStart - spread;
+			var colors:Array<UInt> = [originalGradientColor(pStart)];
+			var alphas:Array<Float> = [1.0];
+			var ratios:Array<Int> = [0];
+			var lastRatio = 0;
+			var k = Std.int(Math.ceil(pStart * 4.0)) - 1;
+			while (k * 0.25 > pEnd) {
+				var u = (pStart - k * 0.25) / spread;
+				var r = Math.round(u * 255.0);
+				if (r > lastRatio && r < 255) {
+					colors.push(knotColor(k));
+					alphas.push(1.0);
+					ratios.push(r);
+					lastRatio = r;
+				}
+				k--;
+			}
+			colors.push(originalGradientColor(pEnd));
+			alphas.push(1.0);
+			ratios.push(255);
 			var gradient = new Matrix();
-			gradient.createGradientBox(width * 0.245, height, 0.4, x, y);
-			g.beginGradientFill(GradientType.LINEAR, [0xA319FF, 0xF317AC, 0xFF7958], [1.0, 1.0, 1.0], [0, 130, 255], gradient);
+			gradient.createGradientBox(viWidth * 1.04, height, 0.22, viLeft - viWidth * 0.02, y);
+			g.beginGradientFill(GradientType.LINEAR, colors, alphas, ratios, gradient, SpreadMethod.PAD);
 		} else {
 			g.beginFill(tint);
 		}

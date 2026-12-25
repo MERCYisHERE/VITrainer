@@ -3401,17 +3401,41 @@ pub unsafe fn outfit_items(h: u32) -> Option<alloc::vec::Vec<[u32; 2]>> {
 }
 
 /// Starts streaming outfit `h`'s items in (as the script command does, without its script
-/// callback). Returns whether the game took the request.
+/// callback). Marks the computed request ID as a VITrainer request *before* enqueuing the MetaPed
+/// build job so `outfit_layering` preserves every layered item without any worker-thread race.
 ///
 /// # Safety
 /// Inside the hook, in a verified game.
 pub unsafe fn outfit_request(h: u32) -> bool {
-    // Two empty 32-byte completion functors, as the game's own apply path passes.
+    crate::outfit_layering::ensure_installed();
+    #[repr(C, align(16))]
+    struct Zero16([u64; 2]);
     let done = [0u64; 4];
     let failed = [0u64; 4];
-    let f: extern "C" fn(u32, i32, *const u64, *const u64) -> bool =
-        core::mem::transmute(game_addr(g::OUTFIT_REQUEST.rva));
-    f(h, g::outfit::OWNER_SCRIPT, done.as_ptr(), failed.as_ptr())
+    let zero16 = Zero16([0; 2]);
+    let lock = game_addr(g::OUTFIT_LOCK);
+    let enter: extern "C" fn(usize) = core::mem::transmute(game_addr(g::LOCK_ENTER.rva));
+    let leave: extern "C" fn(usize) = core::mem::transmute(game_addr(g::LOCK_LEAVE.rva));
+    let lookup: extern "C" fn(u32) -> usize = core::mem::transmute(game_addr(g::OUTFIT_LOOKUP.rva));
+    let prepare: extern "C" fn(usize) -> bool = core::mem::transmute(game_addr(g::OUTFIT_PREPARE.rva));
+    let submit: extern "C" fn(*mut [u32; 3], usize, i32, *const Zero16, *const [u64; 4], *const [u64; 4]) =
+        core::mem::transmute(game_addr(g::OUTFIT_SUBMIT.rva));
+    let submit_ok: extern "C" fn(*const [u32; 3], usize) -> bool =
+        core::mem::transmute(game_addr(g::OUTFIT_SUBMIT_OK.rva));
+
+    enter(lock);
+    let e = lookup(h);
+    let mut ok = false;
+    if e != 0 && rd::<u8>(e + 0x7b) == 1 && prepare(e) {
+        let id_lo = rd::<u64>(e);
+        crate::character_swap::mark_trainer_request(id_lo);
+        let mut out_id = [0u32; 3];
+        submit(&mut out_id, e, g::outfit::OWNER_SCRIPT, &zero16, &done, &failed);
+        core::ptr::write((e + 0x7d) as *mut u8, 1);
+        ok = submit_ok(&out_id, e);
+    }
+    leave(lock);
+    ok
 }
 
 // --- Cutscenes (animated scenes) -----------------------------------------------------------------------

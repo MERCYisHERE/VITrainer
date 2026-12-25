@@ -421,12 +421,61 @@ pub unsafe fn reduce_grip(veh: usize, on: bool) -> bool {
     with_handle(veh, |h| call!(g::MY_VEH_REDUCE_GRIP, fn(*const [u64; 2], u8))(h, on as u8))
 }
 
-/// Tyre grip multiplier (1 normal).
+/// Tyre grip multiplier (`1.0` normal), applied directly to per-wheel traction without changing
+/// the vehicle's wheel kit.
 ///
 /// # Safety
 /// `veh` must be a live vehicle.
 pub unsafe fn grip(veh: usize, mult: f32) -> bool {
-    with_handle(veh, |h| call!(g::MY_VEH_GRIP_MULT, fn(*const [u64; 2], f32))(h, mult.clamp(0.1, 5.0)))
+    crate::tire_grip::set(veh, mult)
+}
+
+/// Front tyre grip multiplier (`1.0` normal), applied independently to front wheels.
+///
+/// # Safety
+/// `veh` must be a live vehicle.
+pub unsafe fn front_grip(veh: usize, mult: f32) -> bool {
+    crate::tire_grip::set_front(veh, mult)
+}
+
+/// Rear tyre grip multiplier (`1.0` normal), applied independently to rear wheels.
+///
+/// # Safety
+/// `veh` must be a live vehicle.
+pub unsafe fn rear_grip(veh: usize, mult: f32) -> bool {
+    crate::tire_grip::set_rear(veh, mult)
+}
+
+/// Current tyre grip multiplier (`1.0` normal) for `veh`.
+///
+/// # Safety
+/// `veh` must be a live vehicle.
+pub unsafe fn grip_of(veh: usize) -> f32 {
+    crate::tire_grip::get(veh)
+}
+
+/// Current `(front, rear)` tyre grip multipliers (`1.0` normal) for `veh`.
+///
+/// # Safety
+/// `veh` must be a live vehicle.
+pub unsafe fn axle_grip_of(veh: usize) -> (f32, f32) {
+    crate::tire_grip::get_axles(veh)
+}
+
+/// Front wheel turning angle multiplier (`1.0` normal), applied on top of any fitted wheel kit.
+///
+/// # Safety
+/// `veh` must be a live vehicle.
+pub unsafe fn wheel_angle(veh: usize, mult: f32) -> bool {
+    crate::wheel_angle::set(veh, mult)
+}
+
+/// Current front wheel turning angle multiplier (`1.0` normal) for `veh`.
+///
+/// # Safety
+/// `veh` must be a live vehicle.
+pub unsafe fn wheel_angle_of(veh: usize) -> f32 {
+    crate::wheel_angle::get(veh)
 }
 
 /// Window tint, 0 clear to 1 black.

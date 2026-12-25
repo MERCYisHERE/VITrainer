@@ -6,12 +6,57 @@
 //! selection, scrolling and search text, reports what the player chose as [`Event`]s, and
 //! describes what to show as a [`View`]. Drawing the view is separate.
 
+use alloc::borrow::Cow;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 use zrox_rt::keys::Key;
 
 use crate::{Game, Result};
+
+/// Translator callback registered by a mod to localize every visible menu string at render time.
+pub type Translator = fn(&str) -> Cow<'_, str>;
+
+static TRANSLATOR_FN: AtomicUsize = AtomicUsize::new(0);
+static TRANSLATOR_ACTIVE: AtomicBool = AtomicBool::new(false);
+static TRANSLATION_EPOCH: AtomicU32 = AtomicU32::new(1);
+
+/// Registers the display-time translator for all menu titles, rows, details, descriptions, and notices.
+pub fn set_translator(f: Option<Translator>) {
+    let ptr = f.map_or(0, |func| func as usize);
+    TRANSLATOR_FN.store(ptr, Ordering::Release);
+    TRANSLATION_EPOCH.fetch_add(1, Ordering::AcqRel);
+}
+
+/// Marks whether a non-English language is active and forces an immediate menu redraw.
+pub fn set_translation_active(non_english: bool) {
+    TRANSLATOR_ACTIVE.store(non_english, Ordering::Release);
+    TRANSLATION_EPOCH.fetch_add(1, Ordering::AcqRel);
+}
+
+/// True when a non-English translation is active (used to skip English-only title casing).
+pub fn is_translated() -> bool {
+    TRANSLATOR_ACTIVE.load(Ordering::Acquire) && TRANSLATOR_FN.load(Ordering::Acquire) != 0
+}
+
+pub(crate) fn translation_epoch() -> u32 {
+    TRANSLATION_EPOCH.load(Ordering::Acquire)
+}
+
+/// Translates `text` through the registered translator (passthrough if none or English).
+pub fn translate<'a>(text: &'a str) -> Cow<'a, str> {
+    if text.is_empty() || !TRANSLATOR_ACTIVE.load(Ordering::Acquire) {
+        return Cow::Borrowed(text);
+    }
+    let ptr = TRANSLATOR_FN.load(Ordering::Acquire);
+    if ptr == 0 {
+        return Cow::Borrowed(text);
+    }
+    // SAFETY: `ptr` was stored by `set_translator` from a valid `Translator` function pointer.
+    let f: Translator = unsafe { core::mem::transmute(ptr) };
+    f(text)
+}
 
 /// A mod's menu, registered with [`Mod::menu`](crate::Mod::menu). Z-ROX opens and closes the menu
 /// with its key, feeds it the player's key presses while it is open, and shows it on screen.
@@ -354,13 +399,14 @@ impl Page {
 
     /// Scrolls so the selection is visible and the window is as full as the rows allow.
     fn fit(&mut self) {
+        let cap = visible_rows();
         let vsel = self.virtual_selected();
         if vsel < self.top {
             self.top = vsel;
-        } else if vsel >= self.top + VISIBLE_ROWS {
-            self.top = vsel + 1 - VISIBLE_ROWS;
+        } else if vsel >= self.top + cap {
+            self.top = vsel + 1 - cap;
         }
-        self.top = self.top.min(self.total_rows().saturating_sub(VISIBLE_ROWS));
+        self.top = self.top.min(self.total_rows().saturating_sub(cap));
     }
 
     pub fn selected(&self) -> usize {
@@ -443,7 +489,25 @@ pub enum Event {
 }
 
 /// How many rows a page shows at once; more scroll.
+/// Default number of visible rows in the menu window.
 pub const VISIBLE_ROWS: usize = 10;
+/// Maximum additional rows allowed via Menu Length (`+0` to `+4`).
+pub const MAX_EXTRA_ROWS: usize = 4;
+
+static EXTRA_ROWS: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// Sets how many extra rows (`0..=4`) to display beyond the default 10 rows.
+pub fn set_extra_rows(extra: u8) {
+    let clamped = (extra as usize).min(MAX_EXTRA_ROWS);
+    if EXTRA_ROWS.swap(clamped, Ordering::AcqRel) != clamped {
+        TRANSLATION_EPOCH.fetch_add(1, Ordering::AcqRel);
+    }
+}
+
+/// Active visible row window size (`10..=14`).
+pub fn visible_rows() -> usize {
+    VISIBLE_ROWS + EXTRA_ROWS.load(core::sync::atomic::Ordering::Acquire).min(MAX_EXTRA_ROWS)
+}
 /// The longest search text.
 pub const MAX_SEARCH: usize = 40;
 
@@ -605,8 +669,8 @@ impl Menu {
             Input::Down if total > 0 => page.set_virtual_selected((vsel + 1) % total),
             Input::Left | Input::Right if page.on_search => return None,
             Input::Left | Input::Right => return Some(Event::Adjust { page: page.id, right: input == Input::Right }),
-            Input::PageUp => page.set_virtual_selected(vsel.saturating_sub(VISIBLE_ROWS)),
-            Input::PageDown if total > 0 => page.set_virtual_selected((vsel + VISIBLE_ROWS).min(total - 1)),
+            Input::PageUp => page.set_virtual_selected(vsel.saturating_sub(visible_rows())),
+            Input::PageDown if total > 0 => page.set_virtual_selected((vsel + visible_rows()).min(total - 1)),
             Input::Select if page.on_search => {
                 page.searching = true;
                 page.top = 0;
@@ -667,7 +731,8 @@ impl Menu {
         if page.search_row {
             return self.view().as_ref() == Some(shown);
         }
-        let rows = &page.rows[page.top..(page.top + VISIBLE_ROWS).min(page.rows.len())];
+        let cap = visible_rows();
+        let rows = &page.rows[page.top..(page.top + cap).min(page.rows.len())];
         let highlighted = (!rows.is_empty()).then(|| page.selected - page.top);
         let description = page.rows.get(page.selected).map_or("", |row| row.description.as_str());
         page.title == shown.title && page.view_search() == shown.search && rows == shown.rows
@@ -682,7 +747,7 @@ impl Menu {
         let page = self.pages.last()?;
         let total = page.total_rows();
         let vsel = page.virtual_selected();
-        let end = (page.top + VISIBLE_ROWS).min(total);
+        let end = (page.top + visible_rows()).min(total);
         let (rows, description) = if page.search_row {
             let search_btn = page.search_button_row();
             let desc = if page.on_search {

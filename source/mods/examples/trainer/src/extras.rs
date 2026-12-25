@@ -31,27 +31,20 @@ const P_PED_LIST: u32 = 112;
 const P_SQUAD_WEAPON: u32 = 114;
 const P_SQUAD_CATEGORY: u32 = 115;
 const P_WEAPON_TOOLS: u32 = 120;
-const WT_GRANT: usize = 0;
-pub(crate) const WT_LONGARM: usize = 1;
-const WT_REMOVE: usize = 2;
-const WT_REFILL: usize = 3;
-const WT_REFILL_ALL: usize = 4;
-const WT_REMOVE_AMMO: usize = 5;
-const WT_NO_RELOAD: usize = 6;
-const WT_IMPACTS: usize = 7;
-const WT_EFFECT: usize = 8;
-const WT_EXPLOSION: usize = 9;
-const WT_SIZE: usize = 10;
-const WT_SOUND: usize = 11;
-const WT_MELEE: usize = 12;
-const WT_ONE_HIT: usize = 13;
-pub(crate) const WT_DAMAGE: usize = 14;
-const WT_GRAVITY: usize = 15;
-const WT_DISTANCE: usize = 16;
-const WT_FORCE: usize = 17;
-const WT_FIRE: usize = 18;
-const WT_EXTINGUISH: usize = 19;
-const WT_ATTACHMENTS: usize = 20;
+const WT_IMPACTS: usize = 0;
+const WT_EFFECT: usize = 1;
+const WT_EXPLOSION: usize = 2;
+const WT_SIZE: usize = 3;
+const WT_SOUND: usize = 4;
+const WT_MELEE: usize = 5;
+const WT_ONE_HIT: usize = 6;
+pub(crate) const WT_DAMAGE: usize = 7;
+const WT_GRAVITY: usize = 8;
+const WT_DISTANCE: usize = 9;
+const WT_FORCE: usize = 10;
+const WT_FIRE: usize = 11;
+const WT_EXTINGUISH: usize = 12;
+const WT_ATTACHMENTS: usize = 13;
 pub const P_ABILITIES: u32 = 130;
 pub const ABILITIES_REGEN: usize = 9;
 const P_PED_FLAGS: u32 = 131;
@@ -65,7 +58,6 @@ pub const CLOTHING_SEEN_ROW: usize = 1 + md::SLOTS.len();
 const P_INVENTORY: u32 = 138;
 const P_INV_LIST: u32 = 139;
 const P_OUTFITS: u32 = 141;
-const P_VEH_TOOLS: u32 = 150;
 const P_DOORS: u32 = 151;
 const P_LOOKS: u32 = 152;
 const P_UNDERGLOW: u32 = 153;
@@ -82,11 +74,13 @@ const P_FILTERS: u32 = 181;
 const P_PICK: u32 = 190;
 const P_HEIGHT: u32 = 193;
 
-// Lightmod Neon Light Side, Front, and Back in the game's vehicle mod catalog.
-const UNDERGLOW_SLOTS: [(&str, u32); 3] = [
+// Lightmod Neon Light Side, Front, Back, and Wheel Lights in the game's vehicle mod catalog.
+const UNDERGLOW_SLOTS: [(&str, u32); 5] = [
     ("Side", 0xd0a6_f538),
     ("Front", 0x52b4_92a1),
     ("Back", 0x15ce_b2aa),
+    ("Wheel Lights", 0x439f_ddac),
+    ("Rear Wheel Lights", 0x2ba6_699f),
 ];
 
 // The trainer pages this module contributes rows to.
@@ -99,9 +93,13 @@ const GRAPHICS: u32 = 31;
 // Where this module's rows go on the trainer's pages (the trainer's own rows fill the rest, in
 // lib.rs's order).
 const PLAYER_AT: [usize; 3] = [17, 18, 19];
-const VEHICLE_AT: [usize; 7] = [5, 10, 11, 12, 13, 14, 19];
+const VEHICLE_AT: [usize; 8] = [6, 9, 10, 12, 13, 14, 15, 20];
 /// Vehicle > Keep Vehicle Clean (under No cosmetic damage).
-const VEHICLE_KEEP_CLEAN: usize = 5;
+const VEHICLE_KEEP_CLEAN: usize = 6;
+/// Vehicle > Infinite Fuel (under Infinite Boost).
+const VEHICLE_INFINITE_FUEL: usize = 9;
+/// Vehicle > Invisible Vehicle (under Infinite Fuel).
+const VEHICLE_INVISIBLE: usize = 10;
 const WORLD_AT: [usize; 3] = [1, 2, 3];
 const TIME_FREEZE: usize = 1;
 const TIME_RAIN: usize = 6;
@@ -111,39 +109,19 @@ const TIME_SETTINGS: [Option<usize>; TIME_WIND] = [
     Some(S_TRAFFIC), Some(S_RAIN), Some(S_SNOW),
 ];
 const WORLD_SETTINGS: [usize; 9] = [S_HOUR, S_CLOCK_SPEED, S_GAME_SPEED, S_GRAVITY, S_TRAFFIC, S_RAIN, S_SNOW, S_WATER, S_WAVES];
-/// The order the Vehicle tools rows show in, most used first: for each row on screen, the row it
-/// is in the page's list (and in its handlers).
-// Left out, because another page already has them: 0 delete (Vehicle > Delete current vehicle),
-// 6 drift tyres (the Tyre grip setting below has Drift and Ice), 11 steal the nearest car
-// (Teleport > Into the nearest vehicle), 12 and 13 launch / explode the car you aim at (Weapon
-// tools > Fun gun: Launch it, Vehicle launcher, Explosive impact).
-const VEH_TOOLS_ORDER: [usize; 9] = [4, 3, 5, 8, 9, 7, 10, 1, 2];
-
-/// Presents the vehicle tools in menu order.
-/// `rows` with the VISE menu's features for `page` added at the end ([`crate::vise_port`]).
-fn with_vise(page: u32, mut rows: Vec<Row>) -> Vec<Row> {
-    crate::vise_port::append(page, &mut rows);
-    rows
-}
-
 /// The pages the VISE menu's features go on.
 pub fn vise_pages() -> crate::vise_port::Pages {
     crate::vise_port::Pages {
         doors: P_DOORS,
-        vehicle_tools: P_VEH_TOOLS,
         weapon_tools: P_WEAPON_TOOLS,
         teleport: P_TELEPORT,
         chaos: P_CHAOS,
     }
 }
 
-fn reorder(rows: Vec<Row>, order: &[usize]) -> Vec<Row> {
-    order.iter().filter_map(|&i| rows.get(i).cloned()).collect()
-}
-
 /// The Weapons page's first row: Weapon tools.
 const WEAPONS: u32 = 4;
-const CAMERA_OWN: usize = 2;
+const CAMERA_OWN: usize = 1;
 const GRAPHICS_OWN: usize = 0;
 /// The main page rows this module owns: Teleport, Peds & bodyguards, Weapon tools.
 pub const MAIN_TELEPORT: usize = 3;
@@ -157,22 +135,15 @@ const T_EXPLOSIVE_MELEE: usize = 3;
 const T_INVISIBLE: usize = 4;
 const T_IGNORED: usize = 5;
 const T_SEATBELT: usize = 6;
-const T_NO_RELOAD: usize = 7;
 const T_ONE_HIT: usize = 8;
 const T_AUTO_CLEAN: usize = 9;
 
 pub fn keep_clean() -> bool { on(T_AUTO_CLEAN) }
 pub fn set_keep_clean(value: bool) { set_on(T_AUTO_CLEAN, value); }
 const T_VEH_INVISIBLE: usize = 10;
-const T_VEH_FREEZE: usize = 11;
-const T_AUTO_FLIP: usize = 12;
-const T_AUTO_REPAIR: usize = 13;
-const T_BULLETPROOF_TYRES: usize = 14;
-const T_LOW_GRIP: usize = 15;
 const T_INFINITE_FUEL: usize = 16;
 const T_RAINBOW_PAINT: usize = 17;
 const T_HORN_BOOST: usize = 19;
-const T_FLY: usize = 20;
 const T_HEADLIGHTS: usize = 21;
 const T_HIGH_BEAMS: usize = 22;
 const T_SIREN: usize = 23;
@@ -194,15 +165,12 @@ const T_KEEP_VEHICLE_CLEAN: usize = 40;
 const T_SILENT_IMPACTS: usize = 41;
 const T_IMPACT_ON: usize = 42;
 const T_COUNT: usize = 43;
-const SAVED_SWITCHES: [(usize, &str); 14] = [
+const SAVED_SWITCHES: [(usize, &str); 11] = [
     (T_ONE_HIT, "pref.tools.one_hit"),
     (T_SUPER_JUMP, "pref.tools.super_jump"),
-    (T_NO_RELOAD, "pref.tools.no_reload"),
     (T_IMPACT_ON, "pref.tools.impact_on"),
     (T_SILENT_IMPACTS, "pref.tools.silent_impacts"),
     (T_EXPLOSIVE_MELEE, "pref.tools.explosive_melee"),
-    (T_AUTO_FLIP, "pref.tools.auto_flip"),
-    (T_AUTO_REPAIR, "pref.tools.auto_repair"),
     (T_INFINITE_FUEL, "pref.tools.infinite_fuel"),
     (T_KEEP_VEHICLE_CLEAN, "pref.tools.keep_vehicle_clean"),
     (T_HORN_BOOST, "pref.tools.horn_boost"),
@@ -334,7 +302,7 @@ const SETTINGS: &[Setting] = &[
     Setting { key: "cam_fov", label: "Free camera field of view", description: "How wide the free camera sees, in degrees.", options: &[("20 (telephoto)", 20.0), ("35", 35.0), ("50", 50.0), ("60", 60.0), ("75", 75.0), ("90", 90.0), ("115 (ultra wide)", 115.0)], default: 50.0 },
     Setting { key: "cam_roll", label: "Free camera roll", description: "Tilts the free camera's horizon (a Dutch angle).", options: &[("-30\u{b0}", -30.0), ("-15\u{b0}", -15.0), ("Level", 0.0), ("15\u{b0}", 15.0), ("30\u{b0}", 30.0)], default: 0.0 },
     Setting { key: "dolly_s", label: "Dolly: seconds per keyframe", description: "How long the dolly takes from one keyframe to the next.", options: &[("1 s", 1.0), ("2 s", 2.0), ("4 s", 4.0), ("6 s", 6.0), ("10 s", 10.0), ("15 s", 15.0)], default: 4.0 },
-    Setting { key: "cam_view", label: "Camera view", description: "Game's: the normal camera. First person: from your eyes, on foot or in a vehicle. Hood / Bumper: from the vehicle you drive. Only with Drift mode off (and not with the free camera).", options: &[("Game's", 0.0), ("First person", 1.0), ("Hood", 2.0), ("Bumper", 3.0)], default: 0.0 },
+    Setting { key: "cam_view", label: "Camera view", description: "", options: &[], default: 0.0 },
     Setting { key: "gravity", label: "World gravity", description: "Gravity for everything in the world.", options: &[("Zero-G", 0.0), ("Moon (0.25x)", 0.25), ("Low (0.5x)", 0.5), ("Earth (1x)", 1.0), ("Heavy (1.5x)", 1.5), ("Super heavy (2.5x)", 2.5)], default: 1.0 },
     Setting { key: "game_speed", label: "Game speed", description: "Slows the whole game down (bullet time).", options: &[("0.1x", 0.1), ("0.25x bullet time", 0.25), ("0.5x", 0.5), ("0.75x", 0.75), ("Normal", 1.0)], default: 1.0 },
     Setting { key: "clock_speed", label: "Day cycle speed", description: "How long a game minute lasts.", options: &[("Timelapse (0.15 s/min)", 150.0), ("Fast (1 s/min)", 1000.0), ("Normal", 0.0), ("Slow (15 s/min)", 15000.0), ("Real time (60 s/min)", 60000.0)], default: 0.0 },
@@ -359,13 +327,27 @@ const SETTINGS: &[Setting] = &[
     Setting { key: "gender", label: "Show", description: "Which clothes the catalog lists.", options: &[("Everything", 0.0), ("Men's and unisex", 1.0), ("Women's and unisex", 2.0)], default: 0.0 },
     Setting { key: "snow", label: "Snow", description: "Snow over the weather's own.", options: &[("Game's", -1.0), ("None", 0.0), ("Light", 0.3), ("Heavy", 0.8)], default: -1.0 },
     Setting { key: "filter", label: "Filter", description: "A look over the whole screen.", options: &FILTER_CHOICES, default: 0.0 },
-    Setting { key: "filter_strength", label: "Filter strength", description: "How strongly the filter (and the adjustments) show.", options: &[("25%", 0.25), ("50%", 0.5), ("75%", 0.75), ("100%", 1.0)], default: 1.0 },
-    Setting { key: "exposure", label: "Exposure", description: "Brighter or darker, in stops.", options: &[("-1.0 EV", -1.0), ("-0.5 EV", -0.5), ("Normal", 0.0), ("+0.5 EV", 0.5), ("+1.0 EV", 1.0), ("+1.5 EV", 1.5)], default: 0.0 },
-    Setting { key: "saturation", label: "Saturation", description: "How colourful the picture is.", options: &[("Black & white", -1.0), ("Muted", -0.5), ("Normal", 0.0), ("Vivid", 0.6), ("Extra vivid", 1.0)], default: 0.0 },
-    Setting { key: "contrast", label: "Contrast", description: "How punchy the picture is.", options: &[("Soft", 0.7), ("Normal", 1.0), ("Punchy", 1.3), ("Hard", 1.7)], default: 1.0 },
+    Setting { key: "filter_strength_pct", label: "Filter strength", description: "0–200 (100 default). D-pad Left / Right adjusts how strongly the filter shows. Select resets to 100.", options: &[], default: 100.0 },
+    Setting { key: "exposure_pct", label: "Exposure", description: "0–200 (100 default). D-pad Left / Right adjusts brightness. Select resets to 100.", options: &[], default: 100.0 },
+    Setting { key: "saturation_pct", label: "Saturation", description: "0–200 (100 default). 0 is black & white, 100 is normal, 200 is extra vivid. Select resets to 100.", options: &[], default: 100.0 },
+    Setting { key: "contrast_pct", label: "Contrast", description: "0–200 (100 default). D-pad Left / Right adjusts contrast. Select resets to 100.", options: &[], default: 100.0 },
     Setting { key: "game_fov", label: "Field of View", description: "How wide the camera sees in first and third person, on foot and in vehicles. Left and right change it.", options: &[("Narrower (-20%)", 0.8), ("Narrower (-10%)", 0.9), ("Game's", 1.0), ("Wider (+10%)", 1.1), ("Wider (+20%)", 1.2), ("Wider (+30%)", 1.3), ("Wider (+40%)", 1.4), ("Wider (+50%)", 1.5)], default: 1.0 },
     Setting { key: "impact_scale", label: "Explosion Size", description: "Scale of explosive impacts.", options: &[], default: 1.0 },
 ];
+
+/// `rows` with the VISE menu's features for `page` added at the end ([`crate::vise_port`]).
+fn with_vise(page: u32, mut rows: Vec<Row>) -> Vec<Row> {
+    crate::vise_port::append(page, &mut rows);
+    rows
+}
+
+#[derive(Clone, Copy)]
+enum AutopilotMode {
+    Waypoint(Vec3),
+    Cruise,
+}
+
+static AUTOPILOT_MODE: zrox::host::Mutex<Option<AutopilotMode>> = zrox::host::Mutex::new(None);
 
 static AMBIENT_SUPPRESSED: AtomicBool = AtomicBool::new(false);
 static RAIN_WEATHER: zrox::host::Mutex<Option<(u32, Option<u32>)>> = zrox::host::Mutex::new(None);
@@ -441,8 +423,12 @@ pub fn restore_settings(g: &Game<'_>) {
         }
         let _ = g.store().remove(key);
     }
+    for i in [S_FILTER_STRENGTH, S_EXPOSURE, S_SATURATION, S_CONTRAST] {
+        set_val(i, val(i).clamp(0.0, 200.0));
+    }
     crate::vise_port::restore_one_hit(g, on(T_ONE_HIT));
     apply_vision(g);
+    let _ = apply_filter_sliders(g);
 }
 
 pub fn save_switches(g: &Game<'_>) -> Result<()> {
@@ -459,13 +445,10 @@ pub fn save_switches(g: &Game<'_>) -> Result<()> {
 /// Puts back what this module changed in the world (at unload).
 pub fn unload(g: &Game<'_>) {
     let _ = crate::player_height::apply(g, 0.0);
-    if let Some(handle) = *NO_RELOAD_PED.lock() {
-        let _ = no_reload(handle, false);
-    }
-    *NO_RELOAD_PED.lock() = None;
     if FILTER_ON.load(Relaxed) {
         g.clear_timecycle_modifier();
     }
+    clear_filter_var_overrides();
     for i in WORLD_SETTINGS.into_iter().filter(|&i| i != S_HOUR) {
         if val(i) != SETTINGS[i].default {
             set_val(i, SETTINGS[i].default);
@@ -473,6 +456,9 @@ pub fn unload(g: &Game<'_>) {
         }
     }
     crate::water::unload();
+    zrox::__private::rt::tire_grip::uninstall();
+    zrox::__private::rt::wheel_angle::uninstall();
+    *AUTOPILOT_MODE.lock() = None;
     if let Some(frozen) = ORIGINAL_FREEZE.lock().take() {
         g.freeze_clock(frozen);
     }
@@ -554,10 +540,6 @@ fn apply_rain(g: &Game<'_>, level: f32) -> Result<()> {
 fn apply_setting(g: &Game<'_>, i: usize) -> Result<()> {
     let v = val(i);
     match i {
-        // The views are kept (they show once Drift mode is off); say why nothing changes yet.
-        S_CAM_VIEW if v != 0.0 && crate::DRIFT_MODE.load(Relaxed) => {
-            return Err(Error::Refused("camera views show once Drift mode is off (Camera > Drift mode)"));
-        }
         S_GRAVITY => g.set_world_gravity(v),
         S_GAME_SPEED => g.set_slow_motion(if v >= 0.999 { None } else { Some(v.max(0.05)) })?,
         S_CLOCK_SPEED => {
@@ -579,6 +561,25 @@ fn apply_setting(g: &Game<'_>, i: usize) -> Result<()> {
         S_WAVES => crate::water::set_waves(v)?,
         S_GRIP => {
             with_vehicle(g, |v_| v_.set_grip(v).map(|_| ()))?;
+        }
+        S_AUTOPILOT_SPEED => {
+            let style = zrox::DrivingStyle::for_speed(v);
+            if let Ok(me) = g.player() {
+                if let Ok(Some(veh)) = me.vehicle() {
+                    let _ = me.set_drive_cruise_speed(v);
+                    let _ = me.set_drive_style(style);
+                    if let Some(mode) = *AUTOPILOT_MODE.lock() {
+                        match mode {
+                            AutopilotMode::Waypoint(dest) => {
+                                let _ = me.drive_to(&veh, dest, v, style, 10.0);
+                            }
+                            AutopilotMode::Cruise => {
+                                let _ = me.cruise(&veh, v, style);
+                            }
+                        }
+                    }
+                }
+            }
         }
         S_DIRT => with_vehicle(g, |vehicle| {
             vehicle.set_dirt(v)?;
@@ -719,8 +720,8 @@ struct Shared {
 
 struct Underglow {
     target: ScriptHandle,
-    options: [Vec<u32>; 3],
-    last_part: [u32; 3],
+    options: [Vec<u32>; 5],
+    last_part: [u32; 5],
     pending: Rc<Cell<u8>>,
     refresh: Rc<Cell<bool>>,
 }
@@ -730,7 +731,7 @@ impl Underglow {
         Self {
             target,
             options: Default::default(),
-            last_part: [0; 3],
+            last_part: [0; 5],
             pending: Rc::new(Cell::new(0)),
             refresh: Rc::new(Cell::new(false)),
         }
@@ -743,11 +744,20 @@ impl Underglow {
         Ok(())
     }
 
+    fn visible_slots(&self) -> Vec<usize> {
+        let mut indices = vec![0, 1, 2, 3];
+        if !self.options[4].is_empty() {
+            indices.push(4);
+        }
+        indices
+    }
+
     fn page(&self, g: &Game<'_>) -> Page {
         let player = g.player().ok();
         let vehicle = player.as_ref().and_then(|player| player.vehicle().ok().flatten())
             .filter(|vehicle| vehicle.handle().ok() == Some(self.target));
-        let rows = UNDERGLOW_SLOTS.iter().enumerate().map(|(index, &(label, slot))| {
+        let rows = self.visible_slots().into_iter().map(|index| {
+            let (label, slot) = UNDERGLOW_SLOTS[index];
             let fitted = vehicle.as_ref().and_then(|vehicle| vehicle.shop_equipped(slot).ok()).unwrap_or(0);
             let options = &self.options[index];
             let selected = if fitted != 0 {
@@ -772,7 +782,9 @@ impl Underglow {
         Page::new(P_UNDERGLOW, "Underglow Neon", rows)
     }
 
-    fn set(&mut self, g: &Game<'_>, index: usize, enabled: bool, direction: Option<bool>) -> Result<()> {
+    fn set(&mut self, g: &Game<'_>, row: usize, enabled: bool, direction: Option<bool>) -> Result<()> {
+        let visible = self.visible_slots();
+        let Some(&index) = visible.get(row) else { return Ok(()) };
         let Some(&(label, slot)) = UNDERGLOW_SLOTS.get(index) else { return Ok(()) };
         let bit = 1 << index;
         if self.pending.get() & bit != 0 {
@@ -923,13 +935,13 @@ impl Default for Extras {
 pub fn main_rows() -> [Row; 2] {
     [
         Row::submenu("Teleport").description("The waypoint, 152 places across the map, your own saved spots, the nearest vehicle."),
-        Row::submenu("Peds & bodyguards").description("Spawn any of 1,000+ people or animals as bodyguards or attackers, give orders, arm or disarm people."),
+        Row::submenu("Bodyguards").description("Spawn any of 1,000+ people or animals as bodyguards or attackers, give orders, arm or disarm people."),
     ]
 }
 
 /// The Weapons page's first row.
 pub fn weapon_tools_row() -> Row {
-    Row::submenu("Weapon tools").description("Give all weapons, refill, explosive and fire ammo, one-hit kills, fun guns, the gravity gun.")
+    Row::submenu("Weapon tools").description("Impact effects, explosive melee, one-hit kills, damage multiplier, fun guns, and the gravity gun.")
 }
 
 fn player_rows() -> Vec<Row> {
@@ -943,7 +955,8 @@ fn player_rows() -> Vec<Row> {
 fn vehicle_rows() -> Vec<Row> {
     vec![
         Row::toggle("Keep Vehicle Clean", on(T_KEEP_VEHICLE_CLEAN)).description("Clears dirt from your current vehicle as it builds up."),
-        Row::submenu("Vehicle tools").description("Auto-repair, auto-flip, bulletproof tyres, fuel, tyre grip, fly mode, invisible, freeze."),
+        Row::toggle("Infinite Fuel", on(T_INFINITE_FUEL)).description("Keeps your vehicle's fuel tank full."),
+        Row::toggle("Invisible Vehicle", on(T_VEH_INVISIBLE)).description("Makes the vehicle you're in invisible."),
         Row::submenu("Lights & Dirt").description("Headlights, high beams, siren, dirt and turn signals."),
         Row::submenu("Doors").description("Open, shut or break off any door, the hood and the trunk."),
         Row::submenu("Autopilot").description("Let the car drive you to the waypoint, or just cruise."),
@@ -954,8 +967,8 @@ fn vehicle_rows() -> Vec<Row> {
 
 fn world_rows() -> Vec<Row> {
     vec![
-        Row::submenu("Water Menu").description("Sea level and ocean waves."),
         Row::submenu("Time & Physics").description("Time, day speed, game speed, gravity, traffic, rain, snow and wind."),
+        Row::submenu("Water Menu").description("Sea level and ocean waves."),
         Row::submenu("Chaos").description("Explode or launch nearby cars, riots, meteor shower, fireworks, orbital strike, force field."),
     ]
 }
@@ -963,7 +976,6 @@ fn world_rows() -> Vec<Row> {
 fn camera_rows() -> Vec<Row> {
     vec![
         Row::submenu("Free camera").description("Fly the camera anywhere while you stay put: photo mode, dolly shots, roll and field of view."),
-        setting_row(S_CAM_VIEW),
         setting_row(S_GAME_FOV).with_horizontal_adjustment(true),
     ]
 }
@@ -981,7 +993,7 @@ pub fn with_rows(mut page: Page) -> Page {
         PLAYER => (&PLAYER_AT, player_rows()),
         VEHICLE => (&VEHICLE_AT, vehicle_rows()),
         WORLD => (&WORLD_AT, world_rows()),
-        CAMERA => (&[2, 3, 4, 5], camera_rows()),
+        CAMERA => (&[1, 2], camera_rows()),
         GRAPHICS => (&[0, 1], graphics_rows()),
         _ => return page,
     };
@@ -999,17 +1011,17 @@ mod routing_tests {
 
     #[test]
     fn vehicle_and_camera_rows_go_where_they_belong() {
-        let lib: Vec<Row> = ["Repair & clean", "Spawn vehicle", "Flip upright", "Invincible vehicle", "No cosmetic damage",
-            "More power", "Infinite Boost", "Never Fall", "Customization", "Vehicle Utilities", "Boost", "Remove Tracker", "Clone Key"]
+        let lib: Vec<Row> = ["Repair & clean", "Spawn vehicle", "Customization", "Flip upright", "Invincible vehicle", "No cosmetic damage",
+            "More power", "Infinite Boost", "Never Fall", "Vehicle Utilities", "Boost", "Remove Tracker", "Clone Key"]
             .iter().map(|l| Row::action(*l)).collect();
         let page = with_rows(Page::new(VEHICLE, "Vehicle", lib));
         let labels: Vec<_> = page.rows.iter().map(|row| row.label.as_str()).collect();
-        assert_eq!(labels, ["Repair & clean", "Spawn vehicle", "Flip upright", "Invincible vehicle", "No cosmetic damage",
-            "Keep Vehicle Clean", "More power", "Infinite Boost", "Never Fall", "Customization", "Vehicle tools", "Lights & Dirt",
+        assert_eq!(labels, ["Repair & clean", "Spawn vehicle", "Customization", "Flip upright", "Invincible vehicle", "No cosmetic damage",
+            "Keep Vehicle Clean", "More power", "Infinite Boost", "Infinite Fuel", "Invisible Vehicle", "Never Fall", "Lights & Dirt",
             "Doors", "Autopilot", "Stunts", "Vehicle Utilities", "Boost", "Remove Tracker", "Clone Key", "Delete current vehicle"]);
-        let camera = with_rows(Page::new(CAMERA, "Camera", vec![Row::toggle("Drift mode", false), Row::submenu("Drift mode settings")]));
+        let camera = with_rows(Page::new(CAMERA, "Camera", vec![Row::submenu("Drift Mode")]));
         let labels: Vec<_> = camera.rows.iter().map(|row| row.label.as_str()).collect();
-        assert_eq!(labels, ["Drift mode", "Drift mode settings", "Free camera", "Camera view", "Field of View"]);
+        assert_eq!(labels, ["Drift Mode", "Free camera", "Field of View"]);
     }
 
     #[test]
@@ -1054,36 +1066,42 @@ mod routing_tests {
 
 impl Extras {
     pub fn refresh_world_values(&mut self, g: &Game<'_>, menu: &mut Menu) {
-        if let Some(page) = menu.page_mut().filter(|page| page.id == P_WORLD_MORE) {
-            if g.now_ms() < self.next_world_values {
-                return;
+        let on_world = menu.open_page_mut(WORLD).is_some();
+        let on_time_more = menu.page().is_some_and(|p| p.id == P_WORLD_MORE);
+        let on_hour_pick = menu.page().is_some_and(|p| p.id == P_PICK && self.pick == S_HOUR);
+        if !(on_world || on_time_more || on_hour_pick) {
+            self.next_world_values = 0;
+            return;
+        }
+        if g.now_ms() < self.next_world_values {
+            return;
+        }
+        self.next_world_values = g.now_ms() + 200;
+        let (hour, minute) = g.clock();
+        let detail = format!("{hour:02}:{minute:02}");
+        if let Some(world) = menu.open_page_mut(WORLD) {
+            if let Some(row) = world.rows.get_mut(1) {
+                if row.detail != detail {
+                    row.detail = detail.clone();
+                }
             }
-            self.next_world_values = g.now_ms() + 200;
-            let (hour, minute) = g.clock();
-            let detail = format!("{hour:02}:{minute:02}");
+        }
+        if let Some(page) = menu.page_mut().filter(|page| page.id == P_WORLD_MORE) {
             if page.rows[0].detail != detail {
                 page.rows[0].detail = detail;
             }
             if let Some(rain) = page.rows.get_mut(TIME_RAIN) {
-                let detail = choice_name(S_RAIN);
-                if rain.detail != detail {
-                    rain.detail = detail;
+                let rain_detail = choice_name(S_RAIN);
+                if rain.detail != rain_detail {
+                    rain.detail = rain_detail;
                 }
             }
         } else if let Some(page) = menu.page_mut().filter(|page| page.id == P_PICK && self.pick == S_HOUR) {
-            if g.now_ms() < self.next_world_values {
-                return;
-            }
-            self.next_world_values = g.now_ms() + 200;
-            let (hour, minute) = g.clock();
-            let detail = format!("{hour:02}:{minute:02}");
             if let Some(first) = page.rows.first_mut() {
                 if first.detail != detail {
                     first.detail = detail;
                 }
             }
-        } else {
-            self.next_world_values = 0;
         }
     }
 
@@ -1233,7 +1251,7 @@ impl Extras {
         let weapon = self.squad_weapon.map_or(String::from("Pistol (default)"), |w| md::weapon_name(w.hash()).map_or_else(|| format!("{:#010x}", w.hash()), String::from));
         Page::new(
             P_PEDS,
-            "Peds & bodyguards",
+            "Bodyguards",
             vec![
                 Row::submenu("Spawn a person or animal").description("1,000+ named people, story characters and animals."),
                 setting_row(S_ROLE),
@@ -1293,14 +1311,6 @@ impl Extras {
             P_WEAPON_TOOLS,
             "Weapon tools",
             vec![
-                Row::action("Give All Weapons").description("Fills empty weapon slots without replacing anything you carry."),
-                crate::vise_port::weapon_carry_row(),
-                Row::action("Remove all weapons").description("Takes every weapon off you."),
-                Row::action("Refill ammo").description("Fills the clip of the weapon in your hand and tops up its ammo."),
-                Row::action("Fill All Owned Ammo Types").description("Tops up each ammo type used by weapons you carry."),
-                Row::action("Remove All Ammo").description("Empties every weapon you carry."),
-                Row::toggle("No Reload", on(T_NO_RELOAD))
-                    .description("Keeps the current magazine full through the game's infinite clip setting."),
                 Row::toggle("Enable Impact Effects", on(T_IMPACT_ON))
                     .description("Runs the selected Impact Effect when the game confirms a shot."),
                 setting_row(S_GUN).with_horizontal_adjustment(true),
@@ -1452,32 +1462,6 @@ impl Extras {
         self.inv = (0..md::ITEMS.len()).filter(|&i| md::ITEMS[i].1 as usize == self.inv_cat).collect();
         let rows = self.inv.iter().map(|&i| Row::action(md::ITEMS[i].2).description(md::ITEMS[i].3)).collect();
         Page::new(P_INV_LIST, md::ITEM_CATEGORIES[self.inv_cat], rows)
-    }
-
-    fn veh_tools_page() -> Page {
-        Page::new(
-            P_VEH_TOOLS,
-            "Vehicle tools",
-            with_vise(P_VEH_TOOLS, reorder(
-                vec![
-                Row::action("Delete this vehicle").description("Gets you out and removes the vehicle you're in."),
-                Row::toggle("Invisible vehicle", on(T_VEH_INVISIBLE)).description("Your vehicle can't be seen."),
-                Row::toggle("Freeze vehicle", on(T_VEH_FREEZE)).description("Your vehicle stays exactly where it is."),
-                Row::toggle("Auto-flip", on(T_AUTO_FLIP)).description("Puts your vehicle back on its wheels when it rolls over."),
-                Row::toggle("Auto-repair", on(T_AUTO_REPAIR)).description("Keeps repairing the vehicle you're in."),
-                Row::toggle("Bulletproof tyres", on(T_BULLETPROOF_TYRES)).description("Your tyres never burst."),
-                Row::toggle("Drift tyres", on(T_LOW_GRIP)).description("Low-grip tyres for easy powerslides."),
-                setting_row(S_GRIP),
-                Row::toggle("Infinite fuel", on(T_INFINITE_FUEL)).description("The tank stays full."),
-                Row::action("Refuel").description("Fills the tank now."),
-                Row::toggle("Fly mode", on(T_FLY)).description("Fly your vehicle where the camera looks: gas to go, sprint for more. Lift off the gas to hover."),
-                Row::action("Steal the nearest car").description("Puts you in the driver's seat of the closest car, driver or not."),
-                Row::action("Launch the car I aim at").description("Throws the vehicle under your crosshair into the sky."),
-                Row::action("Explode the car I aim at").description("Blows up the vehicle under your crosshair."),
-            ],
-                &VEH_TOOLS_ORDER,
-            )),
-        )
     }
 
     fn doors_page() -> Page {
@@ -1647,17 +1631,26 @@ impl Extras {
         )
     }
 
+    fn filter_slider_row(setting: usize) -> Row {
+        let s = &SETTINGS[setting];
+        let v = val(setting).clamp(0.0, 200.0);
+        Row::action(s.label)
+            .detail(format!("{v:.0}"))
+            .with_slider((v / 2.0).clamp(0.0, 100.0) as u8)
+            .description(s.description)
+    }
+
     fn filters_page() -> Page {
         Page::new(
             P_FILTERS,
             "Screen filters",
             vec![
                 setting_row(S_FILTER),
-                setting_row(S_FILTER_STRENGTH),
-                setting_row(S_EXPOSURE),
-                setting_row(S_SATURATION),
-                setting_row(S_CONTRAST),
-                Row::action("Filters off").description("Takes the filter and the adjustments off."),
+                Self::filter_slider_row(S_FILTER_STRENGTH),
+                Self::filter_slider_row(S_EXPOSURE),
+                Self::filter_slider_row(S_SATURATION),
+                Self::filter_slider_row(S_CONTRAST),
+                Row::action("Filters off").description("Takes the filter off and resets all sliders to 100."),
             ],
         )
     }
@@ -1709,7 +1702,6 @@ impl Extras {
             P_ANIMS => self.anims_page(),
             P_CLOTHING => Self::clothing_page(),
             P_INVENTORY => Self::inventory_page(),
-            P_VEH_TOOLS => Self::veh_tools_page(),
             P_LOOKS => Self::looks_page(),
             P_DIRT => Self::dirt_page(),
             P_UNDERGLOW => self.underglow.as_ref()?.page(g),
@@ -1906,14 +1898,6 @@ pub(crate) fn warp(g: &Game<'_>, at: Vec3, heading: Option<f32>) -> Result<()> {
     }
     me.cancel_ground_teleport();
     Ok(())
-}
-
-static NO_RELOAD_PED: zrox::host::Mutex<Option<ScriptHandle>> = zrox::host::Mutex::new(None);
-
-fn no_reload(ped: ScriptHandle, enabled: bool) -> bool {
-    let mut args = zrox::__private::rt::command::Args::new();
-    args.handle(ped).bool(enabled);
-    zrox::core_plugin::call_native_hash(0x4943_58BE_0455_E1F9, &args).is_some()
 }
 
 /// The stock camera ray and synchronous probe used for confirmed bullet impacts.
@@ -2398,42 +2382,62 @@ impl Extras {
                 set_on(T_KEEP_VEHICLE_CLEAN, value);
                 say(g, &format!("Keep Vehicle Clean: {}", yes(value)));
             }
-            Event::Selected { page: VEHICLE, row } if VEHICLE_AT.contains(&row) && row != VEHICLE_KEEP_CLEAN => match row {
-                10 => menu.push(Self::veh_tools_page()),
-                11 => {
-                    with_vehicle(g, |vehicle| {
-                        let target = vehicle.handle()?;
-                        let mut state = self.shared.borrow_mut();
-                        if state.lighting.is_none_or(|(handle, _)| handle != target) {
-                            state.lighting = Some((target, 0));
-                        }
-                        let lights = vehicle.headlight_channels()?.unwrap_or_default();
-                        set_on(T_HEADLIGHTS, lights[0]);
-                        set_on(T_HIGH_BEAMS, lights[1]);
-                        set_on(T_SIREN, vehicle.siren_requested()?.unwrap_or(false));
-                        if let Ok(dirt) = vehicle.dirt() {
-                            set_val(S_DIRT, dirt);
-                        }
-                        Ok(())
-                    })?;
-                    menu.push(Self::looks_page());
+            Event::Toggled { page: VEHICLE, row: VEHICLE_INFINITE_FUEL, on: value } => {
+                set_on(T_INFINITE_FUEL, value);
+                if value {
+                    let _ = with_vehicle(g, |vehicle| vehicle.refuel().map(|_| ()));
                 }
-                12 => menu.push(Self::doors_page()),
-                13 => menu.push(Self::autopilot_page()),
-                14 => menu.push(Self::stunts_page()),
-                // Delete current vehicle: Vehicle tools' delete.
-                _ => self.vehicle_action(g, menu, 0)?,
-            },
+                say(g, &format!("Infinite Fuel: {}", yes(value)));
+            }
+            Event::Toggled { page: VEHICLE, row: VEHICLE_INVISIBLE, on: value } => {
+                set_on(T_VEH_INVISIBLE, value);
+                if let Ok(Some(veh)) = g.player()?.vehicle() {
+                    if value {
+                        veh.entity().set_alpha(0)?;
+                    } else {
+                        veh.entity().reset_alpha()?;
+                    }
+                }
+                say(g, &format!("Invisible Vehicle: {}", yes(value)));
+            }
+            Event::Selected { page: VEHICLE, row }
+                if VEHICLE_AT.contains(&row)
+                    && !matches!(row, VEHICLE_KEEP_CLEAN | VEHICLE_INFINITE_FUEL | VEHICLE_INVISIBLE) =>
+            {
+                match row {
+                    12 => {
+                        with_vehicle(g, |vehicle| {
+                            let target = vehicle.handle()?;
+                            let mut state = self.shared.borrow_mut();
+                            if state.lighting.is_none_or(|(handle, _)| handle != target) {
+                                state.lighting = Some((target, 0));
+                            }
+                            let lights = vehicle.headlight_channels()?.unwrap_or_default();
+                            set_on(T_HEADLIGHTS, lights[0]);
+                            set_on(T_HIGH_BEAMS, lights[1]);
+                            set_on(T_SIREN, vehicle.siren_requested()?.unwrap_or(false));
+                            if let Ok(dirt) = vehicle.dirt() {
+                                set_val(S_DIRT, dirt);
+                            }
+                            Ok(())
+                        })?;
+                        menu.push(Self::looks_page());
+                    }
+                    13 => menu.push(Self::doors_page()),
+                    14 => menu.push(Self::autopilot_page()),
+                    15 => menu.push(Self::stunts_page()),
+                    _ => self.delete_current_vehicle(g)?,
+                }
+            }
             Event::Selected { page: WORLD, row } if WORLD_AT.contains(&row) => match row {
-                1 => menu.push(Self::water_page()),
-                2 => menu.push(Self::world_more_page(g)),
+                1 => menu.push(Self::world_more_page(g)),
+                2 => menu.push(Self::water_page()),
                 _ => menu.push(Self::chaos_page()),
             },
             Event::Selected { page: CAMERA, row } if row == CAMERA_OWN => menu.push(self.freecam_page()),
-            Event::Selected { page: CAMERA, row } if row == CAMERA_OWN + 1 => menu.push(self.pick_page(S_CAM_VIEW, CAMERA)),
-            Event::Selected { page: CAMERA, row } if row == CAMERA_OWN + 2 => menu.push(self.pick_page(S_GAME_FOV, CAMERA)),
+            Event::Selected { page: CAMERA, row } if row == CAMERA_OWN + 1 => menu.push(self.pick_page(S_GAME_FOV, CAMERA)),
             Event::Adjust { page: CAMERA, right }
-                if menu.page().is_some_and(|p| p.selected() == CAMERA_OWN + 2) =>
+                if menu.page().is_some_and(|p| p.selected() == CAMERA_OWN + 1) =>
             {
                 let setting = &SETTINGS[S_GAME_FOV];
                 let options = setting.options;
@@ -2446,14 +2450,46 @@ impl Extras {
                 say(g, &format!("{}: {name}", setting.label));
             }
             Event::Selected { page: GRAPHICS, row } if row == GRAPHICS_OWN => menu.push(Self::filters_page()),
+            Event::Adjust { page: P_FILTERS, right } => {
+                let Some(row) = menu.page().map(Page::selected) else { return Ok(true) };
+                let setting = match row {
+                    1 => S_FILTER_STRENGTH,
+                    2 => S_EXPOSURE,
+                    3 => S_SATURATION,
+                    4 => S_CONTRAST,
+                    _ => return Ok(true),
+                };
+                let cur = val(setting).clamp(0.0, 200.0);
+                let next = (cur + if right { 5.0 } else { -5.0 }).clamp(0.0, 200.0);
+                if (next - cur).abs() > 1e-3 {
+                    set_val(setting, next);
+                    g.store().set(&format!("mx.{}", SETTINGS[setting].key), next)?;
+                    if !apply_filter_sliders(g) {
+                        self.shared.borrow_mut().filter_dirty = true;
+                    }
+                    if let Some(page) = menu.page_mut() {
+                        page.rows[row] = Self::filter_slider_row(setting);
+                    }
+                }
+            }
             Event::Selected { page: P_FILTERS, row } => match row {
-                0..=4 => menu.push(self.pick_page([S_FILTER, S_FILTER_STRENGTH, S_EXPOSURE, S_SATURATION, S_CONTRAST][row], P_FILTERS)),
+                0 => menu.push(self.pick_page(S_FILTER, P_FILTERS)),
+                1..=4 => {
+                    let setting = [S_FILTER_STRENGTH, S_EXPOSURE, S_SATURATION, S_CONTRAST][row - 1];
+                    set_val(setting, 100.0);
+                    let _ = g.store().remove(&format!("mx.{}", SETTINGS[setting].key));
+                    if !apply_filter_sliders(g) {
+                        self.shared.borrow_mut().filter_dirty = true;
+                    }
+                    say(g, &format!("{} reset to 100", SETTINGS[setting].label));
+                }
                 _ => {
-                    for i in [S_FILTER, S_EXPOSURE, S_SATURATION, S_CONTRAST] {
+                    for i in [S_FILTER, S_FILTER_STRENGTH, S_EXPOSURE, S_SATURATION, S_CONTRAST] {
                         set_val(i, SETTINGS[i].default);
                         let _ = g.store().remove(&format!("mx.{}", SETTINGS[i].key));
                     }
                     apply_vision(g);
+                    clear_filter_var_overrides();
                     self.shared.borrow_mut().filter_dirty = true;
                     say(g, "Screen filters off");
                 }
@@ -2562,9 +2598,18 @@ impl Extras {
                         .find(|v| v.is_seat_free(zrox::Seat::Driver).unwrap_or(false));
                     match free {
                         Some(v) => me.put_in_vehicle(&v, zrox::Seat::Driver)?,
-                        // None empty: the nearest car, its driver put out (what Vehicle tools'
-                        // "Steal the nearest car" did).
-                        None => self.vehicle_action(g, menu, 11)?,
+                        // None empty: the nearest car, its driver put out.
+                        None => {
+                            let v = g
+                                .nearby_vehicles(80.0)?
+                                .into_iter()
+                                .find(|v| me.vehicle().ok().flatten().map(|m| m.address()) != Some(v.address()) && v.door_count().unwrap_or(0) > 0)
+                                .ok_or(Error::Refused("no car within 80 m"))?;
+                            if let Ok(Some(d)) = v.driver() {
+                                let _ = d.entity().delete().or_else(|_| d.teleport(d.position()? + Vec3::new(3.0, 3.0, 0.0)));
+                            }
+                            me.put_in_vehicle(&v, zrox::Seat::Driver)?;
+                        }
                     }
                 }
                 6 => {
@@ -2701,17 +2746,6 @@ impl Extras {
 
             // Weapons.
             Event::Selected { page: P_WEAPON_TOOLS, row } => match row {
-                WT_GRANT => give_available_weapons(g, &self.shared)?,
-                WT_REMOVE => {
-                    self.shared.borrow_mut().giving_weapons = false;
-                    g.player()?.remove_all_weapons()?;
-                    say(g, "Weapons removed");
-                }
-                WT_REFILL => {
-                    crate::quick::refill_held(g)?;
-                    say(g, "Ammo refilled");
-                }
-                WT_REFILL_ALL => say(g, &format!("{} ammo types refilled", crate::quick::refill_all(g)?)),
                 WT_EFFECT => menu.push(self.pick_page(S_GUN, P_WEAPON_TOOLS)),
                 WT_EXPLOSION => menu.push(self.pick_page(S_EXPLOSION, P_WEAPON_TOOLS)),
                 WT_DISTANCE => menu.push(self.pick_page(S_HOLD_DISTANCE, P_WEAPON_TOOLS)),
@@ -2725,13 +2759,6 @@ impl Extras {
                     let ground = g.raycast(from, to, zrox::query::Hits::MAP, Some(&me.entity()))
                         .ok().flatten().map_or(at, |hit| hit.position);
                     start_impact_fire(ground)?;
-                }
-                WT_REMOVE_AMMO => {
-                    let mut args = zrox::__private::rt::command::Args::new();
-                    args.handle(g.player()?.handle()?);
-                    if zrox::core_plugin::call_native_hash(0x1434_4DEB_E47C_3F21, &args).is_none() {
-                        return Err(Error::Refused("this game profile couldn't remove the ammo"));
-                    }
                 }
                 WT_EXTINGUISH => {
                     let me = g.player()?;
@@ -2749,7 +2776,6 @@ impl Extras {
                 WT_GRAVITY => set_on(T_GRAVITY_GUN, v),
                 WT_MELEE => set_on(T_EXPLOSIVE_MELEE, v),
                 WT_SOUND => set_on(T_SILENT_IMPACTS, !v),
-                WT_NO_RELOAD => set_on(T_NO_RELOAD, v),
                 WT_IMPACTS => set_on(T_IMPACT_ON, v),
                 _ => {}
             },
@@ -2953,36 +2979,6 @@ impl Extras {
             }
 
             // Vehicle.
-            Event::Selected { page: P_VEH_TOOLS, row } => {
-                let row = VEH_TOOLS_ORDER.get(row).copied().unwrap_or(usize::MAX);
-                self.vehicle_action(g, menu, row)?
-            }
-            Event::Toggled { page: P_VEH_TOOLS, row, on: v } => {
-                let row = VEH_TOOLS_ORDER.get(row).copied().unwrap_or(usize::MAX);
-                let t = [usize::MAX, T_VEH_INVISIBLE, T_VEH_FREEZE, T_AUTO_FLIP, T_AUTO_REPAIR, T_BULLETPROOF_TYRES, T_LOW_GRIP, usize::MAX, T_INFINITE_FUEL, usize::MAX, T_FLY];
-                if let Some(&t) = t.get(row).filter(|t| **t != usize::MAX) {
-                    set_on(t, v);
-                    let me = g.player()?;
-                    let veh = me.vehicle()?;
-                    if let Some(veh) = veh {
-                        match t {
-                            T_VEH_INVISIBLE => {
-                                if v {
-                                    veh.entity().set_alpha(0)?
-                                } else {
-                                    veh.entity().reset_alpha()?
-                                }
-                            }
-                            T_VEH_FREEZE => veh.entity().freeze(v)?,
-                            T_BULLETPROOF_TYRES => veh.set_tyres_can_burst(!v)?,
-                            T_LOW_GRIP => {
-                                veh.set_low_grip(v)?;
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-            }
             Event::Selected { page: P_DOORS, row } => {
                 with_vehicle(g, |v| {
                     if row <= 2 {
@@ -3120,14 +3116,37 @@ impl Extras {
                 match row {
                     0 => {
                         let (x, y) = g.waypoint().ok_or(Error::Refused("place a waypoint on the map first"))?;
-                        with_vehicle(g, |v| me.drive_to(v, Vec3::new(x, y, me.position()?.z), val(S_AUTOPILOT_SPEED), zrox::DrivingStyle::NORMAL, 10.0))?;
-                        say(g, "Autopilot: driving to the waypoint");
+                        let fallback_z = me.position().map(|p| p.z).unwrap_or(0.0);
+                        let raw_dest = Vec3::new(x, y, fallback_z);
+                        let dest = crate::vise_port::closest_road_point(raw_dest)
+                            .map(|(node, _)| node)
+                            .filter(|node| {
+                                let dx = node.x - x;
+                                let dy = node.y - y;
+                                dx * dx + dy * dy <= 180.0 * 180.0
+                            })
+                            .unwrap_or_else(|| Vec3::new(x, y, -1000.0));
+                        let speed = val(S_AUTOPILOT_SPEED);
+                        let style = zrox::DrivingStyle::for_speed(speed);
+                        with_vehicle(g, |v| {
+                            let _ = me.clear_tasks();
+                            me.drive_to(v, dest, speed, style, 10.0)
+                        })?;
+                        *AUTOPILOT_MODE.lock() = Some(AutopilotMode::Waypoint(dest));
+                        say(g, &format!("Autopilot: driving to waypoint ({})", choice_name(S_AUTOPILOT_SPEED)));
                     }
                     1 => {
-                        with_vehicle(g, |v| me.cruise(v, val(S_AUTOPILOT_SPEED), zrox::DrivingStyle::NORMAL))?;
-                        say(g, "Autopilot: cruising");
+                        let speed = val(S_AUTOPILOT_SPEED);
+                        let style = zrox::DrivingStyle::for_speed(speed);
+                        with_vehicle(g, |v| {
+                            let _ = me.clear_tasks();
+                            me.cruise(v, speed, style)
+                        })?;
+                        *AUTOPILOT_MODE.lock() = Some(AutopilotMode::Cruise);
+                        say(g, &format!("Autopilot: cruising ({})", choice_name(S_AUTOPILOT_SPEED)));
                     }
                     2 => {
+                        *AUTOPILOT_MODE.lock() = None;
                         me.clear_tasks()?;
                         say(g, "Autopilot off");
                     }
@@ -3176,6 +3195,11 @@ impl Extras {
                 set_val(S_HOUR, value);
                 if let Some(page) = menu.page_mut() {
                     page.rows[0].detail = format!("{hour:02}:{minute:02}");
+                }
+                if let Some(world) = menu.open_page_mut(WORLD) {
+                    if let Some(row) = world.rows.get_mut(1) {
+                        row.detail = format!("{hour:02}:{minute:02}");
+                    }
                 }
             }
             Event::Selected { page: P_CHAOS, row } => self.chaos_action(g, row)?,
@@ -3373,133 +3397,99 @@ impl Extras {
         Ok(())
     }
 
-    fn vehicle_action(&mut self, g: &Game<'_>, menu: &mut Menu, row: usize) -> Result<()> {
+    fn delete_current_vehicle(&mut self, g: &Game<'_>) -> Result<()> {
         let me = g.player()?;
-        match row {
-            0 => {
-                if self.shared.borrow().deleting_vehicle {
-                    return Ok(());
-                }
-                let v = me.vehicle()?.ok_or(Error::Refused("get in a vehicle first"))?;
-                let created = v.was_spawned_by_mod()?;
-                if !created && v.has_script_owner()? {
-                    return Err(Error::Refused("a game script owns this vehicle"));
-                }
-                let handle = v.handle()?;
-                let address = v.address();
-                let slot = v.entity().slot();
-                let player = me.handle()?;
-                let deleted_model = v.model().ok();
-                let deleted_plate = v.license_plate().ok().flatten();
-                let deleted_at = v.entity().position().ok();
-                let shared = self.shared.clone();
-                shared.borrow_mut().deleting_vehicle = true;
-                say(g, "Exit to Delete Current Vehicle");
-                let deadline = g.now_ms() + 20_000;
-                let mut empty_since = None;
-                let mut requested = None;
-                g.every(100, move |g| {
-                    let now = g.now_ms();
-                    let message = match (g.vehicle_from_handle(handle), g.player()) {
-                        (None, _) if requested.is_some() => {
-                            crate::spawner::untrack(handle);
-                            let stopped_at = now + 45_000;
-                            let plate = deleted_plate.clone();
-                            let mut checked = false;
-                            g.every(1_000, move |g| {
-                                if let Some(reappeared) = g.vehicle_from_handle(handle) {
-                                    zrox::log!("vehicle delete: original handle reappeared model={:?} slot={}", reappeared.model().ok(), reappeared.entity().slot());
-                                    return Ok(Flow::Stop);
-                                }
-                                let now = g.now_ms();
-                                if !checked && now + 15_000 >= stopped_at {
-                                    checked = true;
-                                    if let (Some(at), Some(model), Some(plate)) = (deleted_at, deleted_model, &plate) {
-                                        let nearby = g.player().ok().and_then(|p| p.position().ok())
-                                            .is_some_and(|p| p.distance(at) < 90.0);
-                                        if nearby {
-                                            for candidate in g.nearby_vehicles(90.0)?.into_iter().filter(|c| {
-                                                c.model().ok() == Some(model)
-                                                    && c.entity().position().is_ok_and(|p| p.distance(at) < 12.0)
-                                            }) {
-                                                if candidate.license_plate().ok().flatten().as_ref() == Some(plate) {
-                                                    zrox::log!("vehicle delete: matching model and plate returned with handle {:?}; original {handle:?}", candidate.handle().ok());
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                Ok(if now < stopped_at { Flow::Continue } else { Flow::Stop })
-                            });
-                            "Vehicle deleted"
+        if self.shared.borrow().deleting_vehicle {
+            return Ok(());
+        }
+        let v = me.vehicle()?.ok_or(Error::Refused("get in a vehicle first"))?;
+        let created = v.was_spawned_by_mod()?;
+        if !created && v.has_script_owner()? {
+            return Err(Error::Refused("a game script owns this vehicle"));
+        }
+        let handle = v.handle()?;
+        let address = v.address();
+        let slot = v.entity().slot();
+        let player = me.handle()?;
+        let deleted_model = v.model().ok();
+        let deleted_plate = v.license_plate().ok().flatten();
+        let deleted_at = v.entity().position().ok();
+        let shared = self.shared.clone();
+        shared.borrow_mut().deleting_vehicle = true;
+        say(g, "Exit to Delete Current Vehicle");
+        let deadline = g.now_ms() + 20_000;
+        let mut empty_since = None;
+        let mut requested = None;
+        g.every(100, move |g| {
+            let now = g.now_ms();
+            let message = match (g.vehicle_from_handle(handle), g.player()) {
+                (None, _) if requested.is_some() => {
+                    crate::spawner::untrack(handle);
+                    let stopped_at = now + 45_000;
+                    let plate = deleted_plate.clone();
+                    let mut checked = false;
+                    g.every(1_000, move |g| {
+                        if let Some(reappeared) = g.vehicle_from_handle(handle) {
+                            zrox::log!("vehicle delete: original handle reappeared model={:?} slot={}", reappeared.model().ok(), reappeared.entity().slot());
+                            return Ok(Flow::Stop);
                         }
-                        (None, _) => "The vehicle is no longer available",
-                        (Some(car), Ok(me)) if car.address() == address && car.entity().slot() == slot && me.handle().ok() == Some(player) => {
-                            if requested.is_some_and(|at| now >= at + 3_000) {
-                                "The game did not finish removing this vehicle"
-                            } else if requested.is_some() {
-                                return Ok(Flow::Continue);
-                            } else if now >= deadline {
-                                "Vehicle deletion expired"
-                            } else if !created && car.has_script_owner() != Ok(false) {
-                                "The vehicle is required by the game"
-                            } else {
-                                let exited = me.vehicle().is_ok_and(|current| current.is_none_or(|v| v.address() != address));
-                                if exited && car.occupants().is_ok_and(|occupants| occupants.is_empty()) {
-                                    let since = *empty_since.get_or_insert(now);
-                                    if now >= since + 350 {
-                                        zrox::log!("vehicle delete: {handle:?}, manual exit verified and empty for {} ms", now - since);
-                                        if let Err(error) = car.delete_empty() {
-                                            shared.borrow_mut().deleting_vehicle = false;
-                                            say(g, &format!("Couldn't delete vehicle ({error})"));
-                                            return Ok(Flow::Stop);
+                        let now = g.now_ms();
+                        if !checked && now + 15_000 >= stopped_at {
+                            checked = true;
+                            if let (Some(at), Some(model), Some(plate)) = (deleted_at, deleted_model, &plate) {
+                                let nearby = g.player().ok().and_then(|p| p.position().ok())
+                                    .is_some_and(|p| p.distance(at) < 90.0);
+                                if nearby {
+                                    for candidate in g.nearby_vehicles(90.0)?.into_iter().filter(|c| {
+                                        c.model().ok() == Some(model)
+                                            && c.entity().position().is_ok_and(|p| p.distance(at) < 12.0)
+                                    }) {
+                                        if candidate.license_plate().ok().flatten().as_ref() == Some(plate) {
+                                            zrox::log!("vehicle delete: matching model and plate returned with handle {:?}; original {handle:?}", candidate.handle().ok());
                                         }
-                                        requested = Some(now);
                                     }
-                                } else {
-                                    empty_since = None;
                                 }
-                                return Ok(Flow::Continue);
                             }
                         }
-                        _ => "Vehicle deletion cancelled because the player or vehicle changed",
-                    };
-                    shared.borrow_mut().deleting_vehicle = false;
-                    say(g, message);
-                    Ok(Flow::Stop)
-                });
-            }
-            7 => menu.push(self.pick_page(S_GRIP, P_VEH_TOOLS)),
-            9 => {
-                if !with_vehicle(g, |v| v.refuel())? {
-                    return Err(Error::Refused("this vehicle has no fuel tank"));
+                        Ok(if now < stopped_at { Flow::Continue } else { Flow::Stop })
+                    });
+                    "Vehicle deleted"
                 }
-                say(g, "Tank filled");
-            }
-            11 => {
-                let v = g
-                    .nearby_vehicles(80.0)?
-                    .into_iter()
-                    .find(|v| me.vehicle().ok().flatten().map(|m| m.address()) != Some(v.address()) && v.door_count().unwrap_or(0) > 0)
-                    .ok_or(Error::Refused("no car within 80 m"))?;
-                if let Ok(Some(d)) = v.driver() {
-                    let _ = d.entity().delete().or_else(|_| d.teleport(d.position()? + Vec3::new(0.0, 0.0, 0.0) + Vec3::new(3.0, 3.0, 0.0)));
+                (None, _) => "The vehicle is no longer available",
+                (Some(car), Ok(me)) if car.address() == address && car.entity().slot() == slot && me.handle().ok() == Some(player) => {
+                    if requested.is_some_and(|at| now >= at + 3_000) {
+                        "The game did not finish removing this vehicle"
+                    } else if requested.is_some() {
+                        return Ok(Flow::Continue);
+                    } else if now >= deadline {
+                        "Vehicle deletion expired"
+                    } else if !created && car.has_script_owner() != Ok(false) {
+                        "The vehicle is required by the game"
+                    } else {
+                        let exited = me.vehicle().is_ok_and(|current| current.is_none_or(|v| v.address() != address));
+                        if exited && car.occupants().is_ok_and(|occupants| occupants.is_empty()) {
+                            let since = *empty_since.get_or_insert(now);
+                            if now >= since + 350 {
+                                zrox::log!("vehicle delete: {handle:?}, manual exit verified and empty for {} ms", now - since);
+                                if let Err(error) = car.delete_empty() {
+                                    shared.borrow_mut().deleting_vehicle = false;
+                                    say(g, &format!("Couldn't delete vehicle ({error})"));
+                                    return Ok(Flow::Stop);
+                                }
+                                requested = Some(now);
+                            }
+                        } else {
+                            empty_since = None;
+                        }
+                        return Ok(Flow::Continue);
+                    }
                 }
-                me.put_in_vehicle(&v, zrox::Seat::Driver)?;
-            }
-            12 | 13 => {
-                let Some((_, Some(e))) = aimed(g, 250.0)? else { return Err(Error::Refused("aim at a vehicle")) };
-                if e.kind() != EntityKind::Vehicle {
-                    return Err(Error::Refused("that isn't a vehicle"));
-                }
-                if row == 12 {
-                    e.set_velocity(e.velocity().unwrap_or_default() + Vec3::new(0.0, 0.0, 24.0))?;
-                } else {
-                    explode(g, e.position()?, 7);
-                }
-            }
-            _ => {}
-        }
+                _ => "Vehicle deletion cancelled because the player or vehicle changed",
+            };
+            shared.borrow_mut().deleting_vehicle = false;
+            say(g, message);
+            Ok(Flow::Stop)
+        });
         Ok(())
     }
 
@@ -3575,27 +3565,115 @@ impl Extras {
     }
 }
 
-/// The screen filter's variables now: the chosen filter's, then the adjustments over them.
-fn filter_vars() -> Vec<(&'static str, f32)> {
+fn set_tc_var_override(name: &str, value: f32) -> bool {
+    let mut args = zrox::__private::rt::command::Args::new();
+    args.u32(zrox::hash::joaat(name)).f32(value);
+    zrox::core_plugin::call_native("VISE::_SET_TIMECYCLE_VAR_OVERRIDE", &args)
+        .is_some_and(|r| r.bool())
+}
+
+fn clear_tc_var_override(name: &str) {
+    let mut args = zrox::__private::rt::command::Args::new();
+    args.u32(zrox::hash::joaat(name));
+    let _ = zrox::core_plugin::call_native("VISE::_CLEAR_TIMECYCLE_VAR_OVERRIDE", &args);
+}
+
+fn clear_filter_var_overrides() {
+    for name in [
+        "postfx_exposure",
+        "postfx_desaturation",
+        "postfx_vibrancy_amount",
+        "postfx_local_exposure_dt_contrast",
+    ] {
+        clear_tc_var_override(name);
+    }
+}
+
+/// Applies the live 0–200 sliders (100 = default) directly through VISE's per-frame timecycle
+/// override hook so Exposure, Saturation, Contrast, and Filter Strength respond instantaneously
+/// without leaking modifier XML files. Returns `false` if the live override native is unavailable
+/// (caller falls back to rebuilding the modifier XML).
+fn apply_filter_sliders(g: &Game<'_>) -> bool {
+    let str_pct = val(S_FILTER_STRENGTH).clamp(0.0, 200.0);
+    if FILTER_ON.load(Relaxed) {
+        let _ = g.set_timecycle_modifier_strength(str_pct / 100.0);
+    }
+
+    let exp_pct = val(S_EXPOSURE).clamp(0.0, 200.0);
+    let sat_pct = val(S_SATURATION).clamp(0.0, 200.0);
+    let con_pct = val(S_CONTRAST).clamp(0.0, 200.0);
+
+    let mut supported = true;
+
+    // Exposure: 0 -> -2.0 EV, 100 -> default (cleared), 200 -> +2.0 EV.
+    if (exp_pct - 100.0).abs() > 0.5 {
+        let base = FILTERS
+            .get(val(S_FILTER) as usize)
+            .and_then(|f| f.1.iter().find(|(n, _)| *n == "postfx_exposure"))
+            .map_or(0.0, |x| x.1);
+        let ev = base + (exp_pct - 100.0) / 50.0;
+        supported &= set_tc_var_override("postfx_exposure", ev);
+    } else {
+        clear_tc_var_override("postfx_exposure");
+    }
+
+    // Saturation: 0 -> black & white (0.0), 100 -> default (cleared), 200 -> vivid (2.0 + vibrancy boost).
+    if (sat_pct - 100.0).abs() > 0.5 {
+        let sat = sat_pct / 100.0;
+        let ok_desat = set_tc_var_override("postfx_desaturation", sat);
+        let vib = if sat_pct > 100.0 {
+            ((sat_pct - 100.0) / 100.0) * 1.5
+        } else {
+            0.0
+        };
+        let ok_vib = set_tc_var_override("postfx_vibrancy_amount", vib);
+        supported &= ok_desat || ok_vib;
+    } else {
+        clear_tc_var_override("postfx_desaturation");
+        clear_tc_var_override("postfx_vibrancy_amount");
+    }
+
+    // Contrast: 0 -> soft (0.2), 100 -> default (cleared), 200 -> hard (2.2).
+    if (con_pct - 100.0).abs() > 0.5 {
+        let contrast = if con_pct < 100.0 {
+            0.2 + (con_pct / 100.0) * 0.8
+        } else {
+            1.0 + ((con_pct - 100.0) / 100.0) * 1.2
+        };
+        supported &= set_tc_var_override("postfx_local_exposure_dt_contrast", contrast);
+    } else {
+        clear_tc_var_override("postfx_local_exposure_dt_contrast");
+    }
+
+    supported
+}
+
+/// The screen filter's variables now: the chosen filter's (and fallback slider overrides if
+/// VISE::_SET_TIMECYCLE_VAR_OVERRIDE is unavailable).
+fn filter_vars(include_sliders: bool) -> Vec<(&'static str, f32)> {
     let mut vars: Vec<(&'static str, f32)> = FILTERS.get(val(S_FILTER) as usize).map(|f| f.1.to_vec()).unwrap_or_default();
+    if !include_sliders {
+        return vars;
+    }
     let mut put = |k: &'static str, v: f32| {
         vars.retain(|(n, _)| *n != k);
         vars.push((k, v));
     };
-    let exposure = val(S_EXPOSURE);
-    if exposure != 0.0 {
+    let exp_pct = val(S_EXPOSURE).clamp(0.0, 200.0);
+    if (exp_pct - 100.0).abs() > 0.5 {
         let base = FILTERS.get(val(S_FILTER) as usize).and_then(|f| f.1.iter().find(|(n, _)| *n == "postfx_exposure")).map_or(0.0, |x| x.1);
-        put("postfx_exposure", base + exposure);
+        put("postfx_exposure", base + (exp_pct - 100.0) / 50.0);
     }
-    let sat = val(S_SATURATION);
-    // The game's `postfx_desaturation` is how much colour is kept: 1 full colour, 0 black & white.
-    if sat < 0.0 {
-        put("postfx_desaturation", 1.0 + sat);
-    } else if sat > 0.0 {
-        put("postfx_vibrancy_amount", sat);
+    let sat_pct = val(S_SATURATION).clamp(0.0, 200.0);
+    if (sat_pct - 100.0).abs() > 0.5 {
+        put("postfx_desaturation", sat_pct / 100.0);
+        if sat_pct > 100.0 {
+            put("postfx_vibrancy_amount", ((sat_pct - 100.0) / 100.0) * 1.5);
+        }
     }
-    let contrast = val(S_CONTRAST);
-    if (contrast - 1.0).abs() > 1e-3 {
+    let con_pct = val(S_CONTRAST).clamp(0.0, 200.0);
+    if (con_pct - 100.0).abs() > 0.5 {
+        let contrast = if con_pct < 100.0 { 0.2 + (con_pct / 100.0) * 0.8 } else { 1.0 + ((con_pct - 100.0) / 100.0) * 1.2 };
         put("postfx_local_exposure_dt_contrast", contrast);
     }
     vars
@@ -3605,7 +3683,8 @@ fn filter_vars() -> Vec<(&'static str, f32)> {
 fn apply_filter(g: &Game<'_>, shared: &Rc<RefCell<Shared>>) -> Result<()> {
     let mut s = shared.borrow_mut();
     s.filter_dirty = false;
-    let vars = filter_vars();
+    let live_sliders = apply_filter_sliders(g);
+    let vars = filter_vars(!live_sliders);
     if let Some((file, _)) = s.filter.take() {
         g.clear_timecycle_modifier();
         g.unload_data_file(file);
@@ -3627,7 +3706,7 @@ fn apply_filter(g: &Game<'_>, shared: &Rc<RefCell<Shared>>) -> Result<()> {
     let bytes: &'static [u8] = xml.into_bytes().leak();
     let file = g.load_data_bytes(zrox::DataFileKind::TimecycleModifiers, &format!("{name}.xml"), bytes)?;
     g.set_timecycle_modifier(&name)?;
-    let _ = g.set_timecycle_modifier_strength(val(S_FILTER_STRENGTH));
+    let _ = g.set_timecycle_modifier_strength(val(S_FILTER_STRENGTH).clamp(0.0, 200.0) / 100.0);
     zrox::log!("filter: {} ({} setting(s))", choice_name(S_FILTER), vars.len());
     s.filter = Some((file, name));
     FILTER_ON.store(true, Relaxed);
@@ -3677,7 +3756,6 @@ struct Watch {
     every_ms: u64,
     meteor_ms: u64,
     waypoint: Option<(i32, i32)>,
-    view_cam: Option<(Camera, usize, u8, f32)>,
     /// The field-of-view scale last handed to the game camera.
     fov_scale: f32,
     slowed: bool,
@@ -3698,7 +3776,10 @@ impl Extras {
         self.started = true;
         let shared = self.shared.clone();
         // A filter saved from before is built on the first tick.
-        shared.borrow_mut().filter_dirty = val(S_FILTER) != 0.0 || val(S_EXPOSURE) != 0.0 || val(S_SATURATION) != 0.0 || (val(S_CONTRAST) - 1.0).abs() > 1e-3;
+        shared.borrow_mut().filter_dirty = val(S_FILTER) != 0.0
+            || (val(S_EXPOSURE) - 100.0).abs() > 0.5
+            || (val(S_SATURATION) - 100.0).abs() > 0.5
+            || (val(S_CONTRAST) - 100.0).abs() > 0.5;
         let mut w = Watch {
             last_ms: 0,
             cam: None,
@@ -3715,7 +3796,6 @@ impl Extras {
             every_ms: 0,
             meteor_ms: 0,
             waypoint: None,
-            view_cam: None,
             fov_scale: 1.0,
             slowed: false,
             detail: false,
@@ -3782,34 +3862,14 @@ impl Watch {
         // Slower jobs, ten times a second.
         if now >= self.every_ms {
             self.every_ms = now + 100;
-            let mut old = NO_RELOAD_PED.lock();
-            let wanted = me.handle().ok().filter(|_| on(T_NO_RELOAD));
-            if *old != wanted {
-                if let Some(stale) = old.take() {
-                    let _ = no_reload(stale, false);
-                }
-                if let Some(current) = wanted {
-                    if no_reload(current, true) {
-                        *old = Some(current);
-                    }
-                }
-            }
             g.time("gameplay.periodic", || self.tenth(g, &me, now, shared))?;
         }
 
-        // Vehicle flight and boosts.
-        if !menu_open && (on(T_FLY) || on(T_HORN_BOOST)) {
+        // Vehicle horn boost.
+        if !menu_open && on(T_HORN_BOOST) {
             if let Ok(Some(v)) = me.vehicle() {
                 let e = v.entity();
-                if on(T_FLY) {
-                    let (_, dir) = aim(g);
-                    let gas = controls::value(g, controls::VEH_ACCELERATE);
-                    let fast = if controls::pressed(g, controls::SPRINT) { 3.0 } else { 1.0 };
-                    let vel = if gas > 0.05 { dir * (40.0 * gas * fast) } else { e.velocity().unwrap_or_default() * 0.9 };
-                    let _ = e.set_velocity(Vec3::new(vel.x, vel.y, vel.z.max(if gas > 0.05 { vel.z } else { 0.0 })));
-                    let _ = e.set_heading(zrox::heading_of(dir));
-                }
-                if on(T_HORN_BOOST) && controls::pressed(g, HORN) {
+                if controls::pressed(g, HORN) {
                     if let Ok([_, fwd, _]) = e.basis() {
                         let vel = e.velocity().unwrap_or_default();
                         let _ = e.set_velocity(vel + fwd * (30.0 * dt));
@@ -3819,7 +3879,6 @@ impl Watch {
         }
 
 
-        self.camera_view(g, &me)?;
         self.field_of_view(g);
         Ok(())
     }
@@ -3838,7 +3897,7 @@ impl Watch {
             if let Some(name) = name {
                 if g.timecycle_modifier_index() != g.timecycle_modifier_index_of(&name) {
                     let _ = g.set_timecycle_modifier(&name);
-                    let _ = g.set_timecycle_modifier_strength(val(S_FILTER_STRENGTH));
+                    let _ = g.set_timecycle_modifier_strength(val(S_FILTER_STRENGTH).clamp(0.0, 200.0) / 100.0);
                 }
             }
         }
@@ -3858,26 +3917,11 @@ impl Watch {
         let paint = shared.borrow().paint;
         let track_lights = shared.borrow().lighting.is_some();
         let track_paint = on(T_RAINBOW_PAINT) || paint.is_some();
-        let use_vehicle = track_lights || track_paint || on(T_AUTO_REPAIR) || on(T_KEEP_VEHICLE_CLEAN)
-            || on(T_AUTO_FLIP) || on(T_INFINITE_FUEL) || on(T_VEH_FREEZE);
+        let use_vehicle = track_lights || track_paint || on(T_KEEP_VEHICLE_CLEAN) || on(T_INFINITE_FUEL);
         let current = if use_vehicle { me.vehicle()? } else { None };
         if let Some(v) = current.as_ref() {
-            let e = v.entity();
-            if on(T_AUTO_REPAIR) {
-                let (hp, max) = e.health().unwrap_or((1.0, 1.0));
-                if hp < max {
-                    let _ = v.repair();
-                }
-            }
             if on(T_KEEP_VEHICLE_CLEAN) && v.dirt().is_ok_and(|dirt| dirt > 0.01) {
                 let _ = v.set_dirt(0.0);
-            }
-            if on(T_AUTO_FLIP) {
-                if let Ok([_, _, up]) = e.basis() {
-                    if up.z < 0.2 && e.speed().unwrap_or(0.0) < 3.0 {
-                        let _ = v.flip_upright();
-                    }
-                }
             }
             if on(T_INFINITE_FUEL) {
                 let _ = v.refuel();
@@ -3906,9 +3950,6 @@ impl Watch {
                         }
                     }
                 }
-            }
-            if on(T_VEH_FREEZE) {
-                let _ = e.freeze(true);
             }
         }
         let here = if track_paint { current.as_ref().and_then(|v| v.handle().ok()) } else { None };
@@ -4178,18 +4219,34 @@ impl Watch {
         use zrox::__private::rt::keys::{read_keyboard, KeyState};
         let keys = read_keyboard();
         let typing = g.text_prompt_open();
+        let pad = if typing { None } else { controls::host_pad_axes() };
         let down_key = |key| !typing && keys.is_down(key);
         let key_axis = |positive, negative| i32::from(down_key(positive)) as f32 - i32::from(down_key(negative)) as f32;
-        let axis = |keyboard: f32, game: f32| {
-            if typing { 0.0 } else if keyboard != 0.0 { keyboard } else if game.abs() > 0.12 {
-                game.clamp(-1.0, 1.0)
+        let axis = |keyboard: f32, pad_v: f32, game: f32| {
+            let stick = if pad_v.abs() > game.abs() { pad_v } else { game };
+            if typing { 0.0 } else if keyboard != 0.0 { keyboard } else if stick.abs() > 0.12 {
+                stick.clamp(-1.0, 1.0)
             } else { 0.0 }
         };
-        let ahead = axis(key_axis(zrox::Key::S, zrox::Key::W), steer(controls::MOVE_UD, "INPUT_VEH_MOVE_UD"));
-        let side = axis(key_axis(zrox::Key::D, zrox::Key::A), steer(controls::MOVE_LR, "INPUT_VEH_MOVE_LR"));
-        let up = !typing && (down_key(zrox::Key::Space) || (!menu_open && controls::pressed(g, controls::JUMP)));
-        let down = !typing && (down_key(zrox::Key::Ctrl) || (!menu_open && controls::pressed(g, controls::DUCK)));
-        let sprint = !typing && (down_key(zrox::Key::Shift) || (!menu_open && controls::pressed(g, controls::SPRINT)));
+        let ahead = axis(
+            key_axis(zrox::Key::S, zrox::Key::W),
+            pad.map_or(0.0, |p| -p.ly),
+            steer(controls::MOVE_UD, "INPUT_VEH_MOVE_UD"),
+        );
+        let side = axis(
+            key_axis(zrox::Key::D, zrox::Key::A),
+            pad.map_or(0.0, |p| p.lx),
+            steer(controls::MOVE_LR, "INPUT_VEH_MOVE_LR"),
+        );
+        let pad_up = pad.map_or(0.0, |p| p.rt);
+        let pad_down = pad.map_or(0.0, |p| p.lt);
+        let key_up: f32 = if down_key(zrox::Key::Space) || (!menu_open && controls::pressed(g, controls::JUMP)) { 1.0 } else { 0.0 };
+        let key_down: f32 = if down_key(zrox::Key::Ctrl) || (!menu_open && controls::pressed(g, controls::DUCK)) { 1.0 } else { 0.0 };
+        let vertical_input = (key_up.max(pad_up) - key_down.max(pad_down)).clamp(-1.0, 1.0);
+        let sprint = !typing
+            && (down_key(zrox::Key::Shift)
+                || pad.is_some_and(|p| p.buttons & 0x0040 != 0)
+                || (!menu_open && controls::pressed(g, controls::SPRINT)));
         for name in [
             "INPUT_MOVE_LR", "INPUT_MOVE_UD", "INPUT_MOVE_LEFT_ONLY", "INPUT_MOVE_RIGHT_ONLY",
             "INPUT_MOVE_UP_ONLY", "INPUT_MOVE_DOWN_ONLY", "INPUT_SPRINT", "INPUT_JUMP", "INPUT_DUCK",
@@ -4256,13 +4313,17 @@ impl Watch {
                 g.render_cameras(&c, 0)?;
             }
         }
-        // Freecam consumes the movement controls while reading their raw axes.
+        // Freecam consumes the movement controls while reading their raw axes (+ raw XInput sticks/triggers).
         let dt = dt.min(0.05);
-        let look_x = if typing { 0.0 } else { controls::raw_value(g, controls::LOOK_LR) };
-        let look_y = if typing { 0.0 } else { controls::raw_value(g, controls::LOOK_UD) };
+        let game_lx = if typing { 0.0 } else { controls::raw_value(g, controls::LOOK_LR) };
+        let game_ly = if typing { 0.0 } else { controls::raw_value(g, controls::LOOK_UD) };
+        let pad_rx = pad.map_or(0.0, |p| p.rx);
+        let pad_ry = pad.map_or(0.0, |p| -p.ry);
+        let look_x = if pad_rx.abs() > game_lx.abs() { pad_rx } else { game_lx };
+        let look_y = if pad_ry.abs() > game_ly.abs() { pad_ry } else { game_ly };
         let speed = val(S_CAM_SPEED) * if sprint { 4.0 } else { 1.0 };
         let roll = val(S_CAM_ROLL).to_radians();
-        let vertical = i32::from(up) as f32 - i32::from(down) as f32;
+        let vertical = vertical_input;
         let movement = Vec3::new(-ahead, side, vertical);
         let rate = speed / movement.length().max(1.0);
         let input = zrox::__private::rt::cam_smooth::FlightInput {
@@ -4290,11 +4351,8 @@ impl Watch {
         let flat = libm::sqrtf(fwd.x * fwd.x + fwd.y * fwd.y).max(1e-3);
         let right = Vec3::new(fwd.y / flat, -fwd.x / flat, 0.0);
         let mut dir = fwd * -ahead + right * side;
-        if up {
-            dir = dir + Vec3::new(0.0, 0.0, 1.0);
-        }
-        if down {
-            dir = dir + Vec3::new(0.0, 0.0, -1.0);
+        if vertical.abs() > 0.001 {
+            dir = dir + Vec3::new(0.0, 0.0, vertical);
         }
         let length = dir.length();
         let position = if length > 0.001 { self.pos + dir * (speed * dt / length.max(1.0)) } else { self.pos };
@@ -4314,7 +4372,7 @@ impl Watch {
         // Drift mode has its own camera only in a vehicle: on foot the field of view applies.
         let in_vehicle = g.player().is_ok_and(|p| p.vehicle().is_ok_and(|v| v.is_some()));
         let drifting = crate::DRIFT_MODE.load(Relaxed) && in_vehicle;
-        let busy = on(T_FREECAM) || drifting || self.view_cam.is_some() || g.cutscene_active();
+        let busy = on(T_FREECAM) || drifting || g.cutscene_active();
         let native_first_person = crate::integrated_mods::first_person_loaded() && g.first_person_active();
         let scale = if busy || native_first_person { 1.0 } else { val(S_GAME_FOV) };
         if (scale - self.fov_scale).abs() > 1e-4 {
@@ -4326,58 +4384,6 @@ impl Watch {
                 }
             }
         }
-    }
-
-    /// First person, hood and bumper views.
-    fn camera_view(&mut self, g: &Game<'_>, me: &zrox::Player<'_>) -> Result<()> {
-        let mode = val(S_CAM_VIEW) as u8;
-        let veh = me.vehicle()?;
-        let target = match mode {
-            // First person: from your eyes, on foot or in a vehicle (you face its way in a seat).
-            1 => Some((me.entity(), Vec3::new(0.0, 0.2, 0.68), Vec3::new(0.0, 10.0, 0.6))),
-            2 => veh.map(|v| (v.entity(), Vec3::new(0.0, 0.9, 1.05), Vec3::new(0.0, 15.0, 0.8))),
-            3 => veh.map(|v| (v.entity(), Vec3::new(0.0, 2.4, 0.45), Vec3::new(0.0, 15.0, 0.45))),
-            _ => None,
-        };
-        // The views only work with the free camera off, and in a vehicle with Drift mode off (on
-        // foot, Drift mode's camera isn't used).
-        let busy = on(T_FREECAM) || (crate::DRIFT_MODE.load(Relaxed) && veh.is_some());
-        match target {
-            Some((e, ride, look)) if !busy => {
-                let key = (e.address(), mode);
-                let fov = if mode == 1 { (70.0 * val(S_GAME_FOV)).clamp(30.0, 120.0) } else { 70.0 };
-                if self.view_cam.map(|(_, address, mode, _)| (address, mode)) != Some(key) {
-                    if let Some((c, _, _, _)) = self.view_cam.take() {
-                        c.destroy();
-                    }
-                    let at = e.position()?;
-                    let c = g.create_camera(at, Rotation { pitch: 0.0, roll: 0.0, yaw: e.heading()? }, fov)?;
-                    c.attach_to(&e, ride)?;
-                    c.point_at(&e, look)?;
-                    let _ = g.keep_cameras_on_screen(true);
-                    g.render_cameras(&c, 0)?;
-                    self.view_cam = Some((c, key.0, key.1, fov));
-                } else if let Some((c, _, _, applied_fov)) = self.view_cam.as_mut() {
-                    if *applied_fov != fov {
-                        c.set_fov(fov)?;
-                        *applied_fov = fov;
-                    }
-                    if !c.is_rendering() {
-                        let _ = g.render_cameras(&c, 0);
-                    }
-                }
-            }
-            _ => {
-                if let Some((c, _, _, _)) = self.view_cam.take() {
-                    if !busy {
-                        let _ = g.keep_cameras_on_screen(false);
-                        let _ = g.stop_rendering_cameras(0);
-                    }
-                    c.destroy();
-                }
-            }
-        }
-        Ok(())
     }
 }
 

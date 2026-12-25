@@ -334,10 +334,46 @@ impl Vehicle<'_> {
         Ok(unsafe { raw::reduce_grip(v, on) })
     }
 
-    /// Tyre grip multiplier (1 normal).
+    /// Tyre grip multiplier (`1.0` normal). Scales per-wheel traction cleanly on top of any fitted wheel kit.
     pub fn set_grip(&self, mult: f32) -> Result<bool> {
         let v = self.entity().live()?;
         Ok(unsafe { raw::grip(v, mult) })
+    }
+
+    /// Front tyre grip multiplier (`1.0` normal), independent of rear tyres.
+    pub fn set_front_grip(&self, mult: f32) -> Result<bool> {
+        let v = self.entity().live()?;
+        Ok(unsafe { raw::front_grip(v, mult) })
+    }
+
+    /// Rear tyre grip multiplier (`1.0` normal), independent of front tyres.
+    pub fn set_rear_grip(&self, mult: f32) -> Result<bool> {
+        let v = self.entity().live()?;
+        Ok(unsafe { raw::rear_grip(v, mult) })
+    }
+
+    /// Current tyre grip multiplier (`1.0` normal).
+    pub fn grip(&self) -> Result<f32> {
+        let v = self.entity().live()?;
+        Ok(unsafe { raw::grip_of(v) })
+    }
+
+    /// Current `(front, rear)` tyre grip multipliers (`1.0` normal).
+    pub fn axle_grip(&self) -> Result<(f32, f32)> {
+        let v = self.entity().live()?;
+        Ok(unsafe { raw::axle_grip_of(v) })
+    }
+
+    /// Front wheel turning angle multiplier (`0.40`..`2.00`, `1.0` normal) on top of the current wheel kit.
+    pub fn set_wheel_angle(&self, mult: f32) -> Result<bool> {
+        let v = self.entity().live()?;
+        Ok(unsafe { raw::wheel_angle(v, mult) })
+    }
+
+    /// Current front wheel turning angle multiplier (`1.0` normal).
+    pub fn wheel_angle(&self) -> Result<f32> {
+        let v = self.entity().live()?;
+        Ok(unsafe { raw::wheel_angle_of(v) })
     }
 
     /// Window tint, 0 clear to 1 black.

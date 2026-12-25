@@ -1,12 +1,11 @@
-VITrainer v1.0.1
+VITrainer v1.0.2
 Windows x64 • GTA VI story mode • Game build 1.0.2.1
 
-Close the runner, extract the full ZIP, and run Install-VITrainer.cmd.
-Select [1] Install / Update VITrainer and choose your runner folder.
-Choose Yes/No for automatic updates and your optional mods. If opted in,
-start the game using Launch-VITrainer.cmd in the runner folder. Otherwise
-launch normally. Press F4 or RB + D-pad Left to open the menu.
-To uninstall, select [2] Uninstall VITrainer.
+Close the runner, extract the full ZIP, and run VITrainer-Setup.exe
+(or run VITrainer-Setup.exe standalone to download and install automatically).
+Select your runner folder, choose optional mods and launch-time update
+checks, and click Install now (or Update now). Press F4 or RB + D-pad Left
+in-game to open the menu. To uninstall, open the Uninstall tab in VITrainer-Setup.exe.
 
 Documentation: README.md, docs/FEATURES.md, docs/INSTALL.md,
 docs/SCRIPT-EXTENDER.md, docs/TROUBLESHOOTING.md, CREDITS.md, Changelog.txt.

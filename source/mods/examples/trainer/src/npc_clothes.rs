@@ -318,42 +318,123 @@ fn is_named_model(model: zrox::Model, names: &[&str]) -> bool {
 
 pub struct SwapAnatomyPlan {
     pub items_to_add: Vec<Item>,
+    pub items_to_remove: Vec<u32>,
     pub holds: Vec<zrox::__private::rt::engine::PedOutfitRequest>,
 }
 
-/// Ensures an adult Character-Swapped ped has both nipples and genitalia (Vagina for women,
-/// Penis for men) with skin-color-matched textures:
+/// Determines the actual biological sex (`true` = female, `false` = male) of `effective_model`,
+/// checking archive body fit, adult head class, model asset name, and live actor sex before
+/// falling back to the lead slot.
+pub fn detect_female(
+    ped: &Ped<'_>,
+    effective_model: zrox::Model,
+    worn: &[Item],
+    fallback_female: bool,
+) -> bool {
+    if let Some(assets) = openvi_assets::model(effective_model) {
+        if assets.fit == 2 {
+            return true;
+        }
+        if assets.fit == 1 {
+            return false;
+        }
+    }
+    if let Some(class) = npc_body::adult_class(worn) {
+        return class & 1 != 0;
+    }
+    if let Some(name) = openvi_assets::model_name(effective_model) {
+        let lower = name.to_ascii_lowercase();
+        if lower.contains("_f_") || lower.ends_with("_f") || lower.contains("female") {
+            return true;
+        }
+        if lower.contains("_m_") || lower.ends_with("_m") || lower.contains("male") {
+            return false;
+        }
+    }
+    if let Some(actor) = Actor::from_entity(ped.entity()) {
+        return actor.is_female_human();
+    }
+    fallback_female
+}
+
+/// Whether `item` is an anatomy piece belonging to the opposite sex (`!female`).
+fn is_wrong_sex_anatomy(g: &Game<'_>, swapped_model: zrox::Model, actor_model: zrox::Model, female: bool, item: Item) -> bool {
+    if female && item.hash == MALE_FALLBACK_GENITALS {
+        return true;
+    }
+    if !female && matches!(item.hash, FEMALE_FALLBACK_GENITALS | FEMALE_FALLBACK_NIPPLES | MANDY_GENITALS | MANDY_NIPPLES | VICKI_GENITALS | VICKI_NIPPLES | VICKI_AREOLAS) {
+        return true;
+    }
+    let (mut slot, mut drawable) = wardrobe::part(g, swapped_model, item);
+    if slot == 0 && drawable.is_empty() {
+        let (s2, d2) = wardrobe::part(g, actor_model, item);
+        slot = s2;
+        drawable = d2;
+    }
+    if slot == 0 {
+        if let Some(w) = openvi_assets::wardrobe_item(item) {
+            slot = w.slot;
+            drawable = w.drawable;
+        }
+    }
+    // `0x2A7A_13A4` = male Body Genitals; `0xC8BC_4E01` / `0x560B_FB65` / `0xDC6B_933B` = female genitals/nipples.
+    match slot {
+        0x2A7A_13A4 => female,
+        0xC8BC_4E01 | 0x560B_FB65 | 0xDC6B_933B => !female,
+        _ => {
+            let _ = drawable;
+            false
+        }
+    }
+}
+
+/// Ensures an adult character (lead or Character-Swapped) has skin-color-matched genitalia
+/// (vagina for females, penis for males) and nipples for females:
 /// 1. Explicit Mandy/Vicki character-matched pieces (matching BBC Naked Wardrobe)
-/// 2. The swapped NPC's own archive looks (`openvi_assets`)
-/// 3. Skin-color-matched `npc_body::layers` matched strictly against the swapped NPC's worn
-///    skin/body meshes (never polluted by Lucia's/Jason's base outfit!)
-/// 4. Rockstar-whitelisted lead fallbacks only if the NPC still lacks nipples or genitalia.
-/// Holds both `swapped_model` (when using archive/character pieces) and any borrowed
-/// `npc_body::OWNERS` wardrobes so assets stream in before `g.prepare_item` whitelists their
-/// `0x92f4b557` nude tokens. Returns `None` when already complete.
+/// 2. The character's own archive looks (`openvi_assets`)
+/// 3. Skin-color-matched `npc_body::layers` matched strictly against the character's worn
+///    skin/body meshes (never polluted by the underlying lead's base outfit!)
+/// 4. Rockstar-whitelisted lead fallbacks only if the ped still lacks nipples or genitalia.
+/// Checks coverage strictly on `worn` (never fooled by phantom tagged base items), strips any
+/// opposite-sex anatomy piece, and holds any borrowed `npc_body::OWNERS` wardrobes loaded.
 pub fn swap_anatomy_plan(
     g: &Game<'_>,
     ped: &Ped<'_>,
     swapped_model: zrox::Model,
-    female: bool,
+    fallback_female: bool,
     worn: &[Item],
 ) -> Option<SwapAnatomyPlan> {
     if ped.is_human().ok() != Some(true) || npc_body::has_child_items(worn) {
         return None;
     }
     let actor_model = ped.model().ok()?;
+    let female = detect_female(ped, swapped_model, worn, fallback_female);
     let tag = if female { npc_body::FEMALE_TAG } else { npc_body::MALE_TAG };
     let tagged_worn = with_outfit_tags(g, &[tag], || ped.worn_items(g)).unwrap_or_else(|_| worn.to_vec());
-    let mut target = worn.to_vec();
+
+    // Remove any wrong-sex anatomy carried over from a cross-gender swap or old saved outfit.
+    let mut items_to_remove: Vec<u32> = Vec::new();
+    let mut target: Vec<Item> = Vec::with_capacity(worn.len() + 3);
+    for &item in worn {
+        if is_wrong_sex_anatomy(g, swapped_model, actor_model, female, item) {
+            if !items_to_remove.contains(&item.hash) {
+                items_to_remove.push(item.hash);
+            }
+        } else {
+            target.push(item);
+        }
+    }
+
+    // Check coverage STRICTLY on `target` (actual worn items — NOT phantom `tagged_worn`!), so a
+    // swapped character or saved outfit missing real genitalia is never skipped.
     let mut covered: Vec<&'static str> = target
         .iter()
-        .chain(tagged_worn.iter())
         .filter_map(|&item| anatomy(g, swapped_model, item).or_else(|| anatomy(g, actor_model, item)))
         .collect();
     let need_nipples = female;
     let has_nipples = !need_nipples || covered.contains(&"Nipples & areolae");
     let has_genitals = covered.contains(&"Genitals");
-    if has_nipples && has_genitals {
+    if has_nipples && has_genitals && items_to_remove.is_empty() {
         return None;
     }
 
@@ -391,10 +472,12 @@ pub fn swap_anatomy_plan(
         }
     }
 
-    // 2. Check the swapped NPC's own archive looks (never Lucia's/Jason's base outfit!).
-    let mut candidates = tagged_worn.clone();
-    for &item in worn {
-        if !candidates.iter().any(|c| c.hash == item.hash) {
+    // 2. Check the character's own archive looks (never polluted by the other lead's base outfit!).
+    let mut candidates: Vec<Item> = target.clone();
+    for &item in &tagged_worn {
+        if !is_wrong_sex_anatomy(g, swapped_model, actor_model, female, item)
+            && !candidates.iter().any(|c| c.hash == item.hash)
+        {
             candidates.push(item);
         }
     }
@@ -404,16 +487,20 @@ pub fn swap_anatomy_plan(
                 if !candidates.iter().any(|c| c.hash == item.hash) {
                     candidates.push(item);
                 }
-                if let Some(area) = anatomy(g, swapped_model, item).or_else(|| anatomy(g, actor_model, item)) {
-                    add_piece(&mut covered, &mut target, &mut hold_swapped, area, item, true);
+                if !is_wrong_sex_anatomy(g, swapped_model, actor_model, female, item) {
+                    if let Some(area) = anatomy(g, swapped_model, item).or_else(|| anatomy(g, actor_model, item)) {
+                        add_piece(&mut covered, &mut target, &mut hold_swapped, area, item, true);
+                    }
                 }
             }
         }
         if (need_nipples && !covered.contains(&"Nipples & areolae")) || !covered.contains(&"Genitals") {
             for look_idx in 0..assets.outfits as usize {
                 for item in assets.look(look_idx) {
-                    if let Some(area) = anatomy(g, swapped_model, item).or_else(|| anatomy(g, actor_model, item)) {
-                        add_piece(&mut covered, &mut target, &mut hold_swapped, area, item, true);
+                    if !is_wrong_sex_anatomy(g, swapped_model, actor_model, female, item) {
+                        if let Some(area) = anatomy(g, swapped_model, item).or_else(|| anatomy(g, actor_model, item)) {
+                            add_piece(&mut covered, &mut target, &mut hold_swapped, area, item, true);
+                        }
                     }
                 }
                 if (!need_nipples || covered.contains(&"Nipples & areolae")) && covered.contains(&"Genitals") {
@@ -423,12 +510,16 @@ pub fn swap_anatomy_plan(
         }
     }
 
-    // 3. Skin-color-matched `npc_body::layers` matched strictly against the swapped NPC's body meshes.
+    // 3. Skin-color-matched `npc_body::layers` matched strictly against the character's body meshes.
     let mut owners = 0u16;
-    let class = npc_body::adult_class(&candidates)
+    let detected_class = npc_body::adult_class(&candidates)
         .or_else(|| npc_body::adult_class(worn))
-        .unwrap_or(u8::from(female));
-    if (class & 1 != 0) == female {
+        .filter(|c| (c & 1 != 0) == female);
+    let try_classes: [u8; 3] = match detected_class {
+        Some(c) => [c, u8::from(female), u8::from(female) | 2],
+        None => [u8::from(female), u8::from(female) | 2, u8::from(female)],
+    };
+    for class in try_classes {
         for layer in npc_body::layers(class, &candidates).into_iter().flatten() {
             let area = ["Nipples & areolae", "Genitals"][layer.region];
             if !covered.contains(&area) && !target.iter().any(|t| t.hash == layer.item.hash) {
@@ -436,6 +527,9 @@ pub fn swap_anatomy_plan(
                 owners |= layer.owners;
                 target.push(layer.item);
             }
+        }
+        if (!need_nipples || covered.contains(&"Nipples & areolae")) && covered.contains(&"Genitals") {
+            break;
         }
     }
 
@@ -448,7 +542,7 @@ pub fn swap_anatomy_plan(
     }
 
     let items_to_add = target.split_off(base_len);
-    if items_to_add.is_empty() {
+    if items_to_add.is_empty() && items_to_remove.is_empty() {
         return None;
     }
     let mut holds: Vec<_> = npc_body::OWNERS
@@ -457,12 +551,60 @@ pub fn swap_anatomy_plan(
         .filter(|(index, _)| owners & (1 << index) != 0)
         .filter_map(|(_, name)| zrox::Model::from_asset_name(name).and_then(|owner| g.hold_population_outfit(owner)))
         .collect();
-    if hold_swapped {
+    if hold_swapped && swapped_model != actor_model {
         if let Some(h) = g.hold_population_outfit(swapped_model) {
             holds.push(h);
         }
     }
-    Some(SwapAnatomyPlan { items_to_add, holds })
+    Some(SwapAnatomyPlan { items_to_add, items_to_remove, holds })
+}
+
+/// Restores `items` onto `ped`, automatically attaching skin-color-matched genitalia (vagina for
+/// females, penis for males) and female nipples whenever missing and holding any borrowed anatomy
+/// wardrobes loaded until the character changes.
+pub fn restore_with_anatomy(
+    g: &Game<'_>,
+    ped: &Ped<'_>,
+    effective_model: zrox::Model,
+    mut items: Vec<Item>,
+    state: crate::looks::EditState,
+) -> zrox::Result<()> {
+    let fallback_female = crate::character_swap::active_swap(g)
+        .map_or_else(
+            || Actor::from_entity(ped.entity()).is_some_and(|a| a.is_female_human()),
+            |(lead, _)| lead == crate::character_swap::LUCIA_LEAD,
+        );
+    let Some(plan) = swap_anatomy_plan(g, ped, effective_model, fallback_female, &items) else {
+        return crate::looks::restore(g, items, state);
+    };
+    if !plan.items_to_remove.is_empty() {
+        items.retain(|it| !plan.items_to_remove.contains(&it.hash));
+    }
+    items.extend(plan.items_to_add);
+    if plan.holds.is_empty() {
+        return crate::looks::restore(g, items, state);
+    }
+    let holds = Rc::new(RefCell::new(plan.holds));
+    let wait_holds = holds.clone();
+    let keep_model = effective_model;
+    g.when(
+        4_000,
+        move |_| wait_holds.borrow().iter().all(|hold| hold.ready()),
+        move |g, _| {
+            let _ = crate::looks::restore(g, items, state);
+            g.every(2_500, move |g| {
+                let _keep = &holds;
+                let active = crate::character_swap::active_model(g)
+                    .or_else(|| g.player().ok().and_then(|p| p.model().ok()));
+                if active != Some(keep_model) {
+                    return Ok(Flow::Stop);
+                }
+                Ok(Flow::Continue)
+            });
+            Ok(())
+        },
+    );
+    Ok(())
 }
 
 pub fn nude_look(g: &Game<'_>, ped: &Ped<'_>) -> Option<NudeLook> {
@@ -471,12 +613,14 @@ pub fn nude_look(g: &Game<'_>, ped: &Ped<'_>) -> Option<NudeLook> {
         return None;
     }
     let swap = crate::character_swap::active_swap(g);
-    let female = swap.map_or_else(|| actor.is_female_human(), |(lead, _)| lead == crate::character_swap::LUCIA_LEAD);
     let model = ped.model().ok()?;
     let worn = ped.worn_items(g).ok()?;
     if npc_body::has_child_items(&worn) {
         return None;
     }
+    let effective_model = swap.map_or(model, |(_, m)| m);
+    let fallback_female = swap.map_or_else(|| actor.is_female_human(), |(lead, _)| lead == crate::character_swap::LUCIA_LEAD);
+    let female = detect_female(ped, effective_model, &worn, fallback_female);
     let class = npc_body::adult_class(&worn).filter(|class| (class & 1 != 0) == female);
     if swap.is_none() && class.is_none() {
         return None;
@@ -490,13 +634,15 @@ pub fn nude_look(g: &Game<'_>, ped: &Ped<'_>) -> Option<NudeLook> {
         let (slot, drawable) = wardrobe::part(g, model, item);
         !wardrobe::is_clothing(slot, drawable)
     }).collect();
-    let mut owners = 0u16;
-    if let Some((_, swapped_model)) = swap {
-        if let Some(plan) = swap_anatomy_plan(g, ped, swapped_model, female, &body) {
-            body.extend(plan.items_to_add);
-            return Some(NudeLook { items: body, tag, holds: plan.holds });
+    if let Some(plan) = swap_anatomy_plan(g, ped, effective_model, female, &body) {
+        if !plan.items_to_remove.is_empty() {
+            body.retain(|it| !plan.items_to_remove.contains(&it.hash));
         }
-    } else if let Some(class) = class {
+        body.extend(plan.items_to_add);
+        return Some(NudeLook { items: body, tag, holds: plan.holds });
+    }
+    let mut owners = 0u16;
+    if let Some(class) = class {
         owners = extend_body(g, ped, model, class, &worn, &mut body);
     }
     let holds = npc_body::OWNERS.iter().enumerate()

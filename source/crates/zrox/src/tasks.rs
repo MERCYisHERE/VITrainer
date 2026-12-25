@@ -182,6 +182,24 @@ pub struct DrivingStyle(pub u32);
 impl DrivingStyle {
     /// The game's default for scripted drivers (stops for traffic and lights, keeps to the road).
     pub const NORMAL: Self = Self(0x0010_4083);
+    /// Law-abiding road driving without speed-limit clamping (stops for cars, peds, lights, uses blinkers).
+    pub const CRUISE: Self = Self(0x0000_01BF);
+    /// Highway flow: avoids obstacles and overtakes slower traffic without stopping at every red light.
+    pub const HIGHWAY: Self = Self(0x0004_003C);
+    /// Rushed/flat-out driving: shortest path, overtakes aggressively, ignores lights and speed limits.
+    pub const RUSHED: Self = Self(0x0004_023C);
+
+    /// Picks a driving style suited to `speed` (m/s) so higher Autopilot speeds are not throttled
+    /// by traffic lights or road speed limits.
+    pub fn for_speed(speed_mps: f32) -> Self {
+        if speed_mps <= 22.0 {
+            Self::CRUISE
+        } else if speed_mps <= 35.0 {
+            Self::HIGHWAY
+        } else {
+            Self::RUSHED
+        }
+    }
 }
 
 impl Ped<'_> {
@@ -352,14 +370,20 @@ impl Ped<'_> {
         if !(speed > 0.0 && speed.is_finite() && stop_within >= 0.0 && stop_within.is_finite()) {
             return Err(Error::InvalidArgument("speed must be above 0 and stop_within at least 0"));
         }
+        let ped = self.handle()?;
         let mut a = Args::new();
-        a.handle(self.handle()?)
+        a.handle(ped)
             .handle(vehicle.handle()?)
             .vec3(finite(at)?)
-            .f32(speed)
+            .f32(speed.min(256.0))
+            .i32(0)
+            .u64(0)
             .u32(style.0)
-            .f32(stop_within);
+            .f32(stop_within)
+            .f32(15.0);
         call(&g::TASK_DRIVE_TO_COORD, &a);
+        self.set_drive_cruise_speed(speed)?;
+        self.set_drive_style(style)?;
         Ok(())
     }
 
@@ -371,10 +395,31 @@ impl Ped<'_> {
         let mut a = Args::new();
         a.handle(self.handle()?)
             .handle(vehicle.handle()?)
-            .f32(speed)
+            .f32(speed.min(256.0))
             .u32(style.0)
             .bool(false);
         call(&g::TASK_CRUISE, &a);
+        self.set_drive_cruise_speed(speed)?;
+        self.set_drive_style(style)?;
+        Ok(())
+    }
+
+    /// Updates the active vehicle drive task's cruise speed (m/s) live without restarting it.
+    pub fn set_drive_cruise_speed(&self, speed: f32) -> Result<()> {
+        if !(speed > 0.0 && speed.is_finite()) {
+            return Err(Error::InvalidArgument("speed must be above 0"));
+        }
+        let mut a = Args::new();
+        a.handle(self.handle()?).f32(speed.min(256.0));
+        call(&g::SET_DRIVE_TASK_CRUISE_SPEED, &a);
+        Ok(())
+    }
+
+    /// Updates the active vehicle drive task's driving style flags live.
+    pub fn set_drive_style(&self, style: DrivingStyle) -> Result<()> {
+        let mut a = Args::new();
+        a.handle(self.handle()?).u32(style.0);
+        call(&g::SET_DRIVE_TASK_DRIVING_STYLE, &a);
         Ok(())
     }
 

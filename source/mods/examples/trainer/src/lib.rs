@@ -72,12 +72,14 @@ mod npc_clothes;
 mod npc_body;
 mod locations;
 mod wardrobe;
+mod stash_bags;
 mod modmee_catalog;
 mod reference_data;
 mod scenario_browser;
 mod wardrobe_piece;
 mod garment_names;
 mod garment_tables;
+mod i18n;
 mod presets;
 mod quick;
 mod script_hook;
@@ -234,6 +236,7 @@ fn register(m: &mut Mod) {
     let start_carry = trainer.carry.clone();
     let start_emergency = trainer.emergency_watch.clone();
     let unload_carry = trainer.carry.clone();
+    let bg_stash_bags = trainer.stash_bags.clone();
     m.menu(Key::F4, trainer);
     // Restore game state during runtime cleanup.
     m.on_unload(move |g| {
@@ -250,6 +253,9 @@ fn register(m: &mut Mod) {
         motorcycle::unload(g);
         unload_showcase.borrow_mut().release(g);
         release_prefetch(g, &unload_prefetch);
+        looks::clear_donor_holds();
+        wardrobe_piece::clear_applied_overlays();
+        stash_bags::Browser::unload();
         hud.stop(g);
         overlay.stop(g);
         showroom.borrow_mut().stop(g);
@@ -290,6 +296,7 @@ fn register(m: &mut Mod) {
             g.store().save()?;
         }
         apply_menu_runtime_preferences(g);
+        i18n::init(g);
         zrox::catalog::set_weapon_names(|hash| garment_names::catalog_label(hash).name);
         start_camera_effects(g);
         // When the menu closes however it closes (Back, its key, a mission), a part only
@@ -313,49 +320,79 @@ fn register(m: &mut Mod) {
             carry.borrow_mut().tick(g);
             Ok(Flow::Continue)
         });
+        g.every(2_000, move |_g| {
+            i18n::sync_game_language();
+            Ok(Flow::Continue)
+        });
         // Emergency versions the game puts on the street are noted for the Emergency spawn list.
         let watch = start_emergency.clone();
         g.every(emergency_watch::EVERY_MS, move |g| {
             g.time("vehicles.emergency-catalog", || watch.borrow_mut().tick(g));
             Ok(Flow::Continue)
         });
-        // The body you set stays when the game's stores and wardrobe change the character's clothes.
+        // The look and clothes you set stay across in-game radial wheel, wardrobe, store, and mission changes.
         let body_state = closed_outfit.clone();
+        let body_dressing = closed_dressing.clone();
         let mut keeper = body_keeper::BodyKeeper::default();
-        g.every(500, move |g| {
-            if !zrox::menu::is_open() {
+        g.every(100, move |g| {
+            if !zrox::menu::is_open() && body_dressing.borrow().try_on.is_none() {
                 wardrobe_piece::grill_smile(g, None);
                 keeper.tick(g, &body_state);
             }
             Ok(Flow::Continue)
         });
+        let stash_bags_bg = bg_stash_bags.clone();
         g.every(150, move |g| {
+            stash_bags_bg.borrow().background_tick(g, zrox::menu::is_open());
             if !zrox::menu::is_open() {
                 release_prefetch(g, &prefetch);
                 let lent = weapons.borrow_mut().take();
                 if let Some(state) = lent {
                     end_weapon_try(g, state);
                 }
+                let keeping = dressing.borrow().try_on.as_ref().is_some_and(|t| {
+                    t.keep.is_some() || t.running.as_ref().is_some_and(|run| run.keep)
+                });
                 if outfit.get().pending {
-                    // Let a try-on still streaming in go, so what was kept goes back on sooner
-                    // (only a try-on: other changes, such as putting your body back, finish).
-                    if dressing.borrow().try_on.is_some() {
+                    // Never cancel an Equip the user clicked! Only drop an un-equipped preview.
+                    if dressing.borrow().try_on.is_some() && !keeping {
                         looks::supersede(&outfit);
                     }
                 } else {
                     let try_on = dressing.borrow_mut().try_on.take();
                     if let Some(t) = try_on {
-                        if !wardrobe_piece::revert_preview(g, t.target) {
-                        if let Ok(me) = g.player() {
-                            let back = me.handle().is_ok_and(|h| h == t.target)
-                                && me.worn_items(g).is_ok_and(|worn| !dressing::same_look(&worn, &t.committed));
-                            if back {
-                                looks::quietly(&outfit);
-                                if let Err(error) = looks::restore(g, t.committed, outfit.clone()) {
-                                    zrox::log!("try-on: {error}");
+                        if keeping {
+                            // The user clicked Equip / Remove right before closing the menu:
+                            // execute any queued keep that hadn't started yet and NEVER revert!
+                            wardrobe_piece::keep_preview(t.target);
+                            if let Some(keep) = t.keep {
+                                match keep {
+                                    dressing::Keep::Wear(entry, _) => {
+                                        let _ = looks::wear_over(g, entry, true, None, Some(t.committed), outfit.clone());
+                                    }
+                                    dressing::Keep::Layer(entry, _) => {
+                                        let _ = looks::wear_over(g, entry, false, None, Some(t.committed), outfit.clone());
+                                    }
+                                    dressing::Keep::Look(items, _) => {
+                                        let _ = looks::restore(g, items, outfit.clone());
+                                    }
+                                    dressing::Keep::Remove(items, _) => {
+                                        let _ = looks::remove(g, items, outfit.clone());
+                                    }
+                                    dressing::Keep::Shown(_) => {}
                                 }
                             }
-                        }
+                        } else if !wardrobe_piece::revert_preview(g, t.target) {
+                            if let Ok(me) = g.player() {
+                                let back = me.handle().is_ok_and(|h| h == t.target)
+                                    && wardrobe_piece::worn(g, &me).is_ok_and(|worn| !dressing::same_look(&worn, &t.committed));
+                                if back {
+                                    looks::quietly(&outfit);
+                                    if let Err(error) = looks::restore(g, t.committed, outfit.clone()) {
+                                        zrox::log!("try-on: {error}");
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1233,6 +1270,8 @@ const POSITION_KEY: &str = "style.position";
 const MENU_WIDTH_KEY: &str = "style.width";
 const MENU_SIZE_FIELD: usize = 6;
 const MENU_WIDTH_MAX: u8 = 160;
+const MENU_LENGTH_KEY: &str = "style.extra_rows";
+const MENU_LENGTH_MAX: u8 = 4;
 const HEADER_BLUR_KEY: &str = "style.header_blur";
 const HEADER_BLUR_ROW: usize = STYLE_FIELDS.len();
 const HEADER_LOGO_SIZE_ROW: usize = HEADER_BLUR_ROW + 1;
@@ -1245,7 +1284,8 @@ const MENU_SOUNDS_ROW: usize = SETTINGS_RESET_ROW + 3;
 const POSITION_ROW: usize = SETTINGS_RESET_ROW + 4;
 const MENU_MOTION_ROW: usize = POSITION_ROW + 3;
 const MENU_RESUME_ROW: usize = MENU_MOTION_ROW + 1;
-const DIAGNOSTICS_ROW: usize = MENU_RESUME_ROW + 1;
+const LANGUAGE_ROW: usize = MENU_RESUME_ROW + 1;
+const DIAGNOSTICS_ROW: usize = LANGUAGE_ROW + 1;
 const DIAGNOSTICS: u32 = 366;
 const MENU_RESUME_KEY: &str = "pref.menu_resume";
 const DIAGNOSTICS_LEVEL: &str = "pref.diagnostics_level";
@@ -1336,6 +1376,7 @@ fn reset_menu_look(g: &Game<'_>) -> Result<()> {
         ("text", "FFFFFF"), ("highlight", "FFFFFF"), ("title_text", "FFFFFF"),
         ("text_highlight", "000000"), ("count_text", "FFFFFF"), ("highlight_alpha", "0.87"),
         ("thin_line", "1"), ("theme", "GTA Neon Revamp"), ("position", "top_left"), ("width", "120"),
+        ("extra_rows", "0"),
         ("motion_bg_origin", "0"), ("motion_bg_color", "1"), ("motion_bg", "8"),
         ("motion_bg_speed", "135"), ("motion_transition", "3"), ("motion_logo", "4"),
         ("motion_logo_strength", "60"), ("motion_logo_speed", "150"), ("motion_bg_density", "70"),
@@ -1354,6 +1395,23 @@ fn menu_width_row(width: u8) -> Row {
     Row::action("Menu Width").detail(alloc::format!("{width}%"))
         .with_slider(((u16::from(width) - 100) * 100 / u16::from(MENU_WIDTH_MAX - 100)) as u8)
         .description("D-pad Left or Right changes the menu width. The size preset scales the chosen width.")
+}
+
+fn menu_length(g: &Game<'_>) -> u8 {
+    g.store().get_i64(MENU_LENGTH_KEY).unwrap_or(0).clamp(0, i64::from(MENU_LENGTH_MAX)) as u8
+}
+
+fn menu_length_row(extra: u8) -> Row {
+    let extra = extra.min(MENU_LENGTH_MAX);
+    let detail = if extra == 0 {
+        String::from("Default")
+    } else {
+        alloc::format!("+{extra} ({} Rows)", 10 + usize::from(extra))
+    };
+    Row::action("Menu Length")
+        .detail(detail)
+        .with_slider((u16::from(extra) * 100 / u16::from(MENU_LENGTH_MAX)) as u8)
+        .description("D-pad Left or Right extends the visible menu length by up to 4 extra rows while keeping proportions readable.")
 }
 
 const MENU_CORNERS: [(&str, &str, (u8, u8)); 4] = [
@@ -1637,8 +1695,10 @@ fn style_spec_at(g: &Game<'_>, (x, y): (u8, u8)) -> String {
         }
     }
     let version = env!("CARGO_PKG_VERSION");
+    let extra_rows = menu_length(g);
+    zrox::menu::set_extra_rows(extra_rows);
     spec.push_str(&alloc::format!(
-        "\nversion=V{version}\nheader_blur={}\nheader_logo_size={}\nwidth={}\nposition_x={x}\nposition_y={y}",
+        "\nversion=V{version}\nheader_blur={}\nheader_logo_size={}\nwidth={}\nextra_rows={extra_rows}\nposition_x={x}\nposition_y={y}",
         header_blur(g), header_logo_size(g), menu_width(g),
     ));
     menu_motion::append_style(g, &mut spec);
@@ -1674,28 +1734,28 @@ const MAIN_VEHICLE: usize = 1;
 /// Vehicle > Spawn vehicle (the spawner's categories).
 // Vehicle page rows: the three actions first, then every switch, then the pages, then the other
 // actions (the extras module puts its rows in at 5, 9-13 and 18).
-const VEHICLE_SPAWN: usize = 1;
 const VEHICLE_REPAIR: usize = 0;
-const VEHICLE_FLIP: usize = 2;
-const VEHICLE_INVINCIBLE: usize = 3;
-const VEHICLE_NO_COSMETIC: usize = 4;
-const VEHICLE_POWER: usize = 6;
-const VEHICLE_INFINITE_BOOST: usize = 7;
-const VEHICLE_NEVER_FALL: usize = 8;
-const VEHICLE_CUSTOM: usize = 9;
-const VEHICLE_UTILITIES: usize = 15;
-const VEHICLE_BOOST: usize = 16;
-const VEHICLE_TRACKER: usize = 17;
-const VEHICLE_CLONE_KEY: usize = 18;
-/// Camera: Drift mode and its settings.
+const VEHICLE_SPAWN: usize = 1;
+const VEHICLE_CUSTOM: usize = 2;
+const VEHICLE_FLIP: usize = 3;
+const VEHICLE_INVINCIBLE: usize = 4;
+const VEHICLE_NO_COSMETIC: usize = 5;
+const VEHICLE_POWER: usize = 7;
+const VEHICLE_INFINITE_BOOST: usize = 8;
+const VEHICLE_NEVER_FALL: usize = 11;
+const VEHICLE_UTILITIES: usize = 16;
+const VEHICLE_BOOST: usize = 17;
+const VEHICLE_TRACKER: usize = 18;
+const VEHICLE_CLONE_KEY: usize = 19;
+/// Camera: Drift Mode, Free Camera, FOV, Effects, Customization Camera, and First Person.
 const CAMERA: u32 = 28;
-const CAMERA_DRIFT: usize = 0;
-const CAMERA_DRIFT_SETTINGS: usize = 1;
-const CAMERA_EFFECTS: usize = 5;
-const CAMERA_SHOWCASE: usize = 6;
-const CAMERA_ADAPTIVE_FP: usize = 7;
-const CAMERA_REALISTIC_WHEEL: usize = 8;
-/// Camera > Adaptive First Person: on or off, its settings, and a reset.
+const CAMERA_DRIFT_SETTINGS: usize = 0;
+const CAMERA_EFFECTS: usize = 3;
+const CAMERA_SHOWCASE: usize = 4;
+const CAMERA_FIRST_PERSON: usize = 5;
+/// Camera > First Person: Native First Person, Adaptive First Person, and Realistic Steering Wheel.
+const CAMERA_FIRST_PERSON_PAGE: u32 = 965;
+/// Camera > First Person > Adaptive First Person: on or off, its settings, and a reset.
 const ADAPTIVE_FP: u32 = 963;
 /// The customization camera's settings: on or off and how it moves, for characters and vehicles.
 const CUSTOMIZE_CAMERA: u32 = 473;
@@ -1796,12 +1856,16 @@ const SECONDARY_PAINT: u32 = 0x9685_3611;
 /// A shop section with more than one list ("Hood": Style, Material, Hood Catches).
 const CUSTOM_SECTION: u32 = 962;
 const CUSTOM_COLOR_GROUP: u32 = 964;
+const CUSTOM_TIRE_GRIP: u32 = 970;
+const WEAPONS_BROWSE: u32 = 971;
 
 /// The Customization page's rows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum CustomRoot {
     Group(u8),
     RestoreCondition,
+    TireGrip,
+    WheelAngle,
     Plate,
     RandomPlate,
     Undo,
@@ -2899,6 +2963,7 @@ struct TrainerMenu {
     always_wet_task: Option<TaskId>,
     clothes_before: Option<(zrox::ScriptHandle, Vec<zrox::appearance::Item>)>,
     wardrobe: wardrobe::Browser,
+    stash_bags: Rc<RefCell<stash_bags::Browser>>,
     outfit_edit: looks::EditState,
     outfit_revision: u32,
     wardrobe_view: Option<u32>,
@@ -3975,27 +4040,40 @@ impl TrainerMenu {
 
     /// The Camera page.
     fn camera_page(&self, _g: &Game<'_>) -> Page {
+        let drift_on = DRIFT_MODE.load(core::sync::atomic::Ordering::Relaxed);
         extras::with_rows(Page::new(
             CAMERA,
             "Camera",
             alloc::vec![
-                Row::toggle("Drift mode", DRIFT_MODE.load(core::sync::atomic::Ordering::Relaxed)).description(
-                    "Chase camera that swings to where your vehicle is going, not where it's pointing, so you can see down the road and hold long drifts. Works whenever you drive."
-                ),
-                Row::submenu("Drift mode settings").description("Swing angle, how calm or aggressive it swings, distance, height, field of view and more."),
+                Row::submenu("Drift Mode")
+                    .detail(if drift_on { "On" } else { "Off" })
+                    .description("Chase camera that swings to where your vehicle is going, plus swing angle, distance, height, field of view and more."),
                 Row::submenu("Effects").detail(self.camera_effects.detail())
                     .description("Camera motion presets and their intensity, speed, duration, and Always On setting."),
                 Row::submenu("Customization Camera").detail(self.customize_camera_detail(_g))
                     .description("While you browse clothes, weapons or a vehicle's parts, the camera turns to frame what you're changing. Turn it on or off and set how it moves."),
+                Row::submenu("First Person")
+                    .description("Native First Person, Adaptive First Person, and Realistic Steering Wheel."),
+            ],
+        ))
+    }
+
+    /// Camera > First Person: Native First Person, Adaptive First Person, and Realistic Steering Wheel.
+    fn first_person_page() -> Page {
+        Page::new(
+            CAMERA_FIRST_PERSON_PAGE,
+            "First Person",
+            alloc::vec![
+                bbc_mods::native_fp_row(),
                 Row::submenu("Adaptive First Person").detail(if adaptive_fp::on() { "On" } else { "Off" })
                     .description("In a vehicle's first-person view, your character looks toward where the vehicle is going while it drifts or slides, then back ahead when it straightens out. Turn it on or off and set how far and how fast it looks."),
                 Row::toggle("Realistic Steering Wheel", steering_wheel::on())
                     .description("Cars' steering wheels turn 540 degrees lock to lock, like a real road car, instead of the game's 270. Only the wheel turns further; the steering itself is unchanged."),
             ],
-        ))
+        )
     }
 
-    /// Camera > Adaptive First Person: on or off, then each setting as a slider, then a reset.
+    /// Camera > First Person > Adaptive First Person: on or off, then each setting as a slider, then a reset.
     fn adaptive_fp_page() -> Page {
         let mut rows = alloc::vec![
             Row::toggle("Adaptive First Person", adaptive_fp::on())
@@ -4008,19 +4086,20 @@ impl TrainerMenu {
         Page::new(ADAPTIVE_FP, "Adaptive First Person", rows)
     }
 
-    /// The Drift mode settings page: each setting with its current choice.
+    /// The Drift Mode page: toggle on/off first, then each tuning option, then reset.
     fn drift_settings_page() -> Page {
-        let mut rows: Vec<Row> = DRIFT_FIELDS
-            .iter()
-            .enumerate()
-            .map(|(i, f)| {
-                let v = drift(i);
-                let name = f.options.iter().find(|(_, o)| (*o - v).abs() < 1e-4).map_or("Custom", |(n, _)| *n);
-                Row::submenu(f.label).detail(name).description(f.description)
-            })
-            .collect();
+        let mut rows = alloc::vec![
+            Row::toggle("Drift Mode", DRIFT_MODE.load(core::sync::atomic::Ordering::Relaxed)).description(
+                "Chase camera that swings to where your vehicle is going, not where it's pointing, so you can see down the road and hold long drifts. Works whenever you drive."
+            ),
+        ];
+        rows.extend(DRIFT_FIELDS.iter().enumerate().map(|(i, f)| {
+            let v = drift(i);
+            let name = f.options.iter().find(|(_, o)| (*o - v).abs() < 1e-4).map_or("Custom", |(n, _)| *n);
+            Row::submenu(f.label).detail(name).description(f.description)
+        }));
         rows.push(Row::action("Reset Drift Camera Settings").description("Restores the drift camera's original tuning."));
-        Page::new(DRIFT_SETTINGS, "Drift mode settings", rows)
+        Page::new(DRIFT_SETTINGS, "Drift Mode", rows)
     }
 
     /// The choices of Drift mode setting `i`.
@@ -4073,6 +4152,9 @@ impl TrainerMenu {
         rows.push(Row::submenu("Animations").description("Background, header logo and menu transitions."));
         rows.push(Row::toggle("Resume Last Menu", g.store().get_bool(MENU_RESUME_KEY).unwrap_or(true))
             .description("Reopens the same page and selected row after closing with F4 or RB + D-pad Left."));
+        rows.push(Row::submenu("Language")
+            .detail(i18n::summary_detail())
+            .description("Choose the language used for VITrainer's menus. Does not change the game's language."));
         rows.push(Row::submenu("Debug")
             .description("Log level, frame timing capture, and log location."));
         Page::new(SETTINGS, "Menu Settings", rows)
@@ -4086,6 +4168,7 @@ impl TrainerMenu {
         let mut rows: Vec<_> = f.options.iter().map(|(name, v)| Row::action(*name).detail(if *v == value { "now" } else { "" })).collect();
         if field == MENU_SIZE_FIELD {
             rows.insert(0, menu_width_row(menu_width(g)));
+            rows.insert(1, menu_length_row(menu_length(g)));
         }
         Some(Page::new(SETTINGS_PICK, f.label, rows))
     }
@@ -4400,10 +4483,11 @@ impl TrainerMenu {
         extras::with_rows(Page::new(
             VEHICLE,
             "Vehicle",
-            // In row order (the extras module puts its rows in at 5, 10–14 and 19).
+            // In row order (the extras module puts its rows in at 6, 9, 10, 12–15 and 20).
             alloc::vec![
                 Row::action("Repair & clean").description("Fixes the vehicle you're in."),
                 Row::submenu("Spawn vehicle").description("Your saved vehicles, and every vehicle by type: super, sports, muscle, SUVs, pickups, trucks, trailers, motorcycles, military, helicopters, planes, boats and more."),
+                Row::submenu("Customization").description("Every part every mod shop offers for the vehicle you're in, by part. Works on any vehicle, stolen ones too."),
                 Row::action("Flip upright").description("Puts it back on its wheels."),
                 Row::toggle("Invincible vehicle", VEH_INVINCIBLE.load(Relaxed))
                     .description("Every vehicle you drive takes no damage, spawned ones too, until you turn it off."),
@@ -4414,7 +4498,6 @@ impl TrainerMenu {
                 Row::toggle("Infinite Boost", VEH_INFINITE_BOOST.load(Relaxed))
                     .description("Keeps the car's fitted nitrous full while you drive. Use the game's normal boost control."),
                 Row::toggle("Never Fall", motorcycle::enabled()).description("Stay on motorcycles during crashes, wheelies and stoppies."),
-                Row::submenu("Customization").description("Every part every mod shop offers for the vehicle you're in, by part. Works on any vehicle, stolen ones too."),
                 Row::submenu("Vehicle Utilities").description("Remember a vehicle, mark it or clear its stolen status."),
                 Row::action("Boost").description("Shoots it forward."),
                 Row::action("Remove Tracker")
@@ -4545,21 +4628,8 @@ impl TrainerMenu {
             || (group == vehicle_menu::WHEELS && self.custom_slots.iter().any(|slot| slot.group == stance::GROUP))
     }
 
-    /// The Customization page: the shop's groups in its order, then the vehicle's condition,
-    /// plate, history and camera.
-    fn custom_page(&mut self, g: &Game<'_>) -> Page {
-        let mut root: Vec<CustomRoot> = (0..vehicle_menu::GROUPS.len() as u8)
-            .filter(|&group| self.custom_group_has(group)).map(CustomRoot::Group).collect();
-        let plate = self.with_custom_vehicle(g, |vehicle| vehicle.license_plate()).ok().flatten();
-        self.custom_has_plate = plate.is_some();
-        if !self.custom_restore.is_empty() {
-            root.push(CustomRoot::RestoreCondition);
-        }
-        if plate.is_some() {
-            root.push(CustomRoot::Plate);
-            root.push(CustomRoot::RandomPlate);
-        }
-        root.extend([CustomRoot::Undo, CustomRoot::Redo, CustomRoot::Factory, CustomRoot::Camera]);
+    /// Undo and Redo rows shared across Vehicle Customization and every one of its submenus.
+    fn custom_undo_rows(&self) -> [Row; 2] {
         let ((undo, steps), (redo, undone)) = match self.custom_handle {
             Some(handle) => {
                 let garage = self.garage.borrow();
@@ -4569,7 +4639,40 @@ impl TrainerMenu {
             }
             None => ((None, 0), (None, 0)),
         };
+        [
+            Row::action("Undo Last Change")
+                .detail(undo.map_or_else(|| String::from("Nothing To Undo"), |label| alloc::format!("{label} · {steps} Left")))
+                .description("Takes back the last part you chose. Press again to keep going back, as far as you like."),
+            Row::action("Redo Last Change")
+                .detail(redo.map_or_else(|| String::from("Nothing To Redo"), |label| alloc::format!("{label} · {undone} Left")))
+                .description("Fits the last part you undid again. Press again to keep going forward, as far as you went back."),
+        ]
+    }
+
+    /// The Customization page: Undo & Redo at the top, then the shop's groups in its order, then
+    /// the vehicle's condition, Tire Grip, plate, factory restore and camera.
+    fn custom_page(&mut self, g: &Game<'_>) -> Page {
+        let mut root: Vec<CustomRoot> = alloc::vec![CustomRoot::Undo, CustomRoot::Redo];
+        root.extend((0..vehicle_menu::GROUPS.len() as u8)
+            .filter(|&group| self.custom_group_has(group)).map(CustomRoot::Group));
+        let plate = self.with_custom_vehicle(g, |vehicle| vehicle.license_plate()).ok().flatten();
+        self.custom_has_plate = plate.is_some();
+        if !self.custom_restore.is_empty() {
+            root.push(CustomRoot::RestoreCondition);
+        }
+        root.push(CustomRoot::TireGrip);
+        root.push(CustomRoot::WheelAngle);
+        if plate.is_some() {
+            root.push(CustomRoot::Plate);
+            root.push(CustomRoot::RandomPlate);
+        }
+        root.extend([CustomRoot::Factory, CustomRoot::Camera]);
+        let (front_grip, rear_grip) = self.with_custom_vehicle(g, |v| v.axle_grip()).unwrap_or((1.0, 1.0));
+        let wheel_angle = self.with_custom_vehicle(g, |v| v.wheel_angle()).unwrap_or(1.0);
+        let [undo_row, redo_row] = self.custom_undo_rows();
         let rows = root.iter().map(|entry| match *entry {
+            CustomRoot::Undo => undo_row.clone(),
+            CustomRoot::Redo => redo_row.clone(),
             CustomRoot::Group(group) => {
                 let lists = self.custom_slots.iter().filter(|slot| slot.group == group).count();
                 Row::submenu(vehicle_menu::GROUPS[group as usize]).detail(if lists > 0 { alloc::format!("{lists}") } else { String::new() })
@@ -4577,15 +4680,11 @@ impl TrainerMenu {
             CustomRoot::RestoreCondition => Row::action("Restore Condition")
                 .detail(if self.custom_pending.get() { "Applying…" } else { "" })
                 .description("Repairs the worn look of the bodywork, interior, wheels, tires and engine, as the mod shop does with every purchase."),
+            CustomRoot::TireGrip => Self::tire_grip_summary_row(front_grip, rear_grip),
+            CustomRoot::WheelAngle => Self::wheel_angle_row(wheel_angle),
             CustomRoot::Plate => Row::action("Edit License Plate").detail(plate.clone().unwrap_or_default())
                 .description("Enter up to eight letters, digits, or spaces."),
             CustomRoot::RandomPlate => Row::action("Randomize License Plate").description("Generate a new plate number using the game."),
-            CustomRoot::Undo => Row::action("Undo Last Change")
-                .detail(undo.clone().map_or_else(|| String::from("Nothing To Undo"), |label| alloc::format!("{label} · {steps} Left")))
-                .description("Takes back the last part you chose. Press again to keep going back, as far as you like."),
-            CustomRoot::Redo => Row::action("Redo Last Change")
-                .detail(redo.clone().map_or_else(|| String::from("Nothing To Redo"), |label| alloc::format!("{label} · {undone} Left")))
-                .description("Fits the last part you undid again. Press again to keep going forward, as far as you went back."),
             CustomRoot::Factory => Row::action("Restore Factory Parts")
                 .description("Puts every part back to what this vehicle had when you first customized it. Undo brings your build back."),
             CustomRoot::Camera => Row::submenu("Camera Settings")
@@ -4596,6 +4695,59 @@ impl TrainerMenu {
             .map(|model| self.vehicle_name(g, model))
             .unwrap_or_else(|| String::from("Customization"));
         Page::new(CUSTOM, title, rows)
+    }
+
+    fn tire_grip_summary_row(front: f32, rear: f32) -> Row {
+        let f_norm = (front - 1.0).abs() < 0.02;
+        let r_norm = (rear - 1.0).abs() < 0.02;
+        let detail = if f_norm && r_norm {
+            String::from("1.00x (Normal)")
+        } else {
+            alloc::format!("F {front:.2}x · R {rear:.2}x")
+        };
+        Row::submenu("Tire Grip")
+            .detail(detail)
+            .description("Adjust Front and Rear Tire Grip independently (0.20x–3.00x in 0.05x steps) without changing your wheel kit.")
+    }
+
+    fn axle_grip_row(label: &str, mult: f32) -> Row {
+        let m = mult.clamp(0.2, 3.0);
+        let pct = (((m - 0.2) / 2.8) * 100.0).clamp(0.0, 100.0) as u8;
+        let tag = if (m - 1.0).abs() < 0.02 {
+            alloc::format!("{m:.2}x (Normal)")
+        } else {
+            alloc::format!("{m:.2}x")
+        };
+        Row::action(label)
+            .detail(tag)
+            .with_slider(pct)
+            .description("0.20x–3.00x in 0.05x steps (1.00x default). D-pad Left / Right adjusts pure tire traction without changing your wheel kit. Select resets to 1.00x.")
+    }
+
+    fn wheel_angle_row(mult: f32) -> Row {
+        let m = mult.clamp(0.40, 2.00);
+        let pct = (((m - 0.40) / 1.60) * 100.0).clamp(0.0, 100.0) as u8;
+        let tag = if (m - 1.0).abs() < 0.02 {
+            alloc::format!("{m:.2}x (Normal)")
+        } else {
+            alloc::format!("{m:.2}x")
+        };
+        Row::action("Wheel Angle")
+            .detail(tag)
+            .with_slider(pct)
+            .description("0.40x–2.00x in 0.05x steps (1.00x default). D-pad Left / Right increases or reduces front wheel turning angle on top of your current wheel kit. Select resets to 1.00x.")
+    }
+
+    fn tire_grip_page(&self, g: &Game<'_>) -> Page {
+        let (front, rear) = self.with_custom_vehicle(g, |v| v.axle_grip()).unwrap_or((1.0, 1.0));
+        Page::new(
+            CUSTOM_TIRE_GRIP,
+            "Tire Grip",
+            alloc::vec![
+                Self::axle_grip_row("Front Tire Grip", front),
+                Self::axle_grip_row("Rear Tire Grip", rear),
+            ],
+        )
     }
 
     /// Fits the vehicle's "Restore ..." parts (its worn look repaired), as the shop does when you buy.
@@ -4653,7 +4805,9 @@ impl TrainerMenu {
         if group == vehicle_menu::WHEELS && self.custom_slots.iter().any(|slot| slot.group == stance::GROUP) {
             entries.push(GroupEntry::Stance);
         }
-        let rows = entries.iter().map(|entry| match *entry {
+        let [undo, redo] = self.custom_undo_rows();
+        let mut rows = alloc::vec![undo, redo];
+        rows.extend(entries.iter().map(|entry| match *entry {
             GroupEntry::List(index) => {
                 let slot = &self.custom_slots[index];
                 Row::submenu(Self::custom_list_name(slot)).detail(self.fitted_part_detail(g, slot))
@@ -4664,7 +4818,7 @@ impl TrainerMenu {
             }
             GroupEntry::EngineSwap => Row::submenu("Engine Swap").description("Donor engine profiles, forced induction and exhaust effects."),
             GroupEntry::Stance => Row::submenu("Stance").description("Ride height, camber, track width and wheel size, with sliders."),
-        }).collect();
+        }));
         self.custom_entries = entries;
         Page::new(CUSTOM_GROUP, vehicle_menu::GROUPS.get(group as usize).copied().unwrap_or("Customization"), rows)
     }
@@ -4675,10 +4829,12 @@ impl TrainerMenu {
         let section = self.custom_section_open;
         self.custom_section_slots = self.custom_slots.iter().enumerate()
             .filter(|(_, slot)| slot.group == group && slot.section == section).map(|(index, _)| index).collect();
-        let mut rows: Vec<Row> = self.custom_section_slots.iter().map(|&index| {
+        let [undo, redo] = self.custom_undo_rows();
+        let mut rows: Vec<Row> = alloc::vec![undo, redo];
+        rows.extend(self.custom_section_slots.iter().map(|&index| {
             let slot = &self.custom_slots[index];
             Row::submenu(slot.name.clone()).detail(self.fitted_part_detail(g, slot))
-        }).collect();
+        }));
         if section == "Underglow" { rows.push(Row::toggle("Disco Ride", self.disco.on()).description("Cycles coloured light under the current vehicle alongside installed neon.")); }
         Page::new(CUSTOM_SECTION, section, rows)
     }
@@ -4715,13 +4871,15 @@ impl TrainerMenu {
                 slider.row(slider.fitted(&fitted), false, false, radius())
             }).collect::<Vec<_>>())
         });
-        let rows = match rows {
-            Ok(rows) if rows.is_empty() => alloc::vec![Row::action("No Stance Adjustments")
-                .description("The mod shop does not offer any stance parts for this vehicle.")],
-            Ok(rows) => rows,
-            Err(error) => alloc::vec![Row::action("Vehicle Unavailable").description(alloc::format!("{error}"))],
+        let [undo, redo] = self.custom_undo_rows();
+        let mut out = alloc::vec![undo, redo];
+        match rows {
+            Ok(rows) if rows.is_empty() => out.push(Row::action("No Stance Adjustments")
+                .description("The mod shop does not offer any stance parts for this vehicle.")),
+            Ok(rows) => out.extend(rows),
+            Err(error) => out.push(Row::action("Vehicle Unavailable").description(alloc::format!("{error}"))),
         };
-        Page::new(stance::PAGE, "Stance", rows).with_verbatim_text()
+        Page::new(stance::PAGE, "Stance", out).with_verbatim_text()
     }
 
     fn stance_adjust(&self, g: &Game<'_>, slider: &stance::Slider, right: bool) -> Result<bool> {
@@ -4775,10 +4933,12 @@ impl TrainerMenu {
         self.custom_color_groups = (0..paint_groups::GROUPS.len())
             .filter(|&group| slot.items.iter().any(|&part| paint_groups::group(part) == group))
             .collect();
-        let rows = self.custom_color_groups.iter().map(|&group| {
+        let [undo, redo] = self.custom_undo_rows();
+        let mut rows = alloc::vec![undo, redo];
+        rows.extend(self.custom_color_groups.iter().map(|&group| {
             let count = slot.items.iter().filter(|&&part| paint_groups::group(part) == group).count();
             Row::submenu(paint_groups::GROUPS[group]).detail(alloc::format!("{count}"))
-        }).collect();
+        }));
         Page::new(CUSTOM_COLOR_GROUP, "Color", rows)
     }
 
@@ -4807,7 +4967,7 @@ impl TrainerMenu {
             Ok((v.handle()?, fitted_custom(v, &installed, slot.slot, &slot.items),
                 garage::Appearance::capture_slots(v, [if slot.slot == paint::LIVERY_COLOR { paint::LIVERY } else { slot.slot }]).ok()))
         });
-        let mut row = 0;
+        let mut row = 2;
         if let Ok((handle, fitted, appearance)) = fitted {
             // What the list keeps: the vehicle's parts, unless a preview of this list is still
             // being taken off (then what that page kept).
@@ -4819,7 +4979,7 @@ impl TrainerMenu {
                 // Pro Builds change the whole vehicle: leaving one unchosen puts it all back.
                 whole_look: slot.group == vehicle_menu::PRO_BUILDS,
                 shown: None,
-                wanted: 0,
+                wanted: 2,
                 since: g.now_ms(),
                 moved: false,
                 choose: None,
@@ -4829,8 +4989,8 @@ impl TrainerMenu {
             for (i, option) in self.custom_options.iter_mut().enumerate() {
                 if let Some(at) = option.parts.iter().position(|(hash, _)| kept.contains(hash)) {
                     option.chosen = at;
-                    if row == 0 {
-                        row = i + 1;
+                    if row == 2 {
+                        row = i + 3;
                     }
                 }
             }
@@ -4860,31 +5020,34 @@ impl TrainerMenu {
         }
     }
 
-    /// The parts a slot page's row stands for: Remove puts back the vehicle's own part (none if
-    /// it had none here), any other row its option in the chosen style.
+    /// The parts a slot page's row stands for: rows 0 & 1 are Undo/Redo (no preview), row 2 is
+    /// Stock, and rows 3+ are the options in the chosen style.
     fn custom_row_parts(&self, row: usize) -> Option<Vec<u32>> {
         self.custom_slots.get(self.custom_open)?;
-        if row == 0 {
+        if row < 2 {
+            return None;
+        }
+        if row == 2 {
             // Stock: the game's own stock option where the list has one, else nothing fitted.
             return Some(self.custom_stock.as_ref()
                 .and_then(|stock| stock.parts.get(stock.chosen).or(stock.parts.first()))
                 .map_or_else(Vec::new, |(part, _)| alloc::vec![*part]));
         }
-        let option = self.custom_options.get(row - 1)?;
+        let option = self.custom_options.get(row - 3)?;
         Some(alloc::vec![option.parts.get(option.chosen).or(option.parts.first())?.0])
     }
 
     fn custom_row_label(&self, row: usize) -> String {
         let Some(slot) = self.custom_slots.get(self.custom_open) else { return String::new() };
         let list = Self::custom_list_name(slot);
-        match row.checked_sub(1).and_then(|i| self.custom_options.get(i)) {
+        match row.checked_sub(3).and_then(|i| self.custom_options.get(i)) {
             Some(option) => alloc::format!("{list}: {}", option.name),
             None => alloc::format!("{list}: {}", self.custom_stock.as_ref().map_or("Stock", |option| option.name.as_str())),
         }
     }
 
-    /// One list: Stock (the vehicle's own part, or none), then the options in the game's order,
-    /// the fitted and previewed ones marked.
+    /// One list: Undo & Redo, then Stock (the vehicle's own part, or none), then the options in
+    /// the game's order, the fitted and previewed ones marked.
     fn custom_slot_page(&self, _g: &Game<'_>) -> Page {
         let Some(s) = self.custom_slots.get(self.custom_open) else {
             return Page::new(CUSTOM_SLOT, "Customization", Vec::new());
@@ -4908,16 +5071,21 @@ impl TrainerMenu {
             }
         };
         let _ = &factory;
-        let stock = self.custom_row_parts(0).unwrap_or_default();
+        let [undo, redo] = self.custom_undo_rows();
+        let stock = self.custom_row_parts(2).unwrap_or_default();
         let stock_name = self.custom_stock.as_ref().map_or("Stock", |option| option.name.as_str());
-        let mut rows = alloc::vec![Row::action(stock_name).detail(state(0, &stock))
-            .description(if stock.is_empty() {
-                "No part fitted here, as the vehicle comes. Highlight to preview, A to keep."
-            } else {
-                "The game's stock part. Highlight to preview, A to keep."
-            })];
+        let mut rows = alloc::vec![
+            undo,
+            redo,
+            Row::action(stock_name).detail(state(2, &stock))
+                .description(if stock.is_empty() {
+                    "No part fitted here, as the vehicle comes. Highlight to preview, A to keep."
+                } else {
+                    "The game's stock part. Highlight to preview, A to keep."
+                }),
+        ];
         for (i, option) in self.custom_options.iter().enumerate() {
-            let row = i + 1;
+            let row = i + 3;
             let (part, _) = &option.parts[option.chosen.min(option.parts.len() - 1)];
             let status = state(row, core::slice::from_ref(part));
             let detail = match (option.parts.len() > 1, status) {
@@ -4952,7 +5120,7 @@ impl TrainerMenu {
     /// row, and puts the kept parts back when you leave the page.
     fn drive_custom_preview(&mut self, g: &Game<'_>, menu: &Menu) {
         let stance_slot = menu.page().filter(|page| page.id == stance::PAGE)
-            .and_then(|page| self.stance_sliders.get(page.selected()));
+            .and_then(|page| page.selected().checked_sub(2).and_then(|i| self.stance_sliders.get(i)));
         let stance_preview = stance_slot.is_some_and(|slider| self.garage.borrow().preview.as_ref()
             .is_some_and(|preview| preview.slot == slider.slot));
         let on_page = menu.page().map(|page| page.id) == Some(CUSTOM_SLOT) || stance_preview;
@@ -5710,11 +5878,23 @@ impl TrainerMenu {
                 dressing.redo_target(model).map(|(_, label)| label), dressing.redo_count(model))
         };
         self.wardrobe.set_undo(last, count, undone, redo);
-        if let Some(page) = menu.open_page_mut(WARDROBE) {
-            let [undo, redo] = self.wardrobe.undo_rows();
-            if page.rows.len() > 1 && (page.rows[0].detail != undo.detail || page.rows[1].detail != redo.detail) {
-                page.rows[0] = undo;
-                page.rows[1] = redo;
+        let [undo, redo] = self.wardrobe.undo_rows();
+        for id in [
+            WARDROBE,
+            wardrobe::MODMEE_TAB,
+            stash_bags::PAGE,
+            wardrobe::FACE_BODY_HAIR,
+            wardrobe::GROUP,
+            WARDROBE_LIST,
+            wardrobe::BODY_VALUES,
+            WARDROBE_ITEM,
+            CLOTHES,
+        ] {
+            if let Some(page) = menu.open_page_mut(id) {
+                if page.rows.len() > 1 && (page.rows[0].detail != undo.detail || page.rows[1].detail != redo.detail) {
+                    page.rows[0] = undo.clone();
+                    page.rows[1] = redo.clone();
+                }
             }
         }
     }
@@ -5985,7 +6165,12 @@ impl TrainerMenu {
             Row::submenu("Weather").detail(weather).description("Sunny, rain, storms, fog and every other weather."),
             Row::submenu("NPCs").description("Clear the area, ambient traffic and peds, city controls, and NPC clothing."),
         ];
-        extras::with_rows(Page::new(WORLD, "World", rows))
+        let mut page = extras::with_rows(Page::new(WORLD, "World", rows));
+        let (hour, minute) = g.clock();
+        if let Some(row) = page.rows.get_mut(1) {
+            row.detail = alloc::format!("{hour:02}:{minute:02}");
+        }
+        page
     }
 
     /// The NPCs page: clearing and city controls first, then the NPC clothing toggles.
@@ -6025,6 +6210,7 @@ impl MenuHandler for TrainerMenu {
         vise_port::set_pages(extras::vise_pages());
         vise_port::import_old_spots(g);
         CLEAN_RECORDING.store(false, core::sync::atomic::Ordering::Relaxed);
+        i18n::sync_game_language();
         g.set_menu_style(&style_spec(g));
         g.set_run_in_scripts(g.store().get_bool("in_scripts").unwrap_or(true));
         g.set_menu_sounds(menu_sounds(g));
@@ -6038,11 +6224,11 @@ impl MenuHandler for TrainerMenu {
                 extras::main_rows()[0].clone(),
                 Row::submenu("World").description("Weather, time, game speed, gravity, traffic, city controls and chaos."),
                 extras::main_rows()[1].clone(),
-                Row::submenu("Camera").description("Drift mode, the free camera and camera views."),
+                Row::submenu("Camera").description("Drift Mode, Free Camera, Field of View, Effects, Customization Camera, and First Person."),
                 Row::submenu("Graphics").description("Screen filters, night and thermal vision, detail distance."),
                 bbc_mods::main_row(),
                 Row::submenu("Gameplay").description("Hide the HUD, pause the world and control radio playback."),
-                Row::submenu("Menu Settings").description("Theme, colors, opacity, size, and position."),
+                Row::submenu("Menu Settings").description("Theme, colors, opacity, size, position, and language."),
                 Row::submenu("Progression"),
                 Row::submenu("Quick Access").description("Search, favorites, recent actions, profiles, player tools, and Script Hook status."),
                 Row::submenu("More Features").description("Props, HUD readouts and the entity overlay."),
@@ -6145,7 +6331,7 @@ impl MenuHandler for TrainerMenu {
         g.time("vehicle.preview", || self.drive_custom_preview(g, menu));
         if let Some((slot, right)) = self.queued_stance_adjustment.take() {
             let selected = menu.page().filter(|page| page.id == stance::PAGE)
-                .and_then(|page| self.stance_sliders.get(page.selected()));
+                .and_then(|page| page.selected().checked_sub(2).and_then(|i| self.stance_sliders.get(i)));
             if let Some(slider) = selected.filter(|slider| slider.slot == slot) {
                 match self.stance_adjust(g, slider, right) {
                     Ok(true) => self.custom_refresh.set(true),
@@ -6155,6 +6341,7 @@ impl MenuHandler for TrainerMenu {
             }
         }
         g.time("wardrobe.try-on", || self.drive_try_on(g, menu));
+        g.time("wardrobe.stash-bags", || self.stash_bags.borrow_mut().menu_tick(g, menu));
         g.time("weapons.preview", || self.drive_weapon_try(g, menu));
         {
             let status = self.outfit_edit.get();
@@ -6177,6 +6364,13 @@ impl MenuHandler for TrainerMenu {
                 page.set_rows(self.stance_page(g).rows);
             }
             if !self.custom_pending.get() {
+                if let Some(page) = menu.open_page_mut(CUSTOM_COLOR_GROUP) {
+                    let [undo, redo] = self.custom_undo_rows();
+                    if page.rows.len() > 1 {
+                        page.rows[0] = undo;
+                        page.rows[1] = redo;
+                    }
+                }
                 if menu.open_page_mut(CUSTOM_SECTION).is_some() {
                     let rows = self.custom_section_page(g).rows;
                     if let Some(page) = menu.open_page_mut(CUSTOM_SECTION) { page.set_rows(rows); }
@@ -6305,7 +6499,7 @@ impl TrainerMenu {
             }
         }
         if let Event::Adjust { page: WARDROBE_ITEM, right } = event {
-            if menu.page().is_some_and(|page| page.selected() == 1)
+            if menu.page().is_some_and(|page| page.selected() == 3)
                 && self.wardrobe.choice().is_some_and(wardrobe::Entry::is_hairstyle) {
                 if !self.outfit_edit.get().pending {
                     if let Some(color) = self.wardrobe.cycle_hair_color(g, right) {
@@ -6324,6 +6518,25 @@ impl TrainerMenu {
         }
         if self.tattoos.event(g, menu, &event, &self.outfit_edit)? {
             return Ok(());
+        }
+        match self.stash_bags.borrow_mut().event(g, menu, &event)? {
+            stash_bags::Selection::Handled => return Ok(()),
+            stash_bags::Selection::OpenBackpacks => {
+                self.wardrobe.open_backpacks_list(g, menu);
+                return Ok(());
+            }
+            stash_bags::Selection::Unhandled => {}
+        }
+        if let Event::Selected { page: wardrobe::MODMEE_TAB, row } = event {
+            if self.wardrobe.tab_cat_for_row(row) == Some(27) {
+                let page = self.stash_bags.borrow_mut().page(
+                    g,
+                    self.wardrobe.undo_rows(),
+                    self.wardrobe.backpack_count(),
+                );
+                menu.push(page);
+                return Ok(());
+            }
         }
         if self.wardrobe.event(g, menu, &event, self.outfit_edit.get().pending)? {
             // A style picked on an item page is tried on (and kept with Wear) by the try-on.
@@ -6487,18 +6700,52 @@ impl TrainerMenu {
                     }
                 }
                 self.weapon_groups.sort_by(|a, b| garage::natural_cmp(a, b));
-                let mut rows = alloc::vec![extras::weapon_tools_row(), Row::submenu("Saved Weapon Loadouts"), Row::submenu("Attachments")];
+                let rows = alloc::vec![
+                    extras::weapon_tools_row(),
+                    Row::action("Remove all weapons").description("Takes every weapon off you."),
+                    Row::action("Refill ammo").description("Fills the clip of the weapon in your hand and tops up its ammo."),
+                    Row::action("Fill All Owned Ammo Types").description("Tops up each ammo type used by weapons you carry."),
+                    Row::action("Remove All Ammo").description("Empties every weapon you carry."),
+                    Row::submenu("Weapons")
+                        .detail(alloc::format!("{}", self.weapon_models.len()))
+                        .description("Browse every weapon by category or view all weapons."),
+                    Row::submenu("Weapon Loadouts"),
+                    Row::submenu("Attachments"),
+                ];
+                menu.push(Page::new(WEAPONS, "Weapons", rows));
+            }
+            Event::Selected { page: WEAPONS, row: 1 } => {
+                g.player()?.remove_all_weapons()?;
+                say(g, "Weapons removed");
+            }
+            Event::Selected { page: WEAPONS, row: 2 } => {
+                quick::refill_held(g)?;
+                say(g, "Ammo refilled");
+            }
+            Event::Selected { page: WEAPONS, row: 3 } => {
+                say(g, &alloc::format!("{} ammo types refilled", quick::refill_all(g)?));
+            }
+            Event::Selected { page: WEAPONS, row: 4 } => {
+                let mut args = zrox::__private::rt::command::Args::new();
+                args.handle(g.player()?.handle()?);
+                if zrox::core_plugin::call_native_hash(0x1434_4DEB_E47C_3F21, &args).is_none() {
+                    return Err(Error::Refused("this game profile couldn't remove the ammo"));
+                }
+                say(g, "Ammo removed");
+            }
+            Event::Selected { page: WEAPONS, row: 5 } => {
+                let mut rows = Vec::new();
                 for c in &self.weapon_groups {
                     let n = self.weapon_models.iter().filter(|w| weapon_category(w) == *c).count();
                     rows.push(Row::submenu(c.clone()).detail(alloc::format!("{n}")));
                 }
                 rows.push(Row::submenu("All weapons").detail(alloc::format!("{}", self.weapon_models.len())));
-                menu.push(Page::new(WEAPONS, "Weapons", rows));
+                menu.push(Page::new(WEAPONS_BROWSE, "Weapons", rows));
             }
-            Event::Selected { page: WEAPONS, row: 1 } => menu.push(presets::loadouts_page(g)),
-            Event::Selected { page: WEAPONS, row: 2 } => menu.push(self.presets.attachments(g)),
-            Event::Selected { page: WEAPONS, row } if row >= 3 => {
-                self.weapon_group = self.weapon_groups.get(row - 3).cloned();
+            Event::Selected { page: WEAPONS, row: 6 } => menu.push(presets::loadouts_page(g)),
+            Event::Selected { page: WEAPONS, row: 7 } => menu.push(self.presets.attachments(g)),
+            Event::Selected { page: WEAPONS_BROWSE, row } => {
+                self.weapon_group = self.weapon_groups.get(row).cloned();
                 let title = self.weapon_group.clone().unwrap_or_else(|| String::from("All Weapons"));
                 menu.push(Page::new(WEAPON_LIST, title, self.weapon_rows(g, "")).with_search());
             }
@@ -6539,7 +6786,10 @@ impl TrainerMenu {
                 say(g, &alloc::format!("Nitrous Blue Tint: {}", on_off(on)));
             }
             Event::Selected { page: CAMERA, row: CAMERA_DRIFT_SETTINGS } => menu.push(Self::drift_settings_page()),
-            Event::Selected { page: CAMERA, row: CAMERA_ADAPTIVE_FP } => menu.push(Self::adaptive_fp_page()),
+            Event::Selected { page: CAMERA, row: CAMERA_FIRST_PERSON } => menu.push(Self::first_person_page()),
+            Event::Selected { page: CAMERA_FIRST_PERSON_PAGE, row: 0 } => bbc_mods::open_native_fp(g, menu),
+            Event::Selected { page: CAMERA_FIRST_PERSON_PAGE, row: 1 } => menu.push(Self::adaptive_fp_page()),
+            Event::Toggled { page: CAMERA_FIRST_PERSON_PAGE, row: 2, on } => steering_wheel::set(g, on),
             Event::Adjust { page: ADAPTIVE_FP, right } => {
                 let Some(row) = menu.page().map(Page::selected) else { return Ok(()) };
                 if row == 0 || row > adaptive_fp::SETTINGS.len() { return Ok(()) }
@@ -6620,7 +6870,20 @@ impl TrainerMenu {
                 }
                 say(g, "Customization camera reset");
             }
-            Event::Selected { page: DRIFT_SETTINGS, row } if row == DRIFT_FIELDS.len() => {
+            Event::Toggled { page: DRIFT_SETTINGS, row: 0, on } => {
+                DRIFT_MODE.store(on, core::sync::atomic::Ordering::Relaxed);
+                if on {
+                    extras::drift_started();
+                }
+                g.store().set("veh_drift", on)?;
+                if let Some(camera) = menu.open_page_mut(CAMERA) {
+                    if let Some(row) = camera.rows.get_mut(CAMERA_DRIFT_SETTINGS) {
+                        row.detail = String::from(if on { "On" } else { "Off" });
+                    }
+                }
+                say(g, &alloc::format!("Drift mode: {}", on_off(on)));
+            }
+            Event::Selected { page: DRIFT_SETTINGS, row } if row == DRIFT_FIELDS.len() + 1 => {
                 for (i, f) in DRIFT_FIELDS.iter().enumerate() {
                     let _ = g.store().remove(&alloc::format!("drift.{}", f.key));
                     set_drift(i, f.default);
@@ -6630,10 +6893,11 @@ impl TrainerMenu {
                     refill(p, Self::drift_settings_page());
                 }
             }
-            Event::Selected { page: DRIFT_SETTINGS, row } => {
-                if row < DRIFT_FIELDS.len() {
-                    self.drift_field = row;
-                    menu.push(Self::drift_pick_page(row));
+            Event::Selected { page: DRIFT_SETTINGS, row } if row >= 1 => {
+                let idx = row - 1;
+                if idx < DRIFT_FIELDS.len() {
+                    self.drift_field = idx;
+                    menu.push(Self::drift_pick_page(idx));
                 }
             }
             Event::Selected { page: DRIFT_PICK, row } => {
@@ -6644,6 +6908,9 @@ impl TrainerMenu {
                     say(g, &alloc::format!("{}: {name}", DRIFT_FIELDS[i].label));
                     if let Some(p) = menu.page_mut() {
                         refill(p, Self::drift_pick_page(i));
+                    }
+                    if let Some(drift_page) = menu.open_page_mut(DRIFT_SETTINGS) {
+                        refill(drift_page, Self::drift_settings_page());
                     }
                 }
             }
@@ -6838,6 +7105,82 @@ impl TrainerMenu {
             }
             Event::Toggled { page: engine_swap::INDUCTION, row: 3, on } => { engine_swap::toggle_coal(g, on)?; }
             Event::Adjust { page: engine_swap::VOLUME, right } => { engine_swap::adjust(g, menu, right)?; }
+            Event::Adjust { page: CUSTOM_TIRE_GRIP, right } => {
+                let Some(row) = menu.page().map(Page::selected) else { return Ok(()) };
+                let (front, rear) = self.with_custom_vehicle(g, |v| v.axle_grip())?;
+                let step = if right { 0.05 } else { -0.05 };
+                let (next_f, next_r, ok) = match row {
+                    0 => {
+                        let next = (libm::roundf((front + step) * 20.0) / 20.0).clamp(0.2, 3.0);
+                        let ok = self.with_custom_vehicle(g, |v| v.set_front_grip(next))?;
+                        (next, rear, ok)
+                    }
+                    1 => {
+                        let next = (libm::roundf((rear + step) * 20.0) / 20.0).clamp(0.2, 3.0);
+                        let ok = self.with_custom_vehicle(g, |v| v.set_rear_grip(next))?;
+                        (front, next, ok)
+                    }
+                    _ => return Ok(()),
+                };
+                if !ok {
+                    return Err(Error::Refused("couldn't adjust tire grip on this game build"));
+                }
+                if let Some(page) = menu.page_mut() {
+                    page.set_rows(alloc::vec![
+                        Self::axle_grip_row("Front Tire Grip", next_f),
+                        Self::axle_grip_row("Rear Tire Grip", next_r),
+                    ]);
+                }
+                if let Some(page) = menu.open_page_mut(CUSTOM) {
+                    if let Some(pos) = self.custom_root.iter().position(|r| *r == CustomRoot::TireGrip) {
+                        if let Some(entry) = page.rows.get_mut(pos) {
+                            *entry = Self::tire_grip_summary_row(next_f, next_r);
+                        }
+                    }
+                }
+            }
+            Event::Selected { page: CUSTOM_TIRE_GRIP, row } => {
+                let (front, rear) = self.with_custom_vehicle(g, |v| v.axle_grip())?;
+                let (next_f, next_r, ok, label) = match row {
+                    0 => (1.0, rear, self.with_custom_vehicle(g, |v| v.set_front_grip(1.0))?, "Front Tire Grip"),
+                    1 => (front, 1.0, self.with_custom_vehicle(g, |v| v.set_rear_grip(1.0))?, "Rear Tire Grip"),
+                    _ => return Ok(()),
+                };
+                if !ok {
+                    return Err(Error::Refused("couldn't adjust tire grip on this game build"));
+                }
+                if let Some(page) = menu.page_mut() {
+                    page.set_rows(alloc::vec![
+                        Self::axle_grip_row("Front Tire Grip", next_f),
+                        Self::axle_grip_row("Rear Tire Grip", next_r),
+                    ]);
+                }
+                if let Some(page) = menu.open_page_mut(CUSTOM) {
+                    if let Some(pos) = self.custom_root.iter().position(|r| *r == CustomRoot::TireGrip) {
+                        if let Some(entry) = page.rows.get_mut(pos) {
+                            *entry = Self::tire_grip_summary_row(next_f, next_r);
+                        }
+                    }
+                }
+                say(g, &alloc::format!("{label} reset to 1.00x (Normal)"));
+            }
+            Event::Adjust { page: CUSTOM, right } => {
+                let Some(row) = menu.page().map(Page::selected) else { return Ok(()) };
+                if self.custom_root.get(row).copied() == Some(CustomRoot::WheelAngle) {
+                    let cur = self.with_custom_vehicle(g, |v| v.wheel_angle())?;
+                    let step = if right { 0.05 } else { -0.05 };
+                    let next = (libm::roundf((cur + step) * 20.0) / 20.0).clamp(0.40, 2.00);
+                    let ok = self.with_custom_vehicle(g, |v| v.set_wheel_angle(next))?;
+                    if !ok {
+                        return Err(Error::Refused("couldn't adjust wheel angle on this game build"));
+                    }
+                    if let Some(page) = menu.page_mut() {
+                        if let Some(entry) = page.rows.get_mut(row) {
+                            *entry = Self::wheel_angle_row(next);
+                        }
+                    }
+                }
+            }
             Event::Selected { page: CUSTOM, row } => {
                 match self.custom_root.get(row).copied() {
                     Some(CustomRoot::Group(group)) => {
@@ -6851,6 +7194,22 @@ impl TrainerMenu {
                         if let Some(page) = menu.page_mut() {
                             if let Some(entry) = page.rows.get_mut(row) { entry.detail = "Applying…".into(); }
                         }
+                    }
+                    Some(CustomRoot::TireGrip) => {
+                        self.with_custom_vehicle(g, |_| Ok(()))?;
+                        menu.push(self.tire_grip_page(g));
+                    }
+                    Some(CustomRoot::WheelAngle) => {
+                        let ok = self.with_custom_vehicle(g, |v| v.set_wheel_angle(1.0))?;
+                        if !ok {
+                            return Err(Error::Refused("couldn't adjust wheel angle on this game build"));
+                        }
+                        if let Some(page) = menu.page_mut() {
+                            if let Some(entry) = page.rows.get_mut(row) {
+                                *entry = Self::wheel_angle_row(1.0);
+                            }
+                        }
+                        say(g, "Wheel Angle reset to 1.00x (Normal)");
                     }
                     Some(CustomRoot::Plate) => {
                         let (handle, initial) = self.with_custom_vehicle(g, |vehicle| {
@@ -6881,9 +7240,11 @@ impl TrainerMenu {
                     Some(CustomRoot::Camera) | None => {}
                 }
             }
+            Event::Selected { page: CUSTOM_GROUP, row: 0 } => self.undo_custom(g)?,
+            Event::Selected { page: CUSTOM_GROUP, row: 1 } => self.redo_custom(g)?,
             Event::Selected { page: CUSTOM_GROUP, row } => {
                 self.with_custom_vehicle(g, |_| Ok(()))?;
-                match self.custom_entries.get(row).copied() {
+                match row.checked_sub(2).and_then(|i| self.custom_entries.get(i).copied()) {
                     Some(GroupEntry::List(index)) => {
                         let page = self.open_custom_list(g, index);
                         menu.push(page);
@@ -6901,23 +7262,27 @@ impl TrainerMenu {
                     None => {}
                 }
             }
-            Event::Toggled { page: CUSTOM_SECTION, row, on } if self.custom_section_open == "Underglow" && row == self.custom_section_slots.len() => { self.disco.set(g, on); }
+            Event::Toggled { page: CUSTOM_SECTION, row, on } if self.custom_section_open == "Underglow" && row == self.custom_section_slots.len() + 2 => { self.disco.set(g, on); }
+            Event::Selected { page: CUSTOM_SECTION, row: 0 } => self.undo_custom(g)?,
+            Event::Selected { page: CUSTOM_SECTION, row: 1 } => self.redo_custom(g)?,
             Event::Selected { page: CUSTOM_SECTION, row } => {
                 self.with_custom_vehicle(g, |_| Ok(()))?;
-                if let Some(&index) = self.custom_section_slots.get(row) {
+                if let Some(&index) = row.checked_sub(2).and_then(|i| self.custom_section_slots.get(i)) {
                     let page = self.open_custom_list(g, index);
                     menu.push(page);
                 }
             }
+            Event::Selected { page: CUSTOM_COLOR_GROUP, row: 0 } => self.undo_custom(g)?,
+            Event::Selected { page: CUSTOM_COLOR_GROUP, row: 1 } => self.redo_custom(g)?,
             Event::Selected { page: CUSTOM_COLOR_GROUP, row } => {
-                if let Some(&group) = self.custom_color_groups.get(row) {
+                if let Some(&group) = row.checked_sub(2).and_then(|i| self.custom_color_groups.get(i)) {
                     self.custom_color_group = Some(group);
                     let page = self.open_custom_slot(g, self.custom_open);
                     menu.push(page);
                 }
             }
             Event::Adjust { page: stance::PAGE, right } => {
-                if let Some(slider) = menu.page().and_then(|page| self.stance_sliders.get(page.selected())) {
+                if let Some(slider) = menu.page().and_then(|page| page.selected().checked_sub(2).and_then(|i| self.stance_sliders.get(i))) {
                     if self.stance_adjust(g, slider, right)? {
                         self.queued_stance_adjustment = None;
                         self.custom_refresh.set(true);
@@ -6926,9 +7291,11 @@ impl TrainerMenu {
                     }
                 }
             }
+            Event::Selected { page: stance::PAGE, row: 0 } => self.undo_custom(g)?,
+            Event::Selected { page: stance::PAGE, row: 1 } => self.redo_custom(g)?,
             Event::Selected { page: stance::PAGE, row } => {
                 self.with_custom_vehicle(g, |_| Ok(()))?;
-                if let Some(slider) = self.stance_sliders.get(row) {
+                if let Some(slider) = row.checked_sub(2).and_then(|i| self.stance_sliders.get(i)) {
                     if let Some(preview) = self.garage.borrow_mut().preview.as_mut()
                         .filter(|preview| preview.slot == slider.slot)
                     {
@@ -6936,6 +7303,8 @@ impl TrainerMenu {
                     }
                 }
             }
+            Event::Selected { page: CUSTOM_SLOT, row: 0 } => self.undo_custom(g)?,
+            Event::Selected { page: CUSTOM_SLOT, row: 1 } => self.redo_custom(g)?,
             Event::Selected { page: CUSTOM_SLOT, row } => {
                 self.with_custom_vehicle(g, |_| Ok(()))?;
                 let label = self.custom_row_label(row);
@@ -6951,7 +7320,7 @@ impl TrainerMenu {
                     return Ok(());
                 }
                 let Some(row) = menu.page().map(Page::selected) else { return Ok(()) };
-                let Some(option) = row.checked_sub(1).and_then(|i| self.custom_options.get_mut(i)).filter(|o| o.parts.len() > 1) else {
+                let Some(option) = row.checked_sub(3).and_then(|i| self.custom_options.get_mut(i)).filter(|o| o.parts.len() > 1) else {
                     return Ok(());
                 };
                 let n = option.parts.len();
@@ -7144,18 +7513,9 @@ impl TrainerMenu {
             }
             Event::Toggled { page: ADAPTIVE_FP, row: 0, on } => {
                 adaptive_fp::set(g, on);
-                if let Some(camera) = menu.open_page_mut(CAMERA) {
-                    if let Some(row) = camera.rows.get_mut(CAMERA_ADAPTIVE_FP) { row.detail = String::from(if on { "On" } else { "Off" }); }
+                if let Some(fp) = menu.open_page_mut(CAMERA_FIRST_PERSON_PAGE) {
+                    if let Some(row) = fp.rows.get_mut(1) { row.detail = String::from(if on { "On" } else { "Off" }); }
                 }
-            }
-            Event::Toggled { page: CAMERA, row: CAMERA_REALISTIC_WHEEL, on } => steering_wheel::set(g, on),
-            Event::Toggled { page: CAMERA, row: CAMERA_DRIFT, on } => {
-                DRIFT_MODE.store(on, core::sync::atomic::Ordering::Relaxed);
-                if on {
-                    extras::drift_started();
-                }
-                g.store().set("veh_drift", on)?;
-                say(g, &alloc::format!("Drift mode: {}", on_off(on)));
             }
             Event::Toggled { page: VEHICLE, row: VEHICLE_NO_COSMETIC, on } => {
                 NO_COSMETIC.store(on, core::sync::atomic::Ordering::Relaxed);
@@ -7489,8 +7849,16 @@ impl TrainerMenu {
                     self.model_changer.load(g, model, person_label(model), saved, true, self.outfit_edit.clone())?;
                 }
             }
-            Event::Selected { page: WARDROBE, row: 0 } => self.undo_look(g)?,
-            Event::Selected { page: WARDROBE, row: 1 } => self.redo_look(g)?,
+            Event::Selected {
+                page: WARDROBE | wardrobe::MODMEE_TAB | stash_bags::PAGE | wardrobe::FACE_BODY_HAIR | wardrobe::GROUP
+                    | WARDROBE_LIST | wardrobe::BODY_VALUES | WARDROBE_ITEM | CLOTHES,
+                row: 0,
+            } => self.undo_look(g)?,
+            Event::Selected {
+                page: WARDROBE | wardrobe::MODMEE_TAB | stash_bags::PAGE | wardrobe::FACE_BODY_HAIR | wardrobe::GROUP
+                    | WARDROBE_LIST | wardrobe::BODY_VALUES | WARDROBE_ITEM | CLOTHES,
+                row: 1,
+            } => self.redo_look(g)?,
             // A on a clothing or tattoo row: its page (Wear / Remove), still tried on; on Remove,
             // keep taking off what the section's row previews.
             Event::Selected { page: wardrobe::BODY_VALUES, row } => {
@@ -7545,27 +7913,35 @@ impl TrainerMenu {
                 let key = ward_item_key(choice.item);
                 let remove = menu.page().is_some_and(|page| row + 1 == page.rows.len());
                 match row {
-                    0 if committed.iter().any(|&item| ward_item_key(item) == key) => say(g, "You already wear it"),
-                    0 => {
+                    2 if committed.iter().any(|&item| ward_item_key(item) == key) => say(g, "You already wear it"),
+                    2 => {
                         let shown = g.player().and_then(|ped| wardrobe_piece::worn(g, &ped))
                             .is_ok_and(|items| items.iter().any(|&item| ward_item_key(item) == key));
-                        // If the preview temporarily uncovered outer layers (e.g. hid a jacket to show
-                        // a T-shirt, or hid shoes to show socks), re-apply via `Keep::Wear` without
-                        // uncovering so the kept outfit layers cleanly over the character's clothes.
-                        let uncovered_outer = choice
-                            .modmee_cat()
-                            .map(modmee_catalog::preview_uncover_mask)
-                            .unwrap_or(0)
-                            != 0;
-                        if shown && !uncovered_outer {
-                            self.ask_keep(g, dressing::Keep::Shown(alloc::format!("Wore {name}")), None);
+                        let label = alloc::format!("Wore {name}");
+                        if shown {
+                            // Already visible on the character: commit immediately so closing the
+                            // menu on the very next frame NEVER reverts it.
+                            let active_try_on = self.dressing.borrow_mut().try_on.take();
+                            if let Some(mut t) = active_try_on {
+                                t.keep = None;
+                                t.hold = None;
+                                self.commit_try_on(g, menu, &mut t, &label);
+                                self.dressing.borrow_mut().try_on = Some(t);
+                            } else {
+                                say(g, &label);
+                            }
                         } else {
-                            self.ask_keep(g, dressing::Keep::Wear(choice, alloc::format!("Wore {name}")), None);
+                            self.ask_keep(g, dressing::Keep::Wear(choice, label), None);
                         }
                     }
                     _ if remove && choice.is_body_part() => say(g, "Body parts can't be removed"),
                     _ if remove => {
-                        let items: Vec<_> = committed.into_iter().filter(|&item| choice.same_garment(item)).collect();
+                        let exact: Vec<_> = committed.iter().copied().filter(|item| item.hash == choice.item.hash).collect();
+                        let items = if !exact.is_empty() {
+                            exact
+                        } else {
+                            committed.into_iter().filter(|&item| choice.same_garment(item)).collect()
+                        };
                         if items.is_empty() {
                             say(g, "You don't have it on. Back puts back what you had.");
                         } else {
@@ -7682,19 +8058,21 @@ impl TrainerMenu {
             Event::Selected { page: CHARACTER, row } if row == CHAR_UNDRESS => {
                 let me = g.player()?;
                 let model = me.model()?;
+                let effective = character_swap::active_model(g).unwrap_or(model);
                 let learned = learned_clothing(g);
-                let items = me.worn_items(g)?.into_iter().filter(|&item| {
+                let all_worn = wardrobe_piece::worn(g, &me)?;
+                let mut kept: Vec<_> = all_worn.iter().copied().filter(|&item| {
                     let (slot, drawable) = wardrobe::part(g, model, item);
-                    !wardrobe::core_slot(slot, drawable)
-                        && (wardrobe::is_clothing(slot, drawable) || learned.contains(&item.hash)
+                    wardrobe::core_slot(slot, drawable)
+                        || !(wardrobe::is_clothing(slot, drawable) || learned.contains(&item.hash)
                             || KNOWN_CLOTHING.iter().any(|&(hash, _)| hash == item.hash))
-                }).collect::<Vec<_>>();
-                if items.is_empty() {
+                }).collect();
+                if kept.len() == all_worn.len() {
                     say(g, "No removable clothing equipped");
                 } else {
                     self.remember_before_clothes(g)?;
                     self.expect_look_change(g, "Undressed");
-                    if let Err(e) = looks::remove(g, items, self.outfit_edit.clone()) {
+                    if let Err(e) = npc_clothes::restore_with_anatomy(g, &me, effective, core::mem::take(&mut kept), self.outfit_edit.clone()) {
                         say(g, &alloc::format!("{e}"));
                     }
                 }
@@ -7831,6 +8209,14 @@ impl TrainerMenu {
                 g.store().set(MENU_RESUME_KEY, on)?;
                 g.set_menu_resume(on);
             }
+            Event::Selected { page: SETTINGS, row: LANGUAGE_ROW } => menu.push(i18n::page()),
+            Event::Selected { page: i18n::PAGE, row } => {
+                i18n::select(g, menu, row)?;
+                let settings = Self::settings_page(g).rows;
+                if let Some(p) = menu.open_page_mut(SETTINGS) {
+                    p.set_rows(settings);
+                }
+            }
             Event::Selected { page: SETTINGS, row: DIAGNOSTICS_ROW } => menu.push(diagnostics_page(g)),
             Event::Adjust { page: DIAGNOSTICS, right } if menu.page().is_some_and(|p| p.selected() == 0) => {
                 let old = diagnostics_level(g);
@@ -7928,21 +8314,36 @@ impl TrainerMenu {
                 }
             }
             Event::Adjust { page: SETTINGS_PICK, right }
-                if self.settings_field == MENU_SIZE_FIELD && menu.page().is_some_and(|page| page.selected() == 0) =>
+                if self.settings_field == MENU_SIZE_FIELD && menu.page().is_some_and(|page| page.selected() <= 1) =>
             {
-                let width = menu_width(g);
-                let next = if right { (width + 5).min(MENU_WIDTH_MAX) } else { width.saturating_sub(5).max(100) };
-                if next != width {
-                    g.store().set(MENU_WIDTH_KEY, next)?;
-                    g.set_menu_style(&style_spec(g));
-                    if let Some(page) = menu.page_mut() {
-                        page.rows[0] = menu_width_row(next);
+                let selected = menu.page().map_or(0, Page::selected);
+                if selected == 0 {
+                    let width = menu_width(g);
+                    let next = if right { (width + 5).min(MENU_WIDTH_MAX) } else { width.saturating_sub(5).max(100) };
+                    if next != width {
+                        g.store().set(MENU_WIDTH_KEY, next)?;
+                        g.set_menu_style(&style_spec(g));
+                        if let Some(page) = menu.page_mut() {
+                            page.rows[0] = menu_width_row(next);
+                        }
+                    }
+                } else {
+                    let length = menu_length(g);
+                    let next = if right { (length + 1).min(MENU_LENGTH_MAX) } else { length.saturating_sub(1) };
+                    if next != length {
+                        g.store().set(MENU_LENGTH_KEY, next)?;
+                        zrox::menu::set_extra_rows(next);
+                        g.set_menu_style(&style_spec(g));
+                        if let Some(page) = menu.page_mut() {
+                            page.rows[1] = menu_length_row(next);
+                        }
                     }
                 }
             }
             Event::Selected { page: SETTINGS_PICK, row } => {
                 let field = self.settings_field;
-                let Some(row) = row.checked_sub(usize::from(field == MENU_SIZE_FIELD)) else { return Ok(()) };
+                let offset = if field == MENU_SIZE_FIELD { 2 } else { 0 };
+                let Some(row) = row.checked_sub(offset) else { return Ok(()) };
                 if let Some(&(_, value)) = STYLE_FIELDS.get(field).and_then(|f| f.options.get(row)) {
                     g.store().set(&alloc::format!("style.{}", STYLE_FIELDS[field].key), value)?;
                     g.set_menu_style(&style_spec(g));

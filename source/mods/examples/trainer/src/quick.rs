@@ -63,7 +63,7 @@ const ENTRIES: &[Entry] = &[
     Entry::new("weapons", "Weapons", "Menu", Action::Menu(crate::MAIN_WEAPONS)),
     Entry::new("teleport", "Teleport", "Menu", Action::Menu(3)),
     Entry::new("world", "World", "Menu", Action::Menu(crate::MAIN_WORLD)),
-    Entry::new("peds", "Peds & Bodyguards", "Menu", Action::Menu(5)),
+    Entry::new("peds", "Bodyguards", "Menu", Action::Menu(5)),
     Entry::new("camera", "Camera", "Menu", Action::Menu(crate::MAIN_CAMERA)),
     Entry::new("graphics", "Graphics", "Menu", Action::Menu(crate::MAIN_GRAPHICS)),
     Entry::new("scripts", "Scripts & Mods", "Menu", Action::Scripts),

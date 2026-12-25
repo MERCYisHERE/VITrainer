@@ -31,6 +31,8 @@ pub const PLACES: &[(u32, u8, &str, &str)] = &[
     (0x52b4_92a1, COSMETICS, "Underglow", "Front"),
     (0xd0a6_f538, COSMETICS, "Underglow", "Side"),
     (0x15ce_b2aa, COSMETICS, "Underglow", "Back"),
+    (0x439f_ddac, COSMETICS, "Underglow", "Wheel Lights"),
+    (0x2ba6_699f, COSMETICS, "Underglow", "Rear Wheel Lights"),
     (0xa239_ac32, COSMETICS, "Plates", "Plates"),
     (0xe619_0438, COSMETICS, "Plates", "Plate Mount"),
     (0xefb5_69f5, COSMETICS, "Plates", "Plate Position"),

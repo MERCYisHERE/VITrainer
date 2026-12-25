@@ -118,6 +118,15 @@ pub fn wardrobe_item(item: Item) -> Option<Garment> {
     Some(garment(&rows[at]))
 }
 
+/// Finds any archive record for `hash` regardless of variant (used to locate donor source models
+/// and slots for items saved with non-default color/style variants).
+pub fn wardrobe_item_by_hash(hash: u32) -> Option<Garment> {
+    let rows = WARDROBE.as_chunks::<GARMENT_BYTES>().0;
+    let at = rows.partition_point(|r| u32::from_le_bytes(number(r, 0)) < hash);
+    let row = rows.get(at)?;
+    (u32::from_le_bytes(number(row, 0)) == hash).then(|| garment(row))
+}
+
 impl ModelAssets {
     fn look_items(self, look: usize) -> &'static [[u8; 8]] {
         let row = &LOOKS.as_chunks::<12>().0[self.first_look + look];

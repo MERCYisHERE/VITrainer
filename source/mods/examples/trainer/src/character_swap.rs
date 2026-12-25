@@ -856,6 +856,9 @@ fn watch_swap_anatomy(g: &Game<'_>, lead: usize, model: u64, edit: looks::EditSt
         };
         let add_count = plan.items_to_add.len();
         let mut merged = full;
+        if !plan.items_to_remove.is_empty() {
+            merged.retain(|it| !plan.items_to_remove.contains(&it.hash));
+        }
         merged.extend(plan.items_to_add);
         let holds = alloc::rc::Rc::new(core::cell::RefCell::new(plan.holds));
         let wait_holds = holds.clone();
@@ -1096,7 +1099,10 @@ pub fn start(g: &Game<'_>, edit: looks::EditState) {
         let _ = vitrainer_take_over(g);
     } else if bbc_present && zrox::__private::rt::bbc_compat::has_character_swap_ini() {
         bbc_take_over(g, true);
-    } else if [LUCIA, JASON].iter().any(|&lead| g.swap_swapped(lead)) {
+    } else {
+        // Always install lightweight dress observation hooks when BBC isn't owning Character Swap
+        // so `INITIAL_GAME_OUTFIT` and `outfit_entered` track GTA VI's internal outfit deltas for
+        // default leads as well as swapped characters.
         let _ = g.character_swap_install();
     }
     for lead in [LUCIA, JASON] {
@@ -1521,6 +1527,8 @@ pub fn be_self_with_outfit(g: &Game<'_>, lead: usize, name: &str, items: Vec<Ite
         }
         if was_swapped || g.player_model_changed() || playing(g) != Some(lead) {
             watch_restore_lead_outfit_items(g, lead, list, false, edit);
+        } else if let Ok(ped) = g.player() {
+            crate::npc_clothes::restore_with_anatomy(g, &ped, lead_model(lead), items, edit)?;
         } else {
             looks::restore(g, items, edit)?;
         }
