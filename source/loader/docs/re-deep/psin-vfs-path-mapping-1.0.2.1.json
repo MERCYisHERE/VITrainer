@@ -1,0 +1,48 @@
+{
+  "schema": "vise.re_psin_vfs_path_mapping.v1",
+  "binary": "game_scarlett_master.exe",
+  "build": "1.0.2.1",
+  "size_of_image": "0x0B06D000",
+  "license": "Clean-room notes. No game bytes.",
+  "platform": "xbox_series",
+  "generated_by": "vise re notes",
+  "tuning_paths_recovered": 3,
+  "immediate_stems": 0,
+  "formatter": {
+    "rva": "0x033B6800",
+    "caller_rva": "0x01B56690",
+    "stem": "pointer at caller argument +0x08",
+    "formats": {
+      "meta": {"rva": "0x033B6923", "string_rva": "0x06785C89", "text": "%sdata/tune/%s.meta"},
+      "ext": {"rva": "0x033B68AD", "string_rva": "0x0677CE27", "text": "%sdata/tune/%s.%s"}
+    },
+    "paths": [
+      {"mode_r8d": 1, "path": "commoncrc:/data/tune/%s.meta", "call_rva": "0x01B5680A"},
+      {"mode_r8d": 2, "path": "common:/data/tune/%s.meta", "call_rva": null},
+      {"mode_r8d": "other", "path": "platformcrc:/data/tune/%s.zmt", "extension": "zmt", "call_rva": "0x01B56700"}
+    ]
+  },
+  "pso_meta": {
+    "string_rva": "0x06785C9D",
+    "file_offset": "0x06784A9D",
+    "lea_xrefs": 42,
+    "mov_xrefs": 1,
+    "role": "suffix probe beside zmt, meta, xml, json"
+  },
+  "rdata_literals": [
+    {"rva": "0x06785C03", "path": "common:/data/control/prompts.meta"},
+    {"rva": "0x06785C25", "path": "common:/data/audio/speechevents.meta"},
+    {"rva": "0x06785C4A", "path": "common:/data/ModelTagMappings.meta"},
+    {"rva": "0x06785C6D", "path": "common:/data/ModelTags.meta"}
+  ],
+  "string_sections": {
+    "prefix": ["count_u32", "flags_u32", "length_u32"],
+    "flags": "0x00010101",
+    "lsns_stns_ascii_paths": 0
+  },
+  "archives": {
+    "common.rpf_xml_pages": 191,
+    "embedded_paths_in_scratch_map": 2846,
+    "data.rpf_psin_path_strings": 0
+  }
+}

@@ -818,6 +818,167 @@ impl<'r> Game<'r> {
         engine::set_max_wanted_level(max);
         Ok(())
     }
+    /// Owned personal vehicles stored in the active protagonist's Scooterbros garage.
+    pub fn owned_garage_vehicles(&self) -> Vec<crate::OwnedGarageVehicle> {
+        // SAFETY: `Game` is only constructed on the game thread while the world is live.
+        unsafe { engine::owned_garage_vehicles() }
+    }
+
+    /// Persistent character handle (`CPersistentCharacter`) for the current player ped, if any.
+    pub fn player_perschar(&self) -> Result<Option<zrox_rt::command::Handle>> {
+        let ped = self.player()?.handle()?;
+        let mut args = zrox_rt::command::Args::new();
+        args.handle(ped);
+        // SAFETY: verified native `(Handle ped) -> Handle perschar`.
+        let h = unsafe { zrox_rt::command::call(&zrox_rt::layout::game::GET_PERSCHAR_INDEX_FROM_PED_INDEX, &args, 2) }.handle();
+        Ok((h.0 != [0, 0]).then_some(h))
+    }
+
+    /// Active personal vehicle handle bound to `perschar`, if any.
+    pub fn perschar_vehicle(&self, perschar: zrox_rt::command::Handle) -> Option<zrox_rt::command::Handle> {
+        if perschar.0 == [0, 0] {
+            return None;
+        }
+        let mut args = zrox_rt::command::Args::new();
+        args.handle(perschar);
+        // SAFETY: verified native `(Handle perschar) -> Handle vehicle`.
+        let h = unsafe { zrox_rt::command::call(&zrox_rt::layout::game::GET_PERSCHAR_VEHICLE, &args, 2) }.handle();
+        (h.0 != [0, 0]).then_some(h)
+    }
+
+    /// Binds `vehicle` as `perschar`'s official personal vehicle (replacing the previous PV link).
+    pub fn set_perschar_vehicle(&self, perschar: zrox_rt::command::Handle, vehicle: zrox_rt::command::Handle) {
+        if perschar.0 == [0, 0] {
+            return;
+        }
+        let mut args = zrox_rt::command::Args::new();
+        args.handle(perschar).handle(vehicle);
+        // SAFETY: verified native `(Handle perschar, Handle vehicle)`.
+        unsafe { zrox_rt::command::call(&zrox_rt::layout::game::SET_PERSCHAR_VEHICLE, &args, 0) };
+    }
+
+    /// Marks `vehicle` as tracked (or untracked) for the player.
+    pub fn set_vehicle_tracked_for_player(&self, vehicle: zrox_rt::command::Handle, tracked: bool) {
+        if vehicle.0 == [0, 0] {
+            return;
+        }
+        let mut args = zrox_rt::command::Args::new();
+        args.handle(vehicle).bool(tracked);
+        // SAFETY: verified native `(Handle vehicle, bool tracked)`.
+        unsafe { zrox_rt::command::call(&zrox_rt::layout::game::SET_VEHICLE_TRACKED_FOR_PLAYER, &args, 0) };
+    }
+
+    /// Registers or removes `vehicle` from the map/minimap vehicle position tracker.
+    pub fn track_vehicle_position(&self, vehicle: zrox_rt::command::Handle, tracked: bool) {
+        if vehicle.0 == [0, 0] {
+            return;
+        }
+        let mut args = zrox_rt::command::Args::new();
+        args.handle(vehicle).bool(tracked);
+        // SAFETY: verified native `(Handle vehicle, bool tracked)`.
+        unsafe { zrox_rt::command::call(&zrox_rt::layout::game::TRACK_VEHICLE_POSITION, &args, 0) };
+    }
+
+    /// Returns the native map blip id attached to `entity` (0 if none).
+    pub fn entity_blip_id(&self, entity: zrox_rt::command::Handle) -> u32 {
+        if entity.0 == [0, 0] {
+            return 0;
+        }
+        let mut args = zrox_rt::command::Args::new();
+        args.handle(entity).i32(0);
+        // SAFETY: verified native `(Handle entity, i32 index) -> i32`.
+        unsafe { zrox_rt::command::call(&zrox_rt::layout::game::GET_BLIP_FROM_ENTITY, &args, 1) }.i32().max(0) as u32
+    }
+
+    /// Marks `entity` as a mission/persistent entity so ambient cleanup does not despawn it.
+    pub fn set_entity_mission_persistent(&self, entity: zrox_rt::command::Handle) {
+        if entity.0 == [0, 0] {
+            return;
+        }
+        let mut args = zrox_rt::command::Args::new();
+        args.handle(entity).bool(true).bool(true);
+        // SAFETY: verified native `(Handle entity, bool, bool)`.
+        unsafe { zrox_rt::command::call(&zrox_rt::layout::game::SET_ENTITY_AS_MISSION_ENTITY, &args, 0) };
+    }
+
+    /// Links a live entity to its inventory item GUID (`INVENTORY::_SET_ITEM_FOR_ENTITY`) and
+    /// notifies the game's personal-vehicle tracker manager.
+    pub fn set_inventory_item_for_entity(
+        &self,
+        inventory_id: u32,
+        entity: zrox_rt::command::Handle,
+        guid: [u64; 2],
+    ) {
+        if inventory_id == 0 || inventory_id == u32::MAX || entity.0 == [0, 0] || guid == [0, 0] {
+            return;
+        }
+        // `0x010FF7B0` unpacks each 64-bit half as `(word0 << 32) | word1`.
+        let mut packed: [u32; 4] = [
+            (guid[0] >> 32) as u32,
+            guid[0] as u32,
+            (guid[1] >> 32) as u32,
+            guid[1] as u32,
+        ];
+        let mut args = zrox_rt::command::Args::new();
+        args.u32(inventory_id).handle(entity).ptr(&mut packed);
+        // SAFETY: verified native `(u32 inv_id, Handle entity, *const [u32; 4] packed_guid)`.
+        unsafe { zrox_rt::command::call(&zrox_rt::layout::game::SET_ITEM_FOR_ENTITY, &args, 0) };
+    }
+
+    /// Bakes a `CVehicleSetup` handle from a stored vehicle state (`vehicle_uid`), ready to pass
+    /// as `config = Some((setup_id, 0))` to [`Game::spawn_factory_vehicle_with_placement`]. Release
+    /// the handle with [`Game::cleanup_baked_vehicle_setup`] after the factory spawn completes.
+    pub fn bake_vehicle_setup_from_stored_state(&self, vehicle_uid: u32) -> u32 {
+        if vehicle_uid == 0 {
+            return 0;
+        }
+        let mut bake_args = zrox_rt::command::Args::new();
+        bake_args.u32(vehicle_uid);
+        // SAFETY: verified native `(u32 vehicle_uid) -> u32 setup_id`.
+        unsafe {
+            zrox_rt::command::call(&zrox_rt::layout::game::BAKE_VEHICLE_SETUP_FROM_STORED_STATE, &bake_args, 1)
+        }.u32()
+    }
+
+    /// Bakes a `CVehicleSetup` handle directly from an owned vehicle's base kit hash and its child
+    /// inventory customization part hashes (`0x032E8450`), ready to pass as `config = Some((setup_id, 0))`
+    /// to [`Game::spawn_factory_vehicle_with_placement`] (matching `0x0261A318` -> `0x0261A480`).
+    /// Release the handle with [`Game::cleanup_baked_vehicle_setup`] after the factory spawn completes.
+    pub fn bake_vehicle_setup_from_items(&self, base_item: u32, mod_items: &[u32], preset_hash: u32) -> u32 {
+        if base_item == 0 {
+            return 0;
+        }
+        // SAFETY: `Game` runs on the game thread and `bake_vehicle_setup_from_items` verifies `0x032E8450`.
+        unsafe { engine::bake_vehicle_setup_from_items(base_item, mod_items, preset_hash) }
+    }
+
+    /// Releases a baked `CVehicleSetup` slot allocated by [`Game::bake_vehicle_setup_from_stored_state`]
+    /// or [`Game::bake_vehicle_setup_from_items`] (`CLEANUP_BAKED_VEHICLE_SETUP` / `0x032E87B0`).
+    pub fn cleanup_baked_vehicle_setup(&self, setup_id: u32) {
+        if setup_id == 0 {
+            return;
+        }
+        let mut cleanup_args = zrox_rt::command::Args::new();
+        cleanup_args.u32(setup_id);
+        // SAFETY: verified native `(u32 setup_id)`.
+        unsafe {
+            zrox_rt::command::call(&zrox_rt::layout::game::CLEANUP_BAKED_VEHICLE_SETUP, &cleanup_args, 0)
+        };
+    }
+
+    /// Restores a stored vehicle state (`vehicle_uid`) onto `vehicle` via the game's native
+    /// stored-state equip pipeline (`EQUIP_VEHICLE_SETUP_FORCED`).
+    pub fn apply_stored_vehicle_state(&self, vehicle: zrox_rt::command::Handle, vehicle_uid: u32) -> bool {
+        if vehicle.0 == [0, 0] || vehicle_uid == 0 {
+            return false;
+        }
+        let mut equip_args = zrox_rt::command::Args::new();
+        equip_args.handle(vehicle).u32(vehicle_uid).u32(0).bool(false);
+        // SAFETY: verified native `(Handle vehicle, u32 stored_state_uid, u32 cleanup_setup_id, bool skip_preset) -> bool`.
+        unsafe {
+            zrox_rt::command::call(&zrox_rt::layout::game::EQUIP_VEHICLE_SETUP_FORCED, &equip_args, 1)
+        }.bool()
+    }
 }
 
 /// A ped (person) in the world. Derefs to [`Entity`] for what every entity has.

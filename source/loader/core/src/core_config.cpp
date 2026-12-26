@@ -90,14 +90,6 @@ std::string_view trim_ascii(std::string_view text) noexcept
     return text;
 }
 
-std::string_view strip_inline_comment(std::string_view line) noexcept
-{
-    const std::size_t pos = line.find_first_of("#;");
-    if (pos != std::string_view::npos)
-        line = line.substr(0u, pos);
-    return trim_ascii(line);
-}
-
 std::string to_ascii_lower(std::string_view text)
 {
     std::string out;
@@ -255,6 +247,26 @@ CoreConfigResult make_error(std::size_t line_number, std::string_view message)
 
 } // namespace
 
+std::string_view strip_config_comment(std::string_view line) noexcept
+{
+    const std::size_t comment = line.find_first_of("#;");
+    const std::size_t eq = line.find('=');
+    // `#` and `;` are ordinary characters inside a "quoted value". The closing
+    // quote is the first one followed only by blanks, a comment, or nothing.
+    if (comment != std::string_view::npos && eq < comment) {
+        const std::size_t open = line.find_first_not_of(" \t\r", eq + 1u);
+        if (open != std::string_view::npos && line[open] == '"') {
+            for (std::size_t close = line.find('"', open + 1u); close != std::string_view::npos;
+                 close = line.find('"', close + 1u)) {
+                const std::size_t next = line.find_first_not_of(" \t\r", close + 1u);
+                if (next == std::string_view::npos || line[next] == '#' || line[next] == ';')
+                    return trim_ascii(line.substr(0u, close + 1u));
+            }
+        }
+    }
+    return trim_ascii(line.substr(0u, comment));
+}
+
 CoreConfigResult parse_core_config(std::string_view ini_text)
 {
     if (ini_text.size() > max_config_file_bytes) {
@@ -280,6 +292,7 @@ CoreConfigResult parse_core_config(std::string_view ini_text)
         vise,
         luau,
         dev_bridge,
+        tracer,
     };
 
     CoreConfig parsed{};
@@ -307,7 +320,7 @@ CoreConfigResult parse_core_config(std::string_view ini_text)
             offset = newline + 1u;
         }
 
-        const std::string_view line = strip_inline_comment(raw_line);
+        const std::string_view line = strip_config_comment(raw_line);
         if (line.empty())
             continue;
 
@@ -325,10 +338,17 @@ CoreConfigResult parse_core_config(std::string_view ini_text)
                 active_section = Section::luau;
             else if (section_name == "dev_bridge")
                 active_section = Section::dev_bridge;
+            // core_dll reads `[tracer]` itself (exact spelling). Other readers of the
+            // same file (Linux preload, DX12 overlay) must not reject it.
+            else if (line == "[tracer]")
+                active_section = Section::tracer;
             else
                 return make_error(line_number, "unsupported section '[" + std::string(section) + "]'");
             continue;
         }
+
+        if (active_section == Section::tracer)
+            continue;
 
         const std::size_t eq_pos = line.find('=');
         if (eq_pos == std::string_view::npos) {
@@ -354,7 +374,9 @@ CoreConfigResult parse_core_config(std::string_view ini_text)
             if (key == "token") {
                 const std::string_view unquoted = unquote_ascii(value);
                 if (!is_valid_dev_bridge_token(unquoted)) {
-                    note(line_number, "dev_bridge token contains control characters or exceeds 512 bytes");
+                    note(line_number, "dev_bridge token contains control characters or exceeds 512 bytes"
+                                      "; the bridge stays off without a valid token");
+                    parsed.dev_bridge_token_rejected = true;
                     continue;
                 }
                 parsed.dev_bridge_token.assign(unquoted.data(), unquoted.size());
@@ -464,6 +486,13 @@ CoreConfigResult parse_core_config(std::string_view ini_text)
                 continue;
             }
             parsed.frame_gen_compat = mode;
+        } else if (key == "game_input_fallback") {
+            GameInputFallbackMode mode = GameInputFallbackMode::automatic;
+            if (!game_input_fallback_from_text(value, mode)) {
+                note(line_number, "game_input_fallback must be auto, on, or off");
+                continue;
+            }
+            parsed.game_input_fallback = mode;
         } else if (key == "enable_save_blob") {
             bool enabled = true;
             if (!parse_bool(value, enabled)) {
@@ -478,6 +507,55 @@ CoreConfigResult parse_core_config(std::string_view ini_text)
                 continue;
             }
             parsed.stop_game_watchdog = enabled;
+        } else if (key == "hide_cursor") {
+            bool enabled = false;
+            if (!parse_bool(value, enabled)) {
+                note(line_number, "hide_cursor must be true, false, 1, or 0");
+                continue;
+            }
+            parsed.hide_cursor = enabled;
+        } else if (key == "auto_skip_intro") {
+            bool enabled = false;
+            if (!parse_bool(value, enabled)) {
+                note(line_number, "auto_skip_intro must be true, false, 1, or 0");
+                continue;
+            }
+            parsed.auto_skip_intro = enabled;
+        } else if (key == "skip_intro_videos") {
+            bool enabled = false;
+            if (!parse_bool(value, enabled)) {
+                note(line_number, "skip_intro_videos must be true, false, 1, or 0");
+                continue;
+            }
+            parsed.skip_intro_videos = enabled;
+        } else if (key == "update_reminder" || key == "check_updates") {
+            bool enabled = true;
+            if (!parse_bool(value, enabled)) {
+                note(line_number, key + " must be true, false, 1, or 0");
+                continue;
+            }
+            parsed.update_reminder = enabled;
+        } else if (key == "game_ui_phone") {
+            bool enabled = true;
+            if (!parse_bool(value, enabled)) {
+                note(line_number, "game_ui_phone must be true, false, 1, or 0");
+                continue;
+            }
+            parsed.game_ui_phone = enabled;
+        } else if (key == "game_ui_text") {
+            bool enabled = true;
+            if (!parse_bool(value, enabled)) {
+                note(line_number, "game_ui_text must be true, false, 1, or 0");
+                continue;
+            }
+            parsed.game_ui_text = enabled;
+        } else if (key == "pause_plugins_submenu") {
+            bool enabled = true;
+            if (!parse_bool(value, enabled)) {
+                note(line_number, "pause_plugins_submenu must be true, false, 1, or 0");
+                continue;
+            }
+            parsed.pause_plugins_submenu = enabled;
         } else if (key == "text_label_max_overrides") {
             if (!parse_clamped_u32(value, text_label_min_overrides, text_label_max_overrides_upper,
                                    parsed.text_label_max_overrides))
@@ -607,6 +685,9 @@ void apply_dev_bridge_env_overrides(CoreConfig& config)
         if (is_valid_dev_bridge_token(trimmed))
             config.dev_bridge_token.assign(trimmed.data(), trimmed.size());
     }
+    // An empty token means "no authentication", so a refused one must not become that.
+    if (config.dev_bridge_token_rejected && config.dev_bridge_token.empty())
+        config.dev_bridge_enabled = false;
 }
 
 } // namespace vise::core

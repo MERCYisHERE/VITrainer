@@ -115,19 +115,6 @@ uint64_t row_min_bytes(MapStripRowKind kind) noexcept
     return 0u;
 }
 
-uint64_t row_class_of(const MapStripClasses& classes, MapStripRowKind kind) noexcept
-{
-    switch (kind) {
-    case MapStripRowKind::Marker:
-        return classes.entry;
-    case MapStripRowKind::Group:
-        return classes.group;
-    case MapStripRowKind::Heading:
-        return classes.heading;
-    }
-    return 0u;
-}
-
 bool row_matches(const MapRowHeap& heap, const MapStripRow& row, uint64_t entry) noexcept
 {
     if (!entry)
@@ -906,7 +893,7 @@ MapStripShowResult map_marker_strip_show(
 
     std::vector<uint64_t> row_classes(request.row_count);
     for (std::size_t i = 0u; i < request.row_count; ++i) {
-        const uint64_t klass = row_class_of(request.classes, request.rows[i].kind);
+        const uint64_t klass = request.classes.get(request.rows[i].kind);
         if (klass == 0u)
             return fail("the script registered no class for a requested strip row kind");
         row_classes[i] = klass;
@@ -1264,6 +1251,26 @@ bool map_marker_strip_filled_by(
     return resolved_delegate != 0u && resolved_delegate == delegate_obj;
 }
 
+uint64_t MapStripClasses::get(MapStripRowKind kind) const noexcept
+{
+    switch (kind) {
+    case MapStripRowKind::Marker: return entry;
+    case MapStripRowKind::Group: return group;
+    case MapStripRowKind::Heading: return heading;
+    }
+    return 0u;
+}
+
+void MapStripClasses::learn(uint32_t hash, uint64_t klass, uint64_t payload) noexcept
+{
+    if (hash == kMapEntryType && !entry && payload >= kMapEntryBytes)
+        entry = klass;
+    else if (hash == kMapGroupType && !group && payload >= kMapGroupBytes)
+        group = klass;
+    else if (hash == kMapSubHeadingType && !heading && payload >= kMapSubHeadingBytes)
+        heading = klass;
+}
+
 void map_marker_strip_harvest_classes(
     const MapRowHeap& heap,
     uint64_t source,
@@ -1284,14 +1291,9 @@ void map_marker_strip_harvest_classes(
             uint32_t kind = 0u;
             uint64_t klass = 0u;
             uint64_t bytes = 0u;
-            if (!heap.object_info(elem, kind, klass, bytes) || klass == 0u)
+            if (!heap.object_info(elem, kind, klass, bytes) || !klass || bytes < kMapVmFields)
                 continue;
-            if (kind == kMapEntryType && classes.entry == 0u)
-                classes.entry = klass;
-            else if (kind == kMapGroupType && classes.group == 0u)
-                classes.group = klass;
-            else if (kind == kMapSubHeadingType && classes.heading == 0u)
-                classes.heading = klass;
+            classes.learn(kind, klass, bytes - kMapVmFields);
         }
     };
     scan_array(at.storage, at.count);

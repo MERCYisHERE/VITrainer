@@ -145,7 +145,7 @@ int32_t query_character_id(const natives::Invoker& inv, int who) noexcept {
 }
 
 int32_t query_character_attr(const natives::Invoker& inv, int32_t char_id, int32_t attr_idx) noexcept {
-    if (!inv.ready() || char_id < 0) {
+    if (!inv.ready() || char_id < 0 || !attributes::find_attribute(attr_idx)) {
         return -1;
     }
     return inv.call<int32_t>(natives::hash::GET_CHARACTER_STAT_VALUE, char_id, attr_idx);
@@ -165,9 +165,10 @@ void write_character_and_ped_attr(const natives::Invoker& inv,
                                   int32_t char_id,
                                   int32_t attr_idx,
                                   int32_t rank) noexcept {
-    if (!inv.ready() || char_id < 0) {
+    if (!inv.ready() || char_id < 0 || !attributes::find_attribute(attr_idx)) {
         return;
     }
+    rank = clamp_fitness_attr(attr_idx, rank);
     if (query_character_attr(inv, char_id, attr_idx) != rank) {
         inv.call<void>(natives::hash::SET_CHARACTER_STAT_VALUE, char_id, attr_idx, rank);
     }
@@ -415,7 +416,7 @@ MenuPage Trainer::build_training_page(const std::string& menu_id) {
         p.rows.push_back(make_section("NOTES"));
         p.rows.push_back(make_action(
             "Story VM Sync (1.0.2.1)",
-            "Updates ScriptCharacterPhysique (Fitness app), CurrentLevel stats, muscle look, and +10 max health/stamina rewards. Save and reload after changing Strength to refresh body geometry.",
+            "Updates ScriptCharacterPhysique (Fitness app), CurrentLevel stats, muscle look, and +10 max health/stamina rewards. Focus duration and depletion controls are unverified in 1.0.2.1. Save and reload after changing Strength to refresh body geometry.",
             {},
             "1.0.2.1"));
         return p;
@@ -541,7 +542,9 @@ MenuPage Trainer::build_training_page(const std::string& menu_id) {
                 kLevelLabels[si],
                 (who_page == 1 && skill == Skill::Strength)
                     ? "1-4 regular levels (+10 max health each); level 5 is Lucia's special physique (body type 16)."
-                    : "Set Fitness app training level (resets current workout progress to 0).",
+                    : (skill == Skill::Focus)
+                        ? "Sets the Fitness app Focus level and resets its progress to 0. The level has no verified effect on Focus duration or depletion in 1.0.2.1."
+                        : "Set Fitness app training level (resets current workout progress to 0).",
                 cur.level + 1, 1, max_lvl, 1,
                 [enqueue_skill_change, skill](int v) {
                     enqueue_skill_change(skill, true, v);
@@ -648,7 +651,7 @@ MenuPage Trainer::build_training_page(const std::string& menu_id) {
     p.rows.push_back(make_int_slider(
         "Max Health Rank (Attr 30)",
         "Character maximum health attribute (each Strength level adds +10). Writes character stat and live ped attribute.",
-        clamp_fitness_attr(kAttrMaxHealth, cur_max_hp), 10, kAttrMaxRank, 10,
+        clamp_fitness_attr(kAttrMaxHealth, cur_max_hp), attributes::find_attribute(kAttrMaxHealth)->min_rank, kAttrMaxRank, 10,
         [enqueue_attr_change](int v) {
             enqueue_attr_change(kAttrMaxHealth, v, "Max Health");
         },
@@ -658,7 +661,7 @@ MenuPage Trainer::build_training_page(const std::string& menu_id) {
     p.rows.push_back(make_int_slider(
         "Max Stamina Rank (Attr 31)",
         "Character maximum stamina attribute (each Cardio level adds +10). Writes character stat and live ped attribute.",
-        clamp_fitness_attr(kAttrMaxStamina, cur_max_stam), 10, kAttrMaxRank, 10,
+        clamp_fitness_attr(kAttrMaxStamina, cur_max_stam), attributes::find_attribute(kAttrMaxStamina)->min_rank, kAttrMaxRank, 10,
         [enqueue_attr_change](int v) {
             enqueue_attr_change(kAttrMaxStamina, v, "Max Stamina");
         },
@@ -668,7 +671,7 @@ MenuPage Trainer::build_training_page(const std::string& menu_id) {
     p.rows.push_back(make_int_slider(
         "Muscle Rank (Attr 29)",
         "Character muscle presentation rank (0-100; regular tiers map to 40/60/80/90/100).",
-        clamp_fitness_attr(kAttrMuscle, cur_muscle), 0, 100, 10,
+        clamp_fitness_attr(kAttrMuscle, cur_muscle), attributes::find_attribute(kAttrMuscle)->min_rank, attributes::find_attribute(kAttrMuscle)->max_rank, 10,
         [enqueue_attr_change](int v) {
             enqueue_attr_change(kAttrMuscle, v, "Muscle");
         },
@@ -678,7 +681,7 @@ MenuPage Trainer::build_training_page(const std::string& menu_id) {
     p.rows.push_back(make_int_slider(
         "Weight Rank (Attr 14)",
         "Character weight presentation rank (0-100; regular tiers map to 40/60/80/100).",
-        clamp_fitness_attr(kAttrWeight, cur_weight), 0, 100, 10,
+        clamp_fitness_attr(kAttrWeight, cur_weight), attributes::find_attribute(kAttrWeight)->min_rank, attributes::find_attribute(kAttrWeight)->max_rank, 10,
         [enqueue_attr_change](int v) {
             enqueue_attr_change(kAttrWeight, v, "Weight");
         },

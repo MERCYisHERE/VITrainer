@@ -16,9 +16,9 @@ concurrency:
 jobs:
   windows-x64:
     runs-on: windows-2022
-    # The Release build alone takes about 7 minutes; with the tests and installer checks a
-    # passing run needs close to 10, so a slightly slow runner was cancelled mid-test.
-    timeout-minutes: 20
+    # The Release build, full test suite, installer smoke, and SDK verification
+    # can approach 20 minutes on busy Windows runners.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -114,6 +114,9 @@ jobs:
           python3 scripts/promote-discovered-natives.py --check
           python3 scripts/test-profile-diff.py
           python3 scripts/test-stream-prop.py
+          python3 scripts/test-stream-ped.py
+          python3 scripts/test-stream-texture.py
+          python3 scripts/test-stream-anim.py
           python3 scripts/test-luau-stubs.py
           python3 scripts/sync-luau-stubs.py --check
           python3 scripts/build-docs-site.py --check

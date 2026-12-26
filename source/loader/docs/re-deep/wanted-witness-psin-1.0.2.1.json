@@ -1,0 +1,291 @@
+{
+  "schema": "vise.re_wanted_witness_psin.v1",
+  "build": "1.0.2.1",
+  "binary": "game_scarlett_master.exe",
+  "source_schema": "D:\\Temp\\gta6-decoded-xmls\\data_rpf_all_schemas.json",
+  "source_joaat": "D:\\Temp\\gta6-decoded-xmls\\joaat_dict.json",
+  "archive": "F:\\gta6\\GTA6.Xbox.v1.0.2.1-CYBERLEEK\\data.rpf",
+  "counts": {
+    "blobs": 2106,
+    "structs": 4074,
+    "members": 15039,
+    "enums": 858,
+    "bitset_rows": 220
+  },
+  "mike_hashes": {
+    "0x2DD328F8": {
+      "joaat": "WitnessInformation",
+      "kind": "member",
+      "types": ["struct"],
+      "targets": ["0x7220F025", "0x63AC9197"]
+    },
+    "0x7220F025": {
+      "joaat": null,
+      "kind": "struct",
+      "size": 28
+    },
+    "0x4B621302": {
+      "joaat": "Flags",
+      "kind": "member",
+      "types": ["bitset"],
+      "witness_set": "0xABAF2708",
+      "catalog_bitset_row": {
+        "offset": 8,
+        "extra": "0xFD8BC972",
+        "note": "Different Flags field. Values 0 Interior, 1 Exterior."
+      }
+    },
+    "0xABAF2708": {
+      "joaat": null,
+      "kind": "enum",
+      "value_count": 8
+    },
+    "0x1F112A50": {
+      "joaat": null,
+      "kind": "enum_value",
+      "enum": "0xABAF2708",
+      "value": 3
+    }
+  },
+  "structs": [
+    {
+      "hash": "0x7220F025",
+      "name": null,
+      "size": 28,
+      "role": "WitnessInformation target",
+      "parents": [{"hash": "0xD78E0526", "member": "WitnessInformation", "offset": 16}],
+      "members": [
+        {"offset": 0, "hash": "0x4B621302", "name": "Flags", "type": "bitset", "runtime": 101, "extra": "0xABAF2708"},
+        {"offset": 4, "hash": "0xD409003F", "name": null, "type": "hash", "runtime": 74, "extra": "0x00000000"},
+        {"offset": 8, "hash": "0xBE0E8CAB", "name": null, "type": "bitset", "runtime": 101, "extra": "0xCB4C5CEA"},
+        {"offset": 12, "hash": "0x06E121B6", "name": null, "type": "bitset", "runtime": 101, "extra": "0x3E99095C"},
+        {"offset": 16, "hash": "0xE5D76982", "name": null, "type": "i32", "runtime": 20, "extra": "0x00000000"},
+        {"offset": 20, "hash": "0xBD88529D", "name": null, "type": "i32", "runtime": 20, "extra": "0x00000000"},
+        {"offset": 24, "hash": "0xDC24C000", "name": "NumWitnesses", "type": "i32", "runtime": 20, "extra": "0x00000000"}
+      ]
+    },
+    {
+      "hash": "0x63AC9197",
+      "name": null,
+      "size": 40,
+      "role": "WitnessInformation target",
+      "parents": [{"hash": "0x6E800F32", "member": "WitnessInformation", "offset": 12}],
+      "members": [
+        {"offset": 0, "hash": "0x9FA87A89", "name": null, "type": "bitset", "runtime": 101, "extra": "0xABAF2708"},
+        {"offset": 4, "hash": "0x9C2807D8", "name": null, "type": "bitset", "runtime": 101, "extra": "0xABAF2708"},
+        {"offset": 8, "hash": "0xD409003F", "name": null, "type": "hash", "runtime": 74, "extra": "0x00000000"},
+        {"offset": 12, "hash": "0x33F9267D", "name": null, "type": "bitset", "runtime": 101, "extra": "0xCB4C5CEA"},
+        {"offset": 16, "hash": "0x63F72A7A", "name": null, "type": "bitset", "runtime": 101, "extra": "0xCB4C5CEA"},
+        {"offset": 20, "hash": "0xB92BC0AB", "name": null, "type": "bitset", "runtime": 101, "extra": "0x3E99095C"},
+        {"offset": 24, "hash": "0x6BF2A53A", "name": null, "type": "bitset", "runtime": 101, "extra": "0x3E99095C"},
+        {"offset": 28, "hash": "0xE5D76982", "name": null, "type": "i32", "runtime": 20, "extra": "0x00000000"},
+        {"offset": 32, "hash": "0xBD88529D", "name": null, "type": "i32", "runtime": 20, "extra": "0x00000000"},
+        {"offset": 36, "hash": "0xDC24C000", "name": "NumWitnesses", "type": "i32", "runtime": 20, "extra": "0x00000000"}
+      ]
+    },
+    {
+      "hash": "0x581EB5F4",
+      "name": null,
+      "size": 32,
+      "role": "WitnessType record",
+      "members": [
+        {"offset": 0, "hash": "0x3226F2E5", "name": "WitnessType", "type": "bitset", "runtime": 101, "extra": "0x03AD59CC"},
+        {"offset": 24, "hash": "0x1C03C588", "name": "MinWantedLevel", "type": "enum", "runtime": 98, "extra": "0xA39BE1FE"}
+      ]
+    },
+    {
+      "hash": "0xD78E0526",
+      "name": null,
+      "size": 2848,
+      "members": [
+        {"offset": 16, "hash": "0x2DD328F8", "name": "WitnessInformation", "type": "struct", "runtime": 5, "extra": "0x7220F025"},
+        {"offset": 140, "hash": "0xD60C5E95", "name": "Dispatch", "type": "struct", "runtime": 5, "extra": "0x1056B1B4"},
+        {"offset": 176, "hash": "0x1C03C588", "name": "MinWantedLevel", "type": "enum", "runtime": 98, "extra": "0xA39BE1FE"}
+      ]
+    },
+    {
+      "hash": "0x6E800F32",
+      "name": null,
+      "size": 256,
+      "members": [
+        {"offset": 12, "hash": "0x2DD328F8", "name": "WitnessInformation", "type": "struct", "runtime": 5, "extra": "0x63AC9197"},
+        {"offset": 160, "hash": "0xD60C5E95", "name": "Dispatch", "type": "struct", "runtime": 5, "extra": "0x03D403FC"},
+        {"offset": 212, "hash": "0xC5B45AFB", "name": null, "type": "enum", "runtime": 98, "extra": "0xA39BE1FE"},
+        {"offset": 216, "hash": "0x52C2FB10", "name": null, "type": "enum", "runtime": 98, "extra": "0xA39BE1FE"}
+      ]
+    },
+    {
+      "hash": "0x17A69589",
+      "name": "CDispatchData",
+      "size": 424,
+      "members": [
+        {"offset": 200, "hash": "0x8382E628", "name": "WantedResponse", "type": "hash", "runtime": 74, "extra": "0x00000000"}
+      ]
+    },
+    {
+      "hash": "0x9FFC3E87",
+      "name": "CDispatchResponse",
+      "size": 136,
+      "members": [
+        {"offset": 105, "hash": "0x1C03C588", "name": "MinWantedLevel", "type": "i8", "runtime": 16, "extra": "0x00000000"},
+        {"offset": 106, "hash": "0xFE1BF588", "name": "MaxWantedLevel", "type": "i8", "runtime": 16, "extra": "0x00000000"},
+        {"offset": 132, "hash": "0x4B621302", "name": "Flags", "type": "bitset", "runtime": 101, "extra": "0x96E30CC8"}
+      ]
+    },
+    {
+      "hash": "0x125F8847",
+      "name": null,
+      "size": 56,
+      "members": [
+        {"offset": 44, "hash": "0xFE1BF588", "name": "MaxWantedLevel", "type": "enum", "runtime": 98, "extra": "0xA39BE1FE"},
+        {"offset": 48, "hash": "0x1C03C588", "name": "MinWantedLevel", "type": "enum", "runtime": 98, "extra": "0xA39BE1FE"}
+      ]
+    },
+    {
+      "hash": "0x7C3AB67A",
+      "name": null,
+      "size": 56,
+      "members": [
+        {"offset": 44, "hash": "0xFE1BF588", "name": "MaxWantedLevel", "type": "enum", "runtime": 98, "extra": "0xA39BE1FE"},
+        {"offset": 48, "hash": "0x1C03C588", "name": "MinWantedLevel", "type": "enum", "runtime": 98, "extra": "0xA39BE1FE"}
+      ]
+    },
+    {
+      "hash": "0xDD020FD0",
+      "name": null,
+      "size": 12,
+      "members": [
+        {"offset": 0, "hash": "0x412077E2", "name": "WantedLevel", "type": "f32", "runtime": 33, "extra": "0x00000000"}
+      ]
+    }
+  ],
+  "bitsets": [
+    {
+      "field_hash": "0x4B621302",
+      "field_name": "Flags",
+      "enum_hash": "0xABAF2708",
+      "used_on": ["0x7220F025+0"],
+      "values": [
+        {"value": 0, "hash": "0xDCD52244", "name": null},
+        {"value": 1, "hash": "0xDC069DAD", "name": null},
+        {"value": 2, "hash": "0x596A858D", "name": null},
+        {"value": 3, "hash": "0x1F112A50", "name": null},
+        {"value": 4, "hash": "0xA022630A", "name": null},
+        {"value": 5, "hash": "0xD1A27236", "name": null},
+        {"value": 6, "hash": "0x46D555E8", "name": null},
+        {"value": 7, "hash": "0xB539B42E", "name": null}
+      ]
+    },
+    {
+      "enum_hash": "0xCB4C5CEA",
+      "used_on": ["0x7220F025+8", "0x63AC9197+12", "0x63AC9197+16"],
+      "values": [
+        {"value": 0, "hash": "0x55CBA9C2", "name": "Victim"},
+        {"value": 1, "hash": "0xBEB98255", "name": null},
+        {"value": 2, "hash": "0xCCE991D2", "name": null},
+        {"value": 3, "hash": "0x930C9792", "name": null}
+      ]
+    },
+    {
+      "enum_hash": "0x3E99095C",
+      "used_on": ["0x7220F025+12", "0x63AC9197+20", "0x63AC9197+24"],
+      "values": [
+        {"value": 0, "hash": "0xB9EA6E2A", "name": null},
+        {"value": 1, "hash": "0xFE81A426", "name": null},
+        {"value": 2, "hash": "0x0C357DEE", "name": null},
+        {"value": 3, "hash": "0x7290DCCD", "name": null},
+        {"value": 4, "hash": "0xD7A7D43B", "name": null},
+        {"value": 5, "hash": "0xD9038416", "name": null},
+        {"value": 6, "hash": "0x6BA49D4A", "name": null},
+        {"value": 7, "hash": "0xA70E9092", "name": null},
+        {"value": 8, "hash": "0x21089012", "name": null}
+      ]
+    },
+    {
+      "field_hash": "0x3226F2E5",
+      "field_name": "WitnessType",
+      "enum_hash": "0x03AD59CC",
+      "used_on": ["0x581EB5F4+0"],
+      "values": [
+        {"value": 0, "hash": "0x14E801F2", "name": null},
+        {"value": 1, "hash": "0x38A936E6", "name": "Entity"},
+        {"value": 2, "hash": "0x6A14660C", "name": null},
+        {"value": 3, "hash": "0xBEB98255", "name": null},
+        {"value": 4, "hash": "0x3D06CB4B", "name": "World"},
+        {"value": 5, "hash": "0x62397E2B", "name": null},
+        {"value": 6, "hash": "0xE6630AD3", "name": null}
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "hash": "0xA39BE1FE",
+      "name": "eWantedLevel",
+      "unique_values": 7,
+      "raw_values": 42,
+      "values": [
+        {"value": 0, "hash": "0xF9A85C87", "name": "WANTED_CLEAN"},
+        {"value": 1, "hash": "0xFDD3F37C", "name": "WANTED_LEVEL1"},
+        {"value": 2, "hash": "0x8E8194D9", "name": "WANTED_LEVEL2"},
+        {"value": 3, "hash": "0xA0CAB96B", "name": "WANTED_LEVEL3"},
+        {"value": 4, "hash": "0xB30C5DEE", "name": "WANTED_LEVEL4"},
+        {"value": 5, "hash": "0x9CCF3178", "name": "WANTED_LEVEL5"},
+        {"value": 6, "hash": "0xAE91D4FD", "name": "WANTED_LEVEL6"}
+      ]
+    },
+    {
+      "hash": "0xC1FB74DB",
+      "name": "DispatchType",
+      "unique_values": 14,
+      "raw_values": 28,
+      "values": [
+        {"value": 0, "hash": "0x01FB4DED", "name": "DT_Invalid"},
+        {"value": 1, "hash": "0x93DB01C6", "name": "DT_PoliceAutomobile"},
+        {"value": 2, "hash": "0x65501A0A", "name": "DT_PoliceHelicopter"},
+        {"value": 3, "hash": "0x62E5CC7D", "name": "DT_FireDepartment"},
+        {"value": 4, "hash": "0x69356A01", "name": "DT_SwatAutomobile"},
+        {"value": 5, "hash": "0x5A4E7016", "name": "DT_AmbulanceDepartment"},
+        {"value": 6, "hash": "0xDCE96974", "name": "DT_PoliceRiders"},
+        {"value": 7, "hash": "0x2A767B8B", "name": "DT_PoliceRoadBlock"},
+        {"value": 8, "hash": "0x95F3252A", "name": "DT_SwatHelicopter"},
+        {"value": 9, "hash": "0x3A1591F6", "name": "DT_PoliceBoat"},
+        {"value": 10, "hash": "0x2D5733F9", "name": "DT_OnFoot"},
+        {"value": 11, "hash": "0x771B7149", "name": "DT_PoliceDogs"},
+        {"value": 12, "hash": "0x9B56F32E", "name": null},
+        {"value": 13, "hash": "0xB479043D", "name": "DT_PolicePlane"}
+      ],
+      "member_sites": [
+        {"struct": "0x322F3206", "offset": 20},
+        {"struct": "0x3A460ADD", "offset": 24},
+        {"struct": "0x40E8B779", "offset": 32},
+        {"struct": "0x92DD49E4", "offset": 32},
+        {"struct": "0xB7D93DFE", "offset": 24}
+      ]
+    }
+  ],
+  "named_members": [
+    {"hash": "0x0F7BBE65", "name": "crime", "types": ["bool"], "site": "0x48BBFFD4+39"},
+    {"hash": "0xE0AA976A", "name": "Crime", "types": ["hash"], "sites": ["0x03AE4121+32", "0x8298CE12+0", "0x867BD1EF+24", "0xB119807A+24"]},
+    {"hash": "0xD60C5E95", "name": "Dispatch", "types": ["struct"]},
+    {"hash": "0xD1DD60A3", "name": "DispatchResponse", "types": ["hash"], "site": "0x6F21670E+112"},
+    {"hash": "0xC1FB74DB", "name": "DispatchType", "types": ["enum"]},
+    {"hash": "0xFE1BF588", "name": "MaxWantedLevel", "types": ["enum", "i8"]},
+    {"hash": "0x1C03C588", "name": "MinWantedLevel", "types": ["enum", "i8"]},
+    {"hash": "0xDC24C000", "name": "NumWitnesses", "types": ["i32"]},
+    {"hash": "0x412077E2", "name": "WantedLevel", "types": ["f32"]},
+    {"hash": "0x8382E628", "name": "WantedResponse", "types": ["hash"]},
+    {"hash": "0x2DD328F8", "name": "WitnessInformation", "types": ["struct"]},
+    {"hash": "0x3226F2E5", "name": "WitnessType", "types": ["bitset"]}
+  ],
+  "law_enum_values": [
+    {"enum": "0x0D3669D9", "value": 9, "hash": "0x416F25EF", "name": "Wanted"},
+    {"enum": "0x4C678F30", "value": 1, "hash": "0x416F25EF", "name": "Wanted"},
+    {"enum": "0x68E115A9", "value": 2, "hash": "0x682AB8B9", "name": "Police"},
+    {"enum": "0x79DE972D", "value": 10, "hash": "0x416F25EF", "name": "Wanted"},
+    {"enum": "0xCC8D3291", "value": 1, "hash": "0x34ADB01B", "name": "POLICE"},
+    {"enum": "0xF4998BB2", "value": 2, "hash": "0x416F25EF", "name": "Wanted"},
+    {"enum": "0x8FBDF0C8", "enum_name": "ePedScriptConfigFlags", "value": 7, "hash": "0xB2080C90", "name": "PCF_DontInfluenceWantedLevel"},
+    {"enum": "0x8FBDF0C8", "enum_name": "ePedScriptConfigFlags", "value": 45, "hash": "0xADA1D5BE", "name": "PCF_OnlyAttackLawIfPlayerIsWanted"},
+    {"enum": "0x8FBDF0C8", "enum_name": "ePedScriptConfigFlags", "value": 50, "hash": "0x886B5D90", "name": "PCF_LawWillOnlyAttackIfPlayerIsWanted"}
+  ]
+}

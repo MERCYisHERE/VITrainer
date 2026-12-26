@@ -84,6 +84,14 @@ if(BUILD_TESTING AND TARGET vise_luau_plugin)
     set_tests_properties(vise.offline.luau_lib.body_prop PROPERTIES TIMEOUT 60)
 
     add_test(
+        NAME vise.offline.luau_lib.social_feed
+        COMMAND vise_mod_test "${PROJECT_SOURCE_DIR}/tests/luau-lib/social_feed"
+            --lib "${PROJECT_SOURCE_DIR}/scripts/lib"
+            --natives "${PROJECT_SOURCE_DIR}/profiles/natives.1.0.2.1.json"
+    )
+    set_tests_properties(vise.offline.luau_lib.social_feed PROPERTIES TIMEOUT 60)
+
+    add_test(
         NAME vise.offline.luau_lib.core_libs
         COMMAND "$<TARGET_FILE:vise_mod_test>"
             "${PROJECT_SOURCE_DIR}/tests/luau-lib/core_libs"
@@ -91,6 +99,15 @@ if(BUILD_TESTING AND TARGET vise_luau_plugin)
             --natives "${PROJECT_SOURCE_DIR}/profiles/natives.1.0.2.1.json"
     )
     set_tests_properties(vise.offline.luau_lib.core_libs PROPERTIES TIMEOUT 60)
+
+    add_test(
+        NAME vise.offline.luau_lib.anim_visualizer
+        COMMAND "$<TARGET_FILE:vise_mod_test>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/samples/anim_visualizer"
+            --lib "${PROJECT_SOURCE_DIR}/scripts/lib"
+            --natives "${PROJECT_SOURCE_DIR}/profiles/natives.1.0.2.1.json"
+    )
+    set_tests_properties(vise.offline.luau_lib.anim_visualizer PROPERTIES TIMEOUT 60)
 
     add_test(
         NAME vise.offline.luau_lib.gameplay_frameworks
@@ -101,6 +118,21 @@ if(BUILD_TESTING AND TARGET vise_luau_plugin)
     )
     set_tests_properties(vise.offline.luau_lib.gameplay_frameworks PROPERTIES TIMEOUT 60)
 
+    # scripts/examples/world_moods.luau with a stand-in menu bridge that takes clicks from the tests.
+    set(_vise_world_moods_dir "${CMAKE_CURRENT_BINARY_DIR}/world_moods")
+    file(COPY "${PROJECT_SOURCE_DIR}/tests/luau-lib/world_moods/" DESTINATION "${_vise_world_moods_dir}")
+    configure_file("${PROJECT_SOURCE_DIR}/scripts/examples/world_moods.luau"
+        "${_vise_world_moods_dir}/world_moods.luau" COPYONLY)
+    configure_file("${PROJECT_SOURCE_DIR}/scripts/lib/menu_bridge.luau"
+        "${_vise_world_moods_dir}/lib/menu_bridge_real.luau" COPYONLY)
+    add_test(
+        NAME vise.offline.luau_example.world_moods
+        COMMAND "$<TARGET_FILE:vise_mod_test>" "${_vise_world_moods_dir}"
+            --lib "${PROJECT_SOURCE_DIR}/scripts/lib"
+            --natives "${PROJECT_SOURCE_DIR}/profiles/natives.1.0.2.1.json"
+    )
+    set_tests_properties(vise.offline.luau_example.world_moods PROPERTIES TIMEOUT 60)
+
     add_test(
         NAME vise.offline.luau_lib.devbridge_shop
         COMMAND "$<TARGET_FILE:vise_mod_test>"
@@ -109,4 +141,35 @@ if(BUILD_TESTING AND TARGET vise_luau_plugin)
             --natives "${PROJECT_SOURCE_DIR}/profiles/natives.1.0.2.1.json"
     )
     set_tests_properties(vise.offline.luau_lib.devbridge_shop PROPERTIES TIMEOUT 60)
+
+    add_test(
+        NAME vise.offline.luau_lib.phone_comms
+        COMMAND "$<TARGET_FILE:vise_mod_test>"
+            "${PROJECT_SOURCE_DIR}/tests/luau-lib/phone_comms"
+            --lib "${PROJECT_SOURCE_DIR}/scripts/lib"
+            --natives "${PROJECT_SOURCE_DIR}/profiles/natives.1.0.2.1.json"
+    )
+    set_tests_properties(vise.offline.luau_lib.phone_comms PROPERTIES TIMEOUT 60)
+
+    add_test(
+        NAME vise.offline.mod_test.wardrobe_shop
+        COMMAND "$<TARGET_FILE:vise_mod_test>"
+            "${CMAKE_CURRENT_SOURCE_DIR}/samples/wardrobe_shop"
+            --lib "${PROJECT_SOURCE_DIR}/scripts/lib"
+            --natives "${PROJECT_SOURCE_DIR}/profiles/natives.1.0.2.1.json"
+    )
+    set_tests_properties(vise.offline.mod_test.wardrobe_shop PROPERTIES TIMEOUT 60)
+
+    add_test(
+        NAME vise.offline.mod_test.entity_pools_radar
+        COMMAND "${CMAKE_COMMAND}"
+            "-DRUNNER=$<TARGET_FILE:vise_mod_test>"
+            "-DEXAMPLE=${PROJECT_SOURCE_DIR}/scripts/examples/11_entity_pools_and_radar.luau"
+            "-DTEST_DIR=${PROJECT_SOURCE_DIR}/tests/luau-lib/entity_pools_radar/tests"
+            "-DLIB=${PROJECT_SOURCE_DIR}/scripts/lib"
+            "-DNATIVES=${PROJECT_SOURCE_DIR}/profiles/natives.1.0.2.1.json"
+            "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/entity_pools_radar"
+            -P "${PROJECT_SOURCE_DIR}/tests/luau-lib/entity_pools_radar/run_test.cmake"
+    )
+    set_tests_properties(vise.offline.mod_test.entity_pools_radar PROPERTIES TIMEOUT 60)
 endif()

@@ -1,0 +1,10 @@
+{
+  "schema": "vise.xml_preset.v1",
+  "id": "hardcore-police",
+  "title": "Hardcore Police",
+  "description": "NumWitnesses 4, the same Flags bits set, wanted floor WANTED_LEVEL2 and ceiling WANTED_LEVEL6.",
+  "group": "wanted-witness",
+  "conflicts_with": ["stealth-witness"],
+  "default_enabled": false,
+  "patches": ["police.vpatch.json"]
+}

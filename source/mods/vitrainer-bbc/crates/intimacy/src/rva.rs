@@ -544,6 +544,14 @@ pub const ENTRY_PUT_PIECE: &[u8] = &[0x41, 0x57, 0x41, 0x56, 0x56];
 pub const RVA_ITEM_DEF: usize = 0x0006_5FB0;
 pub const ENTRY_ITEM_DEF: &[u8] = &[0x0F, 0xB6, 0xC1, 0x48, 0x8D, 0x0C, 0x40, 0xC1, 0xE1, 0x04, 0x48, 0x03];
 
+/// `CSkinTone` (`0x1427BE5E0`) and `CSkinBase` (`0x1427BE570`) record lookups, same as VI Body Studio
+/// (`vi-body` `read_live_skin_chromo`). Checked on use, so a mismatch only
+/// disables skin matching.
+pub const RVA_LOOKUP_SKIN_TONE_RECORD: usize = 0x027B_E5E0;
+pub const ENTRY_LOOKUP_SKIN_TONE_RECORD: &[u8] = &[0x48, 0x83, 0xEC, 0x28, 0xE8, 0x27, 0x00, 0x00, 0x00, 0x8D, 0x48, 0xFF];
+pub const RVA_LOOKUP_SKIN_BASE_RECORD: usize = 0x027B_E570;
+pub const ENTRY_LOOKUP_SKIN_BASE_RECORD: &[u8] = &[0x44, 0x8B, 0x0D, 0x59, 0x7C, 0x21, 0x08, 0x4C, 0x8D, 0x05];
+
 pub const RVA_LOCK: usize = 0x0000_4B40;
 pub const RVA_UNLOCK: usize = 0x04D9_DAB0;
 pub const ENTRY_UNLOCK: &[u8] = &[0x48, 0x8B, 0x01, 0xFF, 0x49, 0x10];
@@ -1391,7 +1399,7 @@ pub fn check_bytes(addr: usize, expected: &[u8]) -> bool {
     slice == expected
 }
 
-fn is_committed_exec(addr: usize, len: usize) -> bool {
+pub(super) fn is_committed_exec(addr: usize, len: usize) -> bool {
     use windows_sys::Win32::System::Memory::{
         MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE, PAGE_EXECUTE_READ,
         PAGE_EXECUTE_READWRITE, PAGE_EXECUTE_WRITECOPY, PAGE_GUARD, PAGE_NOACCESS, VirtualQuery,
@@ -1423,7 +1431,7 @@ fn is_committed_exec(addr: usize, len: usize) -> bool {
         && region_end >= end
 }
 
-fn is_committed_read(addr: usize, len: usize) -> bool {
+pub(crate) fn is_committed_read(addr: usize, len: usize) -> bool {
     use windows_sys::Win32::System::Memory::{
         MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE,
         PAGE_EXECUTE_WRITECOPY, PAGE_GUARD, PAGE_NOACCESS, PAGE_READONLY, PAGE_READWRITE,
@@ -2918,6 +2926,10 @@ pub fn entity_interior_location(ent: usize) -> u32 {
 /// `(x, y, floor_z + 0.95)` only if solid floor exists on the same floor (`[ref_z - 1.80, ref_z + 0.35]`)
 /// and there is no solid ceiling/wall blocking the ped torso at `floor_z + 0.40 .. floor_z + 1.65`.
 pub fn probe_floor_stand_pos(x: f32, y: f32, ref_z: f32) -> Option<Vec3> {
+    probe_clear_floor(x, y, ref_z).map(|floor| Vec3::new(x, y, floor.z + 0.95))
+}
+
+pub(crate) fn probe_clear_floor(x: f32, y: f32, ref_z: f32) -> Option<Vec3> {
     let hit = probe_world_ray(
         Vec3::new(x, y, ref_z + 0.50),
         Vec3::new(x, y, ref_z - 2.20),
@@ -2937,7 +2949,7 @@ pub fn probe_floor_stand_pos(x: f32, y: f32, ref_z: f32) -> Option<Vec3> {
     if headroom_blocked {
         return None;
     }
-    Some(Vec3::new(x, y, hit.z + 0.95))
+    Some(hit)
 }
 
 /// Scans `CDoorSystemData::sm_Pool` (`0x07C2_2DF0`) for real live doors on the same floor as
@@ -4521,7 +4533,7 @@ pub unsafe fn create_native_blip_at_coords_locked(
             set_sprite(cblip, sprite_hash, 1);
         }
         if !label.is_empty() {
-            if let Ok(clabel) = std::ffi::CString::new(label.replace('\0', "")) {
+            if let Ok(clabel) = std::ffi::CString::new(bbc_mods::lang::tr(label).replace('\0', "")) {
                 #[repr(C, align(16))]
                 struct BlipNameBuf([u8; 0x30]);
                 let mut buf = BlipNameBuf([0u8; 0x30]);
@@ -5090,7 +5102,7 @@ pub fn set_native_objective_text(text: &str, duration_ms: u32) -> bool {
     if !is_valid_ptr(aux_ptr) {
         return false;
     }
-    let Ok(ctext) = std::ffi::CString::new(text.replace('\0', "")) else {
+    let Ok(ctext) = std::ffi::CString::new(bbc_mods::lang::tr(text).replace('\0', "")) else {
         return false;
     };
     let clamped_ms = duration_ms.clamp(3_000, 120_000);

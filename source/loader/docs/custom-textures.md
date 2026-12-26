@@ -5,6 +5,8 @@ VISE's built-in runtime texture-add plugin (`plugins/vise-textures.asi`) gives a
 - **`plugins/vise-textures.asi`** reads every `.dgtex` file under `<runner>/mods/textures/` at start-up and serves the added or replaced textures to the game through its DirectStorage texture-pool reads. When there are no `.dgtex` files it stays in standby and hooks nothing.
 - **`scripts/stream-texture/stream_texture.py`** turns a PNG into a `.dgtex` file using a stock texture as the format/size template, and points a cloned `.zdr` model's shader 0 texture slots at the new texture names. It is the texture companion to [`scripts/stream-prop`](custom-props.md).
 
+For a separate game installation, set `VISE_GAME_DIR` to the absolute folder containing `data/ttdb` before starting the launcher. Otherwise the plugin checks the executable folder, the runner’s sibling `game` folder, VODKA’s `gameDir` for VODKA installs, then the working directory. Check the `game folder` line in `vise.log` to confirm which location was selected.
+
 The same `.dgtex` (DGTX v2) files work with the standalone `texswap.asi` plugin, but run only one of the two plugins at a time: both hook the same DirectStorage file/queue slots on `1.0.2.1`.
 
 ## 1. Build a donor model and look at its texture slots
@@ -85,6 +87,7 @@ Put the `.dgtex` files in `<runner>\mods\textures\` (subfolders are scanned recu
 ```text
 [vise-textures] vise-textures 0.1.0 loaded (GTA VI 1.0.2.1 / VISE)
 [vise-textures] textures folder: ...\mods\textures (1 .dgtex file(s))
+[vise-textures] read 1 file(s), 0 MiB, in ... s
 [vise-textures] data\ttdb\props\ttdb_props_1_3.ttpf:
 [vise-textures]   adding FFFAAF03D8994415 (texture 10843) from my_basecolor.dgtex: 45056 bytes at address ...
 [vise-textures]   pool ready: 0 replaced, 1 added, 45056 bytes of new data, chunk table ... -> ... words
@@ -119,4 +122,5 @@ py -I scripts\test-stream-texture.py
 - **Templates are matched exactly.** `add`/`replace` always encode to the template's width, height, format, mips and pool mode; to change those, pick a stock template with the shape you want. `replace` with a different format/size than the stock texture is logged by the plugin as a note and may not render.
 - **Shader 0 only.** `slot` edits the first shader of the drawable. Other shaders or geometry material overrides are not touched by the tool.
 - **New textures need a matching shader slot.** Adding a texture to a pool does not make a model use it; the cloned `.zdr` must reference the new key/name hash (via `slot`) and the game must open that pool for the texture to load.
+- **2 GiB of `.dgtex` files in total.** A single file can be up to 1 GiB. Files are read in path order; those that no longer fit are skipped, so the last folders lose their textures first. `vise.log` then shows `texture budget full: skipped ...` with the count and sizes. The data stays in RAM while the game runs, so keep sets as small as you can.
 - **No live in-game pass was possible in the automated checks.** The offline tests and the Python tests pass, and the `.dgtex` layout matches the verified `texswap.asi` format, but rendering a texture on a model still needs a manual run in-game with `vise.log` checked as above.

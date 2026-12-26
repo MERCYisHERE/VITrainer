@@ -1,0 +1,2025 @@
+{
+  "schema": "vise.tuning_meta.v1",
+  "domain": "weapons-combat",
+  "title": "Weapons and combat",
+  "description": "Shared parEnum tables from the 1.0.2.1 combat audit: eDamageType, eFireType, and eExplosionTag. Carry limits and currency pathsets are runtime structs on the world-systems page, not tuning files.",
+  "files": [
+    {
+      "id": "damage-type",
+      "entry_kind": "enum",
+      "vfs_path": "",
+      "format": "par_enum",
+      "status": "partial",
+      "summary": "eDamageType has 19 values (0..18). Two entries are hash-only. Outgoing modifiers index this enum.",
+      "source_notes": "docs/re-deep/explosions-radio-weapons-1.0.2.1.json weapons_and_ammo.enums.eDamageType.",
+      "structs": [
+        {
+          "name": "eDamageType",
+          "vi_hash": "0xD0D753FF",
+          "vi_type": "parEnum",
+          "xpath_root": "",
+          "summary": "parEnum name hash is vi_hash. Hash-only rows stay verified false.",
+          "fields": [
+            {
+              "name": "UNKNOWN",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "0",
+              "description": "Value 0. JOAAT32 0xA421F17E.",
+              "verified": true
+            },
+            {
+              "name": "NONE",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "1",
+              "description": "Value 1. JOAAT32 0xCBB56BF2.",
+              "verified": true
+            },
+            {
+              "name": "MELEE",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "2",
+              "description": "Value 2. JOAAT32 0xFBBC2EBC.",
+              "verified": true
+            },
+            {
+              "name": "UNRESOLVED_3",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "3",
+              "description": "Value 3. JOAAT32 0x81043E8E. Name string is absent in the source table.",
+              "verified": false
+            },
+            {
+              "name": "BULLET",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "4",
+              "description": "Value 4. JOAAT32 0x0A8AE350.",
+              "verified": true
+            },
+            {
+              "name": "BULLET_RUBBER",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "5",
+              "description": "Value 5. JOAAT32 0xC5403EC0.",
+              "verified": true
+            },
+            {
+              "name": "ARROW",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "6",
+              "description": "Value 6. JOAAT32 0x992622CA.",
+              "verified": true
+            },
+            {
+              "name": "EXPLOSIVE",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "7",
+              "description": "Value 7. JOAAT32 0xA4D24E6E.",
+              "verified": true
+            },
+            {
+              "name": "FIRE",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "8",
+              "description": "Value 8. JOAAT32 0x1147345D.",
+              "verified": true
+            },
+            {
+              "name": "COLLISION",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "9",
+              "description": "Value 9. JOAAT32 0xA869C908.",
+              "verified": true
+            },
+            {
+              "name": "FALL",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "10",
+              "description": "Value 10. JOAAT32 0x21354626.",
+              "verified": true
+            },
+            {
+              "name": "DROWN",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "11",
+              "description": "Value 11. JOAAT32 0xCAE075C0.",
+              "verified": true
+            },
+            {
+              "name": "ELECTRIC",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "12",
+              "description": "Value 12. JOAAT32 0x578009E3.",
+              "verified": true
+            },
+            {
+              "name": "BARBED_WIRE",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "13",
+              "description": "Value 13. JOAAT32 0x5590F3E0.",
+              "verified": true
+            },
+            {
+              "name": "FIRE_EXTINGUISHER",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "14",
+              "description": "Value 14. JOAAT32 0x488C9DBA.",
+              "verified": true
+            },
+            {
+              "name": "SMOKE",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "15",
+              "description": "Value 15. JOAAT32 0x6317B786.",
+              "verified": true
+            },
+            {
+              "name": "WATER_CANNON",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "16",
+              "description": "Value 16. JOAAT32 0xCD379715.",
+              "verified": true
+            },
+            {
+              "name": "UNRESOLVED_17",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "17",
+              "description": "Value 17. JOAAT32 0xD10788C7. Name string is absent in the source table.",
+              "verified": false
+            },
+            {
+              "name": "POISON",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "18",
+              "description": "Value 18. JOAAT32 0xD6339CD2.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fire-type",
+      "entry_kind": "enum",
+      "vfs_path": "",
+      "format": "par_enum",
+      "status": "verified",
+      "summary": "eFireType has 5 values: NONE, MELEE, BULLET, PROJECTILE, VOLUMETRIC_PARTICLE.",
+      "source_notes": "docs/re-deep/explosions-radio-weapons-1.0.2.1.json weapons_and_ammo.enums.eFireType.",
+      "structs": [
+        {
+          "name": "eFireType",
+          "vi_hash": "0x8AB0A505",
+          "vi_type": "parEnum",
+          "xpath_root": "",
+          "summary": "Five-entry fire parEnum.",
+          "fields": [
+            {
+              "name": "FIRE_TYPE_NONE",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "0",
+              "description": "Value 0. JOAAT32 0xEFD5C3C6.",
+              "verified": true
+            },
+            {
+              "name": "FIRE_TYPE_MELEE",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "1",
+              "description": "Value 1. JOAAT32 0xBAE51864.",
+              "verified": true
+            },
+            {
+              "name": "FIRE_TYPE_BULLET",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "2",
+              "description": "Value 2. JOAAT32 0x531FE434.",
+              "verified": true
+            },
+            {
+              "name": "FIRE_TYPE_PROJECTILE",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "3",
+              "description": "Value 3. JOAAT32 0x3BEA5540.",
+              "verified": true
+            },
+            {
+              "name": "FIRE_TYPE_VOLUMETRIC_PARTICLE",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "4",
+              "description": "Value 4. JOAAT32 0x55A72643.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "explosion-tag",
+      "entry_kind": "enum",
+      "vfs_path": "",
+      "format": "par_enum",
+      "status": "partial",
+      "summary": "eExplosionTag has 69 entries. Valid ids -1..67. 59 dual-hash verified, 10 hash-only. GTA VI 1.0.2.1 forked eExplosionTag from RDR2 and renumbered nearly every tag after EXP_TAG_GRENADE (0). EXP_TAG_STICKYBOMB=1, EXP_TAG_MOLOTOV=2, EXP_TAG_ROCKET=38 (NOT 4!), EXP_TAG_SMOKEGRENADE=13 (NOT 20!). FIRE::ADD_EXPLOSION takes a packed 16-byte Vector3 (7 cells = 0x38B), NOT 3 separate float cells.",
+      "source_notes": "docs/re-deep/explosions-radio-weapons-1.0.2.1.json explosions.",
+      "structs": [
+        {
+          "name": "eExplosionTag",
+          "vi_hash": null,
+          "vi_type": "parEnum",
+          "xpath_root": "",
+          "summary": "Tag id is default_hint. vi_hash on the struct is empty because the audit stores per-tag hashes, not one name hash, on this object.",
+          "fields": [
+            {
+              "name": "EXP_TAG_DONTCARE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value -1. Case-sensitive JOAAT32 0xD3D74313. Lower JOAAT32 0xE3433327. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "-1",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_GRENADE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 0. Case-sensitive JOAAT32 0x13DC33EC. Lower JOAAT32 0x8A81EE87. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "0",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_STICKYBOMB",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 1. Case-sensitive JOAAT32 0xF0F69706. Lower JOAAT32 0x00776EE2. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "1",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_MOLOTOV",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 2. Case-sensitive JOAAT32 0x0B578639. Lower JOAAT32 0xF06FF2EA. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "2",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_MOLOTOV_VOLATILE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 3. Case-sensitive JOAAT32 0x237AD6D1. Lower JOAAT32 0x2EC815C6. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "3",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_HI_OCTANE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 4. Case-sensitive JOAAT32 0xA457C2C3. Lower JOAAT32 0x06A02001. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "4",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_CAR",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 5. Case-sensitive JOAAT32 0xC032807F. Lower JOAAT32 0x873EFA90. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "5",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_PLANE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 6. Case-sensitive JOAAT32 0xEEB11903. Lower JOAAT32 0x1EFAECAF. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "6",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_PETROL_PUMP",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 7. Case-sensitive JOAAT32 0x9CCE071A. Lower JOAAT32 0xF9C8CA18. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "7",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_DIR_STEAM",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 8. Case-sensitive JOAAT32 0x82BD573A. Lower JOAAT32 0xA1DCCBA6. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "8",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_DIR_FLAME",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 9. Case-sensitive JOAAT32 0x05AA20BF. Lower JOAAT32 0x68AB5E33. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "9",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_DIR_WATER_HYDRANT",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 10. Case-sensitive JOAAT32 0x391F09A0. Lower JOAAT32 0x1FD48F6A. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "10",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_BOAT",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 11. Case-sensitive JOAAT32 0x18E5B027. Lower JOAAT32 0x78C99422. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "11",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_BULLET",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 12. Case-sensitive JOAAT32 0xFAFFC1FB. Lower JOAAT32 0xC10B20E5. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "12",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_SMOKEGRENADE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 13. Case-sensitive JOAAT32 0x451CADB6. Lower JOAAT32 0xF910656E. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "13",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_BZGAS",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 14. Case-sensitive JOAAT32 0x7AA9D62E. Lower JOAAT32 0x69BBC23A. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "14",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_GAS_CANISTER",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 15. Case-sensitive JOAAT32 0xEC9102E1. Lower JOAAT32 0xC946D0BE. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "15",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_EXTINGUISHER",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 16. Case-sensitive JOAAT32 0xEC985201. Lower JOAAT32 0x9D23C3A1. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "16",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_TRAIN",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 17. Case-sensitive JOAAT32 0xA4971D91. Lower JOAAT32 0x6DC5550C. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "17",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_DIR_FLAME_EXPLODE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 18. Case-sensitive JOAAT32 0xC1BB7242. Lower JOAAT32 0xFFE56FF4. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "18",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_VEHICLE_BULLET",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 19. Case-sensitive JOAAT32 0x757DBF78. Lower JOAAT32 0x64DB13C9. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "19",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_BIRD_CRAP",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 20. Case-sensitive JOAAT32 0xC72B5AC2. Lower JOAAT32 0x9659A344. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "20",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_FIREWORK",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 21. Case-sensitive JOAAT32 0x6A4FC63B. Lower JOAAT32 0x41479092. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "21",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_TORPEDO",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 22. Case-sensitive JOAAT32 0x86A27D05. Lower JOAAT32 0x9B90DFE7. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "22",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_TORPEDO_UNDERWATER",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 23. Case-sensitive JOAAT32 0x69249A54. Lower JOAAT32 0x4E2AE8C4. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "23",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_LANTERN",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 24. Case-sensitive JOAAT32 0x1CED662C. Lower JOAAT32 0x46C9117F. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "24",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_DYNAMITE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 25. Case-sensitive JOAAT32 0xCD997887. Lower JOAAT32 0x1A5C656F. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "25",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_DYNAMITESTACK",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 26. Case-sensitive JOAAT32 0x6135BCBC. Lower JOAAT32 0x5D8C4E64. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "26",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_DYNAMITE_VOLATILE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 27. Case-sensitive JOAAT32 0x7C2E0CA8. Lower JOAAT32 0xF07232C4. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "27",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_AIR_TANK",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 28. Case-sensitive JOAAT32 0xC3BC304A. Lower JOAAT32 0x2E39481A. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "28",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_PLACED_DYNAMITE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 29. Case-sensitive JOAAT32 0x8EEA5F84. Lower JOAAT32 0x005FD230. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "29",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_FIRE_ARROW",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 30. Case-sensitive JOAAT32 0x97149C4E. Lower JOAAT32 0xFA6679A9. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "30",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_DYNAMITE_ARROW",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 31. Case-sensitive JOAAT32 0x76A0F58C. Lower JOAAT32 0x5C71F1DB. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "31",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_PHOSPHOROUS_BULLET",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 32. Case-sensitive JOAAT32 0x76F8F7EC. Lower JOAAT32 0xEC8B6636. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "32",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_LIGHTNING_STRIKE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 33. Case-sensitive JOAAT32 0x9B8FFD7A. Lower JOAAT32 0xA17FF181. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "33",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_TRACKING_ARROW",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 34. Case-sensitive JOAAT32 0x50225055. Lower JOAAT32 0x35515F33. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "34",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_MOTORBIKE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 35. Case-sensitive JOAAT32 0x6084AD35. Lower JOAAT32 0x152179D4. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "35",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_DIR_GAS_CANISTER",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 36. Case-sensitive JOAAT32 0x346ECC21. Lower JOAAT32 0xD26A85F8. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "36",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_FLARE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 37. Case-sensitive JOAAT32 0x477DBDA0. Lower JOAAT32 0x5E2703F4. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "37",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_ROCKET",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 38. Case-sensitive JOAAT32 0x98D5FD8F. Lower JOAAT32 0x6E26E617. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "38",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_TANKER",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 39. Case-sensitive JOAAT32 0x4F9AE76B. Lower JOAAT32 0x2FA09A72. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "39",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_TANK_SHELL",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 40. Case-sensitive JOAAT32 0x57FF5A9D. Lower JOAAT32 0x019B810D. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "40",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_GAS_CANISTER_SMALL",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 41. Case-sensitive JOAAT32 0xF97843DB. Lower JOAAT32 0x778212F4. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "41",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_GAS_CANISTER_MEDIUM",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 42. Case-sensitive JOAAT32 0xC2814CB7. Lower JOAAT32 0xB01363D5. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "42",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_GAS_CANISTER_LARGE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 43. Case-sensitive JOAAT32 0x180963D0. Lower JOAAT32 0x4447B630. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "43",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_PETROL_CAN",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 44. Case-sensitive JOAAT32 0x1779E5DB. Lower JOAAT32 0x9B8A5FF0. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "44",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_TRUCK",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 45. Case-sensitive JOAAT32 0xAA609650. Lower JOAAT32 0x38C51930. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "45",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_EXTINGUISHER_FOAM",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 46. Case-sensitive JOAAT32 0x65B7AAD8. Lower JOAAT32 0x8D3DF560. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "46",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_EXTINGUISHER_POWDER",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 47. Case-sensitive JOAAT32 0x5F4132F1. Lower JOAAT32 0x8B3FEF78. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "47",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_EXTINGUISHER_WATER",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 48. Case-sensitive JOAAT32 0xD1C0C6D6. Lower JOAAT32 0xD5C6D499. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "48",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "UNRESOLVED_49",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 49. Case-sensitive JOAAT32 0x475AD1C1. Lower JOAAT32 0x1A829392. Status BINARY_HASH_ONLY. Name string is absent.",
+              "verified": false,
+              "default_hint": "49",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "UNRESOLVED_50",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 50. Case-sensitive JOAAT32 0xB63E4B51. Lower JOAAT32 0xB1ACF251. Status BINARY_HASH_ONLY. Name string is absent.",
+              "verified": false,
+              "default_hint": "50",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "UNRESOLVED_51",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 51. Case-sensitive JOAAT32 0x3A7CFE47. Lower JOAAT32 0xFB5ADD8A. Status BINARY_HASH_ONLY. Name string is absent.",
+              "verified": false,
+              "default_hint": "51",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_DIR_AIR",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 52. Case-sensitive JOAAT32 0x62F7B621. Lower JOAAT32 0x1C21D624. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "52",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_FLASHBANG",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 53. Case-sensitive JOAAT32 0x1A2E46BF. Lower JOAAT32 0x58399629. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "53",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_PROXIMITY_MINE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 54. Case-sensitive JOAAT32 0x6A47E497. Lower JOAAT32 0x80BB0799. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "54",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_GAS_BARREL",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 55. Case-sensitive JOAAT32 0x2F842C20. Lower JOAAT32 0x229EEB43. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "55",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_HELI",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 56. Case-sensitive JOAAT32 0x632E41DD. Lower JOAAT32 0x3E28884E. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "56",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_CAR_ENGINE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 57. Case-sensitive JOAAT32 0x9404087A. Lower JOAAT32 0x0087AC29. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "57",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_BREACHING_CHARGE",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 58. Case-sensitive JOAAT32 0x9068E8A8. Lower JOAAT32 0x92C7F1EB. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "58",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "UNRESOLVED_59",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 59. Case-sensitive JOAAT32 0x23D52DD2. Lower JOAAT32 0x6D53FDCB. Status BINARY_HASH_ONLY. Name string is absent.",
+              "verified": false,
+              "default_hint": "59",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "UNRESOLVED_60",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 60. Case-sensitive JOAAT32 0x2941D592. Lower JOAAT32 0x8ED6D1B6. Status BINARY_HASH_ONLY. Name string is absent.",
+              "verified": false,
+              "default_hint": "60",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_CAR_ELECTRIC",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 61. Case-sensitive JOAAT32 0xB8B9F601. Lower JOAAT32 0xAE4BC719. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "61",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "UNRESOLVED_62",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 62. Case-sensitive JOAAT32 0xD3DAA86D. Lower JOAAT32 0x0FBE62EC. Status BINARY_HASH_ONLY. Name string is absent.",
+              "verified": false,
+              "default_hint": "62",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "EXP_TAG_DIR_WATER_HYDRANT_LOW",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 63. Case-sensitive JOAAT32 0xA844C0E2. Lower JOAAT32 0x9112497A. Status DUAL_HASH_VERIFIED.",
+              "verified": true,
+              "default_hint": "63",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "UNRESOLVED_64",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 64. Case-sensitive JOAAT32 0x0AC8A943. Lower JOAAT32 0xB0FB6EC3. Status BINARY_HASH_ONLY. Name string is absent.",
+              "verified": false,
+              "default_hint": "64",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "UNRESOLVED_65",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 65. Case-sensitive JOAAT32 0x9501B90A. Lower JOAAT32 0x3FB25D92. Status BINARY_HASH_ONLY. Name string is absent.",
+              "verified": false,
+              "default_hint": "65",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "UNRESOLVED_66",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 66. Case-sensitive JOAAT32 0xD14700A6. Lower JOAAT32 0x6BCCCE1F. Status BINARY_HASH_ONLY. Name string is absent.",
+              "verified": false,
+              "default_hint": "66",
+              "range_hint": "-1..67"
+            },
+            {
+              "name": "UNRESOLVED_67",
+              "type": "enum",
+              "attr": "",
+              "description": "Value 67. Case-sensitive JOAAT32 0x77B301F8. Lower JOAAT32 0xE5C71B54. Status BINARY_HASH_ONLY. Name string is absent.",
+              "verified": false,
+              "default_hint": "67",
+              "range_hint": "-1..67"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ccombat-info-mgr",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root CCombatInfoMgr (1 file(s), 94 observed fields). Showing 28 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root CCombatInfoMgr, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "CCombatInfoMgr",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/CCombatInfoMgr",
+          "summary": "Root tag CCombatInfoMgr from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "CombatInfos/Item/CombatFloats/AccuracyOffsetModifier",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/AccuracyOffsetModifier. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..1"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/AttackWindowDistanceForCover",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/AttackWindowDistanceForCover. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "30..40"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/BlindFireChance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/BlindFireChance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0.01"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/BulletImpactDetectionRange",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/BulletImpactDetectionRange. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "6..8"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/ChanceOfLastManFleeFromCombat",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/ChanceOfLastManFleeFromCombat. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0.3"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/ConsiderRecentChargeAsActiveTimeout",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/ConsiderRecentChargeAsActiveTimeout. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "15..30"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/DisarmWhenShotChance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/DisarmWhenShotChance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.2..1"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/EscalateToMeleeWeaponWhenLosingFightChance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/EscalateToMeleeWeaponWhenLosingFightChance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..1"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/EscalateToMeleeWeaponWhenMeleeAttackedChance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/EscalateToMeleeWeaponWhenMeleeAttackedChance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.33..0.5"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/EscalateToWeaponTargetDownedAllyChance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/EscalateToWeaponTargetDownedAllyChance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.2..0.3"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/HeliSpeedModifier",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/HeliSpeedModifier. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.6..1"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/MaxDrivebyShootingDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/MaxDrivebyShootingDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "40..120"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/MaxShootingDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/MaxShootingDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "60..120"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/MaxWeaponPickupDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/MaxWeaponPickupDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "2..15"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/MinTimeBetweenChargesAtSameTarget",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/MinTimeBetweenChargesAtSameTarget. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "8..20"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/MinTimeForSamePedToChargeAgain",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/MinTimeForSamePedToChargeAgain. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "12..30"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/MinTimeInCombatBeforeCharge",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/MinTimeInCombatBeforeCharge. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "5..6"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/MinimumInCoverDistanceToTarget",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/MinimumInCoverDistanceToTarget. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "4..7"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/PinnedDownHeavilySuppressedAmount",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/PinnedDownHeavilySuppressedAmount. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "-1..75"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/PinnedDownHeavilySuppressedTime",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/PinnedDownHeavilySuppressedTime. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..3"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/ShootOutTireSuccessChance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/ShootOutTireSuccessChance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.4..0.8"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/StartStandAndFireDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/StartStandAndFireDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..8"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/StumbleOnShotAtChance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/StumbleOnShotAtChance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..0.7"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/TimeToInvalidateInjuredTarget",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/TimeToInvalidateInjuredTarget. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.8..6"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/TimeToShootAtInjuredTarget",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/TimeToShootAtInjuredTarget. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..1.5"
+            },
+            {
+              "name": "CombatInfos/Item/CombatFloats/WeaponAccuracy",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/CombatFloats/WeaponAccuracy. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.1..0.45"
+            },
+            {
+              "name": "CombatInfos/Item/HandPose/Item/Chance",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/HandPose/Item/Chance. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "10..100"
+            },
+            {
+              "name": "CombatInfos/Item/WeaponShootRateModifier",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCombatInfoMgr/CombatInfos/Item/WeaponShootRateModifier. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..2.25"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cdamage-data-manager",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root CDamageDataManager (5 file(s), 425 observed fields). Showing 32 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root CDamageDataManager, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "CDamageDataManager",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/CDamageDataManager",
+          "summary": "Root tag CDamageDataManager from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "DamageCleanlinessDatas/Item/FallbackRegionData/FallbackWeaponData/CleanlinessResultsLegendary/Item/MaxBulletHits",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageCleanlinessDatas/Item/FallbackRegionData/FallbackWeaponData/CleanlinessResultsLegendary/Item/MaxBulletHits. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "2..6"
+            },
+            {
+              "name": "DamageCleanlinessDatas/Item/RegionData/Item/WeaponData/Item/CleanlinessResults/Item/MaxBulletHits",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageCleanlinessDatas/Item/RegionData/Item/WeaponData/Item/CleanlinessResults/Item/MaxBulletHits. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..5"
+            },
+            {
+              "name": "DamageCleanlinessDatas/Item/RegionData/Item/WeaponData/Item/CleanlinessResultsLegendary/Item/MaxBulletHits",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageCleanlinessDatas/Item/RegionData/Item/WeaponData/Item/CleanlinessResultsLegendary/Item/MaxBulletHits. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..6"
+            },
+            {
+              "name": "DamageModifiers/Item/Condition/Conditions/Item/Conditions/Item/Conditions/Item/Conditions/Item/Conditions/Item/Value",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/Condition/Conditions/Item/Conditions/Item/Conditions/Item/Conditions/Item/Conditions/Item/Value. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..2"
+            },
+            {
+              "name": "DamageModifiers/Item/Condition/Conditions/Item/TimeThresholdMS",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/Condition/Conditions/Item/TimeThresholdMS. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3000..10000"
+            },
+            {
+              "name": "DamageModifiers/Item/Condition/Conditions/Item/Value",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/Condition/Conditions/Item/Value. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "5..10"
+            },
+            {
+              "name": "DamageModifiers/Item/CriticalDamageDistanceFar",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/CriticalDamageDistanceFar. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "45..75"
+            },
+            {
+              "name": "DamageModifiers/Item/CriticalDamageDistanceNear",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/CriticalDamageDistanceNear. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "35..50"
+            },
+            {
+              "name": "DamageModifiers/Item/CriticalDamageModifierFar",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/CriticalDamageModifierFar. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1.325..2.95"
+            },
+            {
+              "name": "DamageModifiers/Item/CriticalDamageModifierNear",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/CriticalDamageModifierNear. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3.825..5.95"
+            },
+            {
+              "name": "DamageModifiers/Item/High",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/High. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..650"
+            },
+            {
+              "name": "DamageModifiers/Item/Low",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/Low. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..35"
+            },
+            {
+              "name": "DamageModifiers/Item/NextModifier/Condition/Conditions/Item/Value",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/NextModifier/Condition/Conditions/Item/Value. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..10"
+            },
+            {
+              "name": "DamageModifiers/Item/NextModifier/Condition/RHS",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/NextModifier/Condition/RHS. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..4"
+            },
+            {
+              "name": "DamageModifiers/Item/NextModifier/High",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/NextModifier/High. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "20..350"
+            },
+            {
+              "name": "DamageModifiers/Item/NextModifier/Low",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/NextModifier/Low. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "5..40"
+            },
+            {
+              "name": "DamageModifiers/Item/NextModifier/NextModifier/High",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/NextModifier/NextModifier/High. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "20..55"
+            },
+            {
+              "name": "DamageModifiers/Item/NextModifier/NextModifier/Low",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/NextModifier/NextModifier/Low. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "10..40"
+            },
+            {
+              "name": "DamageModifiers/Item/NextModifier/NextModifier/NextModifier/High",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/NextModifier/NextModifier/NextModifier/High. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "20..60"
+            },
+            {
+              "name": "DamageModifiers/Item/NextModifier/NextModifier/NextModifier/Low",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/NextModifier/NextModifier/NextModifier/Low. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "15..45"
+            },
+            {
+              "name": "DamageModifiers/Item/NextModifier/NextModifier/NextModifier/NextModifier/NextModifier/NextModifier/Value",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/NextModifier/NextModifier/NextModifier/NextModifier/NextModifier/NextModifier/Value. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.75..1.25"
+            },
+            {
+              "name": "DamageModifiers/Item/NextModifier/NextModifier/NextModifier/NextModifier/NextModifier/Value",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/NextModifier/NextModifier/NextModifier/NextModifier/NextModifier/Value. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..1.5"
+            },
+            {
+              "name": "DamageModifiers/Item/NextModifier/NextModifier/NextModifier/NextModifier/Value",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/NextModifier/NextModifier/NextModifier/NextModifier/Value. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..2"
+            },
+            {
+              "name": "DamageModifiers/Item/NextModifier/NextModifier/NextModifier/Value",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/NextModifier/NextModifier/NextModifier/Value. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0.75"
+            },
+            {
+              "name": "DamageModifiers/Item/NextModifier/NextModifier/Value",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/NextModifier/NextModifier/Value. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1.25"
+            },
+            {
+              "name": "DamageModifiers/Item/NextModifier/Value",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DamageModifiers/Item/NextModifier/Value. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1.75"
+            },
+            {
+              "name": "DismembermentData/Item/ExplosionRangeRatio/Item/DismembermentPercent",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DismembermentData/Item/ExplosionRangeRatio/Item/DismembermentPercent. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.05..1"
+            },
+            {
+              "name": "DismembermentData/Item/ExplosionRangeRatio/Item/MaxRangeRatio",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DismembermentData/Item/ExplosionRangeRatio/Item/MaxRangeRatio. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.3..1"
+            },
+            {
+              "name": "DismembermentData/Item/LeftSideExplosion/Item/NextOnFailure/Item/NextOnSuccess/Item/CurrentElement/RatioOfDismemberPercent",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DismembermentData/Item/LeftSideExplosion/Item/NextOnFailure/Item/NextOnSuccess/Item/CurrentElement/RatioOfDismemberPercent. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.25..0.75"
+            },
+            {
+              "name": "DismembermentData/Item/LeftSideExplosion/Item/NextOnSuccess/Item/CurrentElement/RatioOfDismemberPercent",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DismembermentData/Item/LeftSideExplosion/Item/NextOnSuccess/Item/CurrentElement/RatioOfDismemberPercent. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.25..0.75"
+            },
+            {
+              "name": "DismembermentData/Item/RightSideExplosion/Item/NextOnFailure/Item/NextOnSuccess/Item/CurrentElement/RatioOfDismemberPercent",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DismembermentData/Item/RightSideExplosion/Item/NextOnFailure/Item/NextOnSuccess/Item/CurrentElement/RatioOfDismemberPercent. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.25..0.75"
+            },
+            {
+              "name": "DismembermentData/Item/RightSideExplosion/Item/NextOnSuccess/Item/CurrentElement/RatioOfDismemberPercent",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CDamageDataManager/DismembermentData/Item/RightSideExplosion/Item/NextOnSuccess/Item/CurrentElement/RatioOfDismemberPercent. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.25..0.75"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "weapon-animations-fullbody-controller-data",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root WeaponAnimations__FullbodyControllerData (1 file(s), 72 observed fields). Showing 24 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root WeaponAnimations__FullbodyControllerData, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "WeaponAnimations__FullbodyControllerData",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/WeaponAnimations__FullbodyControllerData",
+          "summary": "Root tag WeaponAnimations__FullbodyControllerData from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "AnimRequestConfigMap/Item/DefaultRequestType",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestConfigMap/Item/DefaultRequestType. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestConfigMap/Item/InterruptCondition/Conditions/Item/IgnorePending",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestConfigMap/Item/InterruptCondition/Conditions/Item/IgnorePending. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestConfigMap/Item/InterruptCondition/Conditions/Item/OnlyPendingOrBreakout",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestConfigMap/Item/InterruptCondition/Conditions/Item/OnlyPendingOrBreakout. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestConfigMap/Item/QueueCondition/IgnoreBreakout",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestConfigMap/Item/QueueCondition/IgnoreBreakout. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestConfigMap/Item/QueueCondition/IgnorePending",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestConfigMap/Item/QueueCondition/IgnorePending. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestConfigMap/Item/Variants/Item/Condition/Conditions/Item/CheckConfrontAllowsReposition",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestConfigMap/Item/Variants/Item/Condition/Conditions/Item/CheckConfrontAllowsReposition. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestConfigMap/Item/Variants/Item/VariantName",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestConfigMap/Item/Variants/Item/VariantName. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestDataMap/Item/CancelWaitingForAnimCheck/Conditions/Item/IsTrue",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/CancelWaitingForAnimCheck/Conditions/Item/IsTrue. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestDataMap/Item/ControlGraphParams/DropCarriablesInHand",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/ControlGraphParams/DropCarriablesInHand. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestDataMap/Item/ControlGraphParams/IsFullbodySwap",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/ControlGraphParams/IsFullbodySwap. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestDataMap/Item/ControlGraphParams/RefreshHandPosePreferenceOnStart",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/ControlGraphParams/RefreshHandPosePreferenceOnStart. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestDataMap/Item/ControlGraphParams/ShouldWaitForWeaponTask",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/ControlGraphParams/ShouldWaitForWeaponTask. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestDataMap/Item/LocalNavSpaceParams/Radius",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/LocalNavSpaceParams/Radius. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3..3"
+            },
+            {
+              "name": "AnimRequestDataMap/Item/LocoParams/BBVarSetOnMotion",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/LocoParams/BBVarSetOnMotion. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestDataMap/Item/LocoParams/ConsiderPlayingUntilMotionExpires",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/LocoParams/ConsiderPlayingUntilMotionExpires. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestDataMap/Item/LocoParams/RequestRepositionOneShot",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/LocoParams/RequestRepositionOneShot. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestDataMap/Item/LocoParams/TriggerEvent",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/LocoParams/TriggerEvent. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestDataMap/Item/LocoParams/UseFullbodyWCGTagForBreakout",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/LocoParams/UseFullbodyWCGTagForBreakout. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestDataMap/Item/LocoParams/UseLocoBreakoutToIdleTransitionTags",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/LocoParams/UseLocoBreakoutToIdleTransitionTags. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestDataMap/Item/LocoParams/WaitForLocoFullbodyEnabled",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/LocoParams/WaitForLocoFullbodyEnabled. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestDataMap/Item/LocoParams/WaitForMotionStopToApply",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/LocoParams/WaitForMotionStopToApply. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestDataMap/Item/Name",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/Name. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimRequestDataMap/Item/Type",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/AnimRequestDataMap/Item/Type. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "Timeouts/MaxWaitTimeForWeaponTask",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /WeaponAnimations__FullbodyControllerData/Timeouts/MaxWaitTimeForWeaponTask. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "5..5"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s-ped-damage-modifiers",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root sPedDamageModifiers (1 file(s), 52 observed fields). Showing 24 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root sPedDamageModifiers, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "sPedDamageModifiers",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/sPedDamageModifiers",
+          "summary": "Root tag sPedDamageModifiers from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "fBaseCritHitChance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fBaseCritHitChance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.001..0.001"
+            },
+            {
+              "name": "fBrainAboveHeadBoneDist",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fBrainAboveHeadBoneDist. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.12..0.12"
+            },
+            {
+              "name": "fCoweringPedGlancingBlowMinDist",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fCoweringPedGlancingBlowMinDist. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "12..12"
+            },
+            {
+              "name": "fCritHitDist",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fCritHitDist. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "7.5..7.5"
+            },
+            {
+              "name": "fCritHitDistBonus",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fCritHitDistBonus. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.55..0.55"
+            },
+            {
+              "name": "fCritLocationCritHitBonus",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fCritLocationCritHitBonus. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.1..0.1"
+            },
+            {
+              "name": "fCriticalHitDamageCoefficient",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fCriticalHitDamageCoefficient. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1.4..1.4"
+            },
+            {
+              "name": "fCriticalHitImpactCoefficient",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fCriticalHitImpactCoefficient. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..1"
+            },
+            {
+              "name": "fExtremityGlancingBlowBonus",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fExtremityGlancingBlowBonus. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.83..0.83"
+            },
+            {
+              "name": "fFewEnemiesGlancingBlowBonus",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fFewEnemiesGlancingBlowBonus. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.35..0.35"
+            },
+            {
+              "name": "fFocusNeutralPoint",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fFocusNeutralPoint. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.24..0.24"
+            },
+            {
+              "name": "fFocusScaleForHitType",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fFocusScaleForHitType. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.45..0.45"
+            },
+            {
+              "name": "fGlancingBlowDamageCoefficient",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fGlancingBlowDamageCoefficient. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.83..0.83"
+            },
+            {
+              "name": "fGlancingBlowDamageCoefficientOnPlayerFromAI",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fGlancingBlowDamageCoefficientOnPlayerFromAI. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..0.5"
+            },
+            {
+              "name": "fGlancingBlowDist",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fGlancingBlowDist. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "20..20"
+            },
+            {
+              "name": "fGlancingBlowDistBonus",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fGlancingBlowDistBonus. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.15..0.15"
+            },
+            {
+              "name": "fGlancingBlowImpactCoefficient",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fGlancingBlowImpactCoefficient. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..1"
+            },
+            {
+              "name": "fHeadshotCritHitBonus",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fHeadshotCritHitBonus. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..0.5"
+            },
+            {
+              "name": "fHeartBehindAngle",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fHeartBehindAngle. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.78..0.78"
+            },
+            {
+              "name": "fHeartCritHitBonus",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fHeartCritHitBonus. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.3..0.3"
+            },
+            {
+              "name": "fHeartDamageCoeff",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fHeartDamageCoeff. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "2..2"
+            },
+            {
+              "name": "fHeartHitInFrontAngle",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fHeartHitInFrontAngle. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "2.2..2.2"
+            },
+            {
+              "name": "fIntenseCombatGlobalDamageFromAIToPlayerCoefficient",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fIntenseCombatGlobalDamageFromAIToPlayerCoefficient. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..1"
+            },
+            {
+              "name": "fIntenseCombatGlobalDamageFromPlayerCoefficient",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /sPedDamageModifiers/fIntenseCombatGlobalDamageFromPlayerCoefficient. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "weapon",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "meta",
+      "status": "verified",
+      "summary": "Decoded data.rpf PSIN struct Weapon (0x6AAFC241, 24 bytes). Members from D:\\Temp\\gta6-decoded-xmls\\data_rpf_all_schemas.json struct 0x6AAFC241. No confirmed vfs_path, so Copy Hash is used instead of a VISE patch.",
+      "source_notes": "archive: data.rpf (PSIN/LSCH). Members from D:\\Temp\\gta6-decoded-xmls\\data_rpf_all_schemas.json struct 0x6AAFC241.",
+      "structs": [
+        {
+          "name": "Weapon",
+          "vi_hash": "0x6AAFC241",
+          "vi_type": "PSIN",
+          "xpath_root": "",
+          "summary": "PSIN struct 0x6AAFC241, size 24 bytes.",
+          "fields": [
+            {
+              "name": "0xB5E96ACD",
+              "type": "bool",
+              "attr": "",
+              "description": "Hash 0xB5E96ACD. data.rpf PSIN member at +8, type bool. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xFF70A731",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0xFF70A731. data.rpf PSIN member at +16, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cexplosion-tag-data",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "meta",
+      "status": "verified",
+      "summary": "Decoded data.rpf PSIN struct CExplosionTagData (0x977D9A7F, 192 bytes). Members from D:\\Temp\\gta6-decoded-xmls\\data_rpf_all_schemas.json struct 0x977D9A7F. No confirmed vfs_path, so Copy Hash is used instead of a VISE patch.",
+      "source_notes": "archive: data.rpf (PSIN/LSCH). Members from D:\\Temp\\gta6-decoded-xmls\\data_rpf_all_schemas.json struct 0x977D9A7F.",
+      "structs": [
+        {
+          "name": "CExplosionTagData",
+          "vi_hash": "0x977D9A7F",
+          "vi_type": "PSIN",
+          "xpath_root": "",
+          "summary": "PSIN struct 0x977D9A7F, size 192 bytes.",
+          "fields": [
+            {
+              "name": "explosionTag",
+              "type": "enum",
+              "attr": "",
+              "description": "Hash 0x9E221643. data.rpf PSIN member at +0, type enum.",
+              "verified": true
+            },
+            {
+              "name": "0x2554A5B0",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0x2554A5B0. data.rpf PSIN member at +4, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x56CFC098",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0x56CFC098. data.rpf PSIN member at +8, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x02472DF9",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0x02472DF9. data.rpf PSIN member at +12, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x8C11FC89",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0x8C11FC89. data.rpf PSIN member at +16, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x177FA84C",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0x177FA84C. data.rpf PSIN member at +20, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xD91D4AAE",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0xD91D4AAE. data.rpf PSIN member at +24, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xFDD7C56F",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0xFDD7C56F. data.rpf PSIN member at +28, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xF6B2F87B",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0xF6B2F87B. data.rpf PSIN member at +32, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x12422BA6",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0x12422BA6. data.rpf PSIN member at +36, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xD8FCAF5A",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0xD8FCAF5A. data.rpf PSIN member at +40, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x802E2CFD",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0x802E2CFD. data.rpf PSIN member at +44, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xC18DD691",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0xC18DD691. data.rpf PSIN member at +48, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x8260FBF6",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0x8260FBF6. data.rpf PSIN member at +52, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xE02F914F",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0xE02F914F. data.rpf PSIN member at +56, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x568014DF",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0x568014DF. data.rpf PSIN member at +60, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xC2C1D670",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0xC2C1D670. data.rpf PSIN member at +64, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x37981288",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0x37981288. data.rpf PSIN member at +68, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x3B2DE9BA",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0x3B2DE9BA. data.rpf PSIN member at +72, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xA8A2D02F",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0xA8A2D02F. data.rpf PSIN member at +76, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xC9641A7F",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0xC9641A7F. data.rpf PSIN member at +80, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xC4D702AA",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0xC4D702AA. data.rpf PSIN member at +84, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x2CC4AD79",
+              "type": "array",
+              "attr": "",
+              "description": "Hash 0x2CC4AD79. data.rpf PSIN member at +96, type vec4. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xA7A6E14F",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0xA7A6E14F. data.rpf PSIN member at +112, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

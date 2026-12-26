@@ -1102,6 +1102,36 @@ void test_modern_native_runners_and_standby_hooks() {
             true, NativeMnkRunnerProbe{exe, false, false}));
     }
 
+    // Coroq, Hustler, Fidelity(-Hustler), and CoinTosser native-MnK runners.
+    for (const char* exe : {"coroq.exe", "coroq-engine.exe", "COROQ_v2.EXE"}) {
+        EXPECT(vise_mnk::should_auto_standby_for_native_runner(
+            false, NativeMnkRunnerProbe{exe, false, false}, &reason));
+        EXPECT(reason_is(reason, "coroq"));
+        EXPECT(!vise_mnk::should_auto_standby_for_native_runner(
+            true, NativeMnkRunnerProbe{exe, false, false}));
+    }
+    for (const char* exe : {"hustler.exe", "Hustler2.exe", "hustler_native.exe"}) {
+        EXPECT(vise_mnk::should_auto_standby_for_native_runner(
+            false, NativeMnkRunnerProbe{exe, false, false}, &reason));
+        EXPECT(reason_is(reason, "hustler"));
+    }
+    for (const char* exe : {"fidelity.exe", "Fidelity-Hustler.exe", "fidelity_v1.exe"}) {
+        EXPECT(vise_mnk::should_auto_standby_for_native_runner(
+            false, NativeMnkRunnerProbe{exe, false, false}, &reason));
+        EXPECT(reason_is(reason, "fidelity"));
+    }
+    for (const char* exe : {"cointosser.exe", "CoinTosser.exe", "cointosser-v2.exe"}) {
+        EXPECT(vise_mnk::should_auto_standby_for_native_runner(
+            false, NativeMnkRunnerProbe{exe, false, false}, &reason));
+        EXPECT(reason_is(reason, "cointosser"));
+    }
+    EXPECT(vise_mnk::should_auto_standby_for_native_runner(
+        false, NativeMnkRunnerProbe{"D:\\Runners\\Fidelity-Hustler\\game.exe", false, false}, &reason));
+    EXPECT(reason_is(reason, "fidelity"));
+    EXPECT(vise_mnk::should_auto_standby_for_native_runner(
+        false, NativeMnkRunnerProbe{"C:\\Games\\CoinTosser\\custom.exe", false, false}, &reason));
+    EXPECT(reason_is(reason, "cointosser"));
+
     // VictoryBogdy: hyphenated exe, compound exe, and the short name.
     EXPECT(vise_mnk::should_auto_standby_for_native_runner(
         false, NativeMnkRunnerProbe{"victory-amd.exe", false, false}, &reason));

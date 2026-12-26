@@ -191,6 +191,27 @@ bool serialize_number(double num, std::string& out, std::size_t max_bytes) noexc
 }
 
 bool serialize_value(const DataValue& val, std::string& out, std::size_t max_bytes,
+                     std::size_t depth) noexcept;
+
+bool serialize_object(const DataObject& obj, std::string& out, std::size_t max_bytes,
+                      std::size_t depth) noexcept
+{
+    if (!append_char_checked(out, '{', max_bytes))
+        return false;
+    bool first = true;
+    for (const auto& [key, value] : obj) {
+        if (!first && !append_char_checked(out, ',', max_bytes))
+            return false;
+        first = false;
+        if (!serialize_string(key, out, max_bytes) ||
+            !append_char_checked(out, ':', max_bytes) ||
+            !serialize_value(value, out, max_bytes, depth + 1u))
+            return false;
+    }
+    return append_char_checked(out, '}', max_bytes);
+}
+
+bool serialize_value(const DataValue& val, std::string& out, std::size_t max_bytes,
                      std::size_t depth) noexcept
 {
     if (depth > max_data_depth + 2u)
@@ -218,24 +239,8 @@ bool serialize_value(const DataValue& val, std::string& out, std::size_t max_byt
         return append_char_checked(out, ']', max_bytes);
     }
 
-    if (val.is_object()) {
-        const auto& obj = std::get<DataObject>(val.value);
-        if (!append_char_checked(out, '{', max_bytes))
-            return false;
-        bool first = true;
-        for (const auto& [k, v] : obj) {
-            if (!first && !append_char_checked(out, ',', max_bytes))
-                return false;
-            first = false;
-            if (!serialize_string(k, out, max_bytes))
-                return false;
-            if (!append_char_checked(out, ':', max_bytes))
-                return false;
-            if (!serialize_value(v, out, max_bytes, depth + 1u))
-                return false;
-        }
-        return append_char_checked(out, '}', max_bytes);
-    }
+    if (val.is_object())
+        return serialize_object(std::get<DataObject>(val.value), out, max_bytes, depth);
 
     return false;
 }
@@ -699,14 +704,36 @@ bool read_bounded_regular_file(const std::filesystem::path& path, std::size_t ma
     }
 }
 
+#ifndef _WIN32
+bool sync_file(int fd) noexcept
+{
+    int result;
+    do {
+        result = ::fsync(fd);
+    } while (result < 0 && errno == EINTR);
+    return result == 0;
+}
+
+bool sync_directory(const std::filesystem::path& path) noexcept
+{
+    const int fd = ::open(path.empty() ? "." : path.c_str(),
+                          O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    const bool synced = sync_file(fd);
+    const int closed = ::close(fd);
+    return synced && closed == 0;
+}
+#endif
+
 bool write_temp_file_exclusive(const std::filesystem::path& dir, const std::string& base_name,
-                               std::string_view data, std::filesystem::path& tmp_path_out) noexcept
+                               std::string_view data, std::filesystem::path& tmp_path_out, bool durable = false) noexcept
 {
     try {
         const uint64_t pid = current_process_id();
         for (int attempt = 0; attempt < 16; ++attempt) {
             const uint64_t seq = tmp_counter.fetch_add(1u, std::memory_order_relaxed);
-            const std::filesystem::path candidate =
+            std::filesystem::path candidate =
                 dir / (base_name + ".tmp." + std::to_string(pid) + "." + std::to_string(seq));
 #if !defined(_WIN32)
             const int fd =
@@ -732,15 +759,14 @@ bool write_temp_file_exclusive(const std::filesystem::path& dir, const std::stri
                     break;
                 }
             }
-            int close_rc = 0;
-            do {
-                close_rc = ::close(fd);
-            } while (close_rc < 0 && errno == EINTR);
+            if (ok && durable)
+                ok = sync_file(fd);
+            const int close_rc = ::close(fd);
             if (!ok || close_rc != 0) {
                 ::unlink(candidate.c_str());
                 return false;
             }
-            tmp_path_out = candidate;
+            tmp_path_out = std::move(candidate);
             return true;
 #else
             const HANDLE handle = ::CreateFileW(candidate.c_str(), GENERIC_WRITE, 0, nullptr,
@@ -765,13 +791,15 @@ bool write_temp_file_exclusive(const std::filesystem::path& dir, const std::stri
                 }
                 written_total += static_cast<std::size_t>(written);
             }
+            if (ok && durable)
+                ok = ::FlushFileBuffers(handle) != 0;
             const BOOL closed = ::CloseHandle(handle);
             if (!ok || !closed) {
                 std::error_code rm_ec;
                 std::filesystem::remove(candidate, rm_ec);
                 return false;
             }
-            tmp_path_out = candidate;
+            tmp_path_out = std::move(candidate);
             return true;
 #endif
         }
@@ -782,19 +810,17 @@ bool write_temp_file_exclusive(const std::filesystem::path& dir, const std::stri
 }
 
 bool atomic_replace_file(const std::filesystem::path& tmp_path,
-                         const std::filesystem::path& target_path) noexcept
+                         const std::filesystem::path& target_path,
+                         bool durable = false) noexcept
 {
 #ifdef _WIN32
-    // A concurrent reader without FILE_SHARE_DELETE can deny the rename even
-    // after we have closed the temporary file: a virus scan or the search
-    // indexer opening the new save holds it for a few milliseconds. Wait for
-    // that, but only up to max_wait on the script tick, and never delete the
-    // old save to make room.
-    constexpr auto max_wait = std::chrono::milliseconds(50);
+    // Readers without delete sharing can temporarily deny atomic replacement.
+    const auto max_wait = std::chrono::milliseconds(durable ? 250 : 50);
+    const DWORD flags = durable ? MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
+                                : MOVEFILE_REPLACE_EXISTING;
     const auto start = std::chrono::steady_clock::now();
     for (unsigned attempt = 0;; ++attempt) {
-        if (::MoveFileExW(tmp_path.c_str(), target_path.c_str(),
-                          MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        if (::MoveFileExW(tmp_path.c_str(), target_path.c_str(), flags))
             return true;
         const DWORD error = ::GetLastError();
         if (error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION)
@@ -812,6 +838,7 @@ bool atomic_replace_file(const std::filesystem::path& tmp_path,
             ::Sleep(1u << std::min(attempt - 4u, 3u));
     }
 #else
+    (void)durable;
     std::error_code ec;
     std::filesystem::rename(tmp_path, target_path, ec);
     return !ec;
@@ -912,33 +939,168 @@ ScriptStorage::ScriptStorage(std::filesystem::path file_path, std::size_t max_by
 {
 }
 
+ScriptStorage::ScriptStorage(DataObject entries, std::size_t limit, std::size_t bytes)
+    : max_bytes_(limit), entries_(std::move(entries)), bytes_(bytes)
+{
+}
+
+ScriptStorage::~ScriptStorage()
+{
+    if (writer_.joinable()) {
+        {
+            std::unique_lock lock(mutex_);
+#ifdef VISE_STORAGE_TEST
+            paused_ = false;
+            changed_.notify_all();
+#endif
+            drain(lock);
+            stopping_ = true;
+        }
+        changed_.notify_all();
+        writer_.join();
+    }
+}
+
+#ifdef VISE_STORAGE_TEST
+void ScriptStorage::pause_writer(bool paused)
+{
+    std::lock_guard lock(mutex_);
+    paused_ = paused;
+    changed_.notify_all();
+}
+
+std::size_t ScriptStorage::replacement_count() const noexcept
+{
+    std::lock_guard lock(mutex_);
+    return replacements_;
+}
+#endif
+
+void ScriptStorage::ensure_writer()
+{
+    if (disk_backed() && !writer_.joinable())
+        writer_ = std::thread(&ScriptStorage::write_loop, this);
+}
+
+void ScriptStorage::mark_dirty() noexcept
+{
+    if (!disk_backed())
+        return;
+    ++dirty_;
+    failed_ = false;
+    changed_.notify_all();
+}
+
+void ScriptStorage::write_loop() noexcept
+{
+    std::unique_lock lock(mutex_);
+    for (;;) {
+        changed_.wait(lock, [this] {
+#ifdef VISE_STORAGE_TEST
+            if (paused_)
+                return false;
+#endif
+            return stopping_ || (!failed_ && written_ != dirty_);
+        });
+        if (stopping_)
+            return;
+
+        const auto generation = dirty_;
+        const auto limit = entries_.empty() ? bytes_ : bytes_ - 1u;
+        DataObject snapshot;
+        try {
+            snapshot = entries_;
+        } catch (...) {
+            failed_ = true;
+            changed_.notify_all();
+            continue;
+        }
+        lock.unlock();
+        const auto saved = persist(snapshot, limit);
+        snapshot.clear();
+        lock.lock();
+#ifdef VISE_STORAGE_TEST
+        if (saved != SaveResult::failed)
+            ++replacements_;
+#endif
+        if (saved == SaveResult::synced)
+            written_ = generation;
+        else if (generation == dirty_)
+            failed_ = true;
+        changed_.notify_all();
+    }
+}
+
+bool ScriptStorage::drain(std::unique_lock<std::mutex>& lock) noexcept
+{
+    const auto finished = [this] { return written_ == dirty_ || failed_; };
+    changed_.wait(lock, finished);
+    if (failed_) {
+        failed_ = false;
+        changed_.notify_all();
+        changed_.wait(lock, finished);
+    }
+    return !failed_;
+}
+
+bool ScriptStorage::flush() noexcept
+{
+    std::unique_lock lock(mutex_);
+    return drain(lock);
+}
+
 void ScriptStorage::set_max_bytes(std::size_t max_bytes) noexcept
 {
+    std::lock_guard lock(mutex_);
     max_bytes_ = std::clamp(max_bytes, std::size_t{4u * 1024u}, std::size_t{1024u * 1024u});
 }
 
 ScriptStorage ScriptStorage::stage() const
 {
-    ScriptStorage staged({}, max_bytes_);
-    staged.entries_ = entries_;
-    return staged;
+    std::lock_guard lock(mutex_);
+    return ScriptStorage(entries_, max_bytes_, bytes_);
 }
 
 bool ScriptStorage::commit(ScriptStorage&& staged) noexcept
 {
-    if (staged.disk_backed() || staged.max_bytes_ != max_bytes_)
+    if (staged.disk_backed() || this == &staged)
         return false;
-    if (entries_ == staged.entries_)
+    try {
+        auto candidate = staged.stage();
+        std::unique_lock lock(mutex_);
+        // Initialization is transactional. Drain prior saves before publishing a candidate.
+        if (!drain(lock) || candidate.max_bytes_ != max_bytes_)
+            return false;
+        if (entries_ == candidate.entries_)
+            return true;
+        const auto size = candidate.entries_.empty() ? candidate.bytes_ : candidate.bytes_ - 1u;
+        if (size > max_bytes_)
+            return false;
+        auto saved = SaveResult::synced;
+        if (disk_backed()) {
+            ensure_writer();
+            saved = persist(candidate.entries_, size);
+            if (saved == SaveResult::failed)
+                return false;
+        }
+        entries_.swap(candidate.entries_);
+        bytes_ = candidate.bytes_;
+        // Once rename succeeded the candidate owns the save. Retry a failed directory sync.
+        if (saved == SaveResult::replaced)
+            mark_dirty();
         return true;
-    if (disk_backed() && !persist_locked(staged.entries_))
+    } catch (...) {
         return false;
-    entries_.swap(staged.entries_);
-    return true;
+    }
 }
 
 bool ScriptStorage::load() noexcept
 {
+    std::unique_lock lock(mutex_);
+    if (!drain(lock))
+        return false;
     entries_.clear();
+    bytes_ = 2;
     if (file_path_.empty())
         return true;
 
@@ -955,7 +1117,11 @@ bool ScriptStorage::load() noexcept
         JsonParser parser(contents, max_data_depth + 2u, max_storage_value_nodes);
         if (!parser.parse_storage(parsed) || !parsed.is_object())
             return false;
+        std::string canonical;
+        if (!serialize_json(parsed, canonical, std::numeric_limits<std::size_t>::max()))
+            return false;
         entries_ = std::move(std::get<DataObject>(parsed.value));
+        bytes_ = canonical.size() + (entries_.empty() ? 0u : 1u);
         return true;
     } catch (...) {
         entries_.clear();
@@ -963,70 +1129,80 @@ bool ScriptStorage::load() noexcept
     }
 }
 
-const DataValue* ScriptStorage::get(std::string_view key) const noexcept
+std::optional<DataValue> ScriptStorage::get(std::string_view key) const noexcept
 {
     if (!is_valid_storage_key(key))
-        return nullptr;
+        return std::nullopt;
     try {
+        std::lock_guard lock(mutex_);
         const auto it = entries_.find(std::string(key));
-        if (it == entries_.end())
-            return nullptr;
-        return &it->second;
+        if (it != entries_.end())
+            return it->second;
     } catch (...) {
-        return nullptr;
     }
+    return std::nullopt;
 }
 
-bool ScriptStorage::persist_locked(const DataObject& candidate) noexcept
+ScriptStorage::SaveResult ScriptStorage::persist(const DataObject& snapshot, std::size_t limit) noexcept
 {
     try {
         std::string serialized;
-        if (!serialize_json(DataValue(candidate), serialized, max_bytes_))
-            return false;
-
-        if (file_path_.empty())
-            return true;
+        if (!serialize_object(snapshot, serialized, limit, 0u))
+            return SaveResult::failed;
 
         std::error_code ec;
         const std::filesystem::path data_dir = file_path_.parent_path();
+#ifndef _WIN32
+        const auto scripts_dir = data_dir.parent_path();
+#endif
         const auto dir_status = std::filesystem::symlink_status(data_dir, ec);
         if (dir_status.type() == std::filesystem::file_type::not_found) {
             ec.clear();
             if (!std::filesystem::create_directory(data_dir, ec) && ec)
-                return false;
+                return SaveResult::failed;
             ec.clear();
             const auto created_status = std::filesystem::symlink_status(data_dir, ec);
             if (ec || std::filesystem::is_symlink(created_status) ||
                 !std::filesystem::is_directory(created_status)) {
-                return false;
+                return SaveResult::failed;
             }
         } else if (ec || std::filesystem::is_symlink(dir_status) ||
                    !std::filesystem::is_directory(dir_status)) {
-            return false;
+            return SaveResult::failed;
         }
+
+#ifndef _WIN32
+        // Persist the directory entry as well when the first save creates .data.
+        if (!sync_directory(scripts_dir))
+            return SaveResult::failed;
+#endif
 
         ec.clear();
         const auto target_status = std::filesystem::symlink_status(file_path_, ec);
         if (target_status.type() != std::filesystem::file_type::not_found) {
             if (ec || std::filesystem::is_symlink(target_status) ||
                 !std::filesystem::is_regular_file(target_status)) {
-                return false;
+                return SaveResult::failed;
             }
         }
 
         std::filesystem::path tmp_path;
         if (!write_temp_file_exclusive(data_dir, file_path_.filename().string(), serialized,
-                                       tmp_path)) {
-            return false;
+                                       tmp_path, true)) {
+            return SaveResult::failed;
         }
 
-        if (!atomic_replace_file(tmp_path, file_path_)) {
+        if (!atomic_replace_file(tmp_path, file_path_, true)) {
             std::filesystem::remove(tmp_path, ec);
-            return false;
+            return SaveResult::failed;
         }
-        return true;
+#ifndef _WIN32
+        if (!sync_directory(data_dir))
+            return SaveResult::replaced;
+#endif
+        return SaveResult::synced;
     } catch (...) {
-        return false;
+        return SaveResult::failed;
     }
 }
 
@@ -1046,6 +1222,16 @@ bool contains_nul_string(const DataValue& value) noexcept
     return false;
 }
 
+// Measure only the changed entry. The writer encodes the full map off-thread.
+static std::optional<std::size_t> entry_bytes(std::string_view key, const DataValue& value,
+                                              std::size_t limit) noexcept
+{
+    std::string encoded;
+    if (!serialize_string(key, encoded, limit) || !serialize_value(value, encoded, limit, 1u))
+        return std::nullopt;
+    return encoded.size() + 2u; // colon and comma
+}
+
 bool ScriptStorage::set(std::string_view key, DataValue value) noexcept
 {
     if (!is_valid_storage_key(key) || contains_nul_string(value))
@@ -1054,36 +1240,45 @@ bool ScriptStorage::set(std::string_view key, DataValue value) noexcept
         return remove(key);
 
     try {
-        std::string key_str(key);
-        const bool exists = entries_.contains(key_str);
-        if (!exists && entries_.size() >= max_storage_keys)
+        std::lock_guard lock(mutex_);
+        std::string name(key);
+        const auto it = entries_.find(name);
+        if (it == entries_.end() && entries_.size() >= max_storage_keys)
             return false;
-
-        DataObject candidate = entries_;
-        candidate.insert_or_assign(std::move(key_str), std::move(value));
-        if (!persist_locked(candidate))
+        const auto old = it == entries_.end() ? std::optional<std::size_t>{0u}
+                                              : entry_bytes(name, it->second, bytes_);
+        const auto added = entry_bytes(name, value, max_bytes_);
+        if (!old || !added)
             return false;
-        entries_ = std::move(candidate);
+        const auto next = bytes_ - *old + *added;
+        if (next - 1u > max_bytes_)
+            return false;
+        ensure_writer();
+        entries_.insert_or_assign(std::move(name), std::move(value));
+        bytes_ = next;
+        mark_dirty();
         return true;
     } catch (...) {
         return false;
     }
 }
 
-bool ScriptStorage::remove(std::string_view key) noexcept
+bool ScriptStorage::remove(std::string_view key, bool missing_ok) noexcept
 {
     if (!is_valid_storage_key(key))
         return false;
     try {
+        std::lock_guard lock(mutex_);
         const auto it = entries_.find(std::string(key));
         if (it == entries_.end())
+            return missing_ok;
+        const auto old = entry_bytes(it->first, it->second, bytes_);
+        if (!old || (entries_.size() > 1u && bytes_ - *old - 1u > max_bytes_))
             return false;
-
-        DataObject candidate = entries_;
-        candidate.erase(std::string(key));
-        if (!persist_locked(candidate))
-            return false;
-        entries_ = std::move(candidate);
+        ensure_writer();
+        bytes_ -= *old;
+        entries_.erase(it);
+        mark_dirty();
         return true;
     } catch (...) {
         return false;
@@ -1093,20 +1288,11 @@ bool ScriptStorage::remove(std::string_view key) noexcept
 bool ScriptStorage::clear() noexcept
 {
     try {
-        DataObject empty;
-        if (!file_path_.empty()) {
-            std::error_code ec;
-            const auto status = std::filesystem::symlink_status(file_path_, ec);
-            if (status.type() != std::filesystem::file_type::not_found) {
-                if (ec || std::filesystem::is_symlink(status) ||
-                    !std::filesystem::is_regular_file(status)) {
-                    return false;
-                }
-                if (!persist_locked(empty))
-                    return false;
-            }
-        }
+        std::lock_guard lock(mutex_);
+        ensure_writer();
         entries_.clear();
+        bytes_ = 2;
+        mark_dirty();
         return true;
     } catch (...) {
         return false;
@@ -1115,6 +1301,7 @@ bool ScriptStorage::clear() noexcept
 
 std::vector<std::string> ScriptStorage::keys() const
 {
+    std::lock_guard lock(mutex_);
     std::vector<std::string> out;
     out.reserve(entries_.size());
     for (const auto& entry : entries_)

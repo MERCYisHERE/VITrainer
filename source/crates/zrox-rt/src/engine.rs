@@ -1462,6 +1462,985 @@ pub unsafe fn vehicle_shop_part_hashes(veh: usize, hash: u32) -> Vec<u32> {
     parts
 }
 
+/// Installs a customisation item directly onto the vehicle's `CVehicleModComponent` via `AddPart`
+/// (`0x03D1E560`), bypassing shop-category filters so cross-kit, emergency, marine, military,
+/// aircraft and universal stance/suspension items can be fitted on any vehicle.
+///
+/// # Safety
+/// `veh` must be a live `CVehicle` on the game thread.
+pub unsafe fn vehicle_add_custom_item_direct(veh: usize, hash: u32) -> bool {
+    const ADD_PART_RVA: u32 = 0x03d1_e560;
+    const ADD_PART_SIG: &[u8] = &[
+        0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54,
+        0x56, 0x57, 0x55, 0x53, 0x48, 0x81, 0xec, 0x58,
+    ];
+    static VERIFIED: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+    use core::sync::atomic::Ordering::Relaxed;
+    let func = game_addr(ADD_PART_RVA);
+    let checked = VERIFIED.load(Relaxed);
+    if checked == 0 {
+        let valid = crate::link::game_timestamp() == 0x6af7_83d4
+            && crate::sys::read_readable(func, ADD_PART_SIG.len()) == ADD_PART_SIG;
+        VERIFIED.store(if valid { 1 } else { 2 }, Relaxed);
+        if !valid {
+            return false;
+        }
+    } else if checked == 2 {
+        return false;
+    }
+    let comp = game_fn!(g::VEHICLE_APPEARANCE_COMPONENT, fn(u32) -> usize)(entity_id(veh));
+    let table = rd::<usize>(game_addr(0x0ab8_3eb8));
+    let base = rd::<usize>(game_addr(0x0ab8_3ec0));
+    if !plausible(comp) || !plausible(table) || !plausible(base) || hash == 0 {
+        return false;
+    }
+    let count = rd::<u32>(table + 0x14) as usize;
+    let list = rd::<usize>(table + 0x18);
+    if count == 0 || count > 32768 || !plausible(list) {
+        return false;
+    }
+    let definition = |index| -> usize {
+        let offset = rd::<u32>(list + 4 * index) as usize;
+        if offset == 0 { 0 } else { base + offset }
+    };
+    let key = |ptr| if ptr == 0 { 0 } else { rd::<u32>(ptr + g::APPEARANCE_ITEM_DEF_HASH) };
+    let def = if rd::<u16>(table + 0x20) == 0x0101 {
+        let indices = core::slice::from_raw_parts(list as *const u32, count);
+        indices
+            .binary_search_by_key(&hash, |&offset| key(if offset == 0 { 0 } else { base + offset as usize }))
+            .ok()
+            .map(definition)
+    } else {
+        (0..count).map(definition).find(|&def| key(def) == hash)
+    };
+    let Some(def) = def.filter(|&def| plausible(def) && rd::<u8>(def + g::APPEARANCE_ITEM_DEF_USABLE) == 1) else {
+        return false;
+    };
+    let add_part: unsafe extern "C" fn(usize, usize, u32, u8) = core::mem::transmute(func);
+    add_part(comp, def, 0, 1);
+    true
+}
+
+/// Applies a vehicle kit/preset hash directly to a live vehicle (`VEHICLE::_APPLY_VEHICLE_PRESET_BY_HASH`
+/// implementation at `0x03815BE0`).
+///
+/// # Safety
+/// `veh` must be a live `CVehicle` on the game thread.
+pub unsafe fn vehicle_apply_preset(veh: usize, preset_hash: u32) -> bool {
+    const APPLY_PRESET_RVA: u32 = 0x0381_5be0;
+    const APPLY_PRESET_SIG: &[u8] = &[
+        0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54,
+        0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xec, 0x78,
+    ];
+    static VERIFIED: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+    use core::sync::atomic::Ordering::Relaxed;
+    if !plausible(veh) || preset_hash == 0 {
+        return false;
+    }
+    let func = game_addr(APPLY_PRESET_RVA);
+    let checked = VERIFIED.load(Relaxed);
+    if checked == 0 {
+        let valid = crate::link::game_timestamp() == 0x6af7_83d4
+            && crate::sys::read_readable(func, APPLY_PRESET_SIG.len()) == APPLY_PRESET_SIG;
+        VERIFIED.store(if valid { 1 } else { 2 }, Relaxed);
+        if !valid {
+            return false;
+        }
+    } else if checked == 2 {
+        return false;
+    }
+    let apply: unsafe extern "C" fn(usize, u32, u32, u32) = core::mem::transmute(func);
+    apply(veh, 0, preset_hash, 0);
+    true
+}
+
+/// One owned personal vehicle stored in the player's Scooterbros / garage storage.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnedGarageVehicle {
+    /// 64-bit vehicle model hash resolved from `item_hash`.
+    pub model: u64,
+    /// Vehicle inventory item hash (kit/base vehicle item).
+    pub item_hash: u32,
+    /// Optional saved vehicle preset hash from `CVehicleStoredState + 0x1C`.
+    pub preset_hash: u32,
+    /// Garage/estate hash resolved from `CVehicleItemMetadata + 0x28` or ancestor estate slot.
+    pub estate_hash: u32,
+    /// Storage slot index stored in `CVehicleItemMetadata + 0x0C`.
+    pub slot_id: u32,
+    /// Unique vehicle id stored in `CVehicleItemMetadata + 0x14` or `CVehicleStoredState + 0x10`.
+    pub vehicle_uid: u32,
+    /// Owning `CInventory` id (for `INVENTORY::_SET_ITEM_FOR_ENTITY`, e.g. `0xC0000001`/`0xC0000002`).
+    pub inventory_id: u32,
+    /// Inventory item GUID (`[item + 0x20]`, `[item + 0x28]`).
+    pub guid: [u64; 2],
+    /// Installed mod/paint/livery/wheel item hashes stored as child `CInventoryItem`s or in `CVehicleStoredState`.
+    pub mod_items: Vec<u32>,
+    /// Raw `(slot_hash, item_hash)` pairs of all descendant inventory items under this vehicle.
+    pub child_slots: Vec<(u32, u32)>,
+    /// Diagnostic breakdown of child mod resolution: `[mod28, mod08, inv08_to_mod, inv28_to_mod, skipped]`.
+    pub mod_resolve_stats: [u16; 5],
+    /// Raw `CVehicleItemMetadata` words (`+0x08..+0x38`) for diagnostic snapshot inspection.
+    pub meta_words: [u32; 12],
+    /// Whether Scooterbros marks this vehicle as deliverable (`0x02AD1940(item_hash)`).
+    pub deliverable: bool,
+}
+
+/// Lookup table over the game's live vehicle mod definitions (`0x0AB83EB8` / `0x0AB83EC0`,
+/// verified from `0x03817BC0` / `GET_VEHICLE_MOD_ITEM_SLOT` and `0x04AB1E65` / `GET_INVENTORY_ITEMS_OF_VEHICLE`).
+/// Every usable entry (`[def + 0x19] == 1`) exposes:
+/// - `[def + 0x20]`: vehicle mod item hash (`APPEARANCE_ITEM_DEF_HASH`), used by `ADD_VEHICLE_CUSTOM_ITEM`
+///   and `v.shop_items()` / `v.installed_custom_hashes()`.
+/// - `[[def + 0x10] + 0x10]`: inventory item hash, used by `GET_INVENTORY_ITEMS_OF_VEHICLE`.
+struct VehicleModTable {
+    /// Sorted list of `(mod_hash)` for O(log N) direct lookup.
+    mod_hashes: Vec<u32>,
+    /// Sorted list of `(inv_hash, mod_hash)` for mapping inventory item hashes to vehicle mod hashes.
+    inv_to_mod: Vec<(u32, u32)>,
+}
+
+impl VehicleModTable {
+    unsafe fn load() -> Self {
+        let table = rd::<usize>(game_addr(0x0ab8_3eb8));
+        let base = rd::<usize>(game_addr(0x0ab8_3ec0));
+        if !plausible(table) || !plausible(base) {
+            return Self { mod_hashes: Vec::new(), inv_to_mod: Vec::new() };
+        }
+        let count = rd::<u32>(table + 0x14) as usize;
+        let list = rd::<usize>(table + 0x18);
+        if count == 0 || count > 65_536 || !plausible_at(list, 4) {
+            return Self { mod_hashes: Vec::new(), inv_to_mod: Vec::new() };
+        }
+        let mut mod_hashes = Vec::with_capacity(count);
+        let mut inv_to_mod = Vec::with_capacity(count);
+        for i in 0..count {
+            let off = rd::<u32>(list + i * 4) as usize;
+            if off == 0 {
+                continue;
+            }
+            let def = base + off;
+            if !plausible(def) || rd::<u8>(def + g::APPEARANCE_ITEM_DEF_USABLE) != 1 {
+                continue;
+            }
+            let mod_hash = rd::<u32>(def + g::APPEARANCE_ITEM_DEF_HASH);
+            if mod_hash == 0 {
+                continue;
+            }
+            mod_hashes.push(mod_hash);
+            let cat_info = rd::<usize>(def + g::APPEARANCE_ITEM_DEF_CATEGORY);
+            if plausible(cat_info) {
+                let inv_hash = rd::<u32>(cat_info + 0x10);
+                if inv_hash != 0 && inv_hash != mod_hash {
+                    inv_to_mod.push((inv_hash, mod_hash));
+                }
+            }
+        }
+        mod_hashes.sort_unstable();
+        mod_hashes.dedup();
+        inv_to_mod.sort_unstable_by_key(|&(inv, _)| inv);
+        Self { mod_hashes, inv_to_mod }
+    }
+
+    fn contains_mod(&self, h: u32) -> bool {
+        h != 0 && self.mod_hashes.binary_search(&h).is_ok()
+    }
+
+    fn map_inv_to_mod(&self, h: u32) -> Option<u32> {
+        if h == 0 {
+            return None;
+        }
+        self.inv_to_mod
+            .binary_search_by_key(&h, |&(inv, _)| inv)
+            .ok()
+            .map(|idx| self.inv_to_mod[idx].1)
+    }
+
+    /// Resolves `(hash_28, hash_08)` from a child `CInventoryItem` into a verified, usable
+    /// vehicle mod hash (`[def + 0x20]`), returning `(mod_hash, stat_bucket)`:
+    /// `0` = direct `hash_28`, `1` = direct `hash_08`, `2` = mapped `hash_08 -> mod`,
+    /// `3` = mapped `hash_28 -> mod`. Returns `None` for non-mod items (trunk guns, wardrobe, containers).
+    fn resolve(&self, hash_28: u32, hash_08: u32) -> Option<(u32, usize)> {
+        if self.mod_hashes.is_empty() {
+            return (hash_28 != 0).then_some((hash_28, 0));
+        }
+        if self.contains_mod(hash_28) {
+            return Some((hash_28, 0));
+        }
+        if hash_08 != hash_28 && self.contains_mod(hash_08) {
+            return Some((hash_08, 1));
+        }
+        if let Some(mapped) = self.map_inv_to_mod(hash_08) {
+            return Some((mapped, 2));
+        }
+        if hash_28 != hash_08 {
+            if let Some(mapped) = self.map_inv_to_mod(hash_28) {
+                return Some((mapped, 3));
+            }
+        }
+        None
+    }
+}
+
+unsafe fn collect_inventory_children(
+    node: usize,
+    root_item: u32,
+    depth: u8,
+    mod_table: &VehicleModTable,
+    mod_items: &mut Vec<u32>,
+    child_slots: &mut Vec<(u32, u32)>,
+    stats: &mut [u16; 5],
+) {
+    if depth == 0 || !plausible(node) || mod_items.len() >= 256 {
+        return;
+    }
+    let count = rd::<u16>(node + 0x10) as usize;
+    let children = rd::<usize>(node + 0x08);
+    if count == 0 || count > 512 || !plausible(children) {
+        return;
+    }
+    for i in 0..count {
+        let child = rd::<usize>(children + i * 8);
+        if !plausible(child) {
+            continue;
+        }
+        let slot_hash = rd::<u32>(child + 0x40);
+        let mut hash_28 = 0u32;
+        let vtbl = rd::<usize>(child);
+        if plausible(vtbl) {
+            let get_hash_addr = rd::<usize>(vtbl + 0x30);
+            if plausible_at(get_hash_addr, 1) {
+                let get_hash: unsafe extern "C" fn(usize, *mut u32) = core::mem::transmute(get_hash_addr);
+                get_hash(child, &mut hash_28);
+            }
+        }
+        let info = rd::<usize>(child + 0x38);
+        let hash_08 = if plausible(info) { rd::<u32>(info + 0x08) } else { 0 };
+        if hash_28 == 0 && plausible(info) {
+            hash_28 = rd::<u32>(info + 0x28);
+        }
+        if hash_28 != 0 || hash_08 != 0 {
+            if let Some((resolved, bucket)) = mod_table.resolve(hash_28, hash_08) {
+                if resolved != 0 && resolved != root_item {
+                    stats[bucket] = stats[bucket].saturating_add(1);
+                    if !mod_items.contains(&resolved) {
+                        mod_items.push(resolved);
+                    }
+                    if child_slots.len() < 256 {
+                        child_slots.push((slot_hash, resolved));
+                    }
+                }
+            } else if hash_28 != root_item && hash_08 != root_item {
+                stats[4] = stats[4].saturating_add(1);
+            }
+        }
+        collect_inventory_children(child, root_item, depth - 1, mod_table, mod_items, child_slots, stats);
+    }
+}
+
+/// Walks up the `CInventoryItem` parent chain (`+0x30`) to resolve the owning estate hash when
+/// `CVehicleItemMetadata + 0x28` is 0 (the normal case for vehicles parked in estate garage bays,
+/// matching `0x01BD6180`: `SLOTID_GARAGE (0x48C26615)` -> `0x8D67A626 / 0xBBAA729F` -> `0xE99F1E83`).
+unsafe fn resolve_estate_from_parents(item: usize) -> u32 {
+    const SLOT_ESTATE: u32 = 0xe99f_1e83;
+    let mut cur = rd::<usize>(item + 0x30);
+    for _ in 0..6 {
+        if !plausible(cur) {
+            break;
+        }
+        if rd::<u32>(cur + 0x40) == SLOT_ESTATE {
+            let info = rd::<usize>(cur + 0x38);
+            if plausible(info) {
+                let h = rd::<u32>(info + 0x08);
+                if h != 0 {
+                    return h;
+                }
+            }
+        }
+        cur = rd::<usize>(cur + 0x30);
+    }
+    0
+}
+
+/// Resolves a 64-bit vehicle model hash from `item_hash` using the game's `CItemInfoManager` table
+/// (`0x0A922F20` + `0x0AB83EC0`), allowing any non-zero item kind (`[entry + 0x19] != 0`) the way
+/// the game's own garage enumeration (`0x02B22150`) does when `MODEL_FROM_ITEM` (`kind == 1`) returns 0.
+unsafe fn resolve_vehicle_model_any_kind(item_hash: u32) -> u64 {
+    const ITEM_TABLE_PTR_RVA: u32 = 0x0a92_2f20;
+    const ITEM_POOL_BASE_RVA: u32 = 0x0ab8_3ec0;
+    if item_hash == 0 {
+        return 0;
+    }
+    let table = rd::<usize>(game_addr(ITEM_TABLE_PTR_RVA));
+    let pool_base = rd::<usize>(game_addr(ITEM_POOL_BASE_RVA));
+    if !plausible(table) || !plausible(pool_base) {
+        return 0;
+    }
+    let count = rd::<u32>(table + 0x14) as usize;
+    let offsets = rd::<usize>(table + 0x18);
+    if count == 0 || count > 262_144 || !plausible_at(offsets, 4) {
+        return 0;
+    }
+    let sorted = rd::<u8>(table + 0x20) == 1 && rd::<u8>(table + 0x21) != 1;
+    let entry_ptr = if sorted {
+        let mut lo = 0isize;
+        let mut hi = (count as isize) - 1;
+        let mut found = 0usize;
+        while lo <= hi {
+            let mid = ((lo + hi) >> 1) as usize;
+            let off = rd::<u32>(offsets + mid * 4) as usize;
+            let cand = if off != 0 { pool_base + off } else { 0 };
+            if !plausible(cand) {
+                break;
+            }
+            let key = rd::<u32>(cand + 0x20);
+            if key == item_hash {
+                found = cand;
+                break;
+            } else if key < item_hash {
+                lo = mid as isize + 1;
+            } else {
+                hi = mid as isize - 1;
+            }
+        }
+        found
+    } else {
+        let mut found = 0usize;
+        for i in 0..count {
+            let off = rd::<u32>(offsets + i * 4) as usize;
+            let cand = if off != 0 { pool_base + off } else { 0 };
+            if plausible(cand) && rd::<u32>(cand + 0x20) == item_hash {
+                found = cand;
+                break;
+            }
+        }
+        found
+    };
+    if !plausible(entry_ptr) || rd::<u8>(entry_ptr + 0x19) == 0 {
+        return 0;
+    }
+    let info = rd::<usize>(entry_ptr + 0x10);
+    if !plausible(info) {
+        return 0;
+    }
+    rd::<u64>(info + 0x18)
+}
+
+/// Reads all owned personal vehicles shown in the Scooterbros app across every live storage source:
+/// 1. All protagonist garage managers in `0x07BD56D8` (active character first, then all others):
+///    - live owned-vehicle SwissTable (`mgr + 0x70 / 0x78`),
+///    - every owned estate in `mgr + 0x60 / 0x68` -> indoor (`0xBBAA729F`) & outdoor (`0x8D67A626`)
+///      garage containers via `0x02B22760`,
+///    - overflow storage (`SLOTID_VEHICLE_STORAGE` `0x54952067` -> `0x6B5ED08C`) via `0x02B22B20`.
+/// 2. Flat SwissTable scan (`inv_tree + 0x60 / 0x68`) of EVERY live `CInventory` in `inv_mgr`
+///    (`0x0A922BD8 + 0x77C8 / 0x77D0`) plus all 23 `g::INVENTORY_IDS` (Jason, Lucia, shared, stashes).
+/// 3. Live `CVehicleStoredState` pool (`0x0A4B9C2C` / `0x0A4B9C30`, verified via `0x04AB5700`) to
+///    enrich matching inventory vehicles with `preset_hash`/`mod_items` and include persistent
+///    (`(flags >> 32) & 1 != 0`) stored personal/garage vehicles.
+///
+/// # Safety
+/// Must be called on the game thread while the world and player inventories are live.
+pub unsafe fn owned_garage_vehicles() -> Vec<OwnedGarageVehicle> {
+    const GET_MGR_RVA: u32 = 0x02b2_2440;
+    const GET_MGR_SIG: &[u8] = &[
+        0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x28, 0x48, 0x8b, 0x05,
+    ];
+    const GET_LIST_RVA: u32 = 0x02b2_2b20;
+    const GET_LIST_SIG: &[u8] = &[
+        0x56, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0x35,
+    ];
+    const GET_ESTATE_LIST_RVA: u32 = 0x02b2_2760;
+    const GET_ESTATE_LIST_SIG: &[u8] = &[
+        0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x30, 0x48, 0x8d, 0x7c, 0x24, 0x20, 0x44, 0x89, 0xc3,
+    ];
+    const GET_INV_ID_RVA: u32 = 0x0181_c570;
+    const GET_INV_ID_SIG: &[u8] = &[
+        0x56, 0x57, 0x48, 0x83, 0xec, 0x28, 0x48, 0x8d, 0x71, 0x10, 0x48, 0x89, 0xcf, 0x48, 0x89, 0xf1,
+    ];
+    const GET_INV_RVA: u32 = 0x00b4_4d50;
+    const GET_INV_SIG: &[u8] = &[
+        0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8d, 0xb1, 0x00, 0x78, 0x00, 0x00, 0x48,
+    ];
+    const FIND_ITEM_BY_GUID_RVA: u32 = 0x0541_6470;
+    const FIND_ITEM_BY_GUID_SIG: &[u8] = &[
+        0x48, 0x83, 0x3a, 0x00, 0x74, 0x18, 0x48, 0x83, 0x7a, 0x08, 0x00, 0x49, 0x89, 0xd0, 0x74, 0x0e,
+    ];
+    const IS_DELIVERABLE_RVA: u32 = 0x02ad_1940;
+    const IS_DELIVERABLE_SIG: &[u8] = &[
+        0x56, 0x57, 0x48, 0x83, 0xec, 0x28, 0x48, 0x8b, 0x3d,
+    ];
+    const MODEL_FROM_ITEM_RVA: u32 = 0x04aa_ad00;
+    const MODEL_FROM_ITEM_SIG: &[u8] = &[
+        0x56, 0x57, 0x48, 0x83, 0xec, 0x28, 0x4c, 0x8b, 0x05,
+    ];
+    const GET_ALL_STORED_STATES_RVA: u32 = 0x04ab_5700;
+    const GET_ALL_STORED_STATES_SIG: &[u8] = &[
+        0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xec, 0x38,
+    ];
+    const INV_MGR_PTR_RVA: u32 = 0x0a92_2bd8;
+    const INV_MGR_GROUP_COUNT: usize = 0x77c8;
+    const INV_MGR_GROUPS: usize = 0x77d0;
+    const INV_MGR_GROUP_STRIDE: usize = 0x110;
+    const GARAGE_MGR_COUNT_RVA: u32 = 0x07bd_56d4;
+    const GARAGE_MGR_ARRAY_RVA: u32 = 0x07bd_56d8;
+    const GARAGE_MGR_STRIDE: usize = 0xa0;
+    const STORED_VEH_COUNT_RVA: u32 = 0x0a4b_9c2c;
+    const STORED_VEH_ARRAY_RVA: u32 = 0x0a4b_9c30;
+    const VEHICLE_METADATA_CLASS: u32 = 0xdd24_5b9c;
+
+    static VERIFIED: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+    use core::sync::atomic::Ordering::Relaxed;
+    let fn_mgr = game_addr(GET_MGR_RVA);
+    let fn_list = game_addr(GET_LIST_RVA);
+    let fn_estate_list = game_addr(GET_ESTATE_LIST_RVA);
+    let fn_inv_id = game_addr(GET_INV_ID_RVA);
+    let fn_inv = game_addr(GET_INV_RVA);
+    let fn_find_guid = game_addr(FIND_ITEM_BY_GUID_RVA);
+    let fn_deliv = game_addr(IS_DELIVERABLE_RVA);
+    let fn_model = game_addr(MODEL_FROM_ITEM_RVA);
+    let fn_stored = game_addr(GET_ALL_STORED_STATES_RVA);
+    let checked = VERIFIED.load(Relaxed);
+    if checked == 0 {
+        let checks = [
+            ("timestamp", crate::link::game_timestamp() == 0x6af7_83d4),
+            ("GET_MGR", crate::sys::read_readable(fn_mgr, GET_MGR_SIG.len()) == GET_MGR_SIG),
+            ("GET_LIST", crate::sys::read_readable(fn_list, GET_LIST_SIG.len()) == GET_LIST_SIG),
+            ("GET_ESTATE_LIST", crate::sys::read_readable(fn_estate_list, GET_ESTATE_LIST_SIG.len()) == GET_ESTATE_LIST_SIG),
+            ("GET_INV_ID", crate::sys::read_readable(fn_inv_id, GET_INV_ID_SIG.len()) == GET_INV_ID_SIG),
+            ("GET_INV", crate::sys::read_readable(fn_inv, GET_INV_SIG.len()) == GET_INV_SIG),
+            ("FIND_ITEM_BY_GUID", crate::sys::read_readable(fn_find_guid, FIND_ITEM_BY_GUID_SIG.len()) == FIND_ITEM_BY_GUID_SIG),
+            ("IS_DELIVERABLE", crate::sys::read_readable(fn_deliv, IS_DELIVERABLE_SIG.len()) == IS_DELIVERABLE_SIG),
+            ("MODEL_FROM_ITEM", crate::sys::read_readable(fn_model, MODEL_FROM_ITEM_SIG.len()) == MODEL_FROM_ITEM_SIG),
+            ("GET_ALL_STORED_STATES", crate::sys::read_readable(fn_stored, GET_ALL_STORED_STATES_SIG.len()) == GET_ALL_STORED_STATES_SIG),
+        ];
+        let valid = checks.iter().all(|(_, ok)| *ok);
+        VERIFIED.store(if valid { 1 } else { 2 }, Relaxed);
+        if !valid {
+            for (name, ok) in checks {
+                if !ok {
+                    crate::log!("garage: signature check failed for {name}");
+                }
+            }
+            return Vec::new();
+        }
+    } else if checked == 2 {
+        return Vec::new();
+    }
+
+    let get_mgr: unsafe extern "C" fn() -> usize = core::mem::transmute(fn_mgr);
+    let get_list: unsafe extern "C" fn(usize) -> usize = core::mem::transmute(fn_list);
+    let get_estate_list: unsafe extern "C" fn(usize, u32, u8) -> usize = core::mem::transmute(fn_estate_list);
+    let get_inv_id: unsafe extern "C" fn(usize) -> u32 = core::mem::transmute(fn_inv_id);
+    let get_inv: unsafe extern "C" fn(usize, u32) -> usize = core::mem::transmute(fn_inv);
+    let find_item_by_guid: unsafe extern "C" fn(usize, *const [u64; 2]) -> usize = core::mem::transmute(fn_find_guid);
+    let is_deliverable: unsafe extern "C" fn(u32) -> u8 = core::mem::transmute(fn_deliv);
+    let model_from_item: unsafe extern "C" fn(u32) -> u64 = core::mem::transmute(fn_model);
+
+    // Collect EVERY protagonist garage manager (active protagonist first so their vehicles lead the list).
+    let mut mgrs: Vec<usize> = Vec::new();
+    let active_mgr = get_mgr();
+    if plausible(active_mgr) {
+        mgrs.push(active_mgr);
+    }
+    let mgr_count = rd::<u32>(game_addr(GARAGE_MGR_COUNT_RVA)) as usize;
+    if mgr_count > 0 && mgr_count <= 8 {
+        let base = game_addr(GARAGE_MGR_ARRAY_RVA);
+        for i in 0..mgr_count {
+            let candidate = base + i * GARAGE_MGR_STRIDE;
+            if plausible(candidate) && !mgrs.contains(&candidate) {
+                mgrs.push(candidate);
+            }
+        }
+    }
+
+    let inv_mgr = rd::<usize>(game_addr(INV_MGR_PTR_RVA));
+    let mod_table = VehicleModTable::load();
+    let mut out: Vec<OwnedGarageVehicle> = Vec::new();
+    let mut seen_ptrs: Vec<usize> = Vec::new();
+    let mut meta_no_model = 0usize;
+
+    // Helper: inspect one candidate `CInventoryItem*`. Accepts items with `CVehicleItemMetadata`
+    // (`0xDD245B9C`) from any inventory, OR any strict `kind == 1` vehicle item (`model_from_item != 0`)
+    // when `allow_without_meta` is true (player/shared/stash inventories).
+    let mut try_push_item = |item: usize, inv_id: u32, estate_hint: u32, allow_without_meta: bool| -> bool {
+        if !plausible(item) || seen_ptrs.contains(&item) || out.len() >= 128 {
+            return false;
+        }
+        seen_ptrs.push(item);
+
+        let vtbl = rd::<usize>(item);
+        if !plausible(vtbl) {
+            return false;
+        }
+
+        // Read both hashes from `CItemInfo` (`*(item + 0x38)`):
+        // - `def_hash` (`[info + 0x08]`): inventory item definition hash (passed to `IS_DELIVERABLE`, `0x02B23F5D`).
+        // - `veh_item_hash` (`vtbl[0x30]` = `[info + 0x28]`): vehicle kit/item hash (passed to `0x0A922F20` / `MODEL_FROM_ITEM`, `0x02B2208A`).
+        let info = rd::<usize>(item + 0x38);
+        let def_hash = if plausible(info) { rd::<u32>(info + 0x08) } else { 0 };
+        let mut veh_item_hash = 0u32;
+        let get_veh_hash_addr = rd::<usize>(vtbl + 0x30);
+        if plausible_at(get_veh_hash_addr, 1) {
+            let get_veh_hash: unsafe extern "C" fn(usize, *mut u32) = core::mem::transmute(get_veh_hash_addr);
+            get_veh_hash(item, &mut veh_item_hash);
+        }
+        if veh_item_hash == 0 && plausible(info) {
+            veh_item_hash = rd::<u32>(info + 0x28);
+        }
+        if def_hash == 0 && veh_item_hash == 0 {
+            return false;
+        }
+
+        // Check `CVehicleItemMetadata` via `vtbl[0x38]` -> `meta->vtbl[0x10] == 0xDD245B9C`
+        // (code pointers use 1-byte alignment validation so valid thunks are never rejected).
+        let mut veh_meta = 0usize;
+        let get_meta_addr = rd::<usize>(vtbl + 0x38);
+        if plausible_at(get_meta_addr, 1) {
+            let get_meta: unsafe extern "C" fn(usize) -> usize = core::mem::transmute(get_meta_addr);
+            let meta = get_meta(item);
+            if plausible(meta) {
+                let meta_vtbl = rd::<usize>(meta);
+                if plausible(meta_vtbl) {
+                    let get_class_addr = rd::<usize>(meta_vtbl + 0x10);
+                    if plausible_at(get_class_addr, 1) {
+                        let get_class: unsafe extern "C" fn(usize) -> u32 = core::mem::transmute(get_class_addr);
+                        if get_class(meta) == VEHICLE_METADATA_CLASS {
+                            veh_meta = meta;
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut model = if veh_item_hash != 0 {
+            model_from_item(veh_item_hash)
+        } else {
+            0
+        };
+        if model == 0 && def_hash != 0 && def_hash != veh_item_hash {
+            model = model_from_item(def_hash);
+        }
+        if veh_meta != 0 {
+            if model == 0 && veh_item_hash != 0 {
+                model = resolve_vehicle_model_any_kind(veh_item_hash);
+            }
+            if model == 0 && def_hash != 0 && def_hash != veh_item_hash {
+                model = resolve_vehicle_model_any_kind(def_hash);
+            }
+            if model == 0 {
+                let mut direct = 0u64;
+                let get_model_addr = rd::<usize>(vtbl + 0x28);
+                if plausible_at(get_model_addr, 1) {
+                    let get_model: unsafe extern "C" fn(usize, *mut u64) = core::mem::transmute(get_model_addr);
+                    get_model(item, &mut direct);
+                }
+                if direct == 0 && plausible(info) {
+                    direct = rd::<u64>(info + 0x20);
+                }
+                if direct != 0 && lookup_model(direct).is_some_and(|m| m.kind == g::archetype::TYPE_VEHICLE) {
+                    model = direct;
+                }
+            }
+            if model == 0 {
+                meta_no_model += 1;
+                if meta_no_model <= 6 {
+                    crate::log!(
+                        "garage: vehicle metadata def={:08x} veh={:08x} in inv 0x{:08x} had no resolved model (uid={})",
+                        def_hash,
+                        veh_item_hash,
+                        inv_id,
+                        rd::<u32>(veh_meta + 0x14),
+                    );
+                }
+                return false;
+            }
+        } else if !allow_without_meta || model == 0 {
+            return false;
+        }
+
+        let item_hash = if veh_item_hash != 0 { veh_item_hash } else { def_hash };
+        let guid = [rd::<u64>(item + 0x20), rd::<u64>(item + 0x28)];
+        let vehicle_uid = if veh_meta != 0 { rd::<u32>(veh_meta + 0x14) } else { 0 };
+        if out.iter().any(|existing| {
+            (guid != [0, 0] && existing.guid == guid)
+                || (vehicle_uid != 0 && existing.vehicle_uid == vehicle_uid && existing.model == model)
+        }) {
+            return false;
+        }
+
+        let mut estate_hash = if veh_meta != 0 { rd::<u32>(veh_meta + 0x28) } else { 0 };
+        if estate_hash == 0 {
+            estate_hash = resolve_estate_from_parents(item);
+        }
+        if estate_hash == 0 {
+            estate_hash = estate_hint;
+        }
+        let slot_id = if veh_meta != 0 { rd::<u32>(veh_meta + 0x0c) } else { 0 };
+        let deliverable = (def_hash != 0 && is_deliverable(def_hash) != 0)
+            || (veh_item_hash != 0 && veh_item_hash != def_hash && is_deliverable(veh_item_hash) != 0);
+
+        let mut mod_items = Vec::new();
+        let mut child_slots = Vec::new();
+        let mut mod_resolve_stats = [0u16; 5];
+        collect_inventory_children(
+            item,
+            item_hash,
+            6,
+            &mod_table,
+            &mut mod_items,
+            &mut child_slots,
+            &mut mod_resolve_stats,
+        );
+        let mut meta_words = [0u32; 12];
+        if veh_meta != 0 {
+            for (idx, w) in meta_words.iter_mut().enumerate() {
+                *w = rd::<u32>(veh_meta + 0x08 + idx * 4);
+            }
+        }
+
+        out.push(OwnedGarageVehicle {
+            model,
+            item_hash,
+            preset_hash: 0,
+            estate_hash,
+            slot_id,
+            vehicle_uid,
+            inventory_id: inv_id,
+            guid,
+            mod_items,
+            child_slots,
+            mod_resolve_stats,
+            meta_words,
+            deliverable,
+        });
+        true
+    };
+
+    // Source 1: all protagonist garage managers (`mgr + 0x70/0x78`, estates, overflow).
+    let mut mgr_inv_ids: Vec<u32> = Vec::new();
+    let mut mgr_swiss_added = 0usize;
+    let mut mgr_estates_added = 0usize;
+    let mut mgr_overflow_added = 0usize;
+    for &mgr in &mgrs {
+        let inv_id = get_inv_id(mgr);
+        if inv_id != u32::MAX && !mgr_inv_ids.contains(&inv_id) {
+            mgr_inv_ids.push(inv_id);
+        }
+        let inv = if inv_id != u32::MAX && plausible(inv_mgr) {
+            get_inv(inv_mgr, inv_id)
+        } else {
+            0
+        };
+        let inv_tree = if plausible(inv) { rd::<usize>(inv + 0x10) } else { 0 };
+
+        // 1a. `mgr + 0x70 / 0x78` live owned-vehicle SwissTable (`guid -> estate_hash`).
+        if plausible(inv_tree) {
+            let groups = rd::<u32>(mgr + 0x70) as usize;
+            let table = rd::<usize>(mgr + 0x78);
+            if groups > 0 && groups <= 4096 && plausible(table) {
+                for g in 0..groups {
+                    let grp = table + g * 0x190;
+                    for slot in 0..16usize {
+                        let ctrl = rd::<u8>(grp + slot) as i8;
+                        if ctrl >= 0 {
+                            let entry = grp + 0x10 + slot * 24;
+                            let guid = [rd::<u64>(entry), rd::<u64>(entry + 8)];
+                            let estate_hint = rd::<u32>(entry + 16);
+                            if guid[0] != 0 || guid[1] != 0 {
+                                let item = find_item_by_guid(inv_tree, &guid);
+                                if plausible(item) && try_push_item(item, inv_id, estate_hint, true) {
+                                    mgr_swiss_added += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1b. Every owned estate in `mgr + 0x60 / 0x68` -> indoor (1) & outdoor (0) garage containers.
+        let mut estates: Vec<u32> = Vec::new();
+        {
+            let groups = rd::<u32>(mgr + 0x60) as usize;
+            let table = rd::<usize>(mgr + 0x68);
+            if groups > 0 && groups <= 4096 && plausible(table) {
+                for g in 0..groups {
+                    let grp = table + g * 0x190;
+                    for slot in 0..16usize {
+                        let ctrl = rd::<u8>(grp + slot) as i8;
+                        if ctrl >= 0 {
+                            let entry = grp + 0x10 + slot * 24;
+                            let estate_hash = rd::<u32>(entry);
+                            if estate_hash != 0 && !estates.contains(&estate_hash) {
+                                estates.push(estate_hash);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for &estate_hash in &estates {
+            for indoor in [1u8, 0u8] {
+                let container = get_estate_list(mgr, estate_hash, indoor);
+                if !plausible(container) {
+                    continue;
+                }
+                let bay_count = rd::<u16>(container + 0x10) as usize;
+                let bays = rd::<usize>(container + 0x08);
+                if bay_count == 0 || bay_count > 256 || !plausible(bays) {
+                    continue;
+                }
+                for i in 0..bay_count {
+                    let bay = rd::<usize>(bays + i * 8);
+                    if !plausible(bay) {
+                        continue;
+                    }
+                    if try_push_item(bay, inv_id, estate_hash, true) {
+                        mgr_estates_added += 1;
+                    }
+                    let sub_count = rd::<u16>(bay + 0x10) as usize;
+                    let sub_children = rd::<usize>(bay + 0x08);
+                    if sub_count > 0 && sub_count <= 256 && plausible(sub_children) {
+                        for j in 0..sub_count {
+                            let item = rd::<usize>(sub_children + j * 8);
+                            if plausible(item) && try_push_item(item, inv_id, estate_hash, true) {
+                                mgr_estates_added += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1c. Overflow vehicle storage (`SLOTID_VEHICLE_STORAGE -> 0x6B5ED08C`).
+        let overflow = get_list(mgr);
+        if plausible(overflow) {
+            let count = rd::<u16>(overflow + 0x10) as usize;
+            let children = rd::<usize>(overflow + 0x08);
+            if count > 0 && count <= 256 && plausible(children) {
+                for i in 0..count {
+                    let item = rd::<usize>(children + i * 8);
+                    if plausible(item) && try_push_item(item, inv_id, 0, true) {
+                        mgr_overflow_added += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    // Source 2: flat SwissTable scan (`inv_tree + 0x60 / 0x68`) of EVERY live `CInventory`
+    // (manager inventories first, then all `g::INVENTORY_IDS`, then every entry in `inv_mgr + 0x77C8/0x77D0`).
+    let mut live_invs: Vec<(u32, usize, bool)> = Vec::new();
+    if plausible(inv_mgr) {
+        let mut push_inv = |inv_id: u32, inv_ptr: usize, is_player_inv: bool| {
+            if inv_id == u32::MAX || !plausible(inv_ptr) {
+                return;
+            }
+            if let Some(existing) = live_invs.iter_mut().find(|(_, p, _)| *p == inv_ptr) {
+                existing.2 |= is_player_inv;
+                return;
+            }
+            live_invs.push((inv_id, inv_ptr, is_player_inv));
+        };
+        for &inv_id in &mgr_inv_ids {
+            push_inv(inv_id, get_inv(inv_mgr, inv_id), true);
+        }
+        for inv_id in g::INVENTORY_IDS {
+            push_inv(inv_id, get_inv(inv_mgr, inv_id), true);
+        }
+        let inv_groups = rd::<u32>(inv_mgr + INV_MGR_GROUP_COUNT) as usize;
+        let inv_table = rd::<usize>(inv_mgr + INV_MGR_GROUPS);
+        if inv_groups > 0 && inv_groups <= 4096 && plausible(inv_table) {
+            for gi in 0..inv_groups {
+                let grp = inv_table + gi * INV_MGR_GROUP_STRIDE;
+                for slot in 0..16usize {
+                    if (rd::<u8>(grp + slot) as i8) < 0 {
+                        continue;
+                    }
+                    let inv_id = rd::<u32>(grp + 0x10 + slot * 16);
+                    let inv_ptr = rd::<usize>(grp + 0x18 + slot * 16);
+                    let is_player = mgr_inv_ids.contains(&inv_id) || g::INVENTORY_IDS.contains(&inv_id);
+                    push_inv(inv_id, inv_ptr, is_player);
+                }
+            }
+        }
+    }
+
+    let mut inv_rows_scanned = 0usize;
+    let mut inv_flat_added = 0usize;
+    for &(inv_id, inv_ptr, is_player_inv) in &live_invs {
+        let inv_tree = rd::<usize>(inv_ptr + inv::CONTAINER);
+        if !plausible(inv_tree) {
+            continue;
+        }
+        let n = rd::<u32>(inv_tree + inv::MAP_GROUP_COUNT) as usize;
+        let groups = rd::<usize>(inv_tree + inv::MAP_GROUPS);
+        if !(1..=4096).contains(&n) || !plausible(groups) {
+            continue;
+        }
+        for gi in 0..n {
+            let grp = groups + gi * inv::MAP_GROUP_SIZE;
+            for j in 0..16usize {
+                if rd::<u8>(grp + j) >= 0x80 {
+                    continue;
+                }
+                let row = rd::<usize>(grp + 16 + j * 24 + 16);
+                if !plausible(row) {
+                    continue;
+                }
+                inv_rows_scanned += 1;
+                if try_push_item(row, inv_id, 0, is_player_inv) {
+                    inv_flat_added += 1;
+                }
+            }
+        }
+    }
+
+    // Source 3: live `CVehicleStoredState` pool (`0x0A4B9C2C` / `0x0A4B9C30`).
+    // Per `0x024EF4C0` / `0x04AB5700`, `((flags >> 32) & 1) != 0` marks persistent (owned/saved)
+    // vehicle states protected from eviction, while `bit 32 == 0` marks temporary states.
+    let stored_count = rd::<u32>(game_addr(STORED_VEH_COUNT_RVA)) as usize;
+    let stored_arr = rd::<usize>(game_addr(STORED_VEH_ARRAY_RVA));
+    let mut stored_persistent_total = 0usize;
+    let mut stored_temp_total = 0usize;
+    let mut stored_enriched = 0usize;
+    let mut stored_added = 0usize;
+    let mut temp_fallback: Vec<OwnedGarageVehicle> = Vec::new();
+    let default_inv_id = mgr_inv_ids.first().copied().unwrap_or(0);
+    if stored_count > 0 && stored_count <= 512 && plausible(stored_arr) {
+        for i in 0..stored_count {
+            let state = rd::<usize>(stored_arr + i * 8);
+            if !plausible(state) {
+                continue;
+            }
+            let flags = rd::<u64>(state);
+            let is_persistent = ((flags >> 32) & 1) != 0;
+            let is_detailed = (rd::<u8>(state + 0x08) & 4) != 0;
+            if is_persistent {
+                stored_persistent_total += 1;
+            } else {
+                stored_temp_total += 1;
+            }
+            let vehicle_uid = rd::<u32>(state + 0x10);
+            let item_hash = rd::<u32>(state + 0x18);
+            let preset_hash = rd::<u32>(state + 0x1c);
+            if vehicle_uid == 0 || item_hash == 0 {
+                continue;
+            }
+            let mut model = model_from_item(item_hash);
+            if model == 0 {
+                model = resolve_vehicle_model_any_kind(item_hash);
+            }
+            if model == 0 {
+                continue;
+            }
+
+            // Enrich any existing inventory vehicle matching this stored state.
+            if let Some(existing) = out.iter_mut().find(|v| {
+                (v.vehicle_uid != 0 && v.vehicle_uid == vehicle_uid)
+                    || (v.vehicle_uid == 0 && v.item_hash == item_hash && v.preset_hash == 0)
+            }) {
+                if existing.vehicle_uid == 0 {
+                    existing.vehicle_uid = vehicle_uid;
+                }
+                if existing.preset_hash == 0 {
+                    existing.preset_hash = preset_hash;
+                }
+                stored_enriched += 1;
+                continue;
+            }
+
+            if out.len() >= 128 {
+                continue;
+            }
+            let entry = OwnedGarageVehicle {
+                model,
+                item_hash,
+                preset_hash,
+                estate_hash: 0,
+                slot_id: 0,
+                vehicle_uid,
+                inventory_id: default_inv_id,
+                guid: [0, 0],
+                mod_items: Vec::new(),
+                child_slots: Vec::new(),
+                mod_resolve_stats: [0; 5],
+                meta_words: [0; 12],
+                deliverable: is_deliverable(item_hash) != 0,
+            };
+            if is_persistent {
+                out.push(entry);
+                stored_added += 1;
+            } else if is_detailed && temp_fallback.len() < 64 {
+                temp_fallback.push(entry);
+            }
+        }
+    }
+    if out.is_empty() && !temp_fallback.is_empty() {
+        stored_added += temp_fallback.len();
+        out.extend(temp_fallback);
+    }
+
+    crate::log!(
+        "garage: scan mgrs={} live_invs={} inv_rows={} added=(mgr_swiss:{mgr_swiss_added}, mgr_estates:{mgr_estates_added}, mgr_overflow:{mgr_overflow_added}, inv_flat:{inv_flat_added}, stored_add:{stored_added}) enriched={stored_enriched} stored_pool=(persist:{stored_persistent_total}, temp:{stored_temp_total}) meta_no_model={meta_no_model} total={}",
+        mgrs.len(),
+        live_invs.len(),
+        inv_rows_scanned,
+        out.len(),
+    );
+
+    // Put Scooterbros-deliverable vehicles first while keeping stable order within each group.
+    out.sort_by_key(|v| !v.deliverable);
+    out
+}
+
+/// Bakes a `CVehicleSetup` handle from a base vehicle kit item hash and its installed customization
+/// part hashes using the game's internal `BakeVehicleSetup` (`0x032E8450`, called by
+/// `BAKE_VEHICLE_SETUP_FROM_ITEMS` at `0x04ABCD10` and `0x0261A318`). Pass the returned non-zero
+/// handle to `EQUIP_VEHICLE_SETUP_FORCED`, then release it with `CLEANUP_BAKED_VEHICLE_SETUP`.
+///
+/// # Safety
+/// Must be called on the game thread while the world is live.
+pub unsafe fn bake_vehicle_setup_from_items(base_item: u32, mod_items: &[u32], preset_hash: u32) -> u32 {
+    const BAKE_RVA: u32 = 0x032e_8450;
+    const BAKE_SIG: &[u8] = &[
+        0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xec, 0x28, 0x44, 0x8b, 0x15, 0x65, 0x7f, 0x1b, 0x07, 0x31,
+    ];
+    static VERIFIED: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+    use core::sync::atomic::Ordering::Relaxed;
+    if base_item == 0 {
+        return 0;
+    }
+    let fn_addr = game_addr(BAKE_RVA);
+    let checked = VERIFIED.load(Relaxed);
+    if checked == 0 {
+        let ok = crate::link::game_timestamp() == 0x6af7_83d4
+            && crate::sys::read_readable(fn_addr, BAKE_SIG.len()) == BAKE_SIG;
+        VERIFIED.store(if ok { 1 } else { 2 }, Relaxed);
+        if !ok {
+            crate::log!("garage: signature check failed for BAKE_VEHICLE_SETUP (0x032E8450)");
+            return 0;
+        }
+    } else if checked == 2 {
+        return 0;
+    }
+
+    #[repr(C)]
+    struct AtArrayU32 {
+        cap: u32,
+        count: u32,
+        ptr: *const u32,
+    }
+    let count = mod_items.len().min(256) as u32;
+    let arr = AtArrayU32 {
+        cap: count,
+        count,
+        ptr: if count == 0 { core::ptr::null() } else { mod_items.as_ptr() },
+    };
+    let mut out_id = 0u32;
+    let bake: unsafe extern "C" fn(*mut u32, u32, *const AtArrayU32, u32) = core::mem::transmute(fn_addr);
+    bake(&mut out_id, base_item, &arr, preset_hash);
+    out_id
+}
+
 fn select_vehicle_shop_parts(reserved: &[u32], candidates: impl Iterator<Item = (u32, u32)>) -> Vec<u32> {
     let mut parts = Vec::new();
     let mut slots = reserved.to_vec();

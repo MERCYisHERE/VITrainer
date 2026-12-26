@@ -2,6 +2,20 @@ cmake_minimum_required(VERSION 3.24)
 
 project(VISE VERSION 0.1.0 LANGUAGES C CXX)
 
+# Embedded in the runtime and compared with GitHub releases/latest.
+# Release builds pass -DVISE_RELEASE_VERSION=<tag without a leading v>.
+set(VISE_RELEASE_VERSION "1.0.1" CACHE STRING
+    "Release version embedded in VISE and compared with GitHub releases/latest")
+if(NOT VISE_RELEASE_VERSION MATCHES "^[0-9A-Za-z.+-]+$")
+    message(FATAL_ERROR "VISE_RELEASE_VERSION must be a semver-like token without spaces")
+endif()
+add_compile_definitions("VISE_RELEASE_VERSION=\"${VISE_RELEASE_VERSION}\"")
+
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/vise_win32_version.cmake")
+if(WIN32)
+    enable_language(RC)
+endif()
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD 20)

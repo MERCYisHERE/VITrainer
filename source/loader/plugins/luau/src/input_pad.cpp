@@ -1,6 +1,9 @@
 #include "input_pad.hpp"
 
+#include <vise/game_input_pad.hpp>
+
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -123,6 +126,8 @@ constexpr std::string_view kViseVirtualPadName = "VISE Virtual Controller";
 
 // Asking empty slots is throttled to avoid unnecessary per-frame scanning overhead.
 constexpr auto rescan_interval = std::chrono::milliseconds(500);
+// Disconnected ticks with no script calling pad_* before disarming pad polling.
+constexpr std::uint32_t pad_idle_release_ticks = 2u;
 
 bool to_upper_name(std::string_view name, std::array<char, max_pad_name_bytes>& buffer,
                    std::string_view& upper) noexcept
@@ -286,6 +291,8 @@ struct Sdl3Runtime {
 
 struct PadBackend {
     bool requested = false;
+    bool requested_since_poll = false;
+    std::uint32_t idle_disconnected_ticks = 0u;
     PadState state{};
     bool last_used_sdl3 = false;
     Sdl3Runtime sdl3{};
@@ -302,6 +309,7 @@ bool g_test_pad_on = false; // the host thread only, like g_pad
 PadState g_test_pad{};
 Sdl3GamepadApi g_sdl3_test_api_storage{};
 bool g_has_sdl3_test_api = false;
+std::atomic<std::uint64_t> g_pad_game_image_base{0u};
 
 void clear_sdl3_gamepad_handles_only(Sdl3Runtime& rt) noexcept
 {
@@ -828,7 +836,86 @@ bool poll_xinput(PadState& out_state, DWORD& out_slot) noexcept
 }
 #endif
 
+bool poll_game_input(PadState& out_state) noexcept
+{
+    const auto base = g_pad_game_image_base.load(std::memory_order_relaxed);
+    if (base == 0u)
+        return false;
+    vise::core::GameInputPadState raw{};
+    // Non-blocking snapshot read; GameInputRuntime's lazy worker owns polling & 500 ms backoff.
+    // Adopts vise_core's game_input_fallback. auto skips native_input.dll.
+    if (!vise::core::read_game_input_pad(base, raw) || !raw.connected)
+        return false;
+    out_state = make_game_input_pad_state(raw.buttons, raw.left_trigger, raw.right_trigger,
+                                          raw.left_x, raw.left_y, raw.right_x, raw.right_y);
+    return true;
+}
+
 } // namespace
+
+PadState make_game_input_pad_state(std::uint32_t buttons, float left_trigger,
+                                   float right_trigger, float left_x, float left_y,
+                                   float right_x, float right_y) noexcept
+{
+    const auto clamp_trigger = [](float value) noexcept -> float {
+        if (!std::isfinite(value))
+            return 0.0f;
+        return std::clamp(value, 0.0f, 1.0f);
+    };
+    const auto normalize_game_input_stick = [](float value, int dead_zone) noexcept -> float {
+        if (!std::isfinite(value))
+            return 0.0f;
+        const float clamped = std::clamp(value, -1.0f, 1.0f);
+        const auto raw = static_cast<std::int16_t>(clamped * static_cast<float>(stick_max));
+        return normalize_stick(raw, dead_zone);
+    };
+    PadState state{};
+    state.connected = true;
+    // GameInputGamepadButtons bits (gameinput.h).
+    if (buttons & 0x0001u)
+        state.buttons |= pad_start;
+    if (buttons & 0x0002u)
+        state.buttons |= pad_back;
+    if (buttons & 0x0004u)
+        state.buttons |= pad_a;
+    if (buttons & 0x0008u)
+        state.buttons |= pad_b;
+    if (buttons & 0x0010u)
+        state.buttons |= pad_x;
+    if (buttons & 0x0020u)
+        state.buttons |= pad_y;
+    if (buttons & 0x0040u)
+        state.buttons |= pad_dpad_up;
+    if (buttons & 0x0080u)
+        state.buttons |= pad_dpad_down;
+    if (buttons & 0x0100u)
+        state.buttons |= pad_dpad_left;
+    if (buttons & 0x0200u)
+        state.buttons |= pad_dpad_right;
+    if (buttons & 0x0400u)
+        state.buttons |= pad_left_shoulder;
+    if (buttons & 0x0800u)
+        state.buttons |= pad_right_shoulder;
+    if (buttons & 0x1000u)
+        state.buttons |= pad_left_stick;
+    if (buttons & 0x2000u)
+        state.buttons |= pad_right_stick;
+    constexpr float trigger_edge = static_cast<float>(trigger_threshold) / 255.0f;
+    state.axes[pad_axis_lx] = normalize_game_input_stick(left_x, left_stick_dead_zone);
+    state.axes[pad_axis_ly] = normalize_game_input_stick(left_y, left_stick_dead_zone);
+    state.axes[pad_axis_rx] = normalize_game_input_stick(right_x, right_stick_dead_zone);
+    state.axes[pad_axis_ry] = normalize_game_input_stick(right_y, right_stick_dead_zone);
+    state.axes[pad_axis_lt] = clamp_trigger(left_trigger);
+    state.axes[pad_axis_rt] = clamp_trigger(right_trigger);
+    if (state.axes[pad_axis_lt] > trigger_edge)
+        state.buttons |= pad_left_trigger;
+    if (state.axes[pad_axis_rt] > trigger_edge)
+        state.buttons |= pad_right_trigger;
+    state.type = PadType::Generic;
+    state.backend = PadBackendKind::GameInput;
+    assign_pad_name(state, "GameInput Controller");
+    return state;
+}
 
 std::string_view pad_type_name(PadType type) noexcept
 {
@@ -858,6 +945,8 @@ std::string_view pad_backend_name(PadBackendKind backend) noexcept
         return "xinput";
     case PadBackendKind::Evdev:
         return "evdev";
+    case PadBackendKind::GameInput:
+        return "gameinput";
     case PadBackendKind::None:
         return "none";
     }
@@ -1008,12 +1097,24 @@ void set_sdl3_test_api(const Sdl3GamepadApi* api) noexcept
     }
 }
 
+void set_pad_game_image_base(std::uint64_t image_base) noexcept
+{
+    g_pad_game_image_base.store(image_base, std::memory_order_relaxed);
+}
+
 void request_pad_polling() noexcept
 {
+    g_pad.requested_since_poll = true;
+    g_pad.idle_disconnected_ticks = 0u;
     if (g_pad.requested)
         return;
     g_pad.requested = true;
     poll_pad_backend();
+}
+
+bool pad_polling_requested() noexcept
+{
+    return g_pad.requested;
 }
 
 void poll_pad_backend() noexcept
@@ -1023,6 +1124,19 @@ void poll_pad_backend() noexcept
     if (g_test_pad_on) {
         g_pad.state = g_test_pad;
         return;
+    }
+
+    const bool asked_recently = g_pad.requested_since_poll;
+    g_pad.requested_since_poll = false;
+    if (asked_recently) {
+        g_pad.idle_disconnected_ticks = 0u;
+    } else if (!g_pad.state.connected) {
+        ++g_pad.idle_disconnected_ticks;
+        if (g_pad.idle_disconnected_ticks >= pad_idle_release_ticks) {
+            g_pad.requested = false;
+            g_pad.idle_disconnected_ticks = 0u;
+            return;
+        }
     }
 
     PadState sdl_state{};
@@ -1037,7 +1151,7 @@ void poll_pad_backend() noexcept
 
 #ifdef _WIN32
     if (!sdl_connected && g_pad.last_used_sdl3) {
-        // SDL3 pad just disconnected: allow immediate XInput fallback without rescan delay.
+        // SDL3 pad just disconnected: allow immediate XInput/GameInput fallback without rescan delay.
         g_pad.next_scan = {};
     }
     PadState xinput_state{};
@@ -1059,6 +1173,13 @@ void poll_pad_backend() noexcept
     if (sdl_connected) {
         g_pad.state = sdl_state;
         g_pad.last_used_sdl3 = true;
+        return;
+    }
+
+    PadState game_input_state{};
+    if (poll_game_input(game_input_state)) {
+        g_pad.state = game_input_state;
+        g_pad.last_used_sdl3 = false;
         return;
     }
 
@@ -1140,6 +1261,7 @@ bool set_test_pad(std::string_view name, float value) noexcept
 void shutdown_pad_backend() noexcept
 {
     release_sdl3_runtime(g_pad.sdl3);
+    vise::core::release_game_input_runtime();
     g_pad = PadBackend{};
 }
 

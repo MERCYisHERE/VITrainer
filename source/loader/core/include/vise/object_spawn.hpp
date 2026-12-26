@@ -17,8 +17,11 @@
 //                false for static prop (defaults to true when omitted)
 //   returns      1 when the game queued the request, 0 when it did not
 //
-// The model is requested from streaming first; a model that is still loading
-// may arrive later, so callers can retry or poll near the coordinates.
+// The submit call returns 1 when the game queued the request and 0 when it did
+// not. The second return cell is a request id. VISE::_CREATE_OBJECT_POLL
+// returns the entity handle once the host records it, and 0 while the ticket
+// is pending, failed, or unknown. The model is requested from streaming the
+// first time it is seen.
 
 #include <vise.h>
 #include <vise/fault_guard.hpp>
@@ -33,6 +36,17 @@ namespace vise::core {
 inline constexpr uint64_t object_spawn_native_hash = 0x5649534543524F31ull; // "VISECRO1"
 inline constexpr const char* object_spawn_native_name = "VISE::_CREATE_OBJECT";
 inline constexpr uint32_t object_spawn_native_min_args = 3u; // model + v3 (+ optional dynamic bool)
+inline constexpr uint64_t object_spawn_poll_native_hash = 0x5649534543524F32ull; // "VISECRO2"
+inline constexpr const char* object_spawn_poll_native_name = "VISE::_CREATE_OBJECT_POLL";
+inline constexpr std::size_t object_spawn_ticket_capacity = 64u;
+
+enum class ObjectSpawnTicketState : uint8_t { empty = 0, pending = 1, ready = 2, failed = 3 };
+
+struct ObjectSpawnTicket {
+    uint64_t id = 0;
+    uint32_t handle = 0;
+    ObjectSpawnTicketState state = ObjectSpawnTicketState::empty;
+};
 
 // GTA VI native handlers take a context of two qword arrays. The same shape is
 // in core_dll.cpp; the offline fixtures use this layout as well.
@@ -47,8 +61,9 @@ struct ObjectSpawnCall {
 // (or fakes, in tests). Both are GTA VI native handlers: void(ctx*) where ctx
 // points at 32-byte-aligned arg/result qword arrays.
 struct ObjectSpawnGame {
-    void* request_model = nullptr; // STREAMING::REQUEST_MODEL (model)
-    void* create_object = nullptr; // OBJECT::CREATE_OBJECT_NO_OFFSET (11 cells)
+    void* request_model = nullptr;    // STREAMING::REQUEST_MODEL (model)
+    void* create_object = nullptr;    // OBJECT::CREATE_OBJECT_NO_OFFSET (11 cells)
+    void* has_model_loaded = nullptr; // STREAMING::HAS_MODEL_LOADED (model -> bool), optional
 };
 
 // What the native needs at run time; `user` of object_spawn_native.
@@ -86,10 +101,29 @@ struct ObjectSpawnNative {
                      const FaultReport& report) noexcept = nullptr;
     // Set after any fault: the native then refuses every call.
     std::atomic<bool> disabled{false};
+    std::array<ObjectSpawnTicket, object_spawn_ticket_capacity> tickets{};
+    uint64_t ticket_clock = 0;
+    uint32_t ticket_cursor = 0;
+    uint64_t last_request_id = 0;
+    uint32_t live_mask = 0;
+    uint8_t holder_hint = 0;
+    uint8_t hot_cursor = 0;
+    std::array<uint64_t, 16> hot_models{};
+    bool poll_registered = false;
 };
 
 void collect_object_tasks(ObjectSpawnNative& native) noexcept;
 
+uint64_t object_spawn_open_ticket(ObjectSpawnNative& native, ObjectSpawnTicketState state) noexcept;
+bool object_spawn_resolve_ticket(ObjectSpawnNative& native, uint64_t request_id,
+                                 uint32_t handle) noexcept;
+bool object_spawn_fail_ticket(ObjectSpawnNative& native, uint64_t request_id) noexcept;
+uint32_t object_spawn_poll_handle(const ObjectSpawnNative& native, uint64_t request_id) noexcept;
+ObjectSpawnTicketState object_spawn_ticket_state(const ObjectSpawnNative& native,
+                                                 uint64_t request_id) noexcept;
+
 vise_status_t object_spawn_native(void* user, NativeCallContext& ctx) noexcept;
+vise_status_t object_spawn_poll_native(void* user, NativeCallContext& ctx) noexcept;
+vise_status_t register_object_spawn_poll(NativeRegistry& registry, ObjectSpawnNative& native);
 
 } // namespace vise::core

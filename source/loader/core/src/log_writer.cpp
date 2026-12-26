@@ -40,6 +40,30 @@ bool LogWriter::open(const std::filesystem::path& path)
     }
 }
 
+bool LogWriter::open_with_fallbacks(const std::vector<std::filesystem::path>& candidates,
+                                    std::filesystem::path* opened_path)
+{
+    if (opened_path)
+        opened_path->clear();
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        const auto& candidate = candidates[i];
+        if (candidate.empty())
+            continue;
+        if (i > 0u) {
+            std::error_code ec;
+            const auto parent = candidate.parent_path();
+            if (!parent.empty())
+                std::filesystem::create_directories(parent, ec);
+        }
+        if (open(candidate)) {
+            if (opened_path)
+                *opened_path = candidate;
+            return true;
+        }
+    }
+    return false;
+}
+
 void LogWriter::close() noexcept
 {
     std::thread writer;

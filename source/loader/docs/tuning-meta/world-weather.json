@@ -1,0 +1,920 @@
+{
+  "schema": "vise.tuning_meta.v1",
+  "domain": "world-weather",
+  "title": "World and weather",
+  "description": "Decoded GTA VI 1.0.2.1 weather, ocean, cloud, time, and timecycle schemas from common.rpf plaintext XML.",
+  "files": [
+    {
+      "id": "ccontents-of-weather-xml-file",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root CContentsOfWeatherXmlFile (1 file(s), 116 observed fields). Showing 28 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root CContentsOfWeatherXmlFile, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "CContentsOfWeatherXmlFile",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/CContentsOfWeatherXmlFile",
+          "summary": "Root tag CContentsOfWeatherXmlFile from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "WeatherCycles/Item/TimeMult",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherCycles/Item/TimeMult. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..2"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/CloudType",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/CloudType. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.01..0.67"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/DeepOceanScale",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/DeepOceanScale. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "2.72..4.46"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/Fog",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/Fog. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/Niceness",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/Niceness. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..10"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/OceanFoamIntensityScale",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/OceanFoamIntensityScale. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.578..1.62"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/OceanNoiseMinAmplitude",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/OceanNoiseMinAmplitude. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "17.1..20.55"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/OceanWaveAmplitude",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/OceanWaveAmplitude. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "2.03..3.56"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/OceanWaveMaxAmplitude",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/OceanWaveMaxAmplitude. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "14.5..18"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/OceanWaveMinAmplitude",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/OceanWaveMinAmplitude. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3..3.76"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/PuddleRippleMaxSizeModifier",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/PuddleRippleMaxSizeModifier. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.11..1"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/PuddleRippleMinDurationModifier",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/PuddleRippleMinDurationModifier. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.4..1"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/PuddleRippleMinSizeModifier",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/PuddleRippleMinSizeModifier. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.012..1"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/Rain",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/Rain. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/RippleMaxBumpiness",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/RippleMaxBumpiness. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.25..1"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/RippleSpeed",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/RippleSpeed. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "15..20"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/ShoreWaveMinAmplitude",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/ShoreWaveMinAmplitude. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.2..2"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/Snow",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/Snow. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/Sun",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/Sun. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/WeatherAccumulationRate",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/WeatherAccumulationRate. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "-0.5..0.03"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/WindAngle",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/WindAngle. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "45..279"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/WindGustsChance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/WindGustsChance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "10..100"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/WindGustsDurationMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/WindGustsDurationMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "4..16"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/WindGustsDurationMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/WindGustsDurationMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "2..8"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/WindGustsSpeedMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/WindGustsSpeedMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..20"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/WindGustsSpeedMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/WindGustsSpeedMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.1..12"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/WindMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/WindMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.9..32"
+            },
+            {
+              "name": "WeatherTypeDatas/Item/WindMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CContentsOfWeatherXmlFile/WeatherTypeDatas/Item/WindMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..26"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ocean-sim-presets",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root OceanSimPresets (1 file(s), 18 observed fields). Showing 2 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root OceanSimPresets, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "OceanSimPresets",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/OceanSimPresets",
+          "summary": "Root tag OceanSimPresets from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "Presets/Item/Id",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /OceanSimPresets/Presets/Item/Id. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "Presets/Item/Name",
+              "type": "bitset",
+              "attr": "",
+              "description": "XPath /OceanSimPresets/Presets/Item/Name. Observed bitset in common.rpf plaintext XML.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "custom-clouds",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root CustomClouds (1 file(s), 19 observed fields). Showing 11 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root CustomClouds, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "CustomClouds",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/CustomClouds",
+          "summary": "Root tag CustomClouds from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "CustomCloudGroupList/Item/CustomCloudList/Item/BurstChance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CustomClouds/CustomCloudGroupList/Item/CustomCloudList/Item/BurstChance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "CustomCloudGroupList/Item/CustomCloudList/Item/CirroStratus",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CustomClouds/CustomCloudGroupList/Item/CustomCloudList/Item/CirroStratus. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "CustomCloudGroupList/Item/CustomCloudList/Item/Cumulus",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CustomClouds/CustomCloudGroupList/Item/CustomCloudList/Item/Cumulus. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "CustomCloudGroupList/Item/CustomCloudList/Item/Density",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CustomClouds/CustomCloudGroupList/Item/CustomCloudList/Item/Density. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "-100..100"
+            },
+            {
+              "name": "CustomCloudGroupList/Item/CustomCloudList/Item/Fog",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CustomClouds/CustomCloudGroupList/Item/CustomCloudList/Item/Fog. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "-1..1"
+            },
+            {
+              "name": "CustomCloudGroupList/Item/CustomCloudList/Item/FogHeight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CustomClouds/CustomCloudGroupList/Item/CustomCloudList/Item/FogHeight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "-100..300"
+            },
+            {
+              "name": "CustomCloudGroupList/Item/CustomCloudList/Item/Nimbus0",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CustomClouds/CustomCloudGroupList/Item/CustomCloudList/Item/Nimbus0. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "CustomCloudGroupList/Item/CustomCloudList/Item/Nimbus1",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CustomClouds/CustomCloudGroupList/Item/CustomCloudList/Item/Nimbus1. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "CustomCloudGroupList/Item/CustomCloudList/Item/Rain",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CustomClouds/CustomCloudGroupList/Item/CustomCloudList/Item/Rain. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "-1..1"
+            },
+            {
+              "name": "CustomCloudGroupList/Item/CustomCloudList/Item/Stratus",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CustomClouds/CustomCloudGroupList/Item/CustomCloudList/Item/Stratus. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "CustomCloudGroupList/Item/CustomCloudList/Item/StrikeChance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CustomClouds/CustomCloudGroupList/Item/CustomCloudList/Item/StrikeChance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0.5"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "time-data",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root time_data (1 file(s), 7 observed fields). Showing 1 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root time_data, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "time_data",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/time_data",
+          "summary": "Root tag time_data from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "region",
+              "type": "enum",
+              "attr": "name",
+              "description": "XPath /time_data/region. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "timecycle-modifier-data",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root timecycle_modifier_data (45 file(s), 1619 observed fields). Showing 40 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root timecycle_modifier_data, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "timecycle_modifier_data",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/timecycle_modifier_data",
+          "summary": "Root tag timecycle_modifier_data from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "modifier/Fog/input_max",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/Fog/input_max. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/Fog/input_min",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/Fog/input_min. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/Fog/output_max",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/Fog/output_max. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/Fog/output_min",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/Fog/output_min. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/Rain_chance/input_max",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/Rain_chance/input_max. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/Rain_chance/input_min",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/Rain_chance/input_min. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/Rain_chance/output_max",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/Rain_chance/output_max. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/Rain_chance/output_min",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/Rain_chance/output_min. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/gradient/input_max",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/gradient/input_max. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/gradient/input_min",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/gradient/input_min. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/gradient/output_max",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/gradient/output_max. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/gradient/output_min",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/gradient/output_min. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/local_atmosphere_cloud_map_position_override",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/local_atmosphere_cloud_map_position_override. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/local_atmosphere_cloud_map_position_x",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/local_atmosphere_cloud_map_position_x. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/local_atmosphere_cloud_map_position_y",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/local_atmosphere_cloud_map_position_y. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/postfx_exposure",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/postfx_exposure. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/postfx_exposure_compensation_ev_cp0_x",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/postfx_exposure_compensation_ev_cp0_x. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/postfx_exposure_compensation_ev_cp0_y",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/postfx_exposure_compensation_ev_cp0_y. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/postfx_exposure_compensation_ev_cp1_x",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/postfx_exposure_compensation_ev_cp1_x. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/postfx_exposure_compensation_ev_cp1_y",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/postfx_exposure_compensation_ev_cp1_y. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/postfx_exposure_compensation_ev_cp2_x",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/postfx_exposure_compensation_ev_cp2_x. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/postfx_grad_bottom_col_mult",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/postfx_grad_bottom_col_mult. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/postfx_grad_middle_col_mult",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/postfx_grad_middle_col_mult. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/postfx_grad_top_col_mult",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/postfx_grad_top_col_mult. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/postfx_intensity_bloom",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/postfx_intensity_bloom. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/postfx_local_exposure_blur_lum_amount",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/postfx_local_exposure_blur_lum_amount. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/postfx_local_exposure_dt_contrast",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/postfx_local_exposure_dt_contrast. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/postfx_local_exposure_hl_contrast",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/postfx_local_exposure_hl_contrast. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/postfx_local_exposure_sh_contrast",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/postfx_local_exposure_sh_contrast. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/submodifiers/item",
+              "type": "float",
+              "attr": "blendSpeed",
+              "description": "XPath /timecycle_modifier_data/modifier/submodifiers/item. Observed string in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "4..10"
+            },
+            {
+              "name": "modifier/sun_direction_override",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/sun_direction_override. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/sun_direction_x",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/sun_direction_x. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/sun_direction_y",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/sun_direction_y. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/sun_direction_z",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/sun_direction_z. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/water_clip_extinction_b",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/water_clip_extinction_b. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/water_clip_extinction_g",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/water_clip_extinction_g. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/water_clip_extinction_r",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/water_clip_extinction_r. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/water_clip_scattering_b",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/water_clip_scattering_b. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/water_clip_scattering_g",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/water_clip_scattering_g. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "modifier/water_clip_scattering_r",
+              "type": "array",
+              "attr": "",
+              "description": "XPath /timecycle_modifier_data/modifier/water_clip_scattering_r. Observed vec2 in common.rpf plaintext XML.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "timecycle-keyframe-data",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root timecycle_keyframe_data (27 file(s), 1332 observed fields). Showing 26 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root timecycle_keyframe_data, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "timecycle_keyframe_data",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/timecycle_keyframe_data",
+          "summary": "Root tag timecycle_keyframe_data from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "High_Level_Vars/Fog",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/Fog. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/Rain_Denisty",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/Rain_Denisty. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/Rain_Heaviness",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/Rain_Heaviness. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/Rain_chance",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/Rain_chance. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/Wind_Gust_strength",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/Wind_Gust_strength. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/Wind_Strength",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/Wind_Strength. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/Wind_convection",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/Wind_convection. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/Wind_prevailing",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/Wind_prevailing. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/atmospheric_dust",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/atmospheric_dust. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/atmospheric_pollution",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/atmospheric_pollution. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/atmospheric_pressure",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/atmospheric_pressure. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/climate_humidity",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/climate_humidity. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/climate_temperature",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/climate_temperature. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/climate_temperature_peak",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/climate_temperature_peak. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/climate_temperature_range",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/climate_temperature_range. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/climate_temperature_seasonal",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/climate_temperature_seasonal. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/climate_temperature_weather",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/climate_temperature_weather. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/cloud_Density",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/cloud_Density. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/cloud_cover",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/cloud_cover. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/cloud_type",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/cloud_type. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/fog",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/fog. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/global_fog_density",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/global_fog_density. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/global_fog_height",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/global_fog_height. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/gradient",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/gradient. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/mist",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/mist. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "High_Level_Vars/wind",
+              "type": "float",
+              "attr": "",
+              "description": "XPath /timecycle_keyframe_data/High_Level_Vars/wind. Observed float in common.rpf plaintext XML.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

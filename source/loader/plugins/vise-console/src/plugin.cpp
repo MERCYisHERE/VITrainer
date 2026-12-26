@@ -150,7 +150,7 @@ constexpr std::nullptr_t moduleBase = nullptr;
 
 struct State {
     vise::Host host;
-    vise_handle_t tick{}, hud{}, key{}, compat_toggle{};
+    vise_handle_t tick{}, hud{}, key{};
     Settings config;
     Engine engine;
     std::mutex editor;
@@ -217,8 +217,6 @@ struct State {
         }
         if (key.id)
             host.unregister_key(key);
-        if (compat_toggle.id)
-            host.unsubscribe_event(compat_toggle);
         if (hud.id)
             host.unregister_hud(hud);
         if (tick.id)
@@ -297,22 +295,6 @@ void VISE_CALL onTick(void*, double dt) try
             disableGameControlsWhileOpen(state->host);
         state->engine.drain();
     }
-} catch (...) {}
-
-void VISE_CALL onCompatToggle(void*, vise_str_view_t, vise_str_view_t payload) try
-{
-    auto s = current();
-    if (!s || !payload.data || payload.len == 0)
-        return;
-    uint32_t vk = 0;
-    const auto end = payload.data + payload.len;
-    const auto result = std::from_chars(payload.data, end, vk);
-    if (result.ec != std::errc{} || result.ptr != end || vk == 0 || vk > 255)
-        return;
-    std::lock_guard lock(s->editor);
-    // The normal key path already handles the console's configured key.
-    if (vk != s->config.toggle)
-        s->setOpen(!s->open);
 } catch (...) {}
 
 void VISE_CALL onKey(void*, uint32_t vk, int32_t down, uint32_t mods) try
@@ -458,8 +440,6 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) try
         status = api.register_hud(onHud, nullptr, &s->hud);
     if (status == VISE_OK)
         status = api.register_key(onKey, nullptr, &s->key);
-    if (status == VISE_OK)
-        (void)api.subscribe_event("vise.console.compat-toggle", onCompatToggle, nullptr, &s->compat_toggle);
     if (status != VISE_OK) {
         {
             std::lock_guard lock(lifecycle);

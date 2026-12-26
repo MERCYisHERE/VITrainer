@@ -114,6 +114,9 @@ std::uint32_t fold_codepoint(std::uint32_t cp) noexcept {
     if (cp >= 0x0100u && cp <= 0x017Eu && (cp % 2u) == 0u) {
         return cp + 1u;
     }
+    if (cp == 0x01A0u || cp == 0x01AFu || (cp >= 0x1EA0u && cp <= 0x1EFEu && (cp % 2u) == 0u)) {
+        return cp + 1u; // Vietnamese: Ơ, Ư and the letters with a dot, a hook or two marks
+    }
     return cp;
 }
 
@@ -1089,7 +1092,7 @@ std::string compact_crumb_label(const std::string& menu_id, const std::string& s
     if (paren != std::string::npos && paren > 2u && !s.empty() && s.back() == ')') {
         s.erase(paren);
     }
-    s = to_upper_ascii(s);
+    s = to_upper_latin(s);
     constexpr std::string_view kMenuSuffix = " MENU";
     if (s.size() > kMenuSuffix.size() &&
         s.compare(s.size() - kMenuSuffix.size(), kMenuSuffix.size(), kMenuSuffix) == 0) {
@@ -1804,7 +1807,9 @@ void draw_toast(ImDrawList* dl, float screen_w, float screen_h,
                 double remaining_sec, const ThemePalette& pal,
                 float ui_scale = 1.0f,
                 const FallbackGlyphProvider* fb = nullptr,
-                bool top = false) {
+                bool top = false,
+                bool telemetry_shown = false,
+                bool perf_hud_shown = false) {
     if (text.empty() || remaining_sec <= 0.0) {
         return;
     }
@@ -1824,7 +1829,16 @@ void draw_toast(ImDrawList* dl, float screen_w, float screen_h,
 
     const float x0 = snap_px((screen_w - pill_w) * 0.5f);
     const float margin = std::clamp(0.055f * screen_h, 32.0f, 64.0f);
-    const float y0 = snap_px(top ? margin : screen_h - margin - pill_h);
+    float top_y = margin;
+    if (top && (telemetry_shown || perf_hud_shown)) {
+        const float base_scale = std::clamp(screen_h / 1080.0f, 0.72f, 1.35f);
+        const float hud_scale = std::clamp(base_scale * s, 0.65f, 1.90f);
+        const float hud_clearance = (telemetry_shown && perf_hud_shown)
+            ? snap_px(92.0f * hud_scale)
+            : (telemetry_shown ? snap_px(58.0f * hud_scale) : snap_px(54.0f * hud_scale));
+        top_y = std::max(margin, hud_clearance);
+    }
+    const float y0 = snap_px(top ? top_y : screen_h - margin - pill_h);
     const float y1 = y0 + pill_h;
     const float x1 = x0 + pill_w;
 
@@ -2262,7 +2276,8 @@ void MenuUi::push_toast(std::string message, double duration_sec) {
 
 bool MenuUi::has_visible_content(const HudState& hud) const noexcept {
     if (open_ || settings_.show_telemetry_hud || settings_.show_perf_hud ||
-        hud.save_warning != SaveWarning::none || (hud.show_speedometer && hud.in_vehicle)) {
+        hud.save_warning != SaveWarning::none || (hud.show_speedometer && hud.in_vehicle) ||
+        !hud.animal_hint.empty()) {
         return true;
     }
     std::lock_guard<std::mutex> lock(g_toast_mutex);
@@ -2616,9 +2631,13 @@ bool MenuUi::begin_key_capture() {
         push_toast("Rows on this page follow a changing list and cannot be bound to a key");
         return false;
     }
-    const std::string row_id = row->id;
+    const bool has_rebind_target =
+        !row->bind_target_row_id.empty() && is_valid_row_id(row->bind_target_row_id);
+    const std::string row_id = has_rebind_target ? row->bind_target_row_id : row->id;
     const std::string display = row->label;
-    std::string english = display;
+    std::string english = (has_rebind_target && !row->bind_target_label.empty())
+                              ? row->bind_target_label
+                              : display;
     if (auto fresh = find_row_by_id(row_id)) {
         english = fresh->label;
     }
@@ -2682,22 +2701,38 @@ std::optional<MenuRow> MenuUi::find_row_by_id(std::string_view row_id) {
     return find_row_by_id_impl(row_id, nullptr);
 }
 
+std::optional<MenuPage> MenuUi::build_page_snapshot(std::string_view page_id) const {
+    if (!page_builder_ || !is_valid_row_page_id(page_id)) {
+        return std::nullopt;
+    }
+    const std::string pid(page_id);
+    MenuPage page{};
+    try {
+        page = page_builder_(pid);
+        if (!page.id.empty() && page.id != pid &&
+            !(pid == "tp_bookmarks" && page.id == "tp_saved")) {
+            return std::nullopt;
+        }
+        assign_menu_row_ids(page, pid);
+    } catch (...) {
+        return std::nullopt;
+    }
+    return page;
+}
+
 std::optional<MenuRow> MenuUi::find_row_by_id_impl(std::string_view row_id, bool* page_bindable) {
     if (!page_builder_ || !is_valid_row_id(row_id)) {
         return std::nullopt;
     }
-    const std::string page_id(row_id_page(row_id));
-    MenuPage page{};
-    try {
-        page = page_builder_(page_id);
-        assign_menu_row_ids(page, page_id);
-    } catch (...) {
+    const std::string_view page_id = row_id_page(row_id);
+    std::optional<MenuPage> page = build_page_snapshot(page_id);
+    if (!page) {
         return std::nullopt;
     }
     if (page_bindable != nullptr) {
-        *page_bindable = page.bindable;
+        *page_bindable = page->bindable;
     }
-    for (auto& row : page.rows) {
+    for (auto& row : page->rows) {
         if (row.id == row_id) {
             return std::move(row);
         }
@@ -2768,6 +2803,44 @@ RowRunOutcome MenuUi::run_row_by_id(std::string_view row_id) {
     return out;
 }
 
+RowRunOutcome MenuUi::set_toggle_row_by_id(std::string_view row_id,
+                                           std::optional<bool> desired_state,
+                                           bool* out_changed) {
+    if (out_changed != nullptr) {
+        *out_changed = false;
+    }
+    RowRunOutcome out{};
+    if (!page_builder_) {
+        out.status = RowRunOutcome::Status::NoBuilder;
+        return out;
+    }
+    bool page_bindable = true;
+    std::optional<MenuRow> found = find_row_by_id_impl(row_id, &page_bindable);
+    if (!found) {
+        out.status = RowRunOutcome::Status::NotFound;
+        return out;
+    }
+    const MenuRow& row = *found;
+    out.kind = row.kind;
+    out.label = row.label;
+    out.toggle_state = row.bool_val;
+    if (!page_bindable || row.kind != RowKind::Toggle) {
+        out.status = RowRunOutcome::Status::NotBindable;
+        return out;
+    }
+    const bool target = desired_state.has_value() ? *desired_state : !row.bool_val;
+    out.toggle_state = target;
+    if (target != row.bool_val) {
+        invoke_row_callback(row.on_toggle, target);
+        if (out_changed != nullptr) {
+            *out_changed = true;
+        }
+        page_dirty_.store(true, std::memory_order_release);
+    }
+    out.status = RowRunOutcome::Status::Ran;
+    return out;
+}
+
 void MenuUi::text_input_push_char(char ch) {
     if (!text_input_active_ || key_capture_active_) {
         return;
@@ -2829,7 +2902,7 @@ void MenuUi::rebuild_filtered_indices() {
 std::string MenuUi::breadcrumb_text() const {
     const std::string leaf = active_page_.subtitle.empty()
         ? (current_menu_id_ == "main" ? global_menu_i18n().translate("MAIN MENU") : to_upper_ascii(current_menu_id_))
-        : to_upper_ascii(active_page_.subtitle);
+        : to_upper_latin(active_page_.subtitle);
     if (nav_titles_.empty()) {
         return leaf;
     }
@@ -3517,7 +3590,7 @@ void MenuUi::render(ImDrawList* dl, float screen_w, float screen_h,
         if (nav_titles_.empty()) {
             const std::string subtitle = active_page_.subtitle.empty()
                 ? global_menu_i18n().translate("MAIN MENU")
-                : to_upper_ascii(active_page_.subtitle);
+                : to_upper_latin(active_page_.subtitle);
             const ImVec2 sub_sz = measure_utf8_text(f_bold, sub_size, subtitle.c_str(), 0.0f, fb);
             const float sub_text_y = snap_px(sub_y + (sub_h - sub_sz.y) * 0.5f);
             draw_utf8_text(dl, f_bold, sub_size, ImVec2(menu_x + pad_x, sub_text_y), pal.accent, subtitle.c_str(), 0.0f, fb);
@@ -3752,7 +3825,7 @@ void MenuUi::render(ImDrawList* dl, float screen_w, float screen_h,
                     dl->AddRectFilled(
                         ImVec2(menu_x, ry0), ImVec2(menu_x + menu_w - scroll_reserve, ry1),
                         IM_COL32(0, 0, 0, 72));
-                    const std::string hdr = to_upper_ascii(row.label);
+                    const std::string hdr = to_upper_latin(row.label);
                     const float hdr_size = std::clamp(body_ref * 0.78f, 11.5f, 14.5f) * text_scale;
                     const ImVec2 hsz = measure_utf8_text(f_bold, hdr_size, hdr.c_str(), 0.0f, fb);
                     const float hy = snap_px(rcy - hsz.y * 0.5f);
@@ -4125,7 +4198,14 @@ void MenuUi::render(ImDrawList* dl, float screen_w, float screen_h,
                 ? "Story save submitted while disguised. Restore your protagonist before saving again."
                 : "NPC disguise active. Restore your original protagonist before saving.");
         const double opacity = hud.save_warning_opacity_sec > 0.0 ? hud.save_warning_opacity_sec : 1.0;
-        draw_toast(dl, screen_w, screen_h, f_body, warning, opacity, warning_palette, hud_scale, fb, true);
+        draw_toast(dl, screen_w, screen_h, f_body, warning, opacity, warning_palette, hud_scale, fb, true,
+                   settings_.show_telemetry_hud, settings_.show_perf_hud);
+    }
+    if (!hud.animal_hint.empty()) {
+        const std::string hint = global_menu_i18n().translate(hud.animal_hint);
+        draw_toast(dl, screen_w, screen_h, f_body, hint, 1.0, pal, hud_scale, fb,
+                   hud.save_warning == SaveWarning::none,
+                   settings_.show_telemetry_hud, settings_.show_perf_hud);
     }
 }
 

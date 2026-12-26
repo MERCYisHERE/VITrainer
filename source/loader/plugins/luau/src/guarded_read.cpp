@@ -45,6 +45,28 @@ constexpr std::uint64_t highest_address = 0x00FFFFFFFFFFFFFFull;
 // one, or zero when the first byte is not readable. It stops early at the end of the
 // readable run it started in, so callers ask again for the rest.
 #if defined(_WIN32)
+
+// Copies `count` bytes. Only the MSVC SEH path can swallow a fault: the page may
+// still go away after VirtualQuery said it was readable. MinGW has no __try in
+// C++, so it copies directly; callers still refuse guard pages and holes first.
+#if defined(_MSC_VER)
+__declspec(noinline) bool seh_copy_bytes(void* dst, const void* src, std::size_t count) noexcept
+{
+    __try {
+        ::memcpy(dst, src, count);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+#else
+bool seh_copy_bytes(void* dst, const void* src, std::size_t count) noexcept
+{
+    ::memcpy(dst, src, count);
+    return true;
+}
+#endif
+
 std::size_t copy_some(std::uintptr_t cursor, char* out, std::size_t want) noexcept
 {
     constexpr DWORD readable = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
@@ -64,15 +86,11 @@ std::size_t copy_some(std::uintptr_t cursor, char* out, std::size_t want) noexce
     if (region_end <= cursor)
         return 0u;
 
-    // Copy through the kernel, which fails instead of faulting if the region went away
-    // between the question and the copy.
+    // Clamped to this region so the next page, which may be a guard or a hole, is
+    // never touched here. A fault while copying fails the read instead of escaping.
     const std::size_t count = std::min(want, static_cast<std::size_t>(region_end - cursor));
-    SIZE_T copied = 0;
-    if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(cursor), out, count,
-                           &copied) ||
-        copied != count) {
+    if (count == 0u || !seh_copy_bytes(out, reinterpret_cast<const void*>(cursor), count))
         return 0u;
-    }
     return count;
 }
 #else

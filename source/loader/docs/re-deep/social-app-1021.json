@@ -1,0 +1,75 @@
+{
+  "schema": "vise.re.social-app.v1",
+  "license": "project",
+  "build": "1.0.2.1",
+  "platform": "xbox-series",
+  "binary": "game_scarlett_master.exe",
+  "image_base": "0x140000000",
+  "size_of_image": "0xB06D000",
+  "coff_timestamp": "0x6AF783D4",
+  "sha256": "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993",
+  "ui_lock_rva": "0x0AAD44E0",
+  "ui_lock_kind": "bss",
+  "feed_writer": false,
+  "phone_feed_post": "NOT_SUPPORTED",
+  "catalog_natives": [
+    {
+      "name": "MISC::_GET_NUM_SOCIAL_MEDIA_POSTS",
+      "hash": "0xE03A741D5FC683BB",
+      "rva": "0x03CD28A0",
+      "prologue": "56574883EC28837910004889CE782B488D3D2A1CE006"
+    },
+    {
+      "name": "MISC::_GET_NUM_SOCIAL_MEDIA_ACCOUNTS",
+      "hash": "0x2C36CA707D7F4C8F",
+      "rva": "0x03CD2850",
+      "prologue": "56574883EC28837910004889CE782B48"
+    },
+    {
+      "name": "MISC::_GET_SOCIAL_MEDIA_POST_DATA",
+      "hash": "0x94072A1041DC457F",
+      "rva": "0x03CD3320",
+      "prologue": "56574883EC28837910004889CE783248"
+    },
+    {
+      "name": "MISC::_GET_NEXT_SOCIAL_MEDIA_POST_TO_DELIVER",
+      "hash": "0xA536E843692D1ABF",
+      "rva": "0x03CD2730",
+      "prologue": "56574883EC38837910004889CE783B48",
+      "note": "argument 0 is a 16-byte xmmword in existing ABI notes; not called"
+    }
+  ],
+  "photo_delete_body_rva": "0x028C0DB0",
+  "photo_delete_native_rva": "0x03C11870",
+  "absent_ascii": [
+    "UiSocial",
+    "SocialFeed",
+    "Snapmatic",
+    "Lifeinvader",
+    "Bleeter",
+    "WhatUp",
+    "PhoneApp",
+    "FeedItem",
+    "CPhotoManager",
+    "SocialMedia"
+  ],
+  "rtti_names": [
+    {
+      "rva": "0x06E01400",
+      "name": "std::_Ref_count_obj_alloc3<xbox::services::social::manager::SocialManager>"
+    },
+    {
+      "rva": "0x06E02120",
+      "name": "std::_Ref_count_obj_alloc3<xbox::services::social::ProfileService>"
+    },
+    {
+      "rva": "0x06E02280",
+      "name": "std::_Ref_count_obj_alloc3<xbox::services::social::ReputationService>"
+    },
+    {
+      "rva": "0x06E02580",
+      "name": "std::_Ref_count_obj_alloc3<xbox::services::social::SocialService>"
+    }
+  ],
+  "conclusion": "No phone-app vtable or feed struct in game_scarlett_master.exe. Custom profiles, posts, and comments live in the VISE feed. Catalog prologues are compared and never called."
+}

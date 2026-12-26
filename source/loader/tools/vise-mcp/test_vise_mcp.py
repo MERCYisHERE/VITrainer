@@ -244,6 +244,24 @@ class MockDevBridgeHandler(http.server.BaseHTTPRequestHandler):
             )
             return
 
+        if parsed.path == "/v1/social":
+            self._send_json(
+                200,
+                {
+                    "ok": True,
+                    "closed": False,
+                    "profiles": [{"id": 1, "handle": "native_user"}],
+                    "posts": [],
+                    "game": {
+                        "catalog_matched": False,
+                        "feed_writer": False,
+                        "ui_lock_rva": "0x0",
+                        "push_disabled": False,
+                    },
+                },
+            )
+            return
+
         if parsed.path == "/v1/menu":
             self._send_json(
                 200,
@@ -533,6 +551,7 @@ class TestViseMcpServer(unittest.TestCase):
             "vise_perf",
             "vise_scripts",
             "vise_menu_state",
+            "vise_social_feed",
             "vise_reload",
             "vise_inspect_player",
             "vise_inspect_anim",
@@ -540,6 +559,13 @@ class TestViseMcpServer(unittest.TestCase):
             "vise_search_assets",
         }
         self.assertEqual(names, expected)
+
+    def test_social_feed_tool(self) -> None:
+        res = self._call_tool("vise_social_feed")
+        self.assertFalse(res["isError"])
+        text = res["content"][0]["text"]
+        self.assertIn("native_user", text)
+        self.assertIn("feed_writer", text)
 
     def test_menu_state_tool_and_cli(self) -> None:
         res = self._call_tool("vise_menu_state")

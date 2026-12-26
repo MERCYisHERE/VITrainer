@@ -528,39 +528,58 @@ pub fn equip_native_items(
         done(g);
         return;
     }
-    if pieces.iter().all(|p| p.loaded()) {
-        for piece in pieces {
+    let mut pending = Vec::new();
+    for piece in pieces {
+        if piece.loaded() {
             let _ = piece.equip(target);
+        } else {
+            pending.push((piece, false));
         }
+    }
+    if pending.is_empty() {
         done(g);
         return;
     }
-    let next_request = core::cell::Cell::new(g.now_ms().saturating_add(750));
+    let pending = alloc::rc::Rc::new(core::cell::RefCell::new(pending));
+    let check_pending = pending.clone();
+    let next_request = core::cell::Cell::new(g.now_ms().saturating_add(350));
     g.when(
-        4_500,
-        {
-            let pieces = pieces.clone();
-            move |g| {
-                if g.ped_from_handle(target).is_none() || pieces.iter().all(|p| p.loaded()) {
-                    return true;
-                }
-                if g.now_ms() >= next_request.get() {
-                    next_request.set(g.now_ms().saturating_add(750));
-                    for &p in &pieces {
-                        if !p.loaded() {
-                            let mut req = p;
-                            let _ = req.call(0, 0, 2);
-                        }
+        1_500,
+        move |g| {
+            if g.ped_from_handle(target).is_none() {
+                return true;
+            }
+            let mut list = check_pending.borrow_mut();
+            let mut all_done = true;
+            for (piece, equipped) in list.iter_mut() {
+                if !*equipped {
+                    if piece.loaded() {
+                        let _ = piece.equip(target);
+                        *equipped = true;
+                    } else {
+                        all_done = false;
                     }
                 }
-                false
             }
+            if all_done {
+                return true;
+            }
+            if g.now_ms() >= next_request.get() {
+                next_request.set(g.now_ms().saturating_add(350));
+                for (piece, equipped) in list.iter_mut() {
+                    if !*equipped && !piece.loaded() {
+                        let _ = piece.call(0, 0, 2);
+                    }
+                }
+            }
+            false
         },
         move |g, _| {
             if g.ped_from_handle(target).is_some() {
-                for piece in pieces {
-                    if piece.loaded() {
+                for (piece, equipped) in pending.borrow_mut().iter_mut() {
+                    if !*equipped && piece.loaded() {
                         let _ = piece.equip(target);
+                        *equipped = true;
                     }
                 }
             }

@@ -156,12 +156,12 @@ World make_stock(uint16_t count, uint16_t capacity, const uint32_t* keys)
     world.looks_nest.assign(0x10u, 0u);
     write_u32(world.looks_nest.data(), kModel);
 
-    for (uint16_t i = 0; i < count; ++i) {
+    for (uint32_t i = 0; i < count; ++i) {
         const uint32_t key = keys[i];
-        fill_row_key(world.items_bytes, vise::core::kWheelItemsStride, i, key);
-        fill_row_key(world.extras_bytes, vise::core::kWheelExtrasStride, i, key);
-        fill_row_key(world.records_bytes, vise::core::kWheelRecordsStride, i, key);
-        fill_row_key(world.looks_bytes, vise::core::kWheelLooksStride, i, key);
+        fill_row_key(world.items_bytes, vise::core::kWheelItemsStride, static_cast<uint16_t>(i), key);
+        fill_row_key(world.extras_bytes, vise::core::kWheelExtrasStride, static_cast<uint16_t>(i), key);
+        fill_row_key(world.records_bytes, vise::core::kWheelRecordsStride, static_cast<uint16_t>(i), key);
+        fill_row_key(world.looks_bytes, vise::core::kWheelLooksStride, static_cast<uint16_t>(i), key);
 
         uint8_t* item = world.items_bytes.data() + static_cast<std::size_t>(i) * vise::core::kWheelItemsStride;
         write_u32(item + 0x04u, key == kCamera ? kCamera : 0x2222u);
@@ -180,9 +180,9 @@ World make_stock(uint16_t count, uint16_t capacity, const uint32_t* keys)
 
     uint16_t camera = 0;
     bool found = false;
-    for (uint16_t i = 0; i < count; ++i) {
+    for (uint32_t i = 0; i < count; ++i) {
         if (keys[i] == kCamera) {
-            camera = i;
+            camera = static_cast<uint16_t>(i);
             found = true;
             break;
         }
@@ -605,14 +605,6 @@ void test_rejections_leave_tables_alone()
     auto null_view = view_of(null_header);
     null_view.records.header = nullptr;
     CHECK(null_catalog.register_item(null_view, camera_item, id) == VISE_ERR_INVALID_ARG);
-
-    World huge = make_default();
-    huge.looks.capacity = 4097u;
-    ItemCatalog huge_catalog{};
-    auto huge_view = view_of(huge);
-    CHECK(huge_catalog.register_item(huge_view, camera_item, id) == VISE_ERR_INVALID_ARG);
-    CHECK(huge.items.data == huge.items_data);
-    CHECK(huge.looks.data == huge.looks_data);
 }
 
 void test_capacity_growth()
@@ -640,15 +632,16 @@ void test_capacity_growth()
 
 void test_full_table_is_out_of_memory()
 {
-    constexpr uint16_t kCount = 4096u;
+    static_assert(vise::core::kWheelMaxRows == 65535u);
+    constexpr uint16_t kCount = vise::core::kWheelMaxRows;
     std::vector<uint32_t> keys(kCount);
-    for (uint16_t i = 0; i < kCount; ++i) {
-        if (i < 2000u)
-            keys[i] = static_cast<uint32_t>(i) + 1u;
-        else if (i == 2000u)
+    for (uint32_t i = 0; i < kCount; ++i) {
+        if (i < 30000u)
+            keys[i] = i + 1u;
+        else if (i == 30000u)
             keys[i] = kCamera;
         else
-            keys[i] = kCamera + static_cast<uint32_t>(i - 2000u);
+            keys[i] = kCamera + (i - 30000u);
     }
     World world = make_stock(kCount, kCount, keys.data());
     const uint8_t* items_data = world.items.data;
@@ -664,6 +657,63 @@ void test_full_table_is_out_of_memory()
     CHECK(world.extras.count == kCount);
     CHECK(world.records.data == world.records_data);
     CHECK(!catalog.is_registered(request.item_id));
+}
+
+void test_large_28000_row_table_succeeds()
+{
+    // Real GTA VI 1.0.2.1 wheel tables exceed 27,000 rows; verify registration,
+    // overflow-safe growth, sorted order, and clean restore on 28,000+ rows.
+    constexpr uint16_t kCount = 28000u;
+    std::vector<uint32_t> keys(kCount);
+    for (uint32_t i = 0; i < kCount; ++i) {
+        if (i < 14000u)
+            keys[i] = i + 1u;
+        else if (i == 14000u)
+            keys[i] = kCamera;
+        else
+            keys[i] = kCamera + (i - 14000u);
+    }
+    World world = make_stock(kCount, kCount, keys.data());
+    ItemCatalog catalog{};
+    auto view = view_of(world);
+    uint32_t id = 0;
+    const auto request = request_for(0xFFFFFF04u, "Large Table Kit");
+    CHECK(catalog.register_item(view, request, id) == VISE_OK);
+    CHECK(id == 0xFFFFFF04u);
+    CHECK(world.items.count == 28001u);
+    CHECK(world.extras.count == 28001u);
+    CHECK(world.records.count == 28001u);
+    CHECK(world.looks.count == 28001u);
+    CHECK(world.items.capacity == 56000u);
+    CHECK(world.items.data != world.items_data);
+
+    const uint8_t* inserted =
+        world.items.data + static_cast<std::size_t>(28000u) * vise::core::kWheelItemsStride;
+    CHECK(read_u32(inserted) == id);
+    CHECK(read_u32(inserted + vise::core::kWheelItemsExtraId) == id);
+
+    catalog.release();
+    expect_headers_same(world);
+
+    // Growth above kWheelMaxRows / 2 clamps to kWheelMaxRows without uint16_t wraparound.
+    constexpr uint16_t kNearCap = 40000u;
+    std::vector<uint32_t> big_keys(kNearCap);
+    for (uint32_t i = 0; i < kNearCap; ++i) {
+        if (i < 20000u)
+            big_keys[i] = i + 1u;
+        else if (i == 20000u)
+            big_keys[i] = kCamera;
+        else
+            big_keys[i] = kCamera + (i - 20000u);
+    }
+    World big_world = make_stock(kNearCap, kNearCap, big_keys.data());
+    ItemCatalog big_catalog{};
+    auto big_view = view_of(big_world);
+    CHECK(big_catalog.register_item(big_view, request, id) == VISE_OK);
+    CHECK(big_world.items.count == 40001u);
+    CHECK(big_world.items.capacity == vise::core::kWheelMaxRows);
+    big_catalog.release();
+    expect_headers_same(big_world);
 }
 
 void test_oversized_nest_is_left_shared()
@@ -773,6 +823,29 @@ void test_custom_cap_and_restore()
     CHECK(catalog.is_registered(0xF1000000u));
 }
 
+// The game may have another table by the time a row is added after a restore.
+void test_restore_goes_to_the_latest_table()
+{
+    World world = make_default();
+    ItemCatalog catalog{};
+    auto view = view_of(world);
+    WheelItemRequest request{};
+    request.item_id = 0xF1000000u;
+    uint32_t id = 0;
+    CHECK(catalog.register_item(view, request, id) == VISE_OK);
+    catalog.release();
+    CHECK(world.items.data == world.items_data);
+
+    std::vector<uint8_t> newer = world.items_bytes;
+    world.items.data = newer.data();
+    request.item_id = 0xF1000001u;
+    CHECK(catalog.register_item(view, request, id) == VISE_OK);
+    CHECK(world.items.data != newer.data());
+    catalog.release();
+    CHECK(world.items.data == newer.data());
+    CHECK(world.items.count == world.items_count);
+}
+
 void test_list_bounds()
 {
     ItemCatalog catalog{};
@@ -794,9 +867,11 @@ int main()
     test_rejections_leave_tables_alone();
     test_capacity_growth();
     test_full_table_is_out_of_memory();
+    test_large_28000_row_table_succeeds();
     test_oversized_nest_is_left_shared();
     test_readable_callback();
     test_custom_cap_and_restore();
+    test_restore_goes_to_the_latest_table();
     test_list_bounds();
     if (g_failures != 0) {
         std::fprintf(stderr, "%d item catalog failure(s)\n", g_failures);

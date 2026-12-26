@@ -320,6 +320,7 @@ pub struct SwapAnatomyPlan {
     pub items_to_add: Vec<Item>,
     pub items_to_remove: Vec<u32>,
     pub holds: Vec<zrox::__private::rt::engine::PedOutfitRequest>,
+    pub owner_models: Vec<zrox::Model>,
 }
 
 /// Determines the actual biological sex (`true` = female, `false` = male) of `effective_model`,
@@ -403,6 +404,29 @@ pub fn swap_anatomy_plan(
     swapped_model: zrox::Model,
     fallback_female: bool,
     worn: &[Item],
+) -> Option<SwapAnatomyPlan> {
+    swap_anatomy_plan_inner(g, ped, swapped_model, fallback_female, worn, true)
+}
+
+/// Like [`swap_anatomy_plan`], but skips allocating separate `PedOutfitRequest` handles because
+/// the caller passes `plan.owner_models` into `looks::restore_with_donors` (deduplicated cache).
+pub fn swap_anatomy_plan_for_restore(
+    g: &Game<'_>,
+    ped: &Ped<'_>,
+    swapped_model: zrox::Model,
+    fallback_female: bool,
+    worn: &[Item],
+) -> Option<SwapAnatomyPlan> {
+    swap_anatomy_plan_inner(g, ped, swapped_model, fallback_female, worn, false)
+}
+
+fn swap_anatomy_plan_inner(
+    g: &Game<'_>,
+    ped: &Ped<'_>,
+    swapped_model: zrox::Model,
+    fallback_female: bool,
+    worn: &[Item],
+    alloc_holds: bool,
 ) -> Option<SwapAnatomyPlan> {
     if ped.is_human().ok() != Some(true) || npc_body::has_child_items(worn) {
         return None;
@@ -545,23 +569,29 @@ pub fn swap_anatomy_plan(
     if items_to_add.is_empty() && items_to_remove.is_empty() {
         return None;
     }
-    let mut holds: Vec<_> = npc_body::OWNERS
+    let mut owner_models: Vec<zrox::Model> = npc_body::OWNERS
         .iter()
         .enumerate()
         .filter(|(index, _)| owners & (1 << index) != 0)
-        .filter_map(|(_, name)| zrox::Model::from_asset_name(name).and_then(|owner| g.hold_population_outfit(owner)))
+        .filter_map(|(_, name)| zrox::Model::from_asset_name(name))
         .collect();
-    if hold_swapped && swapped_model != actor_model {
-        if let Some(h) = g.hold_population_outfit(swapped_model) {
-            holds.push(h);
-        }
+    if hold_swapped && swapped_model != actor_model && !owner_models.contains(&swapped_model) {
+        owner_models.push(swapped_model);
     }
-    Some(SwapAnatomyPlan { items_to_add, items_to_remove, holds })
+    let holds: Vec<_> = if alloc_holds {
+        owner_models
+            .iter()
+            .filter_map(|&owner| g.hold_population_outfit(owner))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Some(SwapAnatomyPlan { items_to_add, items_to_remove, holds, owner_models })
 }
 
 /// Restores `items` onto `ped`, automatically attaching skin-color-matched genitalia (vagina for
 /// females, penis for males) and female nipples whenever missing and holding any borrowed anatomy
-/// wardrobes loaded until the character changes.
+/// wardrobes in `looks`' shared donor cache (zero sequential wait when already loaded).
 pub fn restore_with_anatomy(
     g: &Game<'_>,
     ped: &Ped<'_>,
@@ -574,37 +604,24 @@ pub fn restore_with_anatomy(
             || Actor::from_entity(ped.entity()).is_some_and(|a| a.is_female_human()),
             |(lead, _)| lead == crate::character_swap::LUCIA_LEAD,
         );
-    let Some(plan) = swap_anatomy_plan(g, ped, effective_model, fallback_female, &items) else {
+    let Some(plan) = swap_anatomy_plan_for_restore(g, ped, effective_model, fallback_female, &items) else {
         return crate::looks::restore(g, items, state);
     };
     if !plan.items_to_remove.is_empty() {
         items.retain(|it| !plan.items_to_remove.contains(&it.hash));
     }
+    let need_stream = plan
+        .items_to_add
+        .iter()
+        .any(|it| !g.item_wardrobe_info(it.hash).exists);
     items.extend(plan.items_to_add);
-    if plan.holds.is_empty() {
-        return crate::looks::restore(g, items, state);
+    // Always hold borrowed anatomy owner wardrobes so GTA VI doesn't evict them later,
+    // but only wait on them in `restore_with_donors` if an added anatomy item isn't registered yet.
+    for &owner in &plan.owner_models {
+        let _ = crate::looks::hold_donor_model(g, owner);
     }
-    let holds = Rc::new(RefCell::new(plan.holds));
-    let wait_holds = holds.clone();
-    let keep_model = effective_model;
-    g.when(
-        4_000,
-        move |_| wait_holds.borrow().iter().all(|hold| hold.ready()),
-        move |g, _| {
-            let _ = crate::looks::restore(g, items, state);
-            g.every(2_500, move |g| {
-                let _keep = &holds;
-                let active = crate::character_swap::active_model(g)
-                    .or_else(|| g.player().ok().and_then(|p| p.model().ok()));
-                if active != Some(keep_model) {
-                    return Ok(Flow::Stop);
-                }
-                Ok(Flow::Continue)
-            });
-            Ok(())
-        },
-    );
-    Ok(())
+    let wait_donors = if need_stream { plan.owner_models } else { Vec::new() };
+    crate::looks::restore_with_donors(g, items, wait_donors, state)
 }
 
 pub fn nude_look(g: &Game<'_>, ped: &Ped<'_>) -> Option<NudeLook> {

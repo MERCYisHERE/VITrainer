@@ -55,3 +55,11 @@ pub(crate) fn preview_pins(current: &[crate::wardrobe_naked::WornPiece]) -> Vec<
     let Some(valid) = out.get(..n) else { return Vec::new() };
     valid.iter().map(|&[item, variant, add]| crate::wardrobe_naked::Step { item, variant, add: add == 1 }).collect()
 }
+
+pub(crate) mod language {
+    use std::borrow::Cow;
+    #[allow(dead_code)]
+    pub fn mode() -> u8 { 0 }
+    #[allow(dead_code)]
+    pub fn tr(text: &str) -> Cow<'_, str> { Cow::Borrowed(text) }
+}

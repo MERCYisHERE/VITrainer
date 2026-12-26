@@ -66,7 +66,12 @@ struct Capture {
     icon: u64,
     locked: bool,
 }
-thread_local! {static CAPTURE:RefCell<Option<Capture>>=const{RefCell::new(None)};static LAUNCHING:Cell<bool>=const{Cell::new(false)};}
+thread_local! {
+    static CAPTURE: RefCell<Option<Capture>> = const { RefCell::new(None) };
+    static LAUNCHING: Cell<bool> = const { Cell::new(false) };
+    static NEEDS_REBUILD: Cell<bool> = const { Cell::new(false) };
+    static REBUILDING: Cell<bool> = const { Cell::new(false) };
+}
 
 fn read<T: Copy>(addr: usize) -> Option<T> {
     if addr < 0x10000 {
@@ -202,7 +207,8 @@ unsafe extern "win64" fn refresh_hook(creator: usize, node: usize, target: usize
     if orig == 0 {
         return 1;
     }
-    if READY.load(Ordering::Acquire) && unsafe { home_path(node) } {
+    let is_home = READY.load(Ordering::Acquire) && unsafe { home_path(node) };
+    if is_home {
         if let Some(container) = unsafe { target_container(BASE.load(Ordering::Acquire), target) } {
             CREATOR.store(creator, Ordering::Release);
             CONTAINER.store(container, Ordering::Release);
@@ -212,7 +218,21 @@ unsafe extern "win64" fn refresh_hook(creator: usize, node: usize, target: usize
         }
     }
     let f: unsafe extern "win64" fn(usize, usize, usize) -> u32 = unsafe { std::mem::transmute(orig) };
-    unsafe { f(creator, node, target) }
+    let ret = unsafe { f(creator, node, target) };
+    // If a brand-new foreign modded native tile was discovered and registered into the Mods folder
+    // during this home refresh, immediately run one clean rebuild pass so the newly cached tile is
+    // intercepted and never lingers on the phone home screen even on first encounter.
+    if is_home && NEEDS_REBUILD.with(|c| c.replace(false)) && !REBUILDING.with(|c| c.get()) {
+        REBUILDING.with(|c| c.set(true));
+        if let Some((begin, _)) = API.get() {
+            unsafe { begin(launch) };
+        }
+        let ret2 = unsafe { f(creator, node, target) };
+        NEEDS_REBUILD.with(|c| c.set(false));
+        REBUILDING.with(|c| c.set(false));
+        return ret2;
+    }
+    ret
 }
 fn descriptor_path(base: usize, desc: usize) -> Option<Vec<u32>> {
     let ctx = read::<usize>(desc + 0x18)?;
@@ -231,6 +251,7 @@ fn known(key: Key) -> Option<App> {
         (0x14B8E63B, 0xE677E183) => (0x8E8B4A97, 0x13F9A5AAF10167D0, "Fappages"),
         (0x37EEDA44, 0xB9ED868A) => (0xD6DF6B4A, 0x59F80CD85776D231, "Pester"),
         (0x37EEDA44, 0xF69BA673) => (0xC36F58B5, 0x7F76BAFA77B67264, "Strangers"),
+        (0xBBC81000, 0xBBC81001) => (0x5349524E, 0xA846CC4AAF2D03F0, "Siren"),
         _ => return None,
     };
     Some(App {
@@ -304,9 +325,17 @@ unsafe extern "win64" fn create_hook(creator: usize, container: usize, desc: usi
                 locked: capture.locked,
                 label: format!("App {:08X}", capture.id),
             };
-            let _ = register(&app);
+            let hidden = register(&app);
             if let Ok(mut map) = CACHE.get_or_init(Default::default).lock() {
-                map.insert(path, app);
+                map.insert(path, app.clone());
+            }
+            if hidden {
+                tracing::info!(
+                    "phone_folder: captured & routed foreign native app {} (id={:#010x}) into Mods folder",
+                    app.label,
+                    app.id
+                );
+                NEEDS_REBUILD.with(|c| c.set(true));
             }
         }
     }

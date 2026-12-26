@@ -1,0 +1,4655 @@
+{
+  "schema": "vise.re_handling_weapons_psin.v1",
+  "binary": "game_scarlett_master.exe",
+  "build": "1.0.2.1",
+  "platform": "xbox_series",
+  "image_base": "0x140000000",
+  "size_of_image": "0x0B06D000",
+  "license": "Clean-room notes. No game bytes.",
+  "generated_by": "vise re notes",
+  "source_schema": "D:\\Temp\\gta6-decoded-xmls\\data_rpf_all_schemas.json",
+  "archive": "F:\\gta6\\GTA6.Xbox.v1.0.2.1-CYBERLEEK\\data.rpf",
+  "name_hash": "joaat_exact",
+  "counts": {
+    "catalog_blobs": 2106,
+    "catalog_structs": 4074,
+    "catalog_members": 15039,
+    "catalog_enums": 858,
+    "named_handling_structs": 6,
+    "named_handling_members": 66,
+    "weapon_structs": 2,
+    "weapon_members": 53,
+    "unnamed_carrier_structs": 4,
+    "unnamed_carrier_members": 173,
+    "classic_names": 56,
+    "classic_names_present": 20,
+    "classic_names_absent": 36,
+    "classic_host_rows": 22,
+    "enums": 5,
+    "enum_unique_values": 155,
+    "enum_raw_rows": 4395
+  },
+  "runtime_types": [
+    {
+      "runtime": "0x00000001",
+      "type": "bool"
+    },
+    {
+      "runtime": "0x00000005",
+      "type": "struct"
+    },
+    {
+      "runtime": "0x00000021",
+      "type": "f32"
+    },
+    {
+      "runtime": "0x00000033",
+      "type": "vec4"
+    },
+    {
+      "runtime": "0x0000004A",
+      "type": "hash"
+    },
+    {
+      "runtime": "0x0000004D",
+      "type": "hash"
+    },
+    {
+      "runtime": "0x00000052",
+      "type": "array"
+    },
+    {
+      "runtime": "0x0000005C",
+      "type": "ptr_array"
+    },
+    {
+      "runtime": "0x00000062",
+      "type": "enum"
+    },
+    {
+      "runtime": "0x00000065",
+      "type": "bitset"
+    },
+    {
+      "runtime": "0x00000075",
+      "type": "map"
+    }
+  ],
+  "structs": [
+    {
+      "hash": "0x1802629D",
+      "name": "CarHandlingData",
+      "size": 24,
+      "role": "named_handling",
+      "members": [
+        {
+          "offset": 8,
+          "hash": "0x9A0555C4",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 12,
+          "hash": "0x76AB666B",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 16,
+          "hash": "0x8C8B3502",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        }
+      ]
+    },
+    {
+      "hash": "0x53C1E998",
+      "name": "BikeHandlingData",
+      "size": 168,
+      "role": "named_handling",
+      "members": [
+        {
+          "offset": 8,
+          "hash": "0x46DDAD83",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 12,
+          "hash": "0x9FF86200",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 16,
+          "hash": "0x927C75AA",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 20,
+          "hash": "0xF4E53225",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 24,
+          "hash": "0xE941D209",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 28,
+          "hash": "0xA21A0A1E",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 32,
+          "hash": "0x01E79443",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 36,
+          "hash": "0xF7728BAC",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 40,
+          "hash": "0x0DC12C55",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 44,
+          "hash": "0x1B5A9E6E",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 48,
+          "hash": "0xD46E8CB5",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 52,
+          "hash": "0x3E9491D6",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 56,
+          "hash": "0xD4A43F45",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 60,
+          "hash": "0x1CD9A535",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 64,
+          "hash": "0xAEC951D2",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 68,
+          "hash": "0xC93275BD",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 72,
+          "hash": "0x1D4441E1",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 76,
+          "hash": "0x02B802A4",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 80,
+          "hash": "0x3F8E8152",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 84,
+          "hash": "0x9CF87F4F",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 88,
+          "hash": "0xF0A4A9EE",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 92,
+          "hash": "0xAC01844D",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 96,
+          "hash": "0x0C6DF567",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 100,
+          "hash": "0x673A38D2",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 104,
+          "hash": "0x3DD313CC",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 108,
+          "hash": "0x53801C67",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 112,
+          "hash": "0x246E6771",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 116,
+          "hash": "0x20AFC101",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 120,
+          "hash": "0x603923D1",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 124,
+          "hash": "0xC88C99B1",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 128,
+          "hash": "0x54E231E1",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 132,
+          "hash": "0xAA5AE489",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 136,
+          "hash": "0xB63585DB",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 140,
+          "hash": "0xCB5B2CD0",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 144,
+          "hash": "0xD8C42009",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 148,
+          "hash": "0xDE93F253",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 152,
+          "hash": "0xEBF3DAB2",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 156,
+          "hash": "0x799D75DC",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 160,
+          "hash": "0xD4AA208E",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 164,
+          "hash": "0x9FB24135",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        }
+      ]
+    },
+    {
+      "hash": "0x7998E78D",
+      "name": "BoatHandlingData",
+      "size": 80,
+      "role": "named_handling",
+      "members": [
+        {
+          "offset": 16,
+          "hash": "0x1A4D6231",
+          "name": null,
+          "type": "vec4",
+          "runtime": 51,
+          "runtime_hex": "0x00000033",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 32,
+          "hash": "0x10F05B11",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 36,
+          "hash": "0x3C259FFF",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 40,
+          "hash": "0x45629ECA",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 44,
+          "hash": "0x73257A4F",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 48,
+          "hash": "0x4D23BF5F",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 52,
+          "hash": "0x2BA5BD25",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 53,
+          "hash": "0x3F9536BC",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 54,
+          "hash": "0x57812E16",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 55,
+          "hash": "0x254BA1FC",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 56,
+          "hash": "0x019209B3",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 60,
+          "hash": "0x35C44F15",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 64,
+          "hash": "0x31942E4F",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        }
+      ]
+    },
+    {
+      "hash": "0xDD59A158",
+      "name": "TrainHandlingData",
+      "size": 64,
+      "role": "named_handling",
+      "members": [
+        {
+          "offset": 8,
+          "hash": "0x35D26BE0",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 16,
+          "hash": "0x16DD0BF5",
+          "name": null,
+          "type": "array",
+          "runtime": 82,
+          "runtime_hex": "0x00000052",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 32,
+          "hash": "0x9A0D4EA9",
+          "name": null,
+          "type": "array",
+          "runtime": 82,
+          "runtime_hex": "0x00000052",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 48,
+          "hash": "0x3951932A",
+          "name": null,
+          "type": "array",
+          "runtime": 82,
+          "runtime_hex": "0x00000052",
+          "extra": "0x00000000",
+          "extra_ref": null
+        }
+      ]
+    },
+    {
+      "hash": "0xF162038F",
+      "name": "FlyingHandlingData",
+      "size": 352,
+      "role": "named_handling",
+      "members": [
+        {
+          "offset": 8,
+          "hash": "0xCA68DF05",
+          "name": null,
+          "type": "struct",
+          "runtime": 5,
+          "runtime_hex": "0x00000005",
+          "extra": "0xCA68DF05",
+          "extra_ref": {
+            "kind": "struct",
+            "hash": "0xCA68DF05",
+            "name": null,
+            "size": 144
+          }
+        },
+        {
+          "offset": 152,
+          "hash": "0x8DC91E41",
+          "name": null,
+          "type": "array",
+          "runtime": 82,
+          "runtime_hex": "0x00000052",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 168,
+          "hash": "0x6FC73AA9",
+          "name": null,
+          "type": "array",
+          "runtime": 82,
+          "runtime_hex": "0x00000052",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 184,
+          "hash": "0x4B621302",
+          "name": "Flags",
+          "type": "bitset",
+          "runtime": 101,
+          "runtime_hex": "0x00000065",
+          "extra": "0x237FEE47",
+          "extra_ref": {
+            "kind": "enum",
+            "hash": "0x237FEE47",
+            "name": null
+          }
+        },
+        {
+          "offset": 192,
+          "hash": "0xDB9DC63A",
+          "name": null,
+          "type": "struct",
+          "runtime": 5,
+          "runtime_hex": "0x00000005",
+          "extra": "0x6D59C63D",
+          "extra_ref": {
+            "kind": "struct",
+            "hash": "0x6D59C63D",
+            "name": null,
+            "size": 160
+          }
+        }
+      ]
+    },
+    {
+      "hash": "0x556F35F5",
+      "name": "SeaPlaneHandlingData",
+      "size": 32,
+      "role": "named_handling",
+      "members": [
+        {
+          "offset": 16,
+          "hash": "0x16DD5949",
+          "name": null,
+          "type": "vec4",
+          "runtime": 51,
+          "runtime_hex": "0x00000033",
+          "extra": "0x00000000",
+          "extra_ref": null
+        }
+      ]
+    },
+    {
+      "hash": "0x6AAFC241",
+      "name": "Weapon",
+      "size": 24,
+      "role": "named_weapon",
+      "members": [
+        {
+          "offset": 8,
+          "hash": "0xB5E96ACD",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 16,
+          "hash": "0xFF70A731",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        }
+      ]
+    },
+    {
+      "hash": "0x977D9A7F",
+      "name": "CExplosionTagData",
+      "size": 192,
+      "role": "named_explosion",
+      "members": [
+        {
+          "offset": 0,
+          "hash": "0x9E221643",
+          "name": "explosionTag",
+          "type": "enum",
+          "runtime": 98,
+          "runtime_hex": "0x00000062",
+          "extra": "0x8AE262D6",
+          "extra_ref": {
+            "kind": "enum",
+            "hash": "0x8AE262D6",
+            "name": "eExplosionTag"
+          }
+        },
+        {
+          "offset": 4,
+          "hash": "0x2554A5B0",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 8,
+          "hash": "0x56CFC098",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 12,
+          "hash": "0x02472DF9",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 16,
+          "hash": "0x8C11FC89",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 20,
+          "hash": "0x177FA84C",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 24,
+          "hash": "0xD91D4AAE",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 28,
+          "hash": "0xFDD7C56F",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 32,
+          "hash": "0xF6B2F87B",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 36,
+          "hash": "0x12422BA6",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 40,
+          "hash": "0xD8FCAF5A",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 44,
+          "hash": "0x802E2CFD",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 48,
+          "hash": "0xC18DD691",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 52,
+          "hash": "0x8260FBF6",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 56,
+          "hash": "0xE02F914F",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 60,
+          "hash": "0x568014DF",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 64,
+          "hash": "0xC2C1D670",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 68,
+          "hash": "0x37981288",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 72,
+          "hash": "0x3B2DE9BA",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 76,
+          "hash": "0xA8A2D02F",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 80,
+          "hash": "0xC9641A7F",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 84,
+          "hash": "0xC4D702AA",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 96,
+          "hash": "0x2CC4AD79",
+          "name": null,
+          "type": "vec4",
+          "runtime": 51,
+          "runtime_hex": "0x00000033",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 112,
+          "hash": "0xA7A6E14F",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 116,
+          "hash": "0x3F12544C",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 120,
+          "hash": "0x8455E617",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 124,
+          "hash": "0x149887BF",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 128,
+          "hash": "0x9F8575E5",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 132,
+          "hash": "0xB83415EC",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 133,
+          "hash": "0x76DE865E",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 136,
+          "hash": "0x5EEE0358",
+          "name": null,
+          "type": "enum",
+          "runtime": 98,
+          "runtime_hex": "0x00000062",
+          "extra": "0x1030AEB6",
+          "extra_ref": {
+            "kind": "enum",
+            "hash": "0x1030AEB6",
+            "name": null
+          }
+        },
+        {
+          "offset": 140,
+          "hash": "0x4110CF8B",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 141,
+          "hash": "0x187E1174",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 142,
+          "hash": "0xB803CBB2",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 143,
+          "hash": "0x8103E1F0",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 144,
+          "hash": "0x9797005D",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 145,
+          "hash": "0x2149CB9F",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 146,
+          "hash": "0x5CA5CEB8",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 147,
+          "hash": "0xD26CB22E",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 148,
+          "hash": "0xB8D12498",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 149,
+          "hash": "0xA1B39EFC",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 152,
+          "hash": "0x7B15924E",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 156,
+          "hash": "0x3F359AB0",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 157,
+          "hash": "0xDA6F603A",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 158,
+          "hash": "0x93715CE6",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 159,
+          "hash": "0x485A6020",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 160,
+          "hash": "0x9525203C",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 164,
+          "hash": "0x93A4901F",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 168,
+          "hash": "0xBC1C2609",
+          "name": null,
+          "type": "hash",
+          "runtime": 74,
+          "runtime_hex": "0x0000004A",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 172,
+          "hash": "0x73EE4024",
+          "name": null,
+          "type": "hash",
+          "runtime": 74,
+          "runtime_hex": "0x0000004A",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 176,
+          "hash": "0xA670A3FC",
+          "name": null,
+          "type": "hash",
+          "runtime": 74,
+          "runtime_hex": "0x0000004A",
+          "extra": "0x00000000",
+          "extra_ref": null
+        }
+      ]
+    },
+    {
+      "hash": "0xB4E0F8B0",
+      "name": null,
+      "size": 208,
+      "role": "body",
+      "summary": "Mass, drag, centre of mass, inertia.",
+      "members": [
+        {
+          "offset": 8,
+          "hash": "0x23762435",
+          "name": "fMass",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 12,
+          "hash": "0x864AAADD",
+          "name": "fInitialDragCoeff",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 16,
+          "hash": "0xCAAB66D0",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 20,
+          "hash": "0x54FE5761",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 24,
+          "hash": "0xDDDD9A88",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 28,
+          "hash": "0xC8338427",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 32,
+          "hash": "0x9044A6A6",
+          "name": "CentreOfMassOffset",
+          "type": "vec4",
+          "runtime": 51,
+          "runtime_hex": "0x00000033",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 48,
+          "hash": "0x95D1533A",
+          "name": "InertiaMultiplier",
+          "type": "vec4",
+          "runtime": 51,
+          "runtime_hex": "0x00000033",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 64,
+          "hash": "0xFC208AA4",
+          "name": null,
+          "type": "vec4",
+          "runtime": 51,
+          "runtime_hex": "0x00000033",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 80,
+          "hash": "0x5A80B404",
+          "name": null,
+          "type": "vec4",
+          "runtime": 51,
+          "runtime_hex": "0x00000033",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 96,
+          "hash": "0x0CED1AE2",
+          "name": null,
+          "type": "vec4",
+          "runtime": 51,
+          "runtime_hex": "0x00000033",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 112,
+          "hash": "0xF166E445",
+          "name": null,
+          "type": "vec4",
+          "runtime": 51,
+          "runtime_hex": "0x00000033",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 128,
+          "hash": "0xB32CE7CE",
+          "name": null,
+          "type": "vec4",
+          "runtime": 51,
+          "runtime_hex": "0x00000033",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 144,
+          "hash": "0xDE6FE440",
+          "name": null,
+          "type": "vec4",
+          "runtime": 51,
+          "runtime_hex": "0x00000033",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 160,
+          "hash": "0x4B621302",
+          "name": "Flags",
+          "type": "bitset",
+          "runtime": 101,
+          "runtime_hex": "0x00000065",
+          "extra": "0xC102E9B4",
+          "extra_ref": {
+            "kind": "enum",
+            "hash": "0xC102E9B4",
+            "name": null
+          }
+        },
+        {
+          "offset": 164,
+          "hash": "0xDA2511FA",
+          "name": null,
+          "type": "hash",
+          "runtime": 77,
+          "runtime_hex": "0x0000004D",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 168,
+          "hash": "0x77A1ED1E",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 172,
+          "hash": "0xDC9C7689",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 176,
+          "hash": "0x45DDFC38",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 180,
+          "hash": "0xDB168067",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 184,
+          "hash": "0x6107AA32",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 188,
+          "hash": "0xEDEA4B9E",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 192,
+          "hash": "0xBD12DA18",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 196,
+          "hash": "0xD1D7A83B",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        }
+      ]
+    },
+    {
+      "hash": "0xEDF48412",
+      "name": null,
+      "size": 528,
+      "role": "drive",
+      "summary": "Steering, drive bias, brake, handbrake, low-speed traction loss.",
+      "members": [
+        {
+          "offset": 8,
+          "hash": "0xD9CD734B",
+          "name": "fSteeringLock",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 12,
+          "hash": "0x2E65EB26",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 16,
+          "hash": "0xACE520B0",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 20,
+          "hash": "0x42A57295",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 24,
+          "hash": "0xB5AE0094",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 28,
+          "hash": "0x9D79DCCE",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 32,
+          "hash": "0x5E1E1AD9",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 36,
+          "hash": "0x2D12B2A9",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 40,
+          "hash": "0xB7D4F948",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 44,
+          "hash": "0x638462AE",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 48,
+          "hash": "0xD1E587F0",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 52,
+          "hash": "0x4931249C",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 56,
+          "hash": "0x5FFF140C",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 60,
+          "hash": "0xA33C557C",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 64,
+          "hash": "0xFC27BEEA",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 68,
+          "hash": "0xE5E8C090",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 72,
+          "hash": "0x5E5479A9",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 76,
+          "hash": "0xC9E13880",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 80,
+          "hash": "0x03957DD4",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 84,
+          "hash": "0x32456443",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 88,
+          "hash": "0x34FF3900",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 92,
+          "hash": "0xB30F6E26",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 96,
+          "hash": "0xBD115D49",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 100,
+          "hash": "0xE2971AA2",
+          "name": "fDriveBiasFront",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 104,
+          "hash": "0xB6E58AD2",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 108,
+          "hash": "0xE43AEF0E",
+          "name": null,
+          "type": "struct",
+          "runtime": 5,
+          "runtime_hex": "0x00000005",
+          "extra": "0x041D94B8",
+          "extra_ref": {
+            "kind": "struct",
+            "hash": "0x041D94B8",
+            "name": null,
+            "size": 24
+          }
+        },
+        {
+          "offset": 132,
+          "hash": "0x93F0D90A",
+          "name": null,
+          "type": "struct",
+          "runtime": 5,
+          "runtime_hex": "0x00000005",
+          "extra": "0x041D94B8",
+          "extra_ref": {
+            "kind": "struct",
+            "hash": "0x041D94B8",
+            "name": null,
+            "size": 24
+          }
+        },
+        {
+          "offset": 156,
+          "hash": "0xDD53A106",
+          "name": null,
+          "type": "struct",
+          "runtime": 5,
+          "runtime_hex": "0x00000005",
+          "extra": "0x041D94B8",
+          "extra_ref": {
+            "kind": "struct",
+            "hash": "0x041D94B8",
+            "name": null,
+            "size": 24
+          }
+        },
+        {
+          "offset": 180,
+          "hash": "0xE490391B",
+          "name": "fBrakeForce",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 184,
+          "hash": "0x14552442",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 188,
+          "hash": "0x74354AD0",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 192,
+          "hash": "0x833D631F",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 196,
+          "hash": "0x1FF038EC",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 200,
+          "hash": "0x12420318",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 204,
+          "hash": "0x4317F291",
+          "name": "fHandBrakeForce",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 208,
+          "hash": "0xC3355261",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 212,
+          "hash": "0x0FBFADFE",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 216,
+          "hash": "0x6C3F0DC8",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 220,
+          "hash": "0x2C3D3AE9",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 224,
+          "hash": "0x124DF1D8",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 228,
+          "hash": "0x34D93951",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 232,
+          "hash": "0x903B3CFB",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 236,
+          "hash": "0xCA4B5B08",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 240,
+          "hash": "0xE1790DA6",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 244,
+          "hash": "0xA2DA0875",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 248,
+          "hash": "0x4EDBE517",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 252,
+          "hash": "0x80BF2500",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 256,
+          "hash": "0x26689441",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 260,
+          "hash": "0x73555CA1",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 264,
+          "hash": "0xC2D58F77",
+          "name": "fLowSpeedTractionLossMult",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 268,
+          "hash": "0xB5B7E078",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 272,
+          "hash": "0x149D9A09",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 276,
+          "hash": "0x241B25DE",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 280,
+          "hash": "0x2FCD2E01",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 284,
+          "hash": "0x77010666",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 288,
+          "hash": "0xC351B5A2",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 292,
+          "hash": "0xC7C2731A",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 296,
+          "hash": "0x3329F87C",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 300,
+          "hash": "0x0DDA8933",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 304,
+          "hash": "0x145E2104",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 308,
+          "hash": "0x2591DFCA",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 312,
+          "hash": "0xEE8C16A8",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 316,
+          "hash": "0x1F3C880C",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 320,
+          "hash": "0xC63799A3",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 324,
+          "hash": "0x4D6E4419",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 328,
+          "hash": "0x8F50878D",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 332,
+          "hash": "0x6E0946E9",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 336,
+          "hash": "0x6DE4E3B7",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 340,
+          "hash": "0xAAC9C80C",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 344,
+          "hash": "0x9B535B36",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 348,
+          "hash": "0xEC183DBA",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 352,
+          "hash": "0x436F4D17",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 356,
+          "hash": "0x6425A0D0",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 360,
+          "hash": "0x1AB65C3F",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 364,
+          "hash": "0x1C0A9083",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 368,
+          "hash": "0xB82A844A",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 372,
+          "hash": "0x30E38559",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 376,
+          "hash": "0x7C3A14E9",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 380,
+          "hash": "0x541F1506",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 384,
+          "hash": "0x35BAEA56",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 388,
+          "hash": "0x287EDB26",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 392,
+          "hash": "0x39A50FE0",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 396,
+          "hash": "0xB57DF2B9",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 400,
+          "hash": "0xE7906BF3",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 404,
+          "hash": "0x8BC7E62F",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 408,
+          "hash": "0x496902D0",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 412,
+          "hash": "0x1AE80313",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 416,
+          "hash": "0xE542508B",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 420,
+          "hash": "0x730669F6",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 424,
+          "hash": "0x969FAF0D",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 428,
+          "hash": "0x12CAEFFA",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 432,
+          "hash": "0xBBA0D1A5",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 436,
+          "hash": "0x2FDFE818",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 440,
+          "hash": "0x3355ED14",
+          "name": null,
+          "type": "map",
+          "runtime": 117,
+          "runtime_hex": "0x00000075",
+          "extra": "0x005E005D",
+          "extra_ref": null
+        },
+        {
+          "offset": 456,
+          "hash": "0x7C2B3C5E",
+          "name": null,
+          "type": "struct",
+          "runtime": 5,
+          "runtime_hex": "0x00000005",
+          "extra": "0x1158AB6C",
+          "extra_ref": {
+            "kind": "struct",
+            "hash": "0x1158AB6C",
+            "name": null,
+            "size": 48
+          }
+        },
+        {
+          "offset": 504,
+          "hash": "0xBC174DC7",
+          "name": null,
+          "type": "array",
+          "runtime": 82,
+          "runtime_hex": "0x00000052",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 520,
+          "hash": "0x4B621302",
+          "name": "Flags",
+          "type": "bitset",
+          "runtime": 101,
+          "runtime_hex": "0x00000065",
+          "extra": "0x599AA56E",
+          "extra_ref": {
+            "kind": "enum",
+            "hash": "0x599AA56E",
+            "name": null
+          }
+        }
+      ]
+    },
+    {
+      "hash": "0xBDAF2DC0",
+      "name": null,
+      "size": 240,
+      "role": "suspension",
+      "summary": "Suspension limits and anti-roll, plus wheel array.",
+      "members": [
+        {
+          "offset": 0,
+          "hash": "0xD1EFBA37",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 4,
+          "hash": "0xC824367E",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 8,
+          "hash": "0xEFB55BA5",
+          "name": "fSuspensionCompDamp",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 12,
+          "hash": "0xF92AD261",
+          "name": "fSuspensionReboundDamp",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 16,
+          "hash": "0x73A9346F",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 20,
+          "hash": "0x6354536F",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 24,
+          "hash": "0x29BAA7D2",
+          "name": null,
+          "type": "ptr_array",
+          "runtime": 92,
+          "runtime_hex": "0x0000005C",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 40,
+          "hash": "0x6D1ACCF8",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 48,
+          "hash": "0x24BC2C69",
+          "name": null,
+          "type": "ptr_array",
+          "runtime": 92,
+          "runtime_hex": "0x0000005C",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 64,
+          "hash": "0x95212383",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 72,
+          "hash": "0x96074B7F",
+          "name": null,
+          "type": "ptr_array",
+          "runtime": 92,
+          "runtime_hex": "0x0000005C",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 88,
+          "hash": "0xB0B3D27F",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 92,
+          "hash": "0xD9EE7F35",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 96,
+          "hash": "0x5F6DD5D5",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 100,
+          "hash": "0x835619BE",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 104,
+          "hash": "0xE232D630",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 108,
+          "hash": "0x5A972CC0",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 112,
+          "hash": "0xE05B630D",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 116,
+          "hash": "0xAB31EB87",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 120,
+          "hash": "0xB497E9AC",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 124,
+          "hash": "0xDEFD9F52",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 128,
+          "hash": "0x5503CA75",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 132,
+          "hash": "0x72F66180",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 136,
+          "hash": "0x18FB8CEE",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 140,
+          "hash": "0xF1CA7F6C",
+          "name": "fSuspensionUpperLimit",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 144,
+          "hash": "0x4E8CB375",
+          "name": "fSuspensionLowerLimit",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 148,
+          "hash": "0xB11E95DA",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 152,
+          "hash": "0xE8C54717",
+          "name": null,
+          "type": "bool",
+          "runtime": 1,
+          "runtime_hex": "0x00000001",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 156,
+          "hash": "0x72D22009",
+          "name": "fSuspensionRaise",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 160,
+          "hash": "0x47B8BA84",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 164,
+          "hash": "0xF9694457",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 168,
+          "hash": "0x7D7D7861",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 172,
+          "hash": "0x71B90263",
+          "name": "fAntiRollBarForce",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 176,
+          "hash": "0xBD5CB4D2",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 180,
+          "hash": "0x8594ABE3",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 184,
+          "hash": "0x4A8380AE",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 188,
+          "hash": "0xEA1556D6",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 192,
+          "hash": "0x1B159D14",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 196,
+          "hash": "0xB328C73F",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 200,
+          "hash": "0xE8790661",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 204,
+          "hash": "0x43E5067E",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 208,
+          "hash": "0xE5E433B6",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 212,
+          "hash": "0x7EFEA5A0",
+          "name": "Layout",
+          "type": "enum",
+          "runtime": 98,
+          "runtime_hex": "0x00000062",
+          "extra": "0xECDAC1E9",
+          "extra_ref": {
+            "kind": "enum",
+            "hash": "0xECDAC1E9",
+            "name": null
+          }
+        },
+        {
+          "offset": 216,
+          "hash": "0x9534DE4A",
+          "name": null,
+          "type": "bitset",
+          "runtime": 101,
+          "runtime_hex": "0x00000065",
+          "extra": "0xFF757183",
+          "extra_ref": {
+            "kind": "enum",
+            "hash": "0xFF757183",
+            "name": null
+          }
+        },
+        {
+          "offset": 224,
+          "hash": "0xD244FA73",
+          "name": "Wheels",
+          "type": "ptr_array",
+          "runtime": 92,
+          "runtime_hex": "0x0000005C",
+          "extra": "0x00000000",
+          "extra_ref": null
+        }
+      ]
+    },
+    {
+      "hash": "0x7475B8EA",
+      "name": null,
+      "size": 40,
+      "role": "damage",
+      "summary": "Collision, weapon, deformation, and engine damage multipliers.",
+      "members": [
+        {
+          "offset": 8,
+          "hash": "0x453939B1",
+          "name": "fCollisionDamageMult",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 12,
+          "hash": "0x58604D22",
+          "name": "fWeaponDamageMult",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 16,
+          "hash": "0x884436A3",
+          "name": "fDeformationDamageMult",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 20,
+          "hash": "0x56F69B37",
+          "name": "fEngineDamageMult",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 24,
+          "hash": "0x2AC59259",
+          "name": null,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 28,
+          "hash": "0x3F4BACD4",
+          "name": "fWeaponDamageScaledToVehHealthMult",
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "extra": "0x00000000",
+          "extra_ref": null
+        },
+        {
+          "offset": 32,
+          "hash": "0x4B621302",
+          "name": "Flags",
+          "type": "bitset",
+          "runtime": 101,
+          "runtime_hex": "0x00000065",
+          "extra": "0xFF271538",
+          "extra_ref": {
+            "kind": "enum",
+            "hash": "0xFF271538",
+            "name": null
+          }
+        }
+      ]
+    }
+  ],
+  "classic_fields": [
+    {
+      "name": "fMass",
+      "group": "body",
+      "hash": "0x23762435",
+      "hosts": [
+        {
+          "struct": "0xB4E0F8B0",
+          "offset": 8,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "body",
+          "note": null
+        },
+        {
+          "struct": "0xE80893F6",
+          "offset": 0,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "single_field",
+          "note": "Same fMass hash at +0. Only parent is 0x00000104 member Item at +4. Not the body block."
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fInitialDragCoeff",
+      "group": "body",
+      "hash": "0x864AAADD",
+      "hosts": [
+        {
+          "struct": "0xB4E0F8B0",
+          "offset": 12,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "body",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fPercentSubmerged",
+      "group": "body",
+      "hash": "0xFB9C0C99",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fDownforceModifier",
+      "group": "body",
+      "hash": "0x6844C579",
+      "hosts": [],
+      "note": "Classic hash absent. Different name DownforceModifier 0x749BB3C2 is at 0x42673D59+48."
+    },
+    {
+      "name": "vecCentreOfMassOffset",
+      "group": "body",
+      "hash": "0xCCBC5E7A",
+      "hosts": [],
+      "note": "Classic hash absent. CentreOfMassOffset 0x9044A6A6 is at 0xB4E0F8B0+32."
+    },
+    {
+      "name": "vecInertiaMultiplier",
+      "group": "body",
+      "hash": "0xDAB00B04",
+      "hosts": [],
+      "note": "Classic hash absent. InertiaMultiplier 0x95D1533A is at 0xB4E0F8B0+48."
+    },
+    {
+      "name": "fDriveBiasFront",
+      "group": "drive",
+      "hash": "0xE2971AA2",
+      "hosts": [
+        {
+          "struct": "0x6FDD2F18",
+          "offset": 172,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "single_field",
+          "note": "Same fDriveBiasFront hash at +172. Does not carry the other drive fields."
+        },
+        {
+          "struct": "0xEDF48412",
+          "offset": 100,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "drive",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "nInitialDriveGears",
+      "group": "drive",
+      "hash": "0x8B78CF68",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fInitialDriveForce",
+      "group": "drive",
+      "hash": "0x2C1F228B",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fDriveInertia",
+      "group": "drive",
+      "hash": "0xC6CD60A3",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fClutchChangeRateScaleUpShift",
+      "group": "drive",
+      "hash": "0xE6E7BD05",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fClutchChangeRateScaleDownShift",
+      "group": "drive",
+      "hash": "0x7DFCBAAA",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fInitialDriveMaxFlatVel",
+      "group": "drive",
+      "hash": "0x97148F7F",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fBrakeForce",
+      "group": "drive",
+      "hash": "0xE490391B",
+      "hosts": [
+        {
+          "struct": "0xEDF48412",
+          "offset": 180,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "drive",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fBrakeBiasFront",
+      "group": "drive",
+      "hash": "0x1DAD4061",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fHandBrakeForce",
+      "group": "drive",
+      "hash": "0x4317F291",
+      "hosts": [
+        {
+          "struct": "0xEDF48412",
+          "offset": 204,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "drive",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fSteeringLock",
+      "group": "drive",
+      "hash": "0xD9CD734B",
+      "hosts": [
+        {
+          "struct": "0xEDF48412",
+          "offset": 8,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "drive",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fTractionCurveMax",
+      "group": "traction",
+      "hash": "0xB9A5BF89",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fTractionCurveMin",
+      "group": "traction",
+      "hash": "0x0E319597",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fTractionCurveLateral",
+      "group": "traction",
+      "hash": "0xEF961A2B",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fTractionSpringDeltaMax",
+      "group": "traction",
+      "hash": "0x6021DD68",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fLowSpeedTractionLossMult",
+      "group": "traction",
+      "hash": "0xC2D58F77",
+      "hosts": [
+        {
+          "struct": "0xEDF48412",
+          "offset": 264,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "drive",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fCamberStiffnesss",
+      "group": "traction",
+      "hash": "0x8494F012",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fTractionBiasFront",
+      "group": "traction",
+      "hash": "0x1F9D3AC1",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fTractionLossMult",
+      "group": "traction",
+      "hash": "0x32ED96DD",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fSuspensionForce",
+      "group": "suspension",
+      "hash": "0x3A8C8D84",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fSuspensionCompDamp",
+      "group": "suspension",
+      "hash": "0xEFB55BA5",
+      "hosts": [
+        {
+          "struct": "0xBDAF2DC0",
+          "offset": 8,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "suspension",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fSuspensionReboundDamp",
+      "group": "suspension",
+      "hash": "0xF92AD261",
+      "hosts": [
+        {
+          "struct": "0xBDAF2DC0",
+          "offset": 12,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "suspension",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fSuspensionUpperLimit",
+      "group": "suspension",
+      "hash": "0xF1CA7F6C",
+      "hosts": [
+        {
+          "struct": "0xBDAF2DC0",
+          "offset": 140,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "suspension",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fSuspensionLowerLimit",
+      "group": "suspension",
+      "hash": "0x4E8CB375",
+      "hosts": [
+        {
+          "struct": "0xBDAF2DC0",
+          "offset": 144,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "suspension",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fSuspensionRaise",
+      "group": "suspension",
+      "hash": "0x72D22009",
+      "hosts": [
+        {
+          "struct": "0xBDAF2DC0",
+          "offset": 156,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "suspension",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fSuspensionBiasFront",
+      "group": "suspension",
+      "hash": "0xEAEAD5AB",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fAntiRollBarForce",
+      "group": "suspension",
+      "hash": "0x71B90263",
+      "hosts": [
+        {
+          "struct": "0xBDAF2DC0",
+          "offset": 172,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "suspension",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fAntiRollBarBiasFront",
+      "group": "suspension",
+      "hash": "0xC16B3E7F",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fRollCentreHeightFront",
+      "group": "suspension",
+      "hash": "0x7379A504",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fRollCentreHeightRear",
+      "group": "suspension",
+      "hash": "0x777B04A0",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fCollisionDamageMult",
+      "group": "damage",
+      "hash": "0x453939B1",
+      "hosts": [
+        {
+          "struct": "0x7475B8EA",
+          "offset": 8,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "damage",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fWeaponDamageMult",
+      "group": "damage",
+      "hash": "0x58604D22",
+      "hosts": [
+        {
+          "struct": "0x7475B8EA",
+          "offset": 12,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "damage",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fDeformationDamageMult",
+      "group": "damage",
+      "hash": "0x884436A3",
+      "hosts": [
+        {
+          "struct": "0x7475B8EA",
+          "offset": 16,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "damage",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fEngineDamageMult",
+      "group": "damage",
+      "hash": "0x56F69B37",
+      "hosts": [
+        {
+          "struct": "0x7475B8EA",
+          "offset": 20,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "damage",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fWeaponDamageScaledToVehHealthMult",
+      "group": "damage",
+      "hash": "0x3F4BACD4",
+      "hosts": [
+        {
+          "struct": "0x7475B8EA",
+          "offset": 28,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "damage",
+          "note": null
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fPetrolTankVolume",
+      "group": "misc",
+      "hash": "0x1B180F2B",
+      "hosts": [
+        {
+          "struct": "0x70317F27",
+          "offset": 8,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "single_field",
+          "note": "Only classic hit on this struct is fPetrolTankVolume."
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fOilVolume",
+      "group": "misc",
+      "hash": "0x04BC3189",
+      "hosts": [
+        {
+          "struct": "0x88D3A1A3",
+          "offset": 72,
+          "type": "f32",
+          "runtime": 33,
+          "runtime_hex": "0x00000021",
+          "role": "single_field",
+          "note": "Only classic hit on this struct is fOilVolume."
+        }
+      ],
+      "note": null
+    },
+    {
+      "name": "fSeatOffsetDistX",
+      "group": "misc",
+      "hash": "0x2362A6C8",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fSeatOffsetDistY",
+      "group": "misc",
+      "hash": "0x11210245",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fSeatOffsetDistZ",
+      "group": "misc",
+      "hash": "0x47DA6FB7",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "nMonetaryValue",
+      "group": "misc",
+      "hash": "0x62B7A889",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "strModelFlags",
+      "group": "misc",
+      "hash": "0xB53A3456",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "strHandlingFlags",
+      "group": "misc",
+      "hash": "0x4C701FF6",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "strDamageFlags",
+      "group": "misc",
+      "hash": "0xD6E58E95",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "AIHandling",
+      "group": "misc",
+      "hash": "0x91E1E834",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "handlingName",
+      "group": "misc",
+      "hash": "0xD101A5F0",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "SubHandlingData",
+      "group": "misc",
+      "hash": "0xC375EA73",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fPopUpLightRotation",
+      "group": "misc",
+      "hash": "0x570A2655",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fRocketBoostCapacity",
+      "group": "misc",
+      "hash": "0x710425B5",
+      "hosts": [],
+      "note": null
+    },
+    {
+      "name": "fBoostMaxSpeed",
+      "group": "misc",
+      "hash": "0x94A345A9",
+      "hosts": [],
+      "note": null
+    }
+  ],
+  "renames_on_body": [
+    {
+      "name": "CentreOfMassOffset",
+      "hash": "0x9044A6A6",
+      "struct": "0xB4E0F8B0",
+      "offset": 32,
+      "type": "vec4",
+      "instead_of": "vecCentreOfMassOffset"
+    },
+    {
+      "name": "InertiaMultiplier",
+      "hash": "0x95D1533A",
+      "struct": "0xB4E0F8B0",
+      "offset": 48,
+      "type": "vec4",
+      "instead_of": "vecInertiaMultiplier"
+    }
+  ],
+  "downforce_modifier": {
+    "struct": "0x42673D59",
+    "offset": 48,
+    "hash": "0x749BB3C2",
+    "type": "f32"
+  },
+  "stray_fmass_parent": {
+    "struct": "0x00000104",
+    "offset": 4,
+    "name": "Item",
+    "type": "struct"
+  },
+  "layout_enum": {
+    "hash": "0xECDAC1E9",
+    "name": null,
+    "used_by": {
+      "struct": "0xBDAF2DC0",
+      "member": "Layout",
+      "offset": 212
+    },
+    "raw_rows": 3,
+    "unique_values": 3,
+    "copies": 1,
+    "values": [
+      {
+        "value": 0,
+        "hash": "0x75CDFAF0",
+        "name": "Multi"
+      },
+      {
+        "value": 1,
+        "hash": "0x19AC2E4E",
+        "name": "Single"
+      },
+      {
+        "value": 2,
+        "hash": "0x69EEC649",
+        "name": null
+      }
+    ]
+  },
+  "enums": [
+    {
+      "name": "eVehicleClass",
+      "hash": "0x320E22C4",
+      "raw_rows": 210,
+      "unique_values": 30,
+      "copies": 7,
+      "values": [
+        {
+          "value": 0,
+          "hash": "0xCC62076E",
+          "name": "VC_COMPACT"
+        },
+        {
+          "value": 1,
+          "hash": "0x61D88A7A",
+          "name": "VC_SEDAN"
+        },
+        {
+          "value": 2,
+          "hash": "0x8B005219",
+          "name": "VC_SUV"
+        },
+        {
+          "value": 3,
+          "hash": "0x3BB999B8",
+          "name": "VC_COUPE"
+        },
+        {
+          "value": 4,
+          "hash": "0xBF84838A",
+          "name": "VC_MUSCLE"
+        },
+        {
+          "value": 5,
+          "hash": "0x466A15EE",
+          "name": "VC_SPORT_CLASSIC"
+        },
+        {
+          "value": 6,
+          "hash": "0x668550C5",
+          "name": "VC_SPORT"
+        },
+        {
+          "value": 7,
+          "hash": "0x6CCE8989",
+          "name": "VC_SUPER"
+        },
+        {
+          "value": 8,
+          "hash": "0x192EAD8E",
+          "name": "VC_MOTORCYCLE"
+        },
+        {
+          "value": 9,
+          "hash": "0x10260399",
+          "name": "VC_OFF_ROAD"
+        },
+        {
+          "value": 10,
+          "hash": "0xDE345BB1",
+          "name": "VC_INDUSTRIAL"
+        },
+        {
+          "value": 11,
+          "hash": "0xB058210A",
+          "name": "VC_UTILITY"
+        },
+        {
+          "value": 12,
+          "hash": "0xE129CF6E",
+          "name": "VC_VAN"
+        },
+        {
+          "value": 13,
+          "hash": "0xCA6E3DDA",
+          "name": "VC_CYCLE"
+        },
+        {
+          "value": 14,
+          "hash": "0xD65C5DB9",
+          "name": "VC_BOAT"
+        },
+        {
+          "value": 15,
+          "hash": "0x5C5AB04E",
+          "name": "VC_HELICOPTER"
+        },
+        {
+          "value": 16,
+          "hash": "0xFC3D23F7",
+          "name": "VC_PLANE"
+        },
+        {
+          "value": 17,
+          "hash": "0x7FBDB26C",
+          "name": "VC_SERVICE"
+        },
+        {
+          "value": 18,
+          "hash": "0x1624E771",
+          "name": "VC_EMERGENCY"
+        },
+        {
+          "value": 19,
+          "hash": "0xAE8E0738",
+          "name": "VC_MILITARY"
+        },
+        {
+          "value": 20,
+          "hash": "0x8E9724BC",
+          "name": "VC_COMMERCIAL"
+        },
+        {
+          "value": 21,
+          "hash": "0x77CE24AB",
+          "name": "VC_RAIL"
+        },
+        {
+          "value": 22,
+          "hash": "0x6EB53CDE",
+          "name": "VC_BUGGY"
+        },
+        {
+          "value": 23,
+          "hash": "0xAECD52F6",
+          "name": "VC_CART"
+        },
+        {
+          "value": 24,
+          "hash": "0xBC6B6985",
+          "name": null
+        },
+        {
+          "value": 25,
+          "hash": "0xE859C5EA",
+          "name": null
+        },
+        {
+          "value": 26,
+          "hash": "0x7A82E7BF",
+          "name": null
+        },
+        {
+          "value": 27,
+          "hash": "0xA5312107",
+          "name": null
+        },
+        {
+          "value": 28,
+          "hash": "0xC3E4F1AC",
+          "name": null
+        },
+        {
+          "value": 29,
+          "hash": "0x0AFA3D72",
+          "name": "VC_PICKUP"
+        }
+      ]
+    },
+    {
+      "name": "VehicleType",
+      "hash": "0x4858D8D5",
+      "raw_rows": 448,
+      "unique_values": 16,
+      "copies": 28,
+      "values": [
+        {
+          "value": -1,
+          "hash": "0x02F2B9BC",
+          "name": "VEHICLE_TYPE_NONE"
+        },
+        {
+          "value": 0,
+          "hash": "0xE4EFAA3D",
+          "name": "VEHICLE_TYPE_CAR"
+        },
+        {
+          "value": 1,
+          "hash": "0x2ECBF689",
+          "name": "VEHICLE_TYPE_PLANE"
+        },
+        {
+          "value": 2,
+          "hash": "0xE4A1698D",
+          "name": "VEHICLE_TYPE_QUADBIKE"
+        },
+        {
+          "value": 3,
+          "hash": "0x56CC31C5",
+          "name": "VEHICLE_TYPE_DRAFT"
+        },
+        {
+          "value": 4,
+          "hash": "0x338F4A42",
+          "name": null
+        },
+        {
+          "value": 5,
+          "hash": "0x3DEA4DC1",
+          "name": "VEHICLE_TYPE_HELI"
+        },
+        {
+          "value": 6,
+          "hash": "0x60171A7D",
+          "name": "VEHICLE_TYPE_BLIMP"
+        },
+        {
+          "value": 7,
+          "hash": "0x7870AD72",
+          "name": "VEHICLE_TYPE_BIKE"
+        },
+        {
+          "value": 8,
+          "hash": "0x8358C789",
+          "name": "VEHICLE_TYPE_BICYCLE"
+        },
+        {
+          "value": 9,
+          "hash": "0xB2BA952B",
+          "name": "VEHICLE_TYPE_BOAT"
+        },
+        {
+          "value": 10,
+          "hash": "0xE5DFCBCA",
+          "name": "VEHICLE_TYPE_CANOE"
+        },
+        {
+          "value": 11,
+          "hash": "0x5D4092D1",
+          "name": null
+        },
+        {
+          "value": 12,
+          "hash": "0x557C4D67",
+          "name": "VEHICLE_TYPE_TRAIN"
+        },
+        {
+          "value": 13,
+          "hash": "0xB1ECF129",
+          "name": null
+        },
+        {
+          "value": 14,
+          "hash": "0xD5B10876",
+          "name": null
+        }
+      ]
+    },
+    {
+      "name": "eExplosionTag",
+      "hash": "0x8AE262D6",
+      "raw_rows": 1863,
+      "unique_values": 69,
+      "copies": 27,
+      "values": [
+        {
+          "value": -1,
+          "hash": "0xD3D74313",
+          "name": "EXP_TAG_DONTCARE"
+        },
+        {
+          "value": 0,
+          "hash": "0x13DC33EC",
+          "name": "EXP_TAG_GRENADE"
+        },
+        {
+          "value": 1,
+          "hash": "0xF0F69706",
+          "name": "EXP_TAG_STICKYBOMB"
+        },
+        {
+          "value": 2,
+          "hash": "0x0B578639",
+          "name": "EXP_TAG_MOLOTOV"
+        },
+        {
+          "value": 3,
+          "hash": "0x237AD6D1",
+          "name": "EXP_TAG_MOLOTOV_VOLATILE"
+        },
+        {
+          "value": 4,
+          "hash": "0xA457C2C3",
+          "name": "EXP_TAG_HI_OCTANE"
+        },
+        {
+          "value": 5,
+          "hash": "0xC032807F",
+          "name": "EXP_TAG_CAR"
+        },
+        {
+          "value": 6,
+          "hash": "0xEEB11903",
+          "name": "EXP_TAG_PLANE"
+        },
+        {
+          "value": 7,
+          "hash": "0x9CCE071A",
+          "name": "EXP_TAG_PETROL_PUMP"
+        },
+        {
+          "value": 8,
+          "hash": "0x82BD573A",
+          "name": "EXP_TAG_DIR_STEAM"
+        },
+        {
+          "value": 9,
+          "hash": "0x05AA20BF",
+          "name": "EXP_TAG_DIR_FLAME"
+        },
+        {
+          "value": 10,
+          "hash": "0x391F09A0",
+          "name": "EXP_TAG_DIR_WATER_HYDRANT"
+        },
+        {
+          "value": 11,
+          "hash": "0x18E5B027",
+          "name": "EXP_TAG_BOAT"
+        },
+        {
+          "value": 12,
+          "hash": "0xFAFFC1FB",
+          "name": "EXP_TAG_BULLET"
+        },
+        {
+          "value": 13,
+          "hash": "0x451CADB6",
+          "name": "EXP_TAG_SMOKEGRENADE"
+        },
+        {
+          "value": 14,
+          "hash": "0x7AA9D62E",
+          "name": "EXP_TAG_BZGAS"
+        },
+        {
+          "value": 15,
+          "hash": "0xEC9102E1",
+          "name": "EXP_TAG_GAS_CANISTER"
+        },
+        {
+          "value": 16,
+          "hash": "0xEC985201",
+          "name": "EXP_TAG_EXTINGUISHER"
+        },
+        {
+          "value": 17,
+          "hash": "0xA4971D91",
+          "name": "EXP_TAG_TRAIN"
+        },
+        {
+          "value": 18,
+          "hash": "0xC1BB7242",
+          "name": "EXP_TAG_DIR_FLAME_EXPLODE"
+        },
+        {
+          "value": 19,
+          "hash": "0x757DBF78",
+          "name": "EXP_TAG_VEHICLE_BULLET"
+        },
+        {
+          "value": 20,
+          "hash": "0xC72B5AC2",
+          "name": "EXP_TAG_BIRD_CRAP"
+        },
+        {
+          "value": 21,
+          "hash": "0x6A4FC63B",
+          "name": "EXP_TAG_FIREWORK"
+        },
+        {
+          "value": 22,
+          "hash": "0x86A27D05",
+          "name": "EXP_TAG_TORPEDO"
+        },
+        {
+          "value": 23,
+          "hash": "0x69249A54",
+          "name": "EXP_TAG_TORPEDO_UNDERWATER"
+        },
+        {
+          "value": 24,
+          "hash": "0x1CED662C",
+          "name": "EXP_TAG_LANTERN"
+        },
+        {
+          "value": 25,
+          "hash": "0xCD997887",
+          "name": "EXP_TAG_DYNAMITE"
+        },
+        {
+          "value": 26,
+          "hash": "0x6135BCBC",
+          "name": "EXP_TAG_DYNAMITESTACK"
+        },
+        {
+          "value": 27,
+          "hash": "0x7C2E0CA8",
+          "name": "EXP_TAG_DYNAMITE_VOLATILE"
+        },
+        {
+          "value": 28,
+          "hash": "0xC3BC304A",
+          "name": "EXP_TAG_AIR_TANK"
+        },
+        {
+          "value": 29,
+          "hash": "0x8EEA5F84",
+          "name": "EXP_TAG_PLACED_DYNAMITE"
+        },
+        {
+          "value": 30,
+          "hash": "0x97149C4E",
+          "name": "EXP_TAG_FIRE_ARROW"
+        },
+        {
+          "value": 31,
+          "hash": "0x76A0F58C",
+          "name": "EXP_TAG_DYNAMITE_ARROW"
+        },
+        {
+          "value": 32,
+          "hash": "0x76F8F7EC",
+          "name": "EXP_TAG_PHOSPHOROUS_BULLET"
+        },
+        {
+          "value": 33,
+          "hash": "0x9B8FFD7A",
+          "name": "EXP_TAG_LIGHTNING_STRIKE"
+        },
+        {
+          "value": 34,
+          "hash": "0x50225055",
+          "name": "EXP_TAG_TRACKING_ARROW"
+        },
+        {
+          "value": 35,
+          "hash": "0x6084AD35",
+          "name": "EXP_TAG_MOTORBIKE"
+        },
+        {
+          "value": 36,
+          "hash": "0x346ECC21",
+          "name": "EXP_TAG_DIR_GAS_CANISTER"
+        },
+        {
+          "value": 37,
+          "hash": "0x477DBDA0",
+          "name": "EXP_TAG_FLARE"
+        },
+        {
+          "value": 38,
+          "hash": "0x98D5FD8F",
+          "name": "EXP_TAG_ROCKET"
+        },
+        {
+          "value": 39,
+          "hash": "0x4F9AE76B",
+          "name": "EXP_TAG_TANKER"
+        },
+        {
+          "value": 40,
+          "hash": "0x57FF5A9D",
+          "name": "EXP_TAG_TANK_SHELL"
+        },
+        {
+          "value": 41,
+          "hash": "0xF97843DB",
+          "name": "EXP_TAG_GAS_CANISTER_SMALL"
+        },
+        {
+          "value": 42,
+          "hash": "0xC2814CB7",
+          "name": "EXP_TAG_GAS_CANISTER_MEDIUM"
+        },
+        {
+          "value": 43,
+          "hash": "0x180963D0",
+          "name": "EXP_TAG_GAS_CANISTER_LARGE"
+        },
+        {
+          "value": 44,
+          "hash": "0x1779E5DB",
+          "name": "EXP_TAG_PETROL_CAN"
+        },
+        {
+          "value": 45,
+          "hash": "0xAA609650",
+          "name": "EXP_TAG_TRUCK"
+        },
+        {
+          "value": 46,
+          "hash": "0x65B7AAD8",
+          "name": "EXP_TAG_EXTINGUISHER_FOAM"
+        },
+        {
+          "value": 47,
+          "hash": "0x5F4132F1",
+          "name": "EXP_TAG_EXTINGUISHER_POWDER"
+        },
+        {
+          "value": 48,
+          "hash": "0xD1C0C6D6",
+          "name": "EXP_TAG_EXTINGUISHER_WATER"
+        },
+        {
+          "value": 49,
+          "hash": "0x475AD1C1",
+          "name": null
+        },
+        {
+          "value": 50,
+          "hash": "0xB63E4B51",
+          "name": null
+        },
+        {
+          "value": 51,
+          "hash": "0x3A7CFE47",
+          "name": null
+        },
+        {
+          "value": 52,
+          "hash": "0x62F7B621",
+          "name": "EXP_TAG_DIR_AIR"
+        },
+        {
+          "value": 53,
+          "hash": "0x1A2E46BF",
+          "name": "EXP_TAG_FLASHBANG"
+        },
+        {
+          "value": 54,
+          "hash": "0x6A47E497",
+          "name": "EXP_TAG_PROXIMITY_MINE"
+        },
+        {
+          "value": 55,
+          "hash": "0x2F842C20",
+          "name": "EXP_TAG_GAS_BARREL"
+        },
+        {
+          "value": 56,
+          "hash": "0x632E41DD",
+          "name": "EXP_TAG_HELI"
+        },
+        {
+          "value": 57,
+          "hash": "0x9404087A",
+          "name": "EXP_TAG_CAR_ENGINE"
+        },
+        {
+          "value": 58,
+          "hash": "0x9068E8A8",
+          "name": "EXP_TAG_BREACHING_CHARGE"
+        },
+        {
+          "value": 59,
+          "hash": "0x23D52DD2",
+          "name": null
+        },
+        {
+          "value": 60,
+          "hash": "0x2941D592",
+          "name": null
+        },
+        {
+          "value": 61,
+          "hash": "0xB8B9F601",
+          "name": "EXP_TAG_CAR_ELECTRIC"
+        },
+        {
+          "value": 62,
+          "hash": "0xD3DAA86D",
+          "name": null
+        },
+        {
+          "value": 63,
+          "hash": "0xA844C0E2",
+          "name": "EXP_TAG_DIR_WATER_HYDRANT_LOW"
+        },
+        {
+          "value": 64,
+          "hash": "0x0AC8A943",
+          "name": null
+        },
+        {
+          "value": 65,
+          "hash": "0x9501B90A",
+          "name": null
+        },
+        {
+          "value": 66,
+          "hash": "0xD14700A6",
+          "name": null
+        },
+        {
+          "value": 67,
+          "hash": "0x77B301F8",
+          "name": null
+        }
+      ]
+    },
+    {
+      "name": "eDamageType",
+      "hash": "0xD0D753FF",
+      "raw_rows": 551,
+      "unique_values": 19,
+      "copies": 29,
+      "values": [
+        {
+          "value": 0,
+          "hash": "0xA421F17E",
+          "name": "UNKNOWN"
+        },
+        {
+          "value": 1,
+          "hash": "0xCBB56BF2",
+          "name": "NONE"
+        },
+        {
+          "value": 2,
+          "hash": "0xFBBC2EBC",
+          "name": "MELEE"
+        },
+        {
+          "value": 3,
+          "hash": "0x81043E8E",
+          "name": null
+        },
+        {
+          "value": 4,
+          "hash": "0x0A8AE350",
+          "name": "BULLET"
+        },
+        {
+          "value": 5,
+          "hash": "0xC5403EC0",
+          "name": "BULLET_RUBBER"
+        },
+        {
+          "value": 6,
+          "hash": "0x992622CA",
+          "name": "ARROW"
+        },
+        {
+          "value": 7,
+          "hash": "0xA4D24E6E",
+          "name": "EXPLOSIVE"
+        },
+        {
+          "value": 8,
+          "hash": "0x1147345D",
+          "name": "FIRE"
+        },
+        {
+          "value": 9,
+          "hash": "0xA869C908",
+          "name": "COLLISION"
+        },
+        {
+          "value": 10,
+          "hash": "0x21354626",
+          "name": "FALL"
+        },
+        {
+          "value": 11,
+          "hash": "0xCAE075C0",
+          "name": "DROWN"
+        },
+        {
+          "value": 12,
+          "hash": "0x578009E3",
+          "name": "ELECTRIC"
+        },
+        {
+          "value": 13,
+          "hash": "0x5590F3E0",
+          "name": "BARBED_WIRE"
+        },
+        {
+          "value": 14,
+          "hash": "0x488C9DBA",
+          "name": "FIRE_EXTINGUISHER"
+        },
+        {
+          "value": 15,
+          "hash": "0x6317B786",
+          "name": "SMOKE"
+        },
+        {
+          "value": 16,
+          "hash": "0xCD379715",
+          "name": "WATER_CANNON"
+        },
+        {
+          "value": 17,
+          "hash": "0xD10788C7",
+          "name": null
+        },
+        {
+          "value": 18,
+          "hash": "0xD6339CD2",
+          "name": "POISON"
+        }
+      ]
+    },
+    {
+      "name": "eWeaponAttachPoint",
+      "hash": "0x39670166",
+      "raw_rows": 1323,
+      "unique_values": 21,
+      "copies": 63,
+      "values": [
+        {
+          "value": -1,
+          "hash": "0x9ACBE8A0",
+          "name": "WEAPON_ATTACH_POINT_INVALID"
+        },
+        {
+          "value": 0,
+          "hash": "0x7D2A64F4",
+          "name": "WEAPON_ATTACH_POINT_HAND_PRIMARY"
+        },
+        {
+          "value": 1,
+          "hash": "0xC1120329",
+          "name": "WEAPON_ATTACH_POINT_HAND_SECONDARY"
+        },
+        {
+          "value": 2,
+          "hash": "0x6C9CE41A",
+          "name": "WEAPON_ATTACH_POINT_PISTOL_R"
+        },
+        {
+          "value": 2,
+          "hash": "0xDE667595",
+          "name": null
+        },
+        {
+          "value": 3,
+          "hash": "0xC43A9394",
+          "name": "WEAPON_ATTACH_POINT_PISTOL_L"
+        },
+        {
+          "value": 4,
+          "hash": "0xA30CEB03",
+          "name": "WEAPON_ATTACH_POINT_KNIFE"
+        },
+        {
+          "value": 5,
+          "hash": "0x7F8C5936",
+          "name": "WEAPON_ATTACH_POINT_LASSO"
+        },
+        {
+          "value": 6,
+          "hash": "0xD771BCA9",
+          "name": "WEAPON_ATTACH_POINT_THROWER"
+        },
+        {
+          "value": 7,
+          "hash": "0x1F362A02",
+          "name": "WEAPON_ATTACH_POINT_BOW"
+        },
+        {
+          "value": 8,
+          "hash": "0xC6DAB7DB",
+          "name": "WEAPON_ATTACH_POINT_BOW_ALTERNATE"
+        },
+        {
+          "value": 9,
+          "hash": "0xE5943420",
+          "name": "WEAPON_ATTACH_POINT_RIFLE"
+        },
+        {
+          "value": 10,
+          "hash": "0xB296625D",
+          "name": "WEAPON_ATTACH_POINT_RIFLE_ALTERNATE"
+        },
+        {
+          "value": 11,
+          "hash": "0x7BAF0A70",
+          "name": "WEAPON_ATTACH_POINT_LANTERN"
+        },
+        {
+          "value": 12,
+          "hash": "0xEF133C2A",
+          "name": "WEAPON_ATTACH_POINT_MELEE"
+        },
+        {
+          "value": 13,
+          "hash": "0xD9D8CD1B",
+          "name": "WEAPON_ATTACH_POINT_WAISTBAND"
+        },
+        {
+          "value": 14,
+          "hash": "0xE3ACA1D9",
+          "name": null
+        },
+        {
+          "value": 15,
+          "hash": "0x1EA03AA8",
+          "name": null
+        },
+        {
+          "value": 16,
+          "hash": "0xE0F33AF0",
+          "name": null
+        },
+        {
+          "value": 17,
+          "hash": "0x89D101CB",
+          "name": null
+        },
+        {
+          "value": 18,
+          "hash": "0xB71C312C",
+          "name": "MAX_WEAPON_ATTACH_POINTS"
+        }
+      ]
+    }
+  ]
+}

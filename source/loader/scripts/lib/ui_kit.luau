@@ -434,6 +434,11 @@ function UI.text(text: string, x: number, y: number, opts: { [string]: any }?): 
     return Draw.text(text, x, y, o)
 end
 
+-- Registers non-Latin text (Chinese, Japanese, Korean, Cyrillic, etc.) for
+-- ui_kit's supplemental Unicode glyph atlas; UI.text_ready checks readiness.
+UI.need_text = Draw.need_text
+UI.text_ready = Draw.text_ready
+
 function UI.image(path: string, x: number, y: number, w: number, h: number, color: { number }?)
     local p = Draw.picture(path)
     if p ~= nil then

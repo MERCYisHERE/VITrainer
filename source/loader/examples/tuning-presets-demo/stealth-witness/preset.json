@@ -1,0 +1,10 @@
+{
+  "schema": "vise.xml_preset.v1",
+  "id": "stealth-witness",
+  "title": "Stealth Witnesses",
+  "description": "NumWitnesses 0, witness Flags bits 0 and 1 cleared, wanted floor WANTED_CLEAN and ceiling WANTED_LEVEL1.",
+  "group": "wanted-witness",
+  "conflicts_with": ["hardcore-police"],
+  "default_enabled": true,
+  "patches": ["witness.vpatch.json"]
+}

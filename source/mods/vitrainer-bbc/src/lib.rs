@@ -296,6 +296,14 @@ fn initialize_car_wardrobe(base: usize, tls_index: u32) {
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn vise_plugin_init(
+    host: *const VitrainerHostApiV1,
+    info: *mut VitrainerPluginInfoV1,
+) -> i32 {
+    unsafe { vitrainer_plugin_init(host, info) }
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn vitrainer_plugin_init(
     host: *const VitrainerHostApiV1,
     info: *mut VitrainerPluginInfoV1,
@@ -375,7 +383,7 @@ pub unsafe extern "C" fn vitrainer_plugin_init(
         }
 
         let start_msg = format!(
-            "vitrainer-bbc v{} (BBC Mods 0.7.72) initializing standalone (base={base:#x}, size={image_size:#x}, tls_index={tls_index})", env!("CARGO_PKG_VERSION")
+            "vitrainer-bbc v{} (BBC Mods 0.7.86) initializing standalone (base={base:#x}, size={image_size:#x}, tls_index={tls_index})", env!("CARGO_PKG_VERSION")
         );
         tracing::info!("{start_msg}");
         host_log(host_ref, VITRAINER_LOG_INFO, &start_msg);
@@ -416,6 +424,11 @@ pub unsafe extern "C" fn vitrainer_plugin_init(
     });
 
     VITRAINER_OK
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vise_plugin_shutdown(host: *const VitrainerHostApiV1) {
+    unsafe { vitrainer_plugin_shutdown(host) }
 }
 
 #[unsafe(no_mangle)]

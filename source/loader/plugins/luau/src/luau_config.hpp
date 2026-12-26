@@ -14,9 +14,9 @@ namespace vise::luau {
 using ModuleVersion = std::optional<std::size_t>;
 using ModuleVersions = std::map<std::string, ModuleVersion>;
 
-inline constexpr std::size_t default_max_scripts = 32u;
+inline constexpr std::size_t default_max_scripts = 64u;
 inline constexpr std::size_t min_max_scripts = 1u;
-inline constexpr std::size_t upper_max_scripts = 64u;
+inline constexpr std::size_t upper_max_scripts = 256u;
 
 inline constexpr std::size_t default_max_source_bytes = 256u * 1024u;
 inline constexpr std::size_t min_max_source_bytes = 4u * 1024u;
@@ -28,7 +28,7 @@ inline constexpr std::size_t upper_max_storage_bytes = 1024u * 1024u;
 
 // The memory one script's Luau VM may use (Luau's object pages, not only live
 // data). The upper bound keeps a runaway script from taking much of the game's
-// memory: with the most scripts allowed (64) it is still at most 2 GiB in all.
+// memory: with the most scripts allowed (256) it is still at most 8 GiB in all.
 inline constexpr std::size_t default_max_memory_bytes = 16u * 1024u * 1024u;
 inline constexpr std::size_t min_max_memory_bytes = 8u * 1024u * 1024u;
 inline constexpr std::size_t upper_max_memory_bytes = 32u * 1024u * 1024u;

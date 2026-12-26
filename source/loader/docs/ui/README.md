@@ -18,9 +18,12 @@ required by this bridge.
 | [Pages](pages.md) | the alert screen, our text hook, buttons and polling |
 | [Pause and Settings rows](pause-settings.md) | layout-source insertion, the attach walk, Settings switches |
 | [Phone](phone.md) | wallpaper (M0), the grid app (M1), the remaining API |
+| [Phone comms](phone-comms.md) | one contact for a Contacts row, two-way texts, calls, and notifications |
+| [Social feed](social-feed.md) | shared Snapmatic-style phone feed for Luau: profiles, posts, comments, likes, and contact call/text |
 | [Radio](radio.md) | the wheel registry, station replacement, the tile picture |
 | [UI kit](kit.md) | your own menus, Settings and Help pages, alerts and questions, HUD pieces, a quick-pick wheel, text entry and one shared Mods menu, in the game's own look, drawn with its sprites (Luau); every piece with a picture in the [gallery](gallery.md) |
 | [Map blip styles](map.md) | styles of a mod's own: the style search, the filters, holds and hot reload |
+| [Wardrobe shop](wardrobe-shop-sdk.md) | Luau helper that registers clothing in the game's wardrobe and clothing store |
 
 ## What works now
 
@@ -36,7 +39,7 @@ required by this bridge.
 | Phone (app, reminder, message, feed, wallpaper, picture) | partial | Wallpaper (M0) and one grid app (M1) are implemented; the rest need their own item writers. |
 | Radio station/tile (`radio.station_add/remove/tile_set`) | implemented | Replaces a visible stock slot in the wheel's registry with a station of ours (WKTT index 20 first) and sets its text label and tile picture; byte-checked. |
 | Text keys (`text_key`, `text_key_release`) | implemented | A mod's own words for blip and POI labels through the text hook, from a pool of 1024 apart from the bridge's words; a key's words never change for the session. See [C ABI](c-abi.md). |
-| Set texts (`text_set`, `text_clear`) | implemented | Words under a hash the mod chooses that can change while shown, from a pool of 512 hashes apart from the others. Native C ABI only. See [C ABI](c-abi.md). |
+| Set texts (`text_set`, `text_clear`) | implemented | Words under a hash the mod chooses that can change while shown, from a pool of 4096 hashes apart from the others. Native C ABI only. See [C ABI](c-abi.md). |
 | Pause rows (`pause.row_add/row_remove`) | implemented | Up to four rows cloned from Settings' layout source; A opens one alert page per row. Byte-checked, not run. |
 | Settings section/rows (`settings.section_add/remove`, `row_add/remove`) | implemented | One section at the end of Display with up to eight bool-switch rows lent from the tab's own rows; `settings_row_poll` reports changes. Byte-checked, not run. |
 | Map blip styles (`map.style_add/style_remove`) | implemented | Up to 64 styles of a mod's own: a parent style, a stock sprite and its colours. The title's style search answers them and its filters treat them as their parent. Run in game on the radar and the pause map, through a hot reload. |

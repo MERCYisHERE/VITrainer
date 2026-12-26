@@ -9,6 +9,8 @@
 #include "../vicehook/src/vicehook_raster.hpp"
 
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -16,6 +18,7 @@
 #include <fstream>
 #include <limits>
 #include <string>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -248,10 +251,80 @@ void script_020()
         WAIT(0);
 }
 
+// Simulate a foreground game without changing the desktop's active window.
+std::atomic<HWND> test_foreground{};
+
+HWND WINAPI foreground_window()
+{
+    return test_foreground.load();
+}
+
+int test_overlay_handoff()
+{
+    using namespace std::chrono_literals;
+    WNDCLASSW wc{};
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpfnWndProc = DefWindowProcW;
+    wc.lpszClassName = L"sgaWindowClass";
+    CHECK(RegisterClassW(&wc));
+    const HWND game = CreateWindowExW(WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, wc.lpszClassName,
+                                      L"", WS_POPUP, -16000, -16000, 1707, 1067,
+                                      nullptr, nullptr, wc.hInstance, nullptr);
+    CHECK(game);
+    ShowWindow(game, SW_SHOWNOACTIVATE);
+    test_foreground.store(game);
+    auto wait_for = [](auto ready) {
+        const auto end = std::chrono::steady_clock::now() + 5s;
+        while (std::chrono::steady_clock::now() < end) {
+            MSG message{};
+            while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
+                DispatchMessageW(&message);
+            if (ready())
+                return true;
+            std::this_thread::sleep_for(5ms);
+        }
+        return false;
+    };
+    vise::compat::ViceHookRaster raster;
+    std::atomic_bool uploaded{};
+    CHECK(raster.start([](void* ctx, const uint8_t* rgba, uint32_t w, uint32_t h) -> int {
+        static_cast<std::atomic_bool*>(ctx)->store(w == 64u && h == 32u && rgba[0] == 255u && rgba[3] == 255u);
+        return 1;
+    }, &uploaded, &foreground_window));
+    vise::compat::ViceHookRaster::Command rect{};
+    rect.rgba = 0xFF0000FFu;
+    rect.w = rect.h = 1.0f;
+    raster.submit({rect});
+    CHECK(wait_for([&] { return raster.window_owner() == game; }));
+    HWND overlay = nullptr;
+    do {
+        overlay = FindWindowExW(nullptr, overlay, L"ViceHookOverlay", nullptr);
+    } while (overlay && GetWindow(overlay, GW_OWNER) != game);
+    CHECK(overlay && IsWindowVisible(overlay));
+    const auto styles = GetWindowLongPtrW(overlay, GWL_EXSTYLE);
+    CHECK((styles & WS_EX_TRANSPARENT) && (styles & WS_EX_NOACTIVATE));
+    CHECK(!uploaded.load() && !raster.showing());
+    RECT bounds{};
+    CHECK(GetWindowRect(overlay, &bounds));
+    CHECK(bounds.right - bounds.left == 1707 && bounds.bottom - bounds.top == 1067);
+    test_foreground.store(nullptr);
+    CHECK(wait_for([&] { return !raster.window_owner() && !IsWindow(overlay); }));
+    test_foreground.store(game);
+    CHECK(wait_for([&] { return raster.window_owner() == game; }));
+    raster.set_viewport(64u, 32u);
+    CHECK(wait_for([&] { return uploaded.load() && raster.showing() && !raster.window_owner(); }));
+    raster.stop();
+    test_foreground.store(nullptr);
+    DestroyWindow(game);
+    UnregisterClassW(wc.lpszClassName, wc.hInstance);
+    return 0;
+}
+
 } // namespace
 
 int main()
 {
+    CHECK(test_overlay_handoff() == 0);
     static_assert(sizeof(VhAtlasPlace) == 28u);
     static_assert(sizeof(VhStreamFile) == 280u);
     static_assert(VH_STREAM_CLIP_DICTIONARY == 67u);
@@ -289,9 +362,9 @@ int main()
         CHECK(by_name != nullptr && by_name == by_ord);
     }
 
-    CHECK(getHookVersion() == 0x001400u);
+    CHECK(getHookVersion() == 0x002200u);
     char buf[512]{};
-    CHECK(getHookBuild(buf, sizeof(buf)) > 0 && std::string(buf).starts_with("0.20.0 dev "));
+    CHECK(getHookBuild(buf, sizeof(buf)) > 0 && std::string(buf).starts_with("0.34.0 dev "));
 
     // Feature probes before host attach
     CHECK(getHookFeature("drawImagePart") == 1);
@@ -337,7 +410,8 @@ int main()
     const int bad_norm_dup[2] = {VK_LSHIFT, VK_RSHIFT};
     const int combo_a[2] = {VK_LSHIFT, 'K'};
     const int combo_b[2] = {'K', VK_RSHIFT}; // same canonical combo after normalization + sort
-    const int reload_key[1] = {VK_INSERT};
+    const int reload_key[1] = {VK_SCROLL};
+    const int insert_key[1] = {VK_INSERT};
     CHECK(inputClaim(modA, "ModA", nullptr, 1, "Bad") == 0);
     CHECK(inputClaim(modA, "ModA", combo_a, 0, "Bad") == 0);
     CHECK(inputClaim(modA, "ModA", combo_a, 4, "Bad") == 0);
@@ -355,11 +429,16 @@ int main()
     const int claim3 = inputClaim(modA, "ModA", reload_key, 1, "Reload conflict");
     CHECK(claim3 > 0);
     CHECK(inputConflicts(claim3, buf, sizeof(buf)) == 1 && std::string(buf).find("ViceHook") != std::string::npos);
+    const int claim_insert = inputClaim(modA, "ModA", insert_key, 1, "Menu toggle");
+    CHECK(claim_insert > 0);
+    CHECK(inputConflicts(claim_insert, buf, sizeof(buf)) == 0 && buf[0] == '\0');
+    inputRelease(claim_insert);
     CHECK(inputClaimsText(buf, sizeof(buf)) > 0);
     const std::string claims_dump(buf);
     CHECK(claims_dump.find("ModA - Boost") != std::string::npos);
     CHECK(claims_dump.find("ModB - Turbo") != std::string::npos);
     CHECK(claims_dump.find("\n--\n") != std::string::npos);
+    CHECK(claims_dump.find("ViceHook - Console") == std::string::npos);
     inputRelease(claim2);
     CHECK(inputConflicts(claim2, buf, sizeof(buf)) == -1);
     CHECK(inputConflicts(claim1, buf, sizeof(buf)) == 0);

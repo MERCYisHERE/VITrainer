@@ -1003,8 +1003,7 @@ pub extern "C" fn hook_propagate_frame(frame: usize) {
             }
         }
     }
-    // Photo Mode's own camera wins while it's open.
-    if ACTIVE.load(Ordering::Acquire) && ENABLED.load(Ordering::Relaxed) && is_valid_ptr(frame) && !bbc_mods::photo_mode_active() {
+    if ACTIVE.load(Ordering::Acquire) && ENABLED.load(Ordering::Relaxed) && is_valid_ptr(frame) {
         let m = mode();
         let in_fp_pack = IN_FIRST_PERSON_PACK.load(Ordering::Acquire);
         if m != CamMode::Actor0Pov || !in_fp_pack {

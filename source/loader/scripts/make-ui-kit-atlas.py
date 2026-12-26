@@ -1,8 +1,8 @@
 """Build the UI kit's texture atlas and its glyph table.
 
 Usage (Windows; Python standard library only):
-    py -I scripts/make-ui-kit-atlas.py --ttf <font.ttf> [--face "Roboto Medium"]
-    py -I scripts/make-ui-kit-atlas.py --swf <gfxfontlib_efigs.gfx> --out <folder>
+    py -I scripts/make-ui-kit-atlas.py --ttf <font.ttf> [--face "Roboto Medium"] [--charset latin]
+    py -I scripts/make-ui-kit-atlas.py --swf <gfxfontlib_efigs.gfx> --out <folder> [--charset latin]
         [--plain NAME] [--bold NAME] [--condensed NAME] [--heavy NAME] [--icons FILE]
     --icons FILE: the game's controller buttons, rasterised from its vector art
     (input_icons.gfx) as btn_a, btn_lb...
@@ -13,6 +13,11 @@ shape and glyph sits in it, with glyph metrics. The glyphs are rasterised by
 Windows GDI (grayscale antialiasing) from a font file loaded privately for this
 process. The shipped atlas uses Roboto Medium (Apache License 2.0), which Dear
 ImGui ships in misc/fonts and VISE already fetches as a build dependency.
+
+--charset picks the scalars that are drawn: latin (the default: U+0020..U+007E
+and the extras below), cyrillic (U+0400..U+04FF), cjk (U+3000..U+9FFF and
+hangul U+AC00..U+D7AF), or all. cjk is tens of thousands of cells; the shipped
+scripts/lib atlas stays latin so it remains under the 262144-byte Luau limit.
 
 --swf is a test oracle only: players never run it. VISE builds the kit's
 game atlas itself, in the game, from the game's own files (core/src/kit_atlas.cpp);
@@ -38,6 +43,117 @@ PAD = 2
 SIZES = (30, 60)  # glyph pixel sizes: body text and titles (each face)
 FIRST, LAST = 32, 126
 EXTRA = " £©°·éèàçöüäñ–—‘’“”•…€×←↑→↓"
+
+# Inclusive ranges. Kana, ideographs and the punctuation block share 0x3000..0x9FFF.
+CHARSET_RANGES = {
+    "latin": [(FIRST, LAST)] + [(ord(ch), ord(ch)) for ch in EXTRA],
+    "cyrillic": [(0x0400, 0x04FF)],
+    "cjk": [(0x3000, 0x9FFF), (0xAC00, 0xD7AF)],
+}
+
+
+def charset_codes(name: str) -> list[int]:
+    """Scalars for --charset. `all` is latin, then cyrillic, then cjk, deduped."""
+    key = name.strip().lower()
+    if key == "all":
+        order = ("latin", "cyrillic", "cjk")
+    elif key in CHARSET_RANGES:
+        order = (key,)
+    else:
+        known = ", ".join(("latin", "cyrillic", "cjk", "all"))
+        raise SystemExit(f"unknown --charset {name!r} (use {known})")
+    seen: set[int] = set()
+    out: list[int] = []
+    for part in order:
+        for first, last in CHARSET_RANGES[part]:
+            for code in range(first, last + 1):
+                if code not in seen:
+                    seen.add(code)
+                    out.append(code)
+    return out
+
+
+def decode_utf8(text: str | bytes) -> list[int]:
+    """UTF-8 scalars. A short or illegal sequence becomes its lead byte (Latin-1)."""
+    data = text.encode("latin-1") if isinstance(text, str) else text
+    # str is already Unicode. Callers that pass a str want its scalar values,
+    # which is how the kit's Luau strings arrive. bytes exercise truncation.
+    if isinstance(text, str):
+        return [ord(ch) for ch in text]
+    out: list[int] = []
+    i = 0
+    n = len(data)
+    while i < n:
+        lead = data[i]
+        if lead < 0x80 or lead < 0xC0 or lead >= 0xF8:
+            out.append(lead)
+            i += 1
+            continue
+        if lead < 0xE0:
+            need, cp, min_cp = 1, lead - 0xC0, 0x80
+        elif lead < 0xF0:
+            need, cp, min_cp = 2, lead - 0xE0, 0x800
+        else:
+            need, cp, min_cp = 3, lead - 0xF0, 0x10000
+        if i + need >= n:
+            out.append(lead)
+            i += 1
+            continue
+        ok = True
+        for k in range(1, need + 1):
+            cont = data[i + k]
+            if cont < 0x80 or cont >= 0xC0:
+                ok = False
+                break
+            cp = (cp << 6) + (cont - 0x80)
+        if not ok or cp < min_cp or cp > 0x10FFFF or 0xD800 <= cp <= 0xDFFF:
+            out.append(lead)
+            i += 1
+            continue
+        out.append(cp)
+        i += 1 + need
+    return out
+
+
+# Written into ui_kit_font.luau. Same rules as decode_utf8 / kit_utf8_next.
+UTF8_LUAU = """
+local function decode_utf8(text: string): { number }
+    local out = {}
+    local i, n = 1, #text
+    while i <= n do
+        local b = string.byte(text, i)
+        local need, code, minv = 0, b, 0
+        if b < 0x80 or b < 0xC0 or b >= 0xF8 then
+            need = 0
+        elseif b < 0xE0 then
+            need, code, minv = 1, b - 0xC0, 0x80
+        elseif b < 0xF0 then
+            need, code, minv = 2, b - 0xE0, 0x800
+        else
+            need, code, minv = 3, b - 0xF0, 0x10000
+        end
+        local ok = need > 0 and i + need <= n
+        if ok then
+            for k = 1, need do
+                local c = string.byte(text, i + k)
+                if c < 0x80 or c >= 0xC0 then
+                    ok = false
+                    break
+                end
+                code = code * 64 + (c - 0x80)
+            end
+        end
+        if ok and code >= minv and code <= 0x10FFFF and not (code >= 0xD800 and code <= 0xDFFF) then
+            table.insert(out, code)
+            i += 1 + need
+        else
+            table.insert(out, b)
+            i += 1
+        end
+    end
+    return out
+end
+""".strip("\n")
 
 gdi = ctypes.windll.gdi32
 
@@ -384,7 +500,7 @@ def main() -> None:
     if "--swf" in args and os.path.normcase(os.path.realpath(out_dir)) == os.path.normcase(lib_dir):
         sys.exit("--out may not be scripts/lib: the bundles collect it, and the game's "
                  "pixels are never shipped")
-    chars = list(range(FIRST, LAST + 1)) + [ord(c) for c in EXTRA]
+    chars = charset_codes(opt("--charset", "latin") or "latin")
     at = Atlas()
     shapes = add_shapes(at)
     fonts = []
@@ -440,6 +556,8 @@ def main() -> None:
 
     out = ["--!strict",
            "-- Generated by scripts/make-ui-kit-atlas.py: do not edit by hand.",
+           UTF8_LUAU,
+           "",
            f"-- Atlas {W}x{height}: white shapes and glyphs of {label}.",
            "-- Rectangles are x, y, w, h in atlas pixels.",
            "-- glyphs: code, x, y, w, h, xoff, advance (pixels at the font's size).",
@@ -469,6 +587,7 @@ def main() -> None:
             out.append("            " + ", ".join(row) + ",")
         out.append("        } },")
     out.append("    },")
+    out.append("    decode_utf8 = decode_utf8,")
     out.append("}")
     with open(os.path.join(out_dir, f"ui_kit_font{tag}.luau"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(out) + "\n")

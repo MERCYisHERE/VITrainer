@@ -227,16 +227,26 @@ void test_reject_rw_heap_and_match_executable_pe64()
 
     // Case 2: Decoy rw-p heap buffer appears BEFORE the real anonymous mmap executable PE image.
     // Scanner must skip the rw-p decoy and match the real image at 0x140000000!
+    constexpr uint64_t host_base = 0x400000ULL;
     constexpr uint64_t real_base = 0x140000000ULL;
+    std::array<uint8_t, 4096> elf{};
+    std::memcpy(elf.data(), "\x7f" "ELF", 4u);
     const auto combined_maps = vise::linux_preload::parse_proc_maps(
+        "00400000-00420000 r-xp 00000000 00:00 0\n"
         "00007f0000100000-00007f0000110000 rw-p 00000000 00:00 0 [heap]\n"
         "0000000140000000-0000000140001000 r--p 00000000 00:00 0\n"
         "0000000140001000-0000000140008000 r-xp 00001000 00:00 0\n"
         "0000000140008000-0000000140010000 rw-p 00008000 00:00 0\n");
 
     SyntheticMemorySpace combined_space{};
+    combined_space.regions.push_back({host_base, elf.data(), elf.size()});
     combined_space.regions.push_back({heap_base, pe_bytes.data(), pe_bytes.size()});
     combined_space.regions.push_back({real_base, pe_bytes.data(), pe_bytes.size()});
+
+    const auto host_only = vise::linux_preload::parse_proc_maps(
+        "00400000-00420000 r-xp 00000000 00:00 0\n");
+    EXPECT(!vise::linux_preload::find_mapped_pe_in_maps(
+        host_only, profile, &SyntheticMemorySpace::read, &combined_space));
 
     const auto matched = vise::linux_preload::find_mapped_pe_in_maps(
         combined_maps, profile, &SyntheticMemorySpace::read, &combined_space);

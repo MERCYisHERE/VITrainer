@@ -27,13 +27,6 @@ constexpr Face faces[] = {
 };
 constexpr int32_t sizes[] = {30, 60};
 
-// no-break space, "£©°·éèàçöüäñ–—‘’“”•…€×←↑→↓" after 32-126, as make-ui-kit-atlas.py EXTRA.
-constexpr uint32_t extra_codes[] = {
-    0xA0u,   0xA3u,   0xA9u,   0xB0u,   0xB7u,   0xE9u,   0xE8u,   0xE0u,   0xE7u,
-    0xF6u,   0xFCu,   0xE4u,   0xF1u,   0x2013u, 0x2014u, 0x2018u, 0x2019u, 0x201Cu,
-    0x201Du, 0x2022u, 0x2026u, 0x20ACu, 0xD7u,   0x2190u, 0x2191u, 0x2192u, 0x2193u,
-};
-
 struct Button {
     const char* name;
     int number;
@@ -235,10 +228,11 @@ bool build_kit_atlas(std::span<const uint8_t> fontlib,
                      std::string& reason)
 {
     out = {};
+    // Latin only. Cyrillic and CJK are append_kit_charset(); packing every
+    // ideograph here would blow the 2048-wide picture. Glyphs stay in this
+    // order (find_kit_glyph binary-searches a table sorted by code).
     std::vector<uint32_t> codes;
-    for (uint32_t c = 32u; c <= 126u; ++c)
-        codes.push_back(c);
-    codes.insert(codes.end(), std::begin(extra_codes), std::end(extra_codes));
+    append_kit_charset(KitCharset::Latin, codes);
 
     KitAtlas atlas;
     atlas.width = kit_atlas_width;

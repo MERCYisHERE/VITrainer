@@ -30,8 +30,8 @@ namespace vise_menu {
 
 // Matches vise-luau.asi DirectoryWatch limits and vise-manage.py constraints.
 inline constexpr std::size_t kLuauMinActiveScriptLimit   = 1u;
-inline constexpr std::size_t kLuauActiveScriptLimit      = 32u;
-inline constexpr std::size_t kLuauUpperActiveScriptLimit = 64u;
+inline constexpr std::size_t kLuauActiveScriptLimit      = 64u;
+inline constexpr std::size_t kLuauUpperActiveScriptLimit = 256u;
 inline constexpr std::size_t kLuauMaxDirEntries          = 256u;
 inline constexpr std::uintmax_t kLuauMinScriptBytes      = 4u * 1024u;
 inline constexpr std::uintmax_t kLuauMaxScriptBytes      = 256u * 1024u;

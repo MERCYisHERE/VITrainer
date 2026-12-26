@@ -1,0 +1,14 @@
+{
+  "schema": "vise.xml_patch.v1",
+  "mod": "dlc-pack-demo",
+  "priority": 50,
+  "target": "common:/data/levels/americas/dlclist.xml",
+  "ops": [
+    {
+      "op": "append_child",
+      "path": "SMandatoryPacksData/Paths",
+      "xml": "<Item>dlcpacks:/vice_traffic/</Item>",
+      "dedupe_text": "dlcpacks:/vice_traffic/"
+    }
+  ]
+}

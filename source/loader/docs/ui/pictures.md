@@ -33,7 +33,7 @@ Uploading again under the same name replaces the texture in its existing
 dictionary and keeps the key and its aliases. An image that already holds the
 previous texture can continue displaying it until it resolves the key again.
 If texture creation fails, the previous picture remains usable. Both kinds of
-picture share the 16 slots.
+picture share the 64 slots.
 
 `picture_release(key)` returns true when it removes a picture. The first
 result is false for an unknown key, an internal picture, or a picture still
@@ -66,7 +66,7 @@ consumer and retry on a subsequent frame.
   Drop the dictionary holder (`lock dec +0x18`, vtable slot 0 at zero), then
   `0x1425EFAF0(&store, slot)`. If either count is still higher the call answers `UNAVAILABLE`; retry
   after a frame or two.
-- **Ownership/cache:** at most 16 pictures, cached by canonical path and key. A second load of the same
+- **Ownership/cache:** at most 64 pictures, cached by canonical path and key. A second load of the same
   path returns the same key without creating again; the same file under a different name, or a key
   already in the TxdStore, is refused. Only entries the bridge inserted can be released.
 - **Threading:** the call runs on the game script thread under the scripts' UI lock, under the fault
@@ -156,6 +156,28 @@ The overlay draws one rectangle of that picture with `vise.ui.draw_game_atlas(x,
 - The atlas picture belongs to VISE: `picture_release` refuses it.
 - The pixels and tables are the same as `scripts/make-ui-kit-atlas.py --swf --icons` makes from the
   same files; `py -I scripts/test-swf-raster.py --atlas <fontlib> <icons>` checks that.
+
+## Supplemental Unicode and CJK glyph atlas
+
+`vise.gameui.need_text(utf8)` and `vise.gameui.glyph_atlas()` provide an on-demand supplemental
+glyph atlas for scripts that draw Chinese, Japanese, Korean, Cyrillic, Greek, or extended-Latin
+text through `ui_kit` (the base game atlas only carries the 122 Latin characters).
+
+```lua
+vise.gameui.need_text(utf8) -> true | false, reason
+vise.gameui.glyph_atlas() -> atlas | nil, reason
+```
+
+- `need_text(utf8)` collects unique non-Latin BMP codepoints (`<= U+FFFF`, up to `1024` across all
+  scripts) and marks the shared atlas for rebuild when new characters arrive.
+- `glyph_atlas()` rasterizes the collected characters off-thread from Windows system fonts
+  (`Segoe UI`, `Microsoft JhengHei UI` / `Microsoft YaHei UI`, `Malgun Gothic`, `Yu Gothic UI`) and
+  publishes them as a single `2048x<=1024` picture (`vise_ui_kit_glyph_atlas`, replacing the prior
+  revision when expanded).
+- Returns `nil, "empty"` when no extra codepoints have been requested, `nil, "building"` while
+  rasterizing on the worker thread, or an atlas table with the same layout as `game_atlas()`.
+- Most scripts should call `UI.need_text(text)` and `UI.text_ready(text)` in `scripts/lib/ui_kit.luau`
+  instead of managing the atlas directly.
 
 ## The game's own texture sets
 

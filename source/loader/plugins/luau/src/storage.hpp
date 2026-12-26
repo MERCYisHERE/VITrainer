@@ -1,11 +1,15 @@
 #pragma once
 
+#include <condition_variable>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <variant>
 #include <vector>
 
@@ -91,11 +95,15 @@ public:
     ScriptStorage() = default;
     explicit ScriptStorage(std::filesystem::path file_path,
                            std::size_t max_bytes = max_storage_bytes);
+    ~ScriptStorage();
 
     const std::filesystem::path& file_path() const noexcept { return file_path_; }
     bool disk_backed() const noexcept { return !file_path_.empty(); }
-    std::size_t max_bytes() const noexcept { return max_bytes_; }
+    std::size_t max_bytes() const noexcept { std::lock_guard lock(mutex_); return max_bytes_; }
     void set_max_bytes(std::size_t max_bytes) noexcept;
+
+    // Wait for pending writes. A failed save remains pending for a later retry.
+    bool flush() noexcept;
 
     // A candidate VM runs against a private in-memory copy. Publish only after
     // initialization succeeds, with at most one atomic file replacement.
@@ -106,19 +114,45 @@ public:
     // returns false (and leaves store empty) if the existing file is corrupt, symlinked, or oversized.
     bool load() noexcept;
 
-    const DataValue* get(std::string_view key) const noexcept;
+    std::optional<DataValue> get(std::string_view key) const noexcept;
+    // Successful mutations are visible immediately and queued for disk persistence.
     bool set(std::string_view key, DataValue value) noexcept;
-    bool remove(std::string_view key) noexcept;
+    bool remove(std::string_view key, bool missing_ok = false) noexcept;
     bool clear() noexcept;
     std::vector<std::string> keys() const;
-    std::size_t size() const noexcept { return entries_.size(); }
+    std::size_t size() const noexcept { std::lock_guard lock(mutex_); return entries_.size(); }
+
+#ifdef VISE_STORAGE_TEST
+    void pause_writer(bool paused);
+    std::size_t replacement_count() const noexcept;
+#endif
 
 private:
-    bool persist_locked(const DataObject& candidate) noexcept;
+    enum class SaveResult { failed, replaced, synced };
 
+    ScriptStorage(DataObject entries, std::size_t limit, std::size_t bytes);
+    SaveResult persist(const DataObject& snapshot, std::size_t limit) noexcept;
+    void write_loop() noexcept;
+    void ensure_writer();
+    void mark_dirty() noexcept;
+    bool drain(std::unique_lock<std::mutex>& lock) noexcept;
+
+    mutable std::mutex mutex_;
+    std::condition_variable changed_;
+    std::thread writer_;
+    std::uint64_t dirty_ = 0;
+    std::uint64_t written_ = 0;
+    bool failed_ = false;
+    bool stopping_ = false;
+#ifdef VISE_STORAGE_TEST
+    bool paused_ = false;
+    std::size_t replacements_ = 0;
+#endif
     std::filesystem::path file_path_;
     std::size_t max_bytes_ = max_storage_bytes;
     DataObject entries_;
+    // Braces, plus one comma per entry (including a virtual trailing comma).
+    std::size_t bytes_ = 2;
 };
 
 } // namespace vise::luau

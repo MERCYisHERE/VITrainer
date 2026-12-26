@@ -1,15 +1,25 @@
+#include "budget.hpp"
 #include "dgtex.hpp"
+#include "game_root.hpp"
+#include "../../vodka_paths.hpp"
 #include "planner.hpp"
 #include "pool_io.hpp"
+#include "residency.hpp"
+#include "start_gate.hpp"
 
+#include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -149,6 +159,22 @@ void test_parse_valid_and_invalid() {
     check(!parse_dgtex(bad, "x", parsed).empty(), "empty pool path rejected");
 }
 
+void test_find_entry() {
+    const std::uint8_t stock[kFindEntryBytes]{0x56, 0x48, 0x83, 0xEC, 0x20, 0x65, 0x48, 0x8B, 0x04, 0x25, 0x58, 0x00,
+                                              0x00, 0x00, 0x48, 0x89, 0xCE, 0x48, 0x8B, 0x00, 0x83, 0xB8, 0x20};
+    std::uint8_t code[kFindEntryBytes]{};
+    std::memcpy(code, stock, sizeof(code));
+    check(is_find_entry(code), "stock texture lookup accepted");
+    const std::uint8_t redirect[]{0xE8, 0x12, 0x34, 0x56, 0xFF, 0x0F, 0x1F, 0x40, 0x00};
+    std::memcpy(code + 5, redirect, sizeof(redirect));
+    check(is_find_entry(code), "lookup with a redirected thread-block load accepted");
+    code[10] = 0x90;
+    check(!is_find_entry(code), "unknown redirect rejected");
+    std::memcpy(code, stock, sizeof(code));
+    code[14] = 0xCC;
+    check(!is_find_entry(code), "different lookup code rejected");
+}
+
 void test_plan_pool_add() {
     const StockPool stock = make_stock();
     const DgtexItem item = make_item(DgtexAction::Add, 0x3000u, 8192);
@@ -164,8 +190,8 @@ void test_plan_pool_add() {
     check((addr & ~0x1FFFFFu) == (0x12345678u & ~0x1FFFFFu), "high address bits kept");
     check(read_u32(std::vector<std::uint8_t>(plan.header.begin(), plan.header.end()), 8) == 3u,
           "header texture count updated");
-    check(read_u32(std::vector<std::uint8_t>(plan.header.begin(), plan.header.end()), 12) == 0x100u + 256u,
-          "header record bytes updated");
+    check(read_u32(std::vector<std::uint8_t>(plan.header.begin(), plan.header.end()), 12) == stock.record_bytes,
+          "adding a key does not invent extra metadata after the keys");
     check(plan.new_virtual_size == 0x12000u, "new virtual size");
     check(plan.region.size() == 0x2000u && plan.region[0] == 0xAB, "new data region");
     check(plan.spans.size() == 1u && plan.spans[0].at == 0u && plan.spans[0].size == 0x2000u &&
@@ -200,6 +226,131 @@ void test_plan_pool_add() {
     check(saw_skip, "unsorted add key logged");
 }
 
+void test_added_base_and_tail() {
+    // Interiors 3_3, ETPF row 732 (0x24F99B4113561B3F). The high nibble
+    // counts six base mips. The low three bits of byte 4 count one extra.
+    StockPool stock = make_stock(0xA7E0D000, 0x35B24300);
+    stock.keys = {0x24F99B4113561B3Full, 0xFFF2767B93D1E73Bull};
+    stock.record_bytes = 180800;
+    write_u32(stock.header.data() + 12, stock.record_bytes);
+    DgtexItem item = make_item(DgtexAction::Add, 0xFFF2767B93D1E73Full, 90112);
+    item.record = {0xFF, 0xC1, 0x3F, 0x60, 0x41, 0x02, 0x20, 0x02,
+                   0x8E, 0x70, 0xC1, 0x2C, 0, 0, 0, 0};
+    std::copy(item.record.begin(), item.record.end(), stock.records.begin());
+    // dgtex.write_dgtex clears the stock page before serializing.
+    write_u32(item.record.data() + 8, 0x2CC00000u);
+    item.pieces = {24576, 65536};
+    // BC1 mip 0, 1, 2 and the four packed levels in the first page.
+    constexpr std::array<std::size_t, 7> offsets{24576, 8192, 4096, 2048, 1536, 1280, 1024};
+    for (std::size_t i = 0; i < offsets.size(); ++i) {
+        item.data[offsets[i]] = static_cast<std::uint8_t>(i + 1);
+    }
+    DgtexItem parsed;
+    check(parse_dgtex(make_item_bytes(item), "seven.dgtex", parsed).empty(), "seven mips parse");
+    PoolPlan plan;
+    std::vector<std::string> log;
+    check(plan_pool(stock, item.pool_rel, false, {&parsed}, plan, log).empty(), "seven mips plan");
+    if (plan.records.size() != 48 || plan.new_chunks.size() != 5 || plan.region.size() != 90112) {
+        check(false, "seven mips need one record and two chunks");
+        return;
+    }
+    check(std::equal(stock.records.begin(), stock.records.end(), plan.records.begin()), "stock records unchanged");
+    auto expected = item.record;
+    write_u32(expected.data() + 8, 0x2CC00000u | 0xA7E0Du);
+    check(std::equal(expected.begin(), expected.end(), plan.records.begin() + 32),
+          "only the low 21 base-page bits change");
+    check(plan.added_keys().size() == 1 && plan.added_keys()[0] == item.key, "new key needs a base reference");
+    check(plan.new_chunks[2] == chunk_word(stock.file_size, stock.virtual_size) &&
+          plan.new_chunks[3] == chunk_word(stock.file_size + 24576, stock.virtual_size + 24576) &&
+          plan.new_chunks[4] == chunk_word(stock.file_size + 90112, stock.virtual_size + 90112),
+          "base read starts at the tail and ends at the mip 0 boundary");
+    for (std::size_t i = 0; i < offsets.size(); ++i) {
+        check(plan.region[offsets[i]] == i + 1, "all mip markers survive relocation");
+    }
+
+    // Each reference encodes a 15-bit slot. The last valid slot is 32767.
+    stock.textures = 0x7FFF;
+    stock.keys.resize(stock.textures);
+    stock.records.resize(stock.textures * 16u);
+    for (std::uint32_t i = 0; i < stock.textures; ++i) {
+        stock.keys[i] = i + 1u;
+    }
+    write_u32(stock.header.data() + 8, stock.textures);
+    check(plan_pool(stock, item.pool_rel, false, {&item}, plan, log).empty(), "last set slot fits");
+    auto extra = item;
+    extra.key += 4;
+    check(!plan_pool(stock, item.pool_rel, false, {&item, &extra}, plan, log).empty(),
+          "added set slot cannot spill into the pool id");
+}
+
+void test_added_single_mip_residency() {
+    const StockPool stock = make_stock();
+    auto replacement = make_item(DgtexAction::Replace, stock.keys[0], 4096);
+    auto tiny = make_item(DgtexAction::Add, 0x3000, 4096);
+    // Weapons row 4, 4x4 BC7. No extra tiers or explicit piece-size codes.
+    tiny.record = {3, 0xC0, 0, 0x10, 0x10, 3, 0x20, 1, 0xB9, 5, 0, 0, 0, 0, 0, 0};
+    tiny.data[0] = 0x51;
+    auto diffuse = make_item(DgtexAction::Add, 0x4000, 8192);
+    write_u32(diffuse.record.data(), 0x101FC07Fu); // 128x128, one mip
+    write_u32(diffuse.record.data() + 4, 0x01200240u);
+    write_u64(diffuse.record.data() + 8, 0);
+    diffuse.pieces = {8192};
+    diffuse.data[0] = 0x71;
+    auto skipped = make_item(DgtexAction::Add, 0x10, 4096);
+    PoolPlan plan;
+    std::vector<std::string> log;
+    check(plan_pool(stock, tiny.pool_rel, false, {&diffuse, &skipped, &tiny, &replacement}, plan, log).empty(),
+          "mixed pool plans single-mip additions");
+    auto keys = plan.added_keys();
+    if (keys.size() != 2 || plan.records.size() != 64 || plan.region.size() != 16384) {
+        check(false, "two valid single-mip additions");
+        return;
+    }
+    check(keys[0] == tiny.key && keys[1] == diffuse.key, "only accepted adds need residency, in key order");
+    check(read_u32(plan.records, 40) == 17 && read_u32(plan.records, 56) == 18 &&
+          plan.region[4096] == 0x51 && plan.region[8192] == 0x71, "single-mip pages follow replacement");
+    check(std::equal(tiny.record.begin(), tiny.record.begin() + 8, plan.records.begin() + 32) &&
+          read_u32(plan.records, 44) == 0, "4x4 implicit size and mip split preserved");
+
+    static bool published;
+    static bool loaded;
+    static int requests;
+    static int releases;
+    const TextureSetApi api{
+        [](std::uint64_t key) -> const void* { return key == 0x3000 || published ? &published : nullptr; },
+        [](std::uint32_t* handle, const TextureKeys* range, std::uint8_t tier, std::uint8_t flags, std::uint8_t mode) {
+            check(*handle == BaseMipSet::invalid && tier == 0 && flags == 0 && mode == 0, "base tier request ABI");
+            check(range->count == 2 && range->data[0] == 0x3000 && range->data[1] == 0x4000,
+                  "request includes both single-mip keys");
+            if (++requests == 2) {
+                *handle = 17;
+            }
+        },
+        [](std::uint32_t handle) { return handle == 17 && loaded; },
+        [](std::uint32_t* handle) {
+            check(*handle == 17, "release the acquired reference");
+            ++releases;
+        },
+    };
+    BaseMipSet set{keys};
+    set.update(api);
+    check(requests == 0, "wait until every key resolves");
+    published = true;
+    set.update(api);
+    set.release(api);
+    check(!set.requested() && releases == 0, "no release on allocation failure");
+    set.update(api);
+    set.update(api);
+    check(set.requested() && !set.resident && requests == 2, "retry once and keep asynchronous request alive");
+    loaded = true;
+    set.update(api);
+    set.update(api);
+    check(set.resident && requests == 2 && releases == 0, "retain base group across ticks");
+    set.release(api);
+    set.release(api);
+    check(!set.requested() && !set.resident && releases == 1, "shutdown releases exactly once");
+}
+
 void test_plan_pool_replace() {
     const StockPool stock = make_stock();
     std::vector<std::string> log;
@@ -212,6 +363,7 @@ void test_plan_pool_replace() {
     check(plan_pool(stock, item.pool_rel, false, {&item}, plan, log).empty(), "replace plan succeeds");
     check(plan.replaced == 1u && plan.added == 0u && plan.textures == 2u, "replace counts");
     check(plan.keys == stock.keys, "replace keeps keys");
+    check(plan.added_keys().empty(), "replace uses stock residency");
     check(read_u32(std::vector<std::uint8_t>(plan.header.begin(), plan.header.end()), 8) == 2u,
           "replace keeps texture count");
     const std::uint32_t addr = read_u32(plan.records, 8);
@@ -365,6 +517,49 @@ void test_plan_all_dedupe_and_grouping() {
     check(saw_unreadable, "reader failure logged");
 }
 
+void test_dgtex_budget() {
+    constexpr std::uint64_t mib = 1ull << 20;
+    check(kMaxDgtexBytes == 1024u * mib && kMaxDgtexTotalBytes == 2048u * mib, "file and total limits");
+    check(fits_dgtex_budget(0, kMaxDgtexBytes), "largest file fits an empty budget");
+    check(fits_dgtex_budget(1023u * mib, 140u * mib), "total may pass the single-file limit");
+    check(fits_dgtex_budget(kMaxDgtexTotalBytes - 4096u, 4096u), "budget can be filled exactly");
+    check(!fits_dgtex_budget(kMaxDgtexTotalBytes - 4096u, 4097u), "one byte over the budget is rejected");
+    check(!fits_dgtex_budget(kMaxDgtexTotalBytes, 1u), "full budget rejects any file");
+    check(!fits_dgtex_budget(4096u, (std::numeric_limits<std::uint64_t>::max)()), "budget check does not wrap");
+}
+
+void test_for_each_index() {
+    for (const std::size_t threads : {std::size_t{0}, std::size_t{1}, std::size_t{4}, std::size_t{64}}) {
+        for (const std::size_t count : {std::size_t{0}, std::size_t{1}, std::size_t{3}, std::size_t{1000}}) {
+            std::vector<std::atomic<int>> seen(count);
+            for_each_index(count, threads, [&](std::size_t i) { seen[i].fetch_add(1); });
+            check(std::all_of(seen.begin(), seen.end(), [](const std::atomic<int>& n) { return n.load() == 1; }),
+                  "every index runs once");
+        }
+    }
+}
+
+void test_start_gate() {
+    using namespace std::chrono_literals;
+    StartGate gate;
+    check(!gate.is_open() && !gate.wait(5ms), "a closed gate gives up after the limit");
+    std::atomic<bool> files_read{false};
+    std::atomic<bool> passed_early{false};
+    std::thread game([&] {
+        if (!gate.wait(10s) || !files_read.load()) {
+            passed_early.store(true);
+        }
+    });
+    std::this_thread::sleep_for(20ms);
+    files_read.store(true);
+    gate.open();
+    game.join();
+    check(!passed_early.load(), "a held thread goes on only once the gate is open");
+    check(gate.is_open() && gate.wait(0ms), "an open gate does not hold");
+    gate.close();
+    check(!gate.is_open() && !gate.wait(0ms), "a gate can be closed again");
+}
+
 void test_pool_io_roundtrip() {
     namespace fs = std::filesystem;
     const StockPool stock = make_stock();
@@ -387,6 +582,32 @@ void test_pool_io_roundtrip() {
     std::error_code ec;
     fs::remove_all(dir, ec);
     fs::create_directories(dir / "data" / "ttdb" / "props", ec);
+    using vise::launcher::game_dir_utf8;
+    check(game_dir_utf8(R"({"paths":{"gamePath":"D:\\GTA"}})") == R"(D:\GTA)", "nested gamePath");
+    check(game_dir_utf8(R"({"gameDir":null,"installDir":"D:\\GTA"})") == R"(D:\GTA)", "installDir fallback");
+    check(game_dir_utf8(R"({"titleDir":"unfinished)").empty(), "truncated titleDir");
+    check(game_dir_utf8(R"({"paths":{"gameDir":"D:\\Games\\GTA VI"}})") == R"(D:\Games\GTA VI)",
+          "VODKA path with escaped backslashes");
+    check(game_dir_utf8(R"({"paths":{"game_dir":"D:\\Games\\GTA VI"}})") == R"(D:\Games\GTA VI)",
+          "VODKA snake_case game_dir key");
+    check(game_dir_utf8(R"({"gameDir":null,"paths":{"game_dir":"D:\\Games\\GTA VI"}})") == R"(D:\Games\GTA VI)",
+          "fallback to game_dir when gameDir is null");
+    check(game_dir_utf8(R"({"gameDir": "D:\/games"})") == "D:/games", "escaped slash");
+    check(game_dir_utf8(R"({"gameDir":null})").empty(), "null gameDir ignored");
+    check(game_dir_utf8(R"({"gameDir":"bad\)").empty(), "truncated launcher path ignored");
+    check(has_game_data(dir), "absolute game directory with texture pools");
+    check(!has_game_data(dir / "data") && !has_game_data({}), "missing texture pools rejected");
+    check(!has_game_data("."), "relative launcher path ignored");
+
+    const fs::path game_dir_txt = dir / "game-dir.txt";
+    {
+        std::ofstream out(game_dir_txt, std::ios::binary);
+        const auto utf8 = dir.u8string();
+        out << "\xEF\xBB\xBF\"" << std::string(reinterpret_cast<const char*>(utf8.data()), utf8.size()) << "\"\r\n";
+    }
+    check(read_game_dir_txt(game_dir_txt) == dir, "game-dir.txt reads quoted UTF-8 path with BOM");
+    check(read_game_dir_txt(dir / "missing-game-dir.txt").empty(), "missing game-dir.txt ignored");
+
     const fs::path pool_path = dir / "data" / "ttdb" / "props" / "test.ttpf";
     {
         std::ofstream out(pool_path, std::ios::binary);
@@ -422,10 +643,16 @@ void test_pool_io_roundtrip() {
 
 int main() {
     test_parse_valid_and_invalid();
+    test_find_entry();
     test_plan_pool_add();
+    test_added_base_and_tail();
+    test_added_single_mip_residency();
     test_plan_pool_replace();
     test_plan_pool_alignment_gap();
     test_plan_all_dedupe_and_grouping();
+    test_dgtex_budget();
+    test_for_each_index();
+    test_start_gate();
     test_pool_io_roundtrip();
     if (g_failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", g_failures);

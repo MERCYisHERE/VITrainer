@@ -1,0 +1,151 @@
+{
+  "schema": "vise.re_parmanager_pso_xml.v1",
+  "binary": "game_scarlett_master.exe",
+  "build": "1.0.2.1",
+  "image": "game_scarlett_master.exe",
+  "image_base": "0x140000000",
+  "size_of_image": "0x0B06D000",
+  "time_date_stamp": "0x6AF783D4",
+  "symbols_stripped": true,
+  "xml_fallback_compiled_in": true,
+  "xml_detection": {
+    "scans_for_xml_declaration_bytes": false,
+    "predicate_rva": "0x0135A3B0",
+    "accepts_first_byte_0x3c": true,
+    "accepts_leading_spaces_before_lt": true,
+    "compares": [
+      {"va": "0x14135A44E", "bytes": "81 F9 00 00 00 3C", "imm": "0x3C000000"},
+      {"imm": "0x203C0000"},
+      {"imm": "0x20203C00"},
+      {"imm": "0x2020203C"}
+    ],
+    "note": "File entry 0x01621AE0 sends every non-PSIN, non-RSC magic, including '<' and RBF0, to 0x009E00C0. Buffer entry 0x009DF920 parses non-PSIN only when context+0x08 bit 0x02 is set."
+  },
+  "file_loader": {
+    "rva": "0x01621AE0",
+    "end_rva": "0x01621CF1",
+    "prologue16": "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 38",
+    "hook5": false,
+    "hook14": false,
+    "args": {
+      "rcx": "context",
+      "rdx": "out_object_ptr",
+      "r8": "path",
+      "r9": "status"
+    },
+    "magic_after_bswap": [
+      {
+        "imm": "0x38435352",
+        "ondisk_bytes": "38 43 53 52",
+        "arm_rva": "0x01621BFF",
+        "calls_pso_or_text": false
+      },
+      {
+        "imm": "0x5053494E",
+        "ondisk_bytes": "50 53 49 4E",
+        "name": "PSIN",
+        "calls_rva": "0x009DF9D0"
+      }
+    ],
+    "else_calls_rva": "0x009E00C0"
+  },
+  "buffer_loader": {
+    "rva": "0x009DF920",
+    "end_rva": "0x009DF9CC",
+    "prologue16": "41 56 56 57 53 48 81 EC 38 01 00 00 41 81 38 50",
+    "hook5": true,
+    "hook14": false,
+    "psin_compare": {
+      "va": "0x1409DF92C",
+      "bytes": "41 81 38 50 53 49 4E",
+      "imm": "0x4E495350",
+      "bswap": false
+    },
+    "non_psin_requires_context_flag": {"offset": "0x08", "mask": "0x02"},
+    "args": {
+      "rcx": "context",
+      "rdx": "out_object_ptr",
+      "r8": "bytes",
+      "r9": "length"
+    }
+  },
+  "pso_reader_rva": "0x009DF9D0",
+  "pso_reader_prologue16": "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 58",
+  "text_loader_rva": "0x009E00C0",
+  "text_loader_prologue16": "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 78",
+  "text_loader_hook5": false,
+  "text_loader_hook14": false,
+  "parse_dispatch_rva": "0x001154A0",
+  "xml_id_arm_rva": "0x020ACA30",
+  "post_flag_call_rva": "0x003243E0",
+  "format_registry": {
+    "builder_rva": "0x05A7DE40",
+    "builder_prologue16": "41 57 41 56 56 57 53 48 81 EC 80 01 00 00 65 48",
+    "classifier_rva": "0x0135A200",
+    "global_rva": "0x0ABCD240",
+    "global_load_va": "0x14011568A",
+    "node": {
+      "id": "0x00",
+      "context": "0x08",
+      "predicate": "0x10",
+      "next": "0x40"
+    },
+    "registry_object": {"array": "0x18", "count": "0x20"},
+    "formats": [
+      {"id": 1, "name": "xml", "name_rva": "0x0677FDD0", "predicate_rva": "0x0135A3B0"},
+      {"id": 2, "name": "json", "name_rva": "0x0677ED59", "predicate_rva": "0x0135A2A0"},
+      {"id": 3, "name": "rbf", "name_rva": "0x067816A7", "predicate_rva": "0x0135A290", "magic_imm": "0x30464252", "predicate_bytes": "81 F9 52 42 46 30 0F 94 C0 C3"},
+      {"id": 4, "name": "pso", "name_rva": "0x0677E805", "predicate_rva": "0x0065A970", "magic_imm": "0x4E495350", "predicate_bytes": "81 F9 50 53 49 4E 0F 94 C0 C3"}
+    ]
+  },
+  "context_object_fields_proven": {
+    "0x00": "qword read at 0x009E0253",
+    "0x08": "u8 flags; bits 0x01, 0x02, 0x10",
+    "0x0C": "u32 compared to 1",
+    "0x10": "u32 compared to 2",
+    "0x68": "fallback state pointer"
+  },
+  "structure_descriptor_proven_on_pso_writer": {
+    "writer_rva": "0x04083410",
+    "psin_store_va": "0x144083468",
+    "fields": {
+      "0x28": "qword array",
+      "0x38": "qword array, 0x10 stride, written into PSIN member table",
+      "0x48": "u16 count for +0x28, copy size count<<5",
+      "0x4C": "u16 count for +0x38, copy size count<<4"
+    },
+    "lsch_magic_va": "0x1440834E3",
+    "lsch_imm": "0x4843534C",
+    "par_member_inner_fields": "not_decoded"
+  },
+  "globals_not_sm_instance": [
+    {"rva": "0x0ABBD240", "load_va": "0x1409E00DF"},
+    {"rva": "0x0ABBD340", "load_va": "0x1409DFAEA"}
+  ],
+  "strings": [
+    {"rva": "0x0677CE27", "text": "%sdata/tune/%s.%s", "xref_va": "0x1433B68B0"},
+    {"rva": "0x06785C89", "text": "%sdata/tune/%s.meta", "xref_va": "0x1433B6926"},
+    {"rva": "0x06785C9D", "text": "pso.meta"},
+    {"rva": "0x06785C03", "text": "common:/data/control/prompts.meta"},
+    {"rva": "0x06785C25", "text": "common:/data/audio/speechevents.meta"},
+    {"rva": "0x06785C4A", "text": "common:/data/ModelTagMappings.meta"},
+    {"rva": "0x06785C6D", "text": "common:/data/ModelTags.meta"},
+    {"rva": "0x06785CAC", "text": "common:/data/ai/weapons/fullbodyweaponanimcontrollerdata"},
+    {"rva": "0x0677FD6C", "text": "common:/data/levels/%s/dlclist.xml"},
+    {"rva": "0x0677FD8F", "text": "legal/%s/%s_%s.xml"},
+    {"rva": "0x0677FDA2", "text": "commercedata.xml"},
+    {"rva": "0x0677FDB3", "text": "config/waveslots2.xml"},
+    {"rva": "0x0677FDC9", "text": "setup2.xml"},
+    {"rva": "0x067884E3", "text": "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>"},
+    {"rva": "0x0678D058", "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"},
+    {"rva": "0x06789640", "text": "RBF0"}
+  ],
+  "absent": [".ymt string", "parManager string", "wanted/witness/handling/law metadata path"],
+  "needs_live_verification": [
+    "caller of format registry builder 0x05A7DE40",
+    "contents of globals 0x0ABCD240 and 0x0ABBD240",
+    "parMember fields inside the 0x10-byte records",
+    "whether 0x003243E0 is a post-load callback",
+    "wanted/dispatch/handling structure hashes"
+  ]
+}

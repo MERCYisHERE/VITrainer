@@ -253,6 +253,12 @@ host shutdown clears poses and leaves task teardown to the host.
 The original `start`, `tick`, typed setters, `state`, `phase`, named layers,
 and timed clip events continue to work.
 
+The in-game canvas for that graph is [`anim_visualizer.luau`](../scripts/lib/anim_visualizer.luau).
+It draws the states, the last transition, the blackboard, the clip, and the pose
+overrides on the HUD, and it publishes a snapshot other tools can read. See
+[anim visualizer](anim-visualizer.md). The drop-in four-state demo is
+[`anim_visualizer_demo.luau`](../scripts/examples/anim_visualizer_demo.luau).
+
 Run the offline suites from the repository root:
 
 ```powershell

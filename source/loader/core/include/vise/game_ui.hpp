@@ -309,6 +309,16 @@ typedef struct vise_gameui_phone_contact_event_v1 {
     uint32_t call_id;          /* armed UiCallScreen id, or 0 */
 } vise_gameui_phone_contact_event_v1;
 
+/* Read-only snapshot of prompt hashes recently observed on the title's
+ * prompt manager (see prompt_stack_snapshot). */
+typedef struct vise_gameui_prompt_stack_v1 {
+    uint32_t size;        /* Must be sizeof(vise_gameui_prompt_stack_v1) */
+    uint32_t count;       /* Unique hashes valid in hashes[0..count) (0..16) */
+    uint32_t truncated;   /* Non-zero if more than 16 unique hashes were seen */
+    uint32_t reserved;
+    uint32_t hashes[16];
+} vise_gameui_prompt_stack_v1;
+
 typedef struct vise_gameui_api_v1 {
     /* sizeof(vise_gameui_api_v1) and VISE_GAMEUI_API_VERSION. */
     uint32_t size;
@@ -407,8 +417,9 @@ typedef struct vise_gameui_api_v1 {
 
     /* Home-grid apps require a nonzero icon key. app_add allocates a synthetic
      * id and inserts the tile during the title's grid fill (up to 32 custom
-     * apps; when more custom apps are registered than fit in the home grid's
-     * free slots, VISE automatically pages them with a "Next Page (2/N)" tile).
+     * apps; the custom apps that don't fit in the home grid's free slots go on
+     * more home pages, turned with Down on the grid's bottom row and Up on
+     * its top row).
      * When the home is closed, it returns VISE_ERR_UNAVAILABLE with the queued
      * id in out_id. wallpaper_set keeps the key and re-applies it at each phone
      * open. A call before the home object exists still returns VISE_OK once the
@@ -790,7 +801,7 @@ typedef struct vise_gameui_api_v1 {
      * words it serves. The first set of a hash claims a slot for the session
      * on the script thread (UNAVAILABLE elsewhere); later sets work on any
      * thread and keep the words before intact until the set after, for title
-     * threads still reading them. At most 512 hashes per session
+     * threads still reading them. At most 4096 hashes per session
      * (OUT_OF_MEMORY past that). INVALID_ARG: hash 0, a hash the title has a
      * text under, or one of VISE's own. text_clear() stops serving a hash;
      * a later text_set() serves it again in the same slot. */
@@ -813,7 +824,10 @@ typedef struct vise_gameui_api_v1 {
      * chars). Claiming while the phone home is closed returns
      * VISE_ERR_UNAVAILABLE. Releasing with a non-zero token that does not match
      * the active overlay returns VISE_ERR_NOT_FOUND; token 0 releases any active
-     * overlay, and releasing while already idle returns VISE_OK. Active overlay
+     * overlay, and releasing while already idle returns VISE_OK; after a launch,
+     * such a release under the id of the app that launch opened lets the home's
+     * pages turn again (an app that shows no screen of its own says it is done
+     * this way). Active overlay
      * state is automatically cleared (and home_change_generation incremented) on
      * phone unregister/close, new home registration, home-grid clear/fill, and
      * core restart. */
@@ -874,6 +888,48 @@ typedef struct vise_gameui_api_v1 {
      * a watch is game-wide. */
     vise_status_t (VISE_CALL* phone_select_watch)(void* ctx, uint32_t hash, int32_t on);
     vise_status_t (VISE_CALL* phone_select_poll)(void* ctx, uint32_t hash, uint32_t* out_count);
+
+    /* Check size before use. prompt_stack_snapshot() fills a read-only snapshot
+     * of unique prompt hashes observed on the title's prompt manager within the
+     * last `window_ms` milliseconds (window_ms 0 defaults to 250 ms; clamped to
+     * 5000 ms). Plugins drawing custom rows alongside the camera-menu column can
+     * inspect this instead of installing competing hooks on register_prompt.
+     * Returns VISE_ERR_NOT_SUPPORTED when prompt-stack observation is unavailable
+     * on the active build, or VISE_ERR_INVALID_ARG for null/undersized output. */
+    vise_status_t (VISE_CALL* prompt_stack_snapshot)(
+        void* ctx, uint32_t window_ms, vise_gameui_prompt_stack_v1* out_stack);
+
+    /* Check size before use. Drops the blobs held for the loaded playthrough
+     * and advances the generation, without writing a save. *out_generation
+     * receives the generation now current. UNAVAILABLE when the game save API
+     * could not be wrapped. A pause-menu New Game does not read a save, so
+     * nothing else clears that state. */
+    vise_status_t (VISE_CALL* save_data_reset)(void* ctx, uint64_t* out_generation);
+
+    /* Check size before use. Set (1) or clear (0) the notification dot for
+     * a phone_app_add id. Visible tiles update immediately. Other tiles
+     * use the saved value on their next fill or page turn. */
+    vise_status_t (VISE_CALL* phone_app_dot)(void* ctx, uint32_t id, int32_t on);
+
+    /* Check size before use. Closes the native Pause Menu cleanly without
+     * synthesizing keyboard or gamepad input (thread-safe: enqueues the title's
+     * close-UI-apps command onto the UI thread). Safe to call from any thread
+     * while the Pause Menu is open. Returns VISE_OK when the close request was
+     * accepted, VISE_ERR_UNAVAILABLE when the Pause Menu is not open or the UI
+     * app manager is not active, or VISE_ERR_NOT_SUPPORTED when the close
+     * symbol could not be verified on this build. */
+    vise_status_t (VISE_CALL* pause_close)(void* ctx);
+
+    /* Check size before use. Supplemental Unicode/CJK glyph atlas for ui_kit
+     * (#439). need_text() collects non-Latin UTF-8 characters across scripts;
+     * glyph_atlas() builds and publishes them on demand into a 2048x<=1024
+     * picture (returning VISE_OK + *out_atlas NULL + reason "empty" when no
+     * extra characters were requested, or "building" while rasterizing). */
+    vise_status_t (VISE_CALL* need_text)(void* ctx, const char* utf8, size_t len);
+    vise_status_t (VISE_CALL* glyph_atlas)(
+        void* ctx,
+        const vise_gameui_atlas** out_atlas,
+        const char** out_reason);
 
     /* App registry for the Mods folder. Check table size before use. */
     vise_status_t (VISE_CALL* phone_app_list)(void* ctx, vise_gameui_phone_registry_v1* out);

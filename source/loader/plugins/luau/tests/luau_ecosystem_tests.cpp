@@ -1,7 +1,10 @@
+#include <vise/anim_pose.hpp>
 #include <vise/clothing_inventory.hpp>
 #include <vise/game_ui_runtime.hpp>
 #include <vise/mod_package.hpp>
 #include <vise/subtitle.hpp>
+#include <vise/weapon_register.hpp>
+#include <vise/game_input_pad.hpp>
 #include <vise/offline_core.hpp>
 #include <vise/text_labels.hpp>
 #include <vise.hpp>
@@ -25,6 +28,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
 #include <chrono>
 #include <cmath>
@@ -345,6 +349,532 @@ bool unit_storage_and_input()
         CHECK(ds_snap.axes[pad_axis_lt] == 1.0f);
         CHECK(ds_snap.axes[pad_axis_rt] == 0.0f);
 
+        // GameInput snapshot normalization: GameInputGamepadButtons bits
+        // (A=0x4, B=0x8, X=0x10, Y=0x20, DPad=0x40..0x200, shoulders=0x400/0x800,
+        // sticks=0x1000/0x2000, Menu=0x1, View=0x2), native up-positive sticks and
+        // the same left/right dead zones as XInput and SDL3.
+        const PadState gi_all = make_game_input_pad_state(
+            0x3FFFu, 0.5f, 0.9f, 1.0f, -1.0f, 0.5f, -0.25f);
+        CHECK(gi_all.connected);
+        CHECK(gi_all.type == PadType::Generic);
+        CHECK(gi_all.backend == PadBackendKind::GameInput);
+        CHECK(gi_all.name_view() == "GameInput Controller");
+        CHECK(gi_all.buttons ==
+              (pad_start | pad_back | pad_a | pad_b | pad_x | pad_y | pad_dpad_up |
+               pad_dpad_down | pad_dpad_left | pad_dpad_right | pad_left_shoulder |
+               pad_right_shoulder | pad_left_stick | pad_right_stick | pad_left_trigger |
+               pad_right_trigger));
+        CHECK(gi_all.axes[pad_axis_lx] == 1.0f && gi_all.axes[pad_axis_ly] == -1.0f);
+        CHECK(gi_all.axes[pad_axis_rx] > 0.31f && gi_all.axes[pad_axis_rx] < 0.33f);
+        CHECK(gi_all.axes[pad_axis_ry] == 0.0f);
+        CHECK(gi_all.axes[pad_axis_lt] > 0.49f && gi_all.axes[pad_axis_lt] < 0.51f);
+        CHECK(gi_all.axes[pad_axis_rt] > 0.89f && gi_all.axes[pad_axis_rt] < 0.91f);
+
+        // Stick drift inside the left/right dead zones is removed.
+        const PadState gi_drift =
+            make_game_input_pad_state(0u, 0.0f, 0.0f, 0.1f, -0.2f, 0.2f, -0.25f);
+        CHECK(gi_drift.axes[pad_axis_lx] == 0.0f && gi_drift.axes[pad_axis_ly] == 0.0f);
+        CHECK(gi_drift.axes[pad_axis_rx] == 0.0f && gi_drift.axes[pad_axis_ry] == 0.0f);
+
+        // Under the trigger threshold, clamped/non-finite axes become 0, unknown bits ignored.
+        const PadState gi_rest =
+            make_game_input_pad_state(0x0040u | 0x80000000u, 0.05f, -1.0f, 1.5f, std::nanf(""),
+                                      std::numeric_limits<float>::infinity(), 0.0f);
+        CHECK(gi_rest.buttons == pad_dpad_up);
+        CHECK(gi_rest.axes[pad_axis_lx] == 1.0f && gi_rest.axes[pad_axis_ly] == 0.0f);
+        CHECK(gi_rest.axes[pad_axis_rx] == 0.0f && gi_rest.axes[pad_axis_ry] == 0.0f);
+        CHECK(gi_rest.axes[pad_axis_lt] > 0.04f && gi_rest.axes[pad_axis_lt] < 0.06f);
+        CHECK(gi_rest.axes[pad_axis_rt] == 0.0f);
+
+        // game_input_fallback is per module. off never reads or spawns a worker,
+        // auto skips a native_input probe without spawning, on attempts the read.
+        {
+            auto blocks = []() noexcept { return true; };
+            vise::core::reset_game_input_state_for_tests();
+            vise::core::set_game_input_native_input_probe_for_tests(nullptr);
+            vise::core::set_game_input_fallback_mode(vise::core::GameInputFallbackMode::off);
+            vise::core::GameInputPadState gated{};
+            CHECK(!vise::core::read_game_input_pad(0x1000u, gated));
+            CHECK(!vise::core::game_input_worker_running_for_tests());
+            vise::core::GameInputFallbackMode unchanged = vise::core::GameInputFallbackMode::on;
+            CHECK(!vise::core::game_input_fallback_from_text("sometimes", unchanged));
+            CHECK(unchanged == vise::core::GameInputFallbackMode::on);
+            CHECK(vise::core::game_input_fallback_from_text("automatic", unchanged));
+            CHECK(unchanged == vise::core::GameInputFallbackMode::automatic);
+            vise::core::set_game_input_fallback_mode(vise::core::GameInputFallbackMode::automatic);
+            vise::core::set_game_input_native_input_probe_for_tests(+blocks);
+            CHECK(!vise::core::read_game_input_pad(0x1000u, gated));
+            CHECK(!vise::core::game_input_worker_running_for_tests());
+            vise::core::set_game_input_fallback_mode(vise::core::GameInputFallbackMode::on);
+            CHECK(!vise::core::read_game_input_pad(0x1000u, gated));
+            vise::core::set_game_input_fallback_mode(vise::core::GameInputFallbackMode::automatic);
+            vise::core::set_game_input_native_input_probe_for_tests(nullptr);
+            vise::core::reset_game_input_state_for_tests();
+            CHECK(!vise::core::game_input_worker_running_for_tests());
+        }
+
+#ifdef _WIN32
+        // GameInput async worker + lock-free snapshot + pointer-cache + 500 ms backoff +
+        // stall/staleness + idle auto-pause + clean shutdown regression tests.
+        {
+            struct FakeRawGamepad {
+                std::uint32_t buttons;
+                float left_trigger;
+                float right_trigger;
+                float left_x;
+                float left_y;
+                float right_x;
+                float right_y;
+            };
+            struct FakeComObject {
+                void** vtable;
+            };
+            struct FakeGameInputEnv {
+                std::atomic<std::uint64_t> now_ms{1000u};
+                std::atomic<bool> connected{false};
+                std::atomic<bool> use_alt_vtable{false};
+                std::atomic<std::uint32_t> buttons{0x0004u};
+                std::atomic<int> create_calls{0};
+                std::atomic<int> input_releases{0};
+                std::atomic<int> current_reading_calls{0};
+                std::atomic<int> connected_reading_calls{0};
+                std::atomic<int> reading_releases{0};
+                std::atomic<int> device_releases{0};
+                std::atomic<DWORD> worker_tid{0u};
+                std::atomic<bool> all_same_worker_tid{true};
+                std::atomic<bool> stall_armed{false};
+                HANDLE stall_entered_event = nullptr;
+                HANDLE stall_release_event = nullptr;
+                FakeComObject input_obj{};
+                FakeComObject device_obj{};
+                FakeComObject reading_obj{};
+                void* input_vt[8]{};
+                void* device_vt[4]{};
+                void* reading_vt[24]{};
+                void* alt_reading_vt[24]{};
+
+                static FakeGameInputEnv& instance() noexcept
+                {
+                    static FakeGameInputEnv env{};
+                    return env;
+                }
+                void reset() noexcept
+                {
+                    now_ms.store(1000u, std::memory_order_release);
+                    connected.store(false, std::memory_order_release);
+                    use_alt_vtable.store(false, std::memory_order_release);
+                    buttons.store(0x0004u, std::memory_order_release);
+                    create_calls.store(0, std::memory_order_release);
+                    input_releases.store(0, std::memory_order_release);
+                    current_reading_calls.store(0, std::memory_order_release);
+                    connected_reading_calls.store(0, std::memory_order_release);
+                    reading_releases.store(0, std::memory_order_release);
+                    device_releases.store(0, std::memory_order_release);
+                    worker_tid.store(0u, std::memory_order_release);
+                    all_same_worker_tid.store(true, std::memory_order_release);
+                    stall_armed.store(false, std::memory_order_release);
+                    std::memset(input_vt, 0, sizeof(input_vt));
+                    std::memset(device_vt, 0, sizeof(device_vt));
+                    std::memset(reading_vt, 0, sizeof(reading_vt));
+                    std::memset(alt_reading_vt, 0, sizeof(alt_reading_vt));
+                    input_obj = FakeComObject{};
+                    device_obj = FakeComObject{};
+                    reading_obj = FakeComObject{};
+                }
+                void record_worker_tid() noexcept
+                {
+                    const DWORD tid = ::GetCurrentThreadId();
+                    DWORD expected = 0u;
+                    if (!worker_tid.compare_exchange_strong(expected, tid,
+                                                            std::memory_order_acq_rel)) {
+                        if (expected != tid)
+                            all_same_worker_tid.store(false, std::memory_order_release);
+                    }
+                }
+                static std::uint64_t clock_fn() noexcept
+                {
+                    return instance().now_ms.load(std::memory_order_acquire);
+                }
+                static std::uint32_t WINAPI release_input(void*) noexcept
+                {
+                    auto& env = instance();
+                    env.record_worker_tid();
+                    env.input_releases.fetch_add(1, std::memory_order_acq_rel);
+                    return 0u;
+                }
+                static std::uint32_t WINAPI release_device(void*) noexcept
+                {
+                    auto& env = instance();
+                    env.record_worker_tid();
+                    env.device_releases.fetch_add(1, std::memory_order_acq_rel);
+                    return 0u;
+                }
+                static std::uint32_t WINAPI release_reading(void*) noexcept
+                {
+                    auto& env = instance();
+                    env.record_worker_tid();
+                    env.reading_releases.fetch_add(1, std::memory_order_acq_rel);
+                    return 0u;
+                }
+                static void WINAPI get_device(void*, void** out_dev) noexcept
+                {
+                    auto& env = instance();
+                    env.record_worker_tid();
+                    if (out_dev)
+                        *out_dev = &env.device_obj;
+                }
+                static bool WINAPI get_gamepad(void*, FakeRawGamepad* out_raw) noexcept
+                {
+                    auto& env = instance();
+                    env.record_worker_tid();
+                    if (!out_raw || !env.connected.load(std::memory_order_acquire))
+                        return false;
+                    *out_raw = FakeRawGamepad{env.buttons.load(std::memory_order_acquire), 0.25f,
+                                              0.0f, 0.5f, 0.0f, 0.0f, 0.0f};
+                    return true;
+                }
+                static std::int32_t WINAPI get_current_reading(void*, std::uint32_t, const void*,
+                                                               void** out_reading) noexcept
+                {
+                    auto& env = instance();
+                    env.record_worker_tid();
+                    if (env.stall_armed.exchange(false, std::memory_order_acq_rel)) {
+                        if (env.stall_entered_event != nullptr)
+                            ::SetEvent(env.stall_entered_event);
+                        if (env.stall_release_event != nullptr)
+                            ::WaitForSingleObject(env.stall_release_event, 2000u);
+                    }
+                    env.current_reading_calls.fetch_add(1, std::memory_order_acq_rel);
+                    if (!env.connected.load(std::memory_order_acquire)) {
+                        if (out_reading)
+                            *out_reading = nullptr;
+                        return -1;
+                    }
+                    env.connected_reading_calls.fetch_add(1, std::memory_order_acq_rel);
+                    env.reading_obj.vtable = env.use_alt_vtable.load(std::memory_order_acquire)
+                                                 ? env.alt_reading_vt
+                                                 : env.reading_vt;
+                    if (out_reading)
+                        *out_reading = &env.reading_obj;
+                    return 0;
+                }
+                static std::int32_t WINAPI create_fn(void** out_obj) noexcept
+                {
+                    auto& env = instance();
+                    env.record_worker_tid();
+                    env.create_calls.fetch_add(1, std::memory_order_acq_rel);
+                    if (out_obj)
+                        *out_obj = &env.input_obj;
+                    return 0;
+                }
+            };
+            const auto wait_until = [](auto&& pred, DWORD timeout_ms = 2000u) noexcept -> bool {
+                const ULONGLONG deadline = ::GetTickCount64() + timeout_ms;
+                while (!pred()) {
+                    if (::GetTickCount64() >= deadline)
+                        return false;
+                    ::Sleep(1u);
+                }
+                return true;
+            };
+
+            auto& s_gi = FakeGameInputEnv::instance();
+            s_gi.reset();
+            struct EventCleanup {
+                FakeGameInputEnv& env;
+                ~EventCleanup() noexcept
+                {
+                    if (env.stall_release_event != nullptr)
+                        ::SetEvent(env.stall_release_event);
+                    vise::core::release_game_input_runtime();
+                    if (env.stall_entered_event != nullptr) {
+                        ::CloseHandle(env.stall_entered_event);
+                        env.stall_entered_event = nullptr;
+                    }
+                    if (env.stall_release_event != nullptr) {
+                        ::CloseHandle(env.stall_release_event);
+                        env.stall_release_event = nullptr;
+                    }
+                }
+            } event_cleanup{s_gi};
+            s_gi.stall_entered_event = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+            s_gi.stall_release_event = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+            CHECK(s_gi.stall_entered_event != nullptr && s_gi.stall_release_event != nullptr);
+
+            s_gi.input_vt[2] = reinterpret_cast<void*>(&FakeGameInputEnv::release_input);
+            s_gi.input_vt[4] = reinterpret_cast<void*>(&FakeGameInputEnv::get_current_reading);
+            s_gi.device_vt[2] = reinterpret_cast<void*>(&FakeGameInputEnv::release_device);
+            s_gi.reading_vt[2] = reinterpret_cast<void*>(&FakeGameInputEnv::release_reading);
+            s_gi.reading_vt[6] = reinterpret_cast<void*>(&FakeGameInputEnv::get_device);
+            s_gi.reading_vt[22] = reinterpret_cast<void*>(&FakeGameInputEnv::get_gamepad);
+            s_gi.alt_reading_vt[2] = reinterpret_cast<void*>(&FakeGameInputEnv::release_reading);
+            s_gi.alt_reading_vt[6] = reinterpret_cast<void*>(&FakeGameInputEnv::get_device);
+            s_gi.alt_reading_vt[22] = reinterpret_cast<void*>(&FakeGameInputEnv::get_gamepad);
+            s_gi.input_obj.vtable = s_gi.input_vt;
+            s_gi.device_obj.vtable = s_gi.device_vt;
+            s_gi.reading_obj.vtable = s_gi.reading_vt;
+
+            vise::core::set_game_input_clock_for_tests(&FakeGameInputEnv::clock_fn);
+            vise::core::set_game_input_create_for_tests(
+                reinterpret_cast<void*>(&FakeGameInputEnv::create_fn));
+            vise::core::set_game_input_fallback_mode(vise::core::GameInputFallbackMode::on);
+            CHECK(!vise::core::game_input_worker_running_for_tests());
+
+            // 1) Lazy worker spawn + disconnected 500 ms backoff: single probe at t=1000,
+            //    zero extra probes until t=1500, and all COM work off the caller thread.
+            vise::core::GameInputPadState gi_pad{};
+            CHECK(!vise::core::read_game_input_pad(0x1000u, gi_pad));
+            CHECK(vise::core::game_input_worker_running_for_tests());
+            CHECK(wait_until([]() noexcept {
+                return vise::core::game_input_poll_count_for_tests() >= 1u;
+            }));
+            CHECK(s_gi.create_calls.load(std::memory_order_acquire) == 1);
+            CHECK(s_gi.current_reading_calls.load(std::memory_order_acquire) == 1);
+            CHECK(s_gi.worker_tid.load(std::memory_order_acquire) != 0u);
+            CHECK(s_gi.worker_tid.load(std::memory_order_acquire) != ::GetCurrentThreadId());
+            CHECK(s_gi.all_same_worker_tid.load(std::memory_order_acquire));
+
+            const std::uint64_t vq_after_miss = vise::core::game_input_virtual_query_count_for_tests();
+            for (std::uint64_t dt = 1u; dt < vise::core::kGameInputRetryBackoffMs; dt += 16u) {
+                s_gi.now_ms.store(1000u + dt, std::memory_order_release);
+                CHECK(!vise::core::read_game_input_pad(0x1000u, gi_pad));
+            }
+            ::Sleep(12u);
+            CHECK(s_gi.current_reading_calls.load(std::memory_order_acquire) == 1);
+            CHECK(vise::core::game_input_virtual_query_count_for_tests() == vq_after_miss);
+
+            // At t=1500 (500 ms elapsed), probe fires once again with zero extra VirtualQuery.
+            s_gi.now_ms.store(1000u + vise::core::kGameInputRetryBackoffMs,
+                              std::memory_order_release);
+            CHECK(!vise::core::read_game_input_pad(0x1000u, gi_pad));
+            CHECK(wait_until([]() noexcept {
+                return vise::core::game_input_poll_count_for_tests() >= 2u;
+            }));
+            CHECK(s_gi.current_reading_calls.load(std::memory_order_acquire) == 2);
+            CHECK(vise::core::game_input_virtual_query_count_for_tests() == vq_after_miss);
+
+            // 2) Connected steady state: validates reading vtable once, then 0 VirtualQuery
+            //    per worker poll and wait-free snapshot reads on the script thread.
+            s_gi.connected.store(true, std::memory_order_release);
+            s_gi.buttons.store(0x0004u, std::memory_order_release);
+            const std::uint64_t polls_before_connect = vise::core::game_input_poll_count_for_tests();
+            s_gi.now_ms.store(2000u, std::memory_order_release);
+            (void)vise::core::read_game_input_pad(0x1000u, gi_pad);
+            CHECK(wait_until([polls_before_connect]() noexcept {
+                return vise::core::game_input_poll_count_for_tests() > polls_before_connect;
+            }));
+            CHECK(vise::core::read_game_input_pad(0x1000u, gi_pad));
+            CHECK(gi_pad.connected && gi_pad.buttons == 0x0004u);
+
+            const std::uint64_t vq_after_connected =
+                vise::core::game_input_virtual_query_count_for_tests();
+            s_gi.buttons.store(0x0008u, std::memory_order_release);
+            const std::uint64_t polls_before_steady = vise::core::game_input_poll_count_for_tests();
+            CHECK(wait_until([polls_before_steady]() noexcept {
+                return vise::core::game_input_poll_count_for_tests() >= polls_before_steady + 3u;
+            }));
+            for (int frame = 0; frame < 50; ++frame) {
+                s_gi.now_ms.fetch_add(1u, std::memory_order_acq_rel);
+                CHECK(vise::core::read_game_input_pad(0x1000u, gi_pad));
+                CHECK(gi_pad.connected && gi_pad.buttons == 0x0008u);
+            }
+            CHECK(vise::core::game_input_virtual_query_count_for_tests() == vq_after_connected);
+            CHECK(s_gi.reading_releases.load(std::memory_order_acquire) >=
+                  s_gi.connected_reading_calls.load(std::memory_order_acquire) - 1);
+
+            // 3) Reading vtable pointer change re-validates once, then returns to 0 VirtualQuery.
+            const std::uint64_t polls_before_switch = vise::core::game_input_poll_count_for_tests();
+            s_gi.use_alt_vtable.store(true, std::memory_order_release);
+            CHECK(wait_until([polls_before_switch]() noexcept {
+                return vise::core::game_input_poll_count_for_tests() >= polls_before_switch + 2u;
+            }));
+            const std::uint64_t vq_after_switch =
+                vise::core::game_input_virtual_query_count_for_tests();
+            CHECK(vq_after_switch > vq_after_connected);
+            const std::uint64_t polls_after_switch = vise::core::game_input_poll_count_for_tests();
+            CHECK(wait_until([polls_after_switch]() noexcept {
+                return vise::core::game_input_poll_count_for_tests() >= polls_after_switch + 3u;
+            }));
+            CHECK(vise::core::game_input_virtual_query_count_for_tests() == vq_after_switch);
+
+            // 4) Non-blocking script-thread snapshot reads while GetCurrentReading stalls,
+            //    plus 250 ms staleness cutoff without blocking.
+            ::ResetEvent(s_gi.stall_entered_event);
+            ::ResetEvent(s_gi.stall_release_event);
+            s_gi.buttons.store(0x0010u, std::memory_order_release);
+            const std::uint64_t polls_before_stall = vise::core::game_input_poll_count_for_tests();
+            CHECK(wait_until([polls_before_stall]() noexcept {
+                return vise::core::game_input_poll_count_for_tests() >= polls_before_stall + 2u;
+            }));
+            const std::uint64_t snap_base_ms = s_gi.now_ms.load(std::memory_order_acquire);
+            s_gi.stall_armed.store(true, std::memory_order_release);
+            CHECK(::WaitForSingleObject(s_gi.stall_entered_event, 2000u) == WAIT_OBJECT_0);
+            // Worker is now blocked inside GetCurrentReading(). Caller reads must never block.
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int i = 0; i < 20; ++i) {
+                CHECK(vise::core::read_game_input_pad(0x1000u, gi_pad));
+                CHECK(gi_pad.connected && gi_pad.buttons == 0x0010u);
+            }
+            const auto stall_read_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                                           std::chrono::steady_clock::now() - t0)
+                                           .count();
+            CHECK(stall_read_us < 50000);
+            // Advance clock past kGameInputSnapshotStaleMs while worker is still stalled -> false.
+            s_gi.now_ms.store(snap_base_ms + vise::core::kGameInputSnapshotStaleMs + 1u,
+                              std::memory_order_release);
+            CHECK(!vise::core::read_game_input_pad(0x1000u, gi_pad));
+            // Unblock worker -> fresh snapshot resumes immediately.
+            const std::uint64_t polls_while_stalled = vise::core::game_input_poll_count_for_tests();
+            ::SetEvent(s_gi.stall_release_event);
+            CHECK(wait_until([polls_while_stalled]() noexcept {
+                return vise::core::game_input_poll_count_for_tests() > polls_while_stalled;
+            }));
+            CHECK(vise::core::read_game_input_pad(0x1000u, gi_pad));
+            CHECK(gi_pad.connected && gi_pad.buttons == 0x0010u);
+
+            // 5) Disconnect mid-session releases device on worker thread and enters 500 ms backoff.
+            s_gi.now_ms.store(5000u, std::memory_order_release);
+            (void)vise::core::read_game_input_pad(0x1000u, gi_pad);
+            const std::uint64_t polls_before_drop = vise::core::game_input_poll_count_for_tests();
+            s_gi.connected.store(false, std::memory_order_release);
+            CHECK(wait_until([&s_gi, polls_before_drop]() noexcept {
+                return s_gi.device_releases.load(std::memory_order_acquire) >= 1 &&
+                       vise::core::game_input_poll_count_for_tests() > polls_before_drop;
+            }));
+            CHECK(!vise::core::read_game_input_pad(0x1000u, gi_pad));
+            const int calls_after_drop = s_gi.current_reading_calls.load(std::memory_order_acquire);
+            for (int frame = 0; frame < 20; ++frame) {
+                s_gi.now_ms.fetch_add(16u, std::memory_order_acq_rel);
+                CHECK(!vise::core::read_game_input_pad(0x1000u, gi_pad));
+            }
+            ::Sleep(12u);
+            CHECK(s_gi.current_reading_calls.load(std::memory_order_acquire) == calls_after_drop);
+
+            // 6) Idle auto-pause after kGameInputIdlePauseMs (2s) and clean resume on next read.
+            s_gi.connected.store(true, std::memory_order_release);
+            s_gi.buttons.store(0x0040u, std::memory_order_release);
+            const std::uint64_t polls_before_reconnect = vise::core::game_input_poll_count_for_tests();
+            s_gi.now_ms.store(6000u, std::memory_order_release);
+            (void)vise::core::read_game_input_pad(0x1000u, gi_pad);
+            CHECK(wait_until([polls_before_reconnect]() noexcept {
+                return vise::core::game_input_poll_count_for_tests() > polls_before_reconnect;
+            }));
+            CHECK(vise::core::read_game_input_pad(0x1000u, gi_pad));
+            CHECK(gi_pad.connected && gi_pad.buttons == 0x0040u);
+            CHECK(!vise::core::game_input_worker_paused_for_tests());
+
+            const int dev_releases_before_idle = s_gi.device_releases.load(std::memory_order_acquire);
+            // Stop calling read_game_input_pad() and advance clock beyond idle cutoff.
+            s_gi.now_ms.store(6000u + vise::core::kGameInputIdlePauseMs + 10u,
+                              std::memory_order_release);
+            CHECK(wait_until([]() noexcept {
+                return vise::core::game_input_worker_paused_for_tests();
+            }));
+            CHECK(s_gi.device_releases.load(std::memory_order_acquire) ==
+                  dev_releases_before_idle + 1);
+            const std::uint64_t polls_while_paused = vise::core::game_input_poll_count_for_tests();
+            ::Sleep(20u);
+            CHECK(vise::core::game_input_poll_count_for_tests() == polls_while_paused);
+
+            // Next caller read wakes worker and resumes fresh snapshots.
+            s_gi.now_ms.store(10000u, std::memory_order_release);
+            CHECK(!vise::core::read_game_input_pad(0x1000u, gi_pad));
+            CHECK(wait_until([polls_while_paused]() noexcept {
+                return !vise::core::game_input_worker_paused_for_tests() &&
+                       vise::core::game_input_poll_count_for_tests() > polls_while_paused;
+            }));
+            CHECK(vise::core::read_game_input_pad(0x1000u, gi_pad));
+            CHECK(gi_pad.connected && gi_pad.buttons == 0x0040u);
+
+            // 7) Clean stop/join lifecycle releases device + IGameInput on worker thread with
+            //    zero leaks or deadlocks, and supports clean restart cycles.
+            const int dev_releases_before_stop = s_gi.device_releases.load(std::memory_order_acquire);
+            const int input_releases_before_stop =
+                s_gi.input_releases.load(std::memory_order_acquire);
+            vise::core::release_game_input_runtime();
+            CHECK(!vise::core::game_input_worker_running_for_tests());
+            CHECK(!vise::core::game_input_worker_paused_for_tests());
+            CHECK(s_gi.device_releases.load(std::memory_order_acquire) ==
+                  dev_releases_before_stop + 1);
+            CHECK(s_gi.input_releases.load(std::memory_order_acquire) ==
+                  input_releases_before_stop + 1);
+            CHECK(s_gi.all_same_worker_tid.load(std::memory_order_acquire));
+            CHECK(s_gi.reading_releases.load(std::memory_order_acquire) ==
+                  s_gi.connected_reading_calls.load(std::memory_order_acquire));
+            // Second release call is an idempotent no-op.
+            vise::core::release_game_input_runtime();
+            CHECK(!vise::core::game_input_worker_running_for_tests());
+
+            // Restart/stop cycle works cleanly without leaks or deadlocks.
+            for (int cycle = 0; cycle < 2; ++cycle) {
+                s_gi.worker_tid.store(0u, std::memory_order_release);
+                s_gi.all_same_worker_tid.store(true, std::memory_order_release);
+                const std::uint64_t before_cycle = vise::core::game_input_poll_count_for_tests();
+                s_gi.now_ms.fetch_add(100u, std::memory_order_acq_rel);
+                CHECK(!vise::core::read_game_input_pad(0x1000u, gi_pad));
+                CHECK(wait_until([before_cycle]() noexcept {
+                    return vise::core::game_input_poll_count_for_tests() > before_cycle;
+                }));
+                CHECK(vise::core::read_game_input_pad(0x1000u, gi_pad));
+                CHECK(gi_pad.connected);
+                vise::core::release_game_input_runtime();
+                CHECK(!vise::core::game_input_worker_running_for_tests());
+                CHECK(s_gi.all_same_worker_tid.load(std::memory_order_acquire));
+            }
+
+            // 8) Luau poll_pad_backend() respects backoff, picks up connected GameInput pad on
+            //    the next frame without 500 ms delay, disarms when idle, and stops worker on shutdown.
+            vise::core::reset_game_input_state_for_tests();
+            s_gi.connected.store(false, std::memory_order_release);
+            s_gi.current_reading_calls.store(0, std::memory_order_release);
+            s_gi.now_ms.store(20000u, std::memory_order_release);
+            set_pad_game_image_base(0x1000u);
+            shutdown_pad_backend();
+            CHECK(!pad_polling_requested());
+            request_pad_polling();
+            CHECK(pad_polling_requested());
+            CHECK(!current_pad_state().connected);
+            CHECK(wait_until([]() noexcept {
+                return vise::core::game_input_poll_count_for_tests() >= 1u;
+            }));
+            const int probes_after_first = s_gi.current_reading_calls.load(std::memory_order_acquire);
+            CHECK(probes_after_first == 1);
+            for (int frame = 0; frame < 20; ++frame) {
+                request_pad_polling();
+                poll_pad_backend();
+            }
+            CHECK(s_gi.current_reading_calls.load(std::memory_order_acquire) == probes_after_first);
+            // Stop requesting pad input while disconnected -> polling disarms automatically.
+            poll_pad_backend();
+            poll_pad_backend();
+            CHECK(!pad_polling_requested());
+
+            // Connected GameInput controller surfaces cleanly through poll_pad_backend().
+            s_gi.connected.store(true, std::memory_order_release);
+            s_gi.buttons.store(0x0004u, std::memory_order_release);
+            const std::uint64_t polls_before_luau_connect =
+                vise::core::game_input_poll_count_for_tests();
+            s_gi.now_ms.store(20000u + vise::core::kGameInputRetryBackoffMs,
+                              std::memory_order_release);
+            request_pad_polling();
+            CHECK(wait_until([polls_before_luau_connect]() noexcept {
+                return vise::core::game_input_poll_count_for_tests() > polls_before_luau_connect;
+            }));
+            request_pad_polling();
+            poll_pad_backend();
+            CHECK(current_pad_state().connected);
+            CHECK(current_pad_backend() == "gameinput");
+            CHECK((current_pad_state().buttons & pad_a) != 0u);
+
+            shutdown_pad_backend();
+            CHECK(!vise::core::game_input_worker_running_for_tests());
+            set_pad_game_image_base(0u);
+            vise::core::set_game_input_create_for_tests(nullptr);
+            vise::core::set_game_input_clock_for_tests(nullptr);
+            vise::core::set_game_input_fallback_mode(vise::core::GameInputFallbackMode::automatic);
+        }
+#endif
+
         // Offline SDL3 mock injection seam (exercises DualSense reading and runner safety
         // cross-platform without physical hardware).
         struct MockSdl3 {
@@ -588,7 +1118,7 @@ bool unit_storage_and_input()
                 vise::luau::DataValue(std::string(14000, 'x'));
         }
         CHECK(!store.set("too_big", vise::luau::DataValue(std::move(big_obj))));
-        CHECK(store.get("greeting") != nullptr);
+        CHECK(store.get("greeting").has_value());
     }
 
     // Three legal values together exceed the generic JSON parser's budget.
@@ -600,9 +1130,11 @@ bool unit_storage_and_input()
         for (const char* key : {"first", "second", "third"})
             CHECK(store.set(key, vise::luau::DataValue(values)));
         std::string json;
+        CHECK(store.flush());
         CHECK(read_file_text(path, json) && !vise::luau::parse_json(json, parsed));
         vise::luau::ScriptStorage reopened(path);
-        CHECK(reopened.load() && reopened.size() == 3u);
+        CHECK(reopened.load());
+        CHECK(reopened.size() == 3u);
         CHECK(reopened.get("third") && *reopened.get("third") == vise::luau::DataValue(values));
         std::ofstream(path, std::ios::trunc) << R"({"key":1,"key":2})";
         CHECK(!reopened.load() && reopened.size() == 0u);
@@ -620,6 +1152,7 @@ bool unit_storage_and_input()
             CHECK(!writer.set("nested", vise::luau::DataValue(std::move(nul_key))));
             auto staged = writer.stage();
             CHECK(!staged.set("msg", vise::luau::DataValue(std::string("bad\0nul", 7))));
+            CHECK(writer.flush());
             vise::luau::ScriptStorage check(path);
             CHECK(check.load() && check.size() == 1u);
         }
@@ -634,17 +1167,19 @@ bool unit_storage_and_input()
         const auto path = good->parent_path() / "busy.json";
         vise::luau::ScriptStorage store(path);
         CHECK(store.set("value", vise::luau::DataValue(1.0)));
+        CHECK(store.flush());
         std::ifstream reader(path, std::ios::binary);
         CHECK(reader.is_open());
-        CHECK(!store.set("value", vise::luau::DataValue(2.0)));
-        CHECK(store.get("value") && *store.get("value") == vise::luau::DataValue(1.0));
+        CHECK(store.set("value", vise::luau::DataValue(2.0)));
+        CHECK(!store.flush());
+        CHECK(store.get("value") == vise::luau::DataValue(2.0));
         reader.close();
         vise::luau::ScriptStorage reopened(path);
         CHECK(reopened.load() && reopened.get("value") &&
               *reopened.get("value") == vise::luau::DataValue(1.0));
         for (const auto& entry : std::filesystem::directory_iterator(path.parent_path()))
             CHECK(entry.path().filename().string().find("busy.json.tmp.") != 0u);
-        CHECK(store.set("value", vise::luau::DataValue(2.0)));
+        CHECK(store.flush());
         CHECK(reopened.load() && reopened.get("value") &&
               *reopened.get("value") == vise::luau::DataValue(2.0));
     }
@@ -654,6 +1189,7 @@ bool unit_storage_and_input()
         const auto path = good->parent_path() / "brief.json";
         vise::luau::ScriptStorage store(path);
         CHECK(store.set("value", vise::luau::DataValue(1.0)));
+        CHECK(store.flush());
         auto reader = std::make_unique<std::ifstream>(path, std::ios::binary);
         CHECK(reader->is_open());
         std::thread release([&reader] {
@@ -662,33 +1198,97 @@ bool unit_storage_and_input()
         });
         const bool saved = store.set("value", vise::luau::DataValue(2.0));
         release.join();
-        CHECK(saved);
+        CHECK(saved && store.flush());
         vise::luau::ScriptStorage reopened(path);
         CHECK(reopened.load() && reopened.get("value") &&
               *reopened.get("value") == vise::luau::DataValue(2.0));
     }
 #endif
 
-    // A commit failure leaves the destination snapshot intact.
+    // A failed commit preserves the destination. A failed background save can be retried.
     {
         const auto blocked = good->parent_path() / "blocked.json";
+        const auto backup = good->parent_path() / "blocked-backup.json";
         vise::luau::ScriptStorage store(blocked);
         CHECK(store.set("score", vise::luau::DataValue(4.0)));
         auto staged = store.stage();
         CHECK(staged.set("score", vise::luau::DataValue(5.0)));
-        CHECK(std::filesystem::remove(blocked));
+        CHECK(store.flush());
+        std::filesystem::rename(blocked, backup);
         CHECK(std::filesystem::create_directory(blocked));
         CHECK(!store.commit(std::move(staged)));
         CHECK(store.get("score") && std::get<double>(store.get("score")->value) == 4.0);
         CHECK(std::filesystem::is_directory(blocked));
+        CHECK(store.set("score", vise::luau::DataValue(6.0)));
+        CHECK(!store.flush() && store.get("score") == vise::luau::DataValue(6.0));
+        CHECK(std::filesystem::remove(blocked));
+        std::filesystem::rename(backup, blocked);
+        vise::luau::ScriptStorage reopened(blocked);
+        CHECK(reopened.load() && reopened.get("score") == vise::luau::DataValue(4.0));
+        CHECK(store.flush());
+        CHECK(reopened.load() && reopened.get("score") == vise::luau::DataValue(6.0));
+    }
+
+    {
+        using namespace vise::luau;
+        const auto path = good->parent_path() / "burst.json";
+        ScriptStorage store(path);
+        store.pause_writer(true);
+        bool accepted = true;
+        for (int i = 0; i < 10; ++i)
+            accepted = store.set("n", DataValue(static_cast<double>(i))) && accepted;
+        const auto before = store.get("n");
+        const bool absent = !std::filesystem::exists(path);
+        store.pause_writer(false);
+        CHECK(accepted && absent && before == DataValue(9.0));
+        CHECK(store.flush() && store.replacement_count() == 1u);
+        ScriptStorage reopened(path);
+        CHECK(reopened.load() && reopened.get("n") == before);
+        CHECK(store.remove("n") && store.flush());
+        CHECK(reopened.load() && reopened.size() == 0u);
+
+        std::atomic<bool> consistent{true};
+        auto update = [&](const char* key) {
+            for (int i = 0; i < 500; ++i) {
+                const DataValue value(static_cast<double>(i));
+                if (!store.set(key, value) || store.get(key) != value || store.keys().empty())
+                    consistent = false;
+            }
+        };
+        std::thread other(update, "other");
+        update("main");
+        other.join();
+        CHECK(consistent && store.flush());
+        CHECK(reopened.load() && reopened.get("main") == DataValue(499.0) &&
+              reopened.get("other") == DataValue(499.0));
+        CHECK(store.clear() && store.flush());
+        CHECK(reopened.load() && reopened.size() == 0u);
+    }
+
+    // Lowering a limit applies to future writes. Destruction drains accepted updates.
+    {
+        using namespace vise::luau;
+        const auto path = good->parent_path() / "lower-limit.json";
+        const DataValue value(std::string(5000, 'x'));
+        {
+            ScriptStorage store(path);
+            store.pause_writer(true);
+            const bool accepted = store.set("value", value);
+            store.set_max_bytes(4096u);
+            const bool rejected = !store.set("value", value);
+            store.pause_writer(false);
+            CHECK(accepted && rejected);
+        }
+        ScriptStorage reopened(path);
+        CHECK(reopened.load() && reopened.get("value") == value);
     }
 
     // Reload from disk in fresh instance.
     {
         vise::luau::ScriptStorage reloaded(*good);
         CHECK(reloaded.load());
-        const auto* g = reloaded.get("greeting");
-        const auto* s = reloaded.get("score");
+        const auto g = reloaded.get("greeting");
+        const auto s = reloaded.get("score");
         CHECK(g && g->is_string() && std::get<std::string>(g->value) == "hello");
         CHECK(s && s->is_number() && std::get<double>(s->value) == 99.5);
         CHECK(reloaded.remove("score"));
@@ -1116,6 +1716,9 @@ bool storage_persistence_and_isolation()
 
         local ks = vise.storage.keys()
         assert(#ks == 5)
+        vise.on_unload(function(reason)
+            assert(reason == "shutdown" and vise.storage.set("closed", true))
+        end)
         vise.log("alpha_saved")
     )"));
 
@@ -1158,6 +1761,7 @@ bool storage_persistence_and_isolation()
         assert(type(obj) == "table" and obj.name == "Home" and obj.x == 10.5 and obj.y == -20.25)
         assert(vise.storage.get("ephemeral") == nil)
         assert(vise.storage.get("oversized") == nil)
+        assert(vise.storage.get("closed") == true)
         assert(vise.storage.clear() == true)
         assert(#vise.storage.keys() == 0)
         vise.log("alpha_reloaded_and_cleared")
@@ -1911,8 +2515,6 @@ bool showcases_smoke()
         ui.click_label = "Save Current Spot (NUMPAD0)";
         CHECK(host.dispatch_ui(1) == VISE_OK);
         CHECK(host.core.dispatch(0.016) == VISE_OK);
-        CHECK(std::filesystem::is_regular_file(dir.path / ".data" / "super_powers.json"));
-        CHECK(std::filesystem::is_regular_file(dir.path / ".data" / "session_logger_hud.json"));
 
         // 3. leonida_tour: Click "Next (]) >" -> streams collision, teleports, settles, persists!
         ui.click_label = "Next (]) >";
@@ -1922,7 +2524,6 @@ bool showcases_smoke()
         CHECK(st.focus_called);
         CHECK(st.teleport_called);
         CHECK(st.clear_focus_called);
-        CHECK(std::filesystem::is_regular_file(dir.path / ".data" / "leonida_tour.json"));
 
         // 4. storm_director: Click "Hurricane" -> sets weather state + Beaufort 12, then clean restore!
         ui.click_label = "Hurricane";
@@ -1931,7 +2532,6 @@ bool showcases_smoke()
         CHECK(st.weather_state_called);
         CHECK(st.beaufort_called);
         CHECK(st.last_beaufort == 12 && st.last_beaufort_enable);
-        CHECK(std::filesystem::is_regular_file(dir.path / ".data" / "storm_director.json"));
 
         ui.click_label = "Restore Natural (-)";
         CHECK(host.dispatch_ui(1) == VISE_OK);
@@ -1944,7 +2544,6 @@ bool showcases_smoke()
         CHECK(host.core.dispatch(0.05) == VISE_OK);
         CHECK(st.gravity_well_called);
         CHECK(st.well_y > 210.0f); // cam_y=200 + 14m * +Y (radians yaw=0)!
-        CHECK(std::filesystem::is_regular_file(dir.path / ".data" / "gravity_sandbox.json"));
 
         ui.click_label = "Bullet-Time: OFF (P)";
         CHECK(host.dispatch_ui(1) == VISE_OK);
@@ -1978,6 +2577,9 @@ bool showcases_smoke()
               host.logs.ui_failures == 0 && host.logs.event_failures == 0);
 
         host.plugin.stop();
+        for (const char* file : {"super_powers.json", "session_logger_hud.json", "leonida_tour.json",
+                                 "storm_director.json", "gravity_sandbox.json"})
+            CHECK(std::filesystem::is_regular_file(dir.path / ".data" / file));
         host.core.set_native_registry(nullptr);
     }
 
@@ -2048,7 +2650,6 @@ bool showcases_smoke()
         CHECK(host.dispatch_ui(1) == VISE_OK);
         CHECK(host.core.dispatch(0.016) == VISE_OK);
         CHECK(st.siren_called && st.fullbeam_called);
-        CHECK(std::filesystem::is_regular_file(veh_dir.path / ".data" / "stunt_vehicle_plus.json"));
 
         ui.click_label.clear();
         CHECK(host.dispatch_ui(0) == VISE_OK);
@@ -2056,6 +2657,7 @@ bool showcases_smoke()
               host.logs.ui_failures == 0 && host.logs.event_failures == 0);
 
         host.plugin.stop();
+        CHECK(std::filesystem::is_regular_file(veh_dir.path / ".data" / "stunt_vehicle_plus.json"));
         host.core.set_native_registry(nullptr);
     }
 
@@ -2322,14 +2924,6 @@ bool showcases_smoke()
         ui.click_label = "Bookmark Now (F6)";
         CHECK(host.dispatch_ui(1) == VISE_OK);
         CHECK(host.core.dispatch(0.016) == VISE_OK);
-        const auto inspector_json_path = dev_dir.path / ".data" / "native_inspector.json";
-        CHECK(std::filesystem::is_regular_file(inspector_json_path));
-        std::string inspector_json;
-        CHECK(read_file_text(inspector_json_path, inspector_json));
-        CHECK(inspector_json.find("\"bookmarks\"") != std::string::npos);
-        CHECK(inspector_json.find("\"Jason\"") != std::string::npos);
-        CHECK(inspector_json.find("0x6B13B6B43F959856") != std::string::npos);
-        CHECK(inspector_json.find("0x4892BE1F9E76DE37") != std::string::npos);
 
         // 2. native_inspector: Dump Snapshot -> emits "inspector:snapshot" with radians->90deg!
         ui.click_label = "Dump Snapshot (F7)";
@@ -2372,11 +2966,6 @@ bool showcases_smoke()
         CHECK(tk.swap_calls == 1);
         CHECK(tk.swap_args_valid);
         CHECK(has_log("obs_swap:Jason->Lucia:1:path_a_sync:partner_ped"));
-        const auto switcher_json_path = dev_dir.path / ".data" / "protagonist_switcher.json";
-        CHECK(std::filesystem::is_regular_file(switcher_json_path));
-        std::string switcher_json;
-        CHECK(read_file_text(switcher_json_path, switcher_json));
-        CHECK(switcher_json.find("\"swap_count\"") != std::string::npos);
 
         // 7. protagonist_switcher: PersChar fallback (_QUERY_PERSCHAR_INDEX_FROM_HASH ->
         //    _GET_PERSCHAR_PED_INDEX) triggered via cross-script "protagonist:swap" event!
@@ -2398,6 +2987,15 @@ bool showcases_smoke()
               host.logs.ui_failures == 0 && host.logs.event_failures == 0);
 
         host.plugin.stop();
+        std::string inspector_json;
+        CHECK(read_file_text(dev_dir.path / ".data" / "native_inspector.json", inspector_json));
+        CHECK(inspector_json.find("\"bookmarks\"") != std::string::npos);
+        CHECK(inspector_json.find("\"Jason\"") != std::string::npos);
+        CHECK(inspector_json.find("0x6B13B6B43F959856") != std::string::npos);
+        CHECK(inspector_json.find("0x4892BE1F9E76DE37") != std::string::npos);
+        std::string switcher_json;
+        CHECK(read_file_text(dev_dir.path / ".data" / "protagonist_switcher.json", switcher_json));
+        CHECK(switcher_json.find("\"swap_count\"") != std::string::npos);
         host.core.set_native_registry(nullptr);
     }
 
@@ -2663,7 +3261,6 @@ bool showcases_smoke()
         // Verify cancelled timer never fires a 3rd wave.
         CHECK(host.core.dispatch(0.200) == VISE_OK);
         CHECK(!has_chaos_log("chaos_obs_wave:3:"));
-        CHECK(std::filesystem::is_regular_file(chaos_dir.path / ".data" / "chaos_sandbox.json"));
 
         ui.click_label.clear();
         CHECK(host.dispatch_ui(0) == VISE_OK);
@@ -2672,6 +3269,7 @@ bool showcases_smoke()
               host.logs.timer_failures == 0);
 
         host.plugin.stop();
+        CHECK(std::filesystem::is_regular_file(chaos_dir.path / ".data" / "chaos_sandbox.json"));
         host.core.set_native_registry(nullptr);
     }
 
@@ -3435,6 +4033,128 @@ bool runtime_diagnostics_and_telemetry()
             MEMORY_BASIC_INFORMATION mbi{};
             CHECK(VirtualQuery(guard, &mbi, sizeof(mbi)) != 0 && (mbi.Protect & PAGE_GUARD) != 0u);
             VirtualFree(guard, 0, MEM_RELEASE);
+        }
+
+        // Reserved pages are not mapped. A read that starts in the hole, or that
+        // runs off a committed page into it, fails and does not fault the test.
+        {
+            constexpr std::size_t page = EdgePages::page;
+            void* hole = VirtualAlloc(nullptr, 2u * page, MEM_RESERVE, PAGE_NOACCESS);
+            CHECK(hole != nullptr);
+            CHECK(VirtualAlloc(hole, page, MEM_COMMIT, PAGE_READWRITE) == hole);
+            auto* base = static_cast<char*>(hole);
+            std::memcpy(base + page - 4u, "abcd", 4u);
+            CHECK(read_bytes(addr(base + page - 4u), block.data(), 4u) &&
+                  std::string_view(block.data(), 4u) == "abcd");
+            CHECK(!read_bytes(addr(base + page - 4u), block.data(), 5u));
+            got = read_c_string(addr(base + page - 4u), out.data(), out.size());
+            CHECK(!got.ok && got.length == 0u);
+            CHECK(!read_bytes(addr(base + page), block.data(), 1u));
+            got = read_c_string(addr(base + page), out.data(), out.size());
+            CHECK(!got.ok && got.length == 0u);
+            VirtualFree(hole, 0, MEM_RELEASE);
+        }
+        // A committed page with no access is the same answer.
+        {
+            void* denied =
+                VirtualAlloc(nullptr, EdgePages::page, MEM_RESERVE | MEM_COMMIT, PAGE_NOACCESS);
+            CHECK(denied != nullptr);
+            CHECK(!read_bytes(addr(denied), block.data(), 1u));
+            got = read_c_string(addr(denied), out.data(), out.size());
+            CHECK(!got.ok && got.length == 0u);
+            VirtualFree(denied, 0, MEM_RELEASE);
+        }
+
+        // PE hygiene regression check for vise-luau.asi (#426): valid non-zero
+        // /RELEASE CheckSum, ASLR+DEP DllCharacteristics, VS_VERSION_INFO resource,
+        // no RWX sections, KERNEL32.dll-only static imports, no ReadProcessMemory,
+        // no LoadLibraryA/LoadLibraryW (uses LoadLibraryExW with System32 search).
+        {
+            const std::filesystem::path pe_path = std::filesystem::path(luau_plugin_path);
+            std::ifstream pe_in(pe_path, std::ios::binary | std::ios::ate);
+            CHECK(pe_in.is_open());
+            const auto pe_sz = pe_in.tellg();
+            CHECK(pe_sz >= static_cast<std::streamoff>(sizeof(IMAGE_DOS_HEADER)));
+            std::vector<unsigned char> pe(static_cast<std::size_t>(pe_sz));
+            pe_in.seekg(0);
+            CHECK(static_cast<bool>(pe_in.read(reinterpret_cast<char*>(pe.data()), pe_sz)));
+
+            IMAGE_DOS_HEADER dos{};
+            std::memcpy(&dos, pe.data(), sizeof(dos));
+            CHECK(dos.e_magic == IMAGE_DOS_SIGNATURE && dos.e_lfanew > 0);
+            CHECK(static_cast<std::size_t>(dos.e_lfanew) + sizeof(IMAGE_NT_HEADERS64) <= pe.size());
+            IMAGE_NT_HEADERS64 nt{};
+            std::memcpy(&nt, pe.data() + dos.e_lfanew, sizeof(nt));
+            CHECK(nt.Signature == IMAGE_NT_SIGNATURE &&
+                  nt.OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC);
+            CHECK(nt.OptionalHeader.CheckSum != 0u);
+            constexpr WORD kExpectedDllChars = IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE |
+                                               IMAGE_DLLCHARACTERISTICS_HIGH_ENTROPY_VA |
+                                               IMAGE_DLLCHARACTERISTICS_NX_COMPAT;
+            CHECK((nt.OptionalHeader.DllCharacteristics & kExpectedDllChars) == kExpectedDllChars);
+            CHECK(nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_RESOURCE].Size > 0u);
+
+            const std::size_t sec_off =
+                static_cast<std::size_t>(dos.e_lfanew) +
+                offsetof(IMAGE_NT_HEADERS64, OptionalHeader) +
+                nt.FileHeader.SizeOfOptionalHeader;
+            const std::size_t sec_count = nt.FileHeader.NumberOfSections;
+            CHECK(sec_off + sec_count * sizeof(IMAGE_SECTION_HEADER) <= pe.size());
+            std::vector<IMAGE_SECTION_HEADER> secs(sec_count);
+            std::memcpy(secs.data(), pe.data() + sec_off, sec_count * sizeof(IMAGE_SECTION_HEADER));
+            for (const auto& sec : secs) {
+                constexpr DWORD kRwx = IMAGE_SCN_MEM_WRITE | IMAGE_SCN_MEM_EXECUTE;
+                CHECK((sec.Characteristics & kRwx) != kRwx);
+            }
+            auto rva_to_off = [&](DWORD rva, std::size_t& out_off) -> bool {
+                for (const auto& sec : secs) {
+                    const DWORD span = sec.Misc.VirtualSize > sec.SizeOfRawData ? sec.Misc.VirtualSize
+                                                                                 : sec.SizeOfRawData;
+                    if (rva >= sec.VirtualAddress && rva < sec.VirtualAddress + span) {
+                        const std::size_t off =
+                            static_cast<std::size_t>(sec.PointerToRawData) + (rva - sec.VirtualAddress);
+                        if (off < pe.size()) {
+                            out_off = off;
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            };
+
+            const auto& imp = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+            std::size_t imp_off = 0u;
+            CHECK(imp.VirtualAddress != 0u && rva_to_off(imp.VirtualAddress, imp_off));
+            for (; imp_off + sizeof(IMAGE_IMPORT_DESCRIPTOR) <= pe.size();
+                 imp_off += sizeof(IMAGE_IMPORT_DESCRIPTOR)) {
+                IMAGE_IMPORT_DESCRIPTOR desc{};
+                std::memcpy(&desc, pe.data() + imp_off, sizeof(desc));
+                if (desc.Name == 0u && desc.OriginalFirstThunk == 0u && desc.FirstThunk == 0u)
+                    break;
+                std::size_t dll_off = 0u;
+                CHECK(rva_to_off(desc.Name, dll_off));
+                const char* dll = reinterpret_cast<const char*>(pe.data() + dll_off);
+                CHECK(_stricmp(dll, "KERNEL32.dll") == 0);
+                std::size_t thunk_off = 0u;
+                const DWORD thunk_rva = desc.OriginalFirstThunk ? desc.OriginalFirstThunk : desc.FirstThunk;
+                CHECK(rva_to_off(thunk_rva, thunk_off));
+                for (; thunk_off + sizeof(std::uint64_t) <= pe.size(); thunk_off += sizeof(std::uint64_t)) {
+                    std::uint64_t ent = 0u;
+                    std::memcpy(&ent, pe.data() + thunk_off, sizeof(ent));
+                    if (ent == 0u)
+                        break;
+                    if ((ent & IMAGE_ORDINAL_FLAG64) != 0u)
+                        continue;
+                    std::size_t fn_off = 0u;
+                    if (rva_to_off(static_cast<DWORD>(ent & 0x7FFFFFFFull), fn_off) &&
+                        fn_off + 2u < pe.size()) {
+                        const std::string_view fn(reinterpret_cast<const char*>(pe.data() + fn_off + 2u));
+                        CHECK(fn != "ReadProcessMemory");
+                        CHECK(fn != "LoadLibraryA");
+                        CHECK(fn != "LoadLibraryW");
+                    }
+                }
+            }
         }
 #endif
 
@@ -4998,7 +5718,7 @@ bool require_and_config_limits()
     // 1. Unit tests: vise.ini limit parsing and safe clamping.
     {
         const auto defaults = vise::luau::parse_luau_limits_from_ini("");
-        CHECK(defaults.max_scripts == 32u);
+        CHECK(defaults.max_scripts == 64u);
         CHECK(defaults.max_source_bytes == vise::luau::default_max_source_bytes);
         CHECK(defaults.max_storage_bytes == vise::luau::default_max_storage_bytes);
         CHECK(defaults.max_memory_bytes == 16u * 1024u * 1024u);
@@ -6119,6 +6839,10 @@ local commands = {
     end,
     [16] = function() try({ { text = "Alpha", enabled = "no" } }) end,
     [17] = function() try({ { enabled = false } }) end,
+    [18] = function()
+        try({ "~g~Cash~s~", "~p~BuckMe~s~", { text = "~c~Unavailable~s~", enabled = false },
+            "<font color='#00FF00' size='18'>Cash</font>" })
+    end,
 }
 
 vise.on_tick(function()
@@ -6382,6 +7106,23 @@ bool list_menu_helpers_tests()
         CHECK(list_tick(host, st, cancel));
         CHECK(list_logged(host, "EVENT back 1"));
         CHECK(list_calls_are(st, "back from greyed rows", {"close", "clear INTERACT_DEFUSE", "clear INTERACT_INTIMIDATE"}));
+        CHECK(list_quiet_ticks(host, st, 2));
+
+        // Text markup reaches the native label verbatim, with regular row
+        // arguments. This mock cannot determine how the game renders it.
+        host.logs.infos.clear();
+        CHECK(list_tick(host, st, 0u, 18));
+        CHECK(list_logged(host, "OPEN ok"));
+        CHECK(list_calls_are(st, "markup in label words", {
+            "set INTERACT_DEFUSE = ~g~Cash~s~", "set INTERACT_THREATEN missing",
+            "set INTERACT_INTIMIDATE = ~p~BuckMe~s~", "set INTERACT_LOOT = ~c~Unavailable~s~",
+            "set INTERACT_ROB = <font color='#00FF00' size='18'>Cash</font>",
+            "items cleared", "row ~g~Cash~s~", "row ~p~BuckMe~s~", "row ~c~Unavailable~s~ (grey)",
+            "row <font color='#00FF00' size='18'>Cash</font>", "highlight 0", "open 0 0 0"}));
+        CHECK(list_tick(host, st, 0u, 9));
+        CHECK(list_calls_are(st, "close markup labels", {"close", "clear INTERACT_DEFUSE",
+            "clear INTERACT_INTIMIDATE", "clear INTERACT_LOOT", "clear INTERACT_ROB"}));
+        CHECK(st.words.empty());
         CHECK(list_quiet_ticks(host, st, 2));
 
         // Refused before any call: too many rows, empty words, a control
@@ -6858,8 +7599,201 @@ bool write_text_file(const std::filesystem::path& file, std::string_view text)
     return !!out;
 }
 
+bool package_watch_fast_poll_tests()
+{
+    const std::string body_a = "return 1\n";
+    const std::string body_b = "return 2\n";
+    CHECK(body_a.size() == body_b.size());
+
+    // A missing packages directory is one existence check, never a tree walk.
+    {
+        TempDir root("package-watch-missing");
+        CHECK(!root.path.empty());
+        vise::luau::PackageWatch watch(root.path / "packages", vise::luau::default_max_source_bytes);
+        for (int i = 0; i < 6; ++i) {
+            CHECK(watch.poll(0.25, true) == nullptr);
+            CHECK(watch.last_content_reads() == 0u);
+            CHECK(watch.last_tree_scans() == 0u);
+        }
+    }
+
+    // Settled packages are not opened or walked. A same-size edit that puts the
+    // old timestamp back is not opened either. A new file still trips the cap.
+    {
+        TempDir root("package-watch-fast");
+        CHECK(!root.path.empty());
+        const auto packages = root.path / "packages";
+        const auto pkg = packages / "fast_pkg";
+        CHECK(write_text_file(pkg / "vise.mod.json",
+                              "{\"schema\":\"vise.mod.v1\",\"id\":\"fast_pkg\","
+                              "\"entry\":\"scripts/main.luau\"}"));
+        CHECK(write_text_file(pkg / "scripts/main.luau", body_a));
+        CHECK(write_text_file(pkg / "scripts/lib/mod.luau", "return {}\n"));
+        CHECK(write_text_file(pkg / "assets/icon.png", "png"));
+        CHECK(age_file(pkg / "scripts/main.luau", std::chrono::seconds(30)));
+        CHECK(age_file(pkg / "scripts/lib/mod.luau", std::chrono::seconds(30)));
+        CHECK(age_file(pkg / "assets/icon.png", std::chrono::seconds(30)));
+
+        vise::luau::PackageWatch watch(packages, vise::luau::default_max_source_bytes);
+        CHECK(watch.poll(0.25, true) != nullptr);
+        CHECK(watch.last_content_reads() == 2u);
+        CHECK(watch.last_tree_scans() >= 1u);
+        const auto* snapshot = watch.poll(0.25, true);
+        CHECK(snapshot != nullptr && snapshot->scripts.size() == 1u);
+        CHECK(snapshot->scripts[0].source == body_a);
+        CHECK(watch.last_content_reads() == 0u);
+        CHECK(watch.last_tree_scans() == 0u);
+        CHECK(watch.poll(0.25, true) == snapshot);
+        CHECK(watch.last_content_reads() == 0u);
+        CHECK(watch.last_tree_scans() == 0u);
+
+        std::error_code ec;
+        const auto settled_mtime = std::filesystem::last_write_time(pkg / "scripts/main.luau", ec);
+        CHECK(!ec);
+        CHECK(write_text_file(pkg / "scripts/main.luau", body_b));
+        std::filesystem::last_write_time(pkg / "scripts/main.luau", settled_mtime, ec);
+        CHECK(!ec);
+        const auto* held = watch.poll(0.25, true);
+        CHECK(held != nullptr && held->scripts.size() == 1u);
+        CHECK(held->scripts[0].source == body_a);
+        CHECK(watch.last_content_reads() == 0u);
+        {
+#if !defined(_WIN32)
+            if (::geteuid() != 0)
+#endif
+            {
+                ContentLock lock(pkg / "scripts/main.luau");
+                CHECK(lock.ok());
+                const auto* locked = watch.poll(0.25, true);
+                CHECK(locked != nullptr && locked->scripts[0].source == body_a);
+                CHECK(watch.last_content_reads() == 0u);
+                CHECK(watch.last_tree_scans() == 0u);
+            }
+        }
+
+        CHECK(write_text_file(pkg / "scripts/main.luau", body_b));
+        CHECK(watch.poll(0.25, true) != nullptr);
+        CHECK(watch.last_content_reads() >= 1u);
+        snapshot = watch.poll(0.25, true);
+        CHECK(snapshot != nullptr && snapshot->scripts[0].source == body_b);
+
+        const auto bulk = pkg / "bulk";
+        for (int i = 0; i < 260; ++i)
+            CHECK(write_text_file(bulk / ("f" + std::to_string(i) + ".bin"), "x"));
+        const auto* capped = watch.poll(0.25, true);
+        CHECK(capped != nullptr);
+        const std::u8string key = u8"fast_pkg/scripts/main.luau";
+        if (capped) {
+            CHECK(capped->cap_rejected.contains(key));
+            CHECK(capped->scripts.size() == 1u);
+            CHECK(capped->scripts[0].source == body_b);
+        }
+        CHECK(watch.last_tree_scans() >= 1u);
+
+        std::error_code rm_ec;
+        std::filesystem::remove_all(bulk, rm_ec);
+        CHECK(!rm_ec);
+        const auto* pending = watch.poll(0.25, true);
+        CHECK(pending != nullptr && pending->scripts[0].source == body_b);
+        CHECK(write_text_file(pkg / "scripts/main.luau", body_a));
+        const auto* first = watch.poll(0.25, true);
+        CHECK(first != nullptr && first->scripts[0].source == body_b);
+        const auto* published = watch.poll(0.25, true);
+        CHECK(published != nullptr && published->scripts[0].source == body_a);
+        CHECK(published && !published->cap_rejected.contains(key));
+    }
+    return true;
+}
+
+bool package_watch_asset_subsystem_unit_tests()
+{
+    TempDir root("package-watch-asset-unit");
+    CHECK(!root.path.empty());
+    const auto packages = root.path / "packages";
+
+    // Asset-only package (omitted entry): valid in core, rejected by load_package_manifest,
+    // silently skipped by discover_packages with zero warnings.
+    const auto asset_pkg = packages / "car_pack";
+    CHECK(write_text_file(asset_pkg / "vise.mod.json", R"({
+        "schema": "vise.mod.v1",
+        "id": "car_pack",
+        "name": "Car Pack"
+    })"));
+    CHECK(write_text_file(asset_pkg / "stream/addon/car.zft", "zft"));
+    CHECK(write_text_file(asset_pkg / "textures/car.dgtex", "dgtex"));
+
+    std::string err;
+    CHECK(!vise::luau::load_package_manifest(asset_pkg, err).has_value());
+    CHECK(err.find("entry") != std::string::npos);
+
+    // Plugin-only package (omitted entry): silently skipped by discover_packages.
+    const auto plugin_pkg = packages / "native_only";
+    CHECK(write_text_file(plugin_pkg / "vise.mod.json", R"({
+        "schema": "vise.mod.v1",
+        "id": "native_only",
+        "plugins": ["plugins/helper.asi"]
+    })"));
+    CHECK(write_text_file(plugin_pkg / "plugins/helper.asi", "native"));
+
+    // Hybrid package with Luau entry + all four game-asset subsystem dirs.
+    const auto hybrid_pkg = packages / "hybrid_pkg";
+    CHECK(write_text_file(hybrid_pkg / "vise.mod.json", R"({
+        "schema": "vise.mod.v1",
+        "id": "hybrid_pkg",
+        "entry": "scripts/main.luau"
+    })"));
+    CHECK(write_text_file(hybrid_pkg / "scripts/main.luau", "return 1\n"));
+    CHECK(write_text_file(hybrid_pkg / "stream/addon/a.zdr", "v1"));
+    CHECK(write_text_file(hybrid_pkg / "textures/a.dgtex", "v1"));
+    CHECK(write_text_file(hybrid_pkg / "patches/a.vpatch.json", "{}"));
+    CHECK(write_text_file(hybrid_pkg / "overrides/common/data/a.meta", "<A/>"));
+    CHECK(age_file(hybrid_pkg / "scripts/main.luau", std::chrono::seconds(30)));
+
+    std::vector<std::string> disc_logs;
+    const auto found = vise::luau::discover_packages(
+        packages, [&disc_logs](std::string_view line) { disc_logs.emplace_back(line); });
+    CHECK(found.size() == 1u);
+    CHECK(found[0].id == "hybrid_pkg");
+    CHECK(disc_logs.empty());
+
+    // PackageWatch ignores edits/additions under stream/, textures/, patches/, overrides/.
+    vise::luau::PackageWatch watch(packages, vise::luau::default_max_source_bytes);
+    CHECK(watch.poll(0.25, true) != nullptr);
+    const auto* settled = watch.poll(0.25, true);
+    CHECK(settled != nullptr && settled->scripts.size() == 1u);
+    CHECK(settled->scripts[0].source == "return 1\n");
+    CHECK(watch.poll(0.25, true) == settled);
+    CHECK(watch.last_content_reads() == 0u);
+    CHECK(watch.last_tree_scans() == 0u);
+
+    CHECK(write_text_file(hybrid_pkg / "stream/addon/a.zdr", "v2-modified"));
+    CHECK(write_text_file(hybrid_pkg / "stream/addon/b.zdr", "added"));
+    CHECK(write_text_file(hybrid_pkg / "textures/a.dgtex", "v2-modified"));
+    CHECK(write_text_file(hybrid_pkg / "patches/a.vpatch.json", "{\"changed\":true}"));
+    CHECK(write_text_file(hybrid_pkg / "overrides/common/data/a.meta", "<B/>"));
+    for (int i = 0; i < 3; ++i) {
+        CHECK(watch.poll(0.25) == nullptr);
+        CHECK(watch.last_content_reads() == 0u);
+        CHECK(watch.last_tree_scans() == 0u);
+    }
+
+    // Over-256 files in stream/ still stay within asset-tier cap and allow normal script reload.
+    for (int i = 0; i < 270; ++i) {
+        CHECK(write_text_file(hybrid_pkg / "stream/addon" / ("part_" + std::to_string(i) + ".zdr"), "z"));
+    }
+    CHECK(write_text_file(hybrid_pkg / "scripts/main.luau", "return 2\n"));
+    CHECK(watch.poll(0.25, true) != nullptr);
+    const auto* updated = watch.poll(0.25, true);
+    CHECK(updated != nullptr && updated->scripts.size() == 1u);
+    CHECK(updated->scripts[0].source == "return 2\n");
+    CHECK(updated->cap_rejected.empty());
+    return true;
+}
+
 bool packages_tests()
 {
+    CHECK(package_watch_fast_poll_tests());
+    CHECK(package_watch_asset_subsystem_unit_tests());
     // 1. Manifest validation, id rules, entry containment and discovery.
     {
         TempDir dir("packages-manifest");
@@ -7864,6 +8798,106 @@ bool packages_tests()
         host.plugin.stop();
     }
 
+    // 12. Asset-only and plugin-only packages (omitted entry) are skipped cleanly
+    //     by Luau discovery (0 warnings, 0 script slots, never shadow flat scripts),
+    //     and PackageWatch ignores edits under stream/, textures/, patches/, overrides/.
+    {
+        TempDir root("packages-asset-only-and-watch-ignore");
+        CHECK(!root.path.empty());
+        const auto scripts = root.path / "scripts";
+        const auto packages = root.path / "packages";
+
+        // Flat script shares its stem with an asset-only package: must NOT be shadowed.
+        CHECK(write_text_file(scripts / "car_pack.luau", "vise.log('flat car_pack ok')\n"));
+
+        const auto asset_pkg = packages / "car_pack";
+        CHECK(write_text_file(asset_pkg / "vise.mod.json", R"({
+            "schema": "vise.mod.v1",
+            "id": "car_pack",
+            "name": "Car Pack"
+        })"));
+        CHECK(write_text_file(asset_pkg / "stream/addon/car.zft", "zft"));
+        CHECK(write_text_file(asset_pkg / "textures/car.dgtex", "dgtex"));
+
+        const auto plugin_pkg = packages / "native_only";
+        CHECK(write_text_file(plugin_pkg / "vise.mod.json", R"({
+            "schema": "vise.mod.v1",
+            "id": "native_only",
+            "plugins": ["plugins/helper.asi"]
+        })"));
+        CHECK(write_text_file(plugin_pkg / "plugins/helper.asi", "native"));
+
+        const auto hybrid_pkg = packages / "hybrid_pkg";
+        CHECK(write_text_file(hybrid_pkg / "vise.mod.json", R"({
+            "schema": "vise.mod.v1",
+            "id": "hybrid_pkg",
+            "entry": "scripts/main.luau"
+        })"));
+        CHECK(write_text_file(hybrid_pkg / "scripts/main.luau", "return 1\n"));
+        CHECK(write_text_file(hybrid_pkg / "stream/addon/a.zdr", "v1"));
+        CHECK(write_text_file(hybrid_pkg / "textures/a.dgtex", "v1"));
+        CHECK(write_text_file(hybrid_pkg / "patches/a.vpatch.json", "{}"));
+        CHECK(write_text_file(hybrid_pkg / "overrides/common/data/a.meta", "<A/>"));
+        CHECK(age_file(hybrid_pkg / "scripts/main.luau", std::chrono::seconds(30)));
+
+        // discover_packages returns ONLY hybrid_pkg and emits zero warnings for asset/plugin-only packages.
+        std::vector<std::string> disc_logs;
+        const auto found = vise::luau::discover_packages(
+            packages, [&disc_logs](std::string_view line) { disc_logs.emplace_back(line); });
+        CHECK(found.size() == 1u);
+        CHECK(found[0].id == "hybrid_pkg");
+        CHECK(disc_logs.empty());
+
+        // Host loads flat car_pack.luau cleanly without shadowing or warnings.
+        Host host;
+        CHECK(host.start());
+        CHECK(host.watch(scripts) == VISE_OK);
+        CHECK(host.core.dispatch(0.25) == VISE_OK && host.core.dispatch(0.25) == VISE_OK);
+        const auto has_info = [&host](std::string_view needle) {
+            return std::any_of(host.logs.infos.begin(), host.logs.infos.end(),
+                               [needle](const std::string& line) {
+                                   return line.find(needle) != std::string::npos;
+                               });
+        };
+        CHECK(has_info("flat car_pack ok"));
+        CHECK(std::none_of(host.logs.warns.begin(), host.logs.warns.end(), [](const std::string& w) {
+            return w.find("car_pack") != std::string::npos || w.find("native_only") != std::string::npos;
+        }));
+        host.plugin.stop();
+
+        // PackageWatch ignores edits/additions under stream/, textures/, patches/, overrides/.
+        vise::luau::PackageWatch watch(packages, vise::luau::default_max_source_bytes);
+        CHECK(watch.poll(0.25, true) != nullptr);
+        const auto* settled = watch.poll(0.25, true);
+        CHECK(settled != nullptr && settled->scripts.size() == 1u);
+        CHECK(settled->scripts[0].source == "return 1\n");
+        CHECK(watch.poll(0.25, true) == settled);
+        CHECK(watch.last_content_reads() == 0u);
+        CHECK(watch.last_tree_scans() == 0u);
+
+        CHECK(write_text_file(hybrid_pkg / "stream/addon/a.zdr", "v2-modified"));
+        CHECK(write_text_file(hybrid_pkg / "stream/addon/b.zdr", "added"));
+        CHECK(write_text_file(hybrid_pkg / "textures/a.dgtex", "v2-modified"));
+        CHECK(write_text_file(hybrid_pkg / "patches/a.vpatch.json", "{\"changed\":true}"));
+        CHECK(write_text_file(hybrid_pkg / "overrides/common/data/a.meta", "<B/>"));
+        for (int i = 0; i < 3; ++i) {
+            CHECK(watch.poll(0.25) == nullptr);
+            CHECK(watch.last_content_reads() == 0u);
+            CHECK(watch.last_tree_scans() == 0u);
+        }
+
+        // Over-256 files in stream/ still stay within asset-tier cap and allow normal script reload.
+        for (int i = 0; i < 270; ++i) {
+            CHECK(write_text_file(hybrid_pkg / "stream/addon" / ("part_" + std::to_string(i) + ".zdr"), "z"));
+        }
+        CHECK(write_text_file(hybrid_pkg / "scripts/main.luau", "return 2\n"));
+        CHECK(watch.poll(0.25, true) != nullptr);
+        const auto* updated = watch.poll(0.25, true);
+        CHECK(updated != nullptr && updated->scripts.size() == 1u);
+        CHECK(updated->scripts[0].source == "return 2\n");
+        CHECK(updated->cap_rejected.empty());
+    }
+
     return true;
 }
 
@@ -8015,15 +9049,15 @@ bool directory_watch_unit_tests()
             }
         }
 
-        // ScriptStorage::clear() must reject dangling symlinks instead of silently succeeding.
+        // A queued clear must fail to persist over a dangling symlink.
         {
             const auto dangling = dir.path / "dangling_state.json";
             std::error_code sym_ec;
             std::filesystem::create_symlink(dir.path / "does_not_exist.json", dangling, sym_ec);
             if (!sym_ec) {
                 vise::luau::ScriptStorage dangling_store(dangling);
-                CHECK(!dangling_store.clear());
-                std::filesystem::remove(dangling, sym_ec);
+                CHECK(dangling_store.clear());
+                CHECK(!dangling_store.flush() && std::filesystem::is_symlink(dangling));
             }
         }
 
@@ -8335,6 +9369,7 @@ bool unload_handlers_tests()
         CHECK(!dir.path.empty());
         CHECK(dir.write("c.luau", R"(
             assert(vise.storage.set("score", 1) == true)
+            vise.on_tick(function() assert(vise.storage.set("score", 4)) end)
             vise.on_unload(function(reason)
                 local set = vise.storage.set("score", 99)
                 local removed = vise.storage.remove("score")
@@ -8352,6 +9387,7 @@ bool unload_handlers_tests()
         CHECK(host.logs.reload_failures == 0);
 
         CHECK(dir.write("c.luau", R"(
+            assert(vise.storage.get("score") == 4)
             assert(vise.storage.set("score", 2) == true)
             vise.on_unload(function(reason)
                 vise.log("c_v2 unload:" .. reason .. ":" .. tostring(vise.storage.set("score", 3)))
@@ -8363,7 +9399,7 @@ bool unload_handlers_tests()
         CHECK(host.core.dispatch(0.25) == VISE_OK);
         CHECK(host.core.dispatch(0.25) == VISE_OK);
         CHECK(host.logs.reload_failures == 0 && host.logs.unload_failures == 0);
-        CHECK(has_info(host.logs, "c_v1 unload:reload:falsefalsefalse:1"));
+        CHECK(has_info(host.logs, "c_v1 unload:reload:falsefalsefalse:4"));
         CHECK(host.logs.last_info() == "c_v2 score:2");
 
         CHECK(std::filesystem::remove(dir.path / "c.luau"));
@@ -9670,6 +10706,8 @@ bool game_ui_map_points_tests()
 
     // A read-only store returns false without throwing. A point can still be
     // displayed, but the caller must know it was not saved.
+    CHECK(std::filesystem::remove(dir.path / "points.luau"));
+    CHECK(ticks(2));
     CHECK(dir.write(".data/points.json", "{broken"));
     CHECK(dir.write("points.luau", R"(
         local UI = require("game_ui")
@@ -10685,6 +11723,66 @@ R"(            assert(alert.drawn.hints == 1, "one hint: GOT IT")
             assert(attempts == 2, "retry the failed release")
             Draw.icon("lock", 0, 0, 32, 32)
 
+            -- Supplemental Unicode / CJK / Korean glyph atlas (#439)
+            local EXTRA = "0x000000000000C1C2"
+            local need_batches, extra_polls = {}, 0
+            Draw.hooks.need_text = function(text)
+                table.insert(need_batches, text)
+                return true
+            end
+            Draw.hooks.glyph_atlas = function()
+                extra_polls += 1
+                if extra_polls == 1 then
+                    return nil, "building"
+                end
+                return { key = EXTRA, name = "vise_ui_kit_glyph_atlas", hash = 7777, width = 2048, height = 128,
+                    fonts = { { face = "plain", size = 36, line = 44, ascent = 35, descent = 9, pad = 2,
+                        cap_top = 8, cap = 26, glyphs = {
+                            0x4F60, 0, 0, 40, 48, 0, 36,
+                            0x597D, 41, 0, 40, 48, 0, 36,
+                            0xC548, 82, 0, 40, 48, 0, 36,
+                        } } },
+                    shapes = {}, icons = {} }
+            end
+            assert(UI.text_ready("A") and not UI.text_ready("你好안"))
+            UI.need_text("你好안")
+            assert(#need_batches == 1)
+            Draw.begin_frame(0.1)
+            assert(extra_polls == 1 and not UI.text_ready("你好안"))
+            Draw.begin_frame(0.1)
+            assert(extra_polls == 2 and UI.text_ready("你好안") and UI.text_ready())
+            Draw.text("A你好안", 0, 0, { size = 36 })
+            assert(#Draw.state.record == 4)
+            assert(Draw.state.record[1][10] == GAME, "Latin still uses game atlas")
+            assert(Draw.state.record[2][10] == EXTRA and Draw.state.record[2][11] == 7777, "Chinese uses extra atlas")
+            assert(Draw.state.record[4][10] == EXTRA and Draw.state.record[4][11] == 7777, "Korean uses extra atlas")
+            local _, wrap_h = Draw.text("你好你好你好", 0, 0, { size = 36, wrap = 80, measure = true })
+            assert(wrap_h > Draw.line_height(36) * 2, "CJK wraps without spaces")
+            -- Non-BMP codepoints (emoji) do not stall text_ready() or send extra requests.
+            local batches_before_emoji = #need_batches
+            local emoji = "\240\159\154\151"
+            assert(UI.text_ready("你好" .. emoji) and UI.need_text("你好" .. emoji), "non-BMP does not stall readiness")
+            assert(#need_batches == batches_before_emoji, "non-BMP does not queue C++ need_text")
+            -- Another script rebuilding the shared atlas notifies peers to adopt the new key.
+            local EXTRA2 = "0x000000000000C1C3"
+            Draw.hooks.glyph_atlas = function()
+                extra_polls += 1
+                return { key = EXTRA2, name = "vise_ui_kit_glyph_atlas", hash = 7778, width = 2048, height = 128,
+                    fonts = { { face = "plain", size = 36, line = 44, ascent = 35, descent = 9, pad = 2,
+                        cap_top = 8, cap = 26, glyphs = {
+                            0x4F60, 0, 0, 40, 48, 0, 36,
+                            0x597D, 41, 0, 40, 48, 0, 36,
+                            0xC548, 82, 0, 40, 48, 0, 36,
+                        } } },
+                    shapes = {}, icons = {} }
+            end
+            vise.events.emit("vise.ui_kit.glyph_atlas", { key = EXTRA2 })
+            Draw.begin_frame(0.016)
+            assert(extra_polls == 3, "peer atlas revision notification triggers refresh")
+            Draw.text("你好", 0, 0, { size = 36 })
+            assert(Draw.state.record[1][10] == EXTRA2 and Draw.state.record[1][11] == 7778, "uses refreshed atlas key")
+            Draw.hooks.need_text, Draw.hooks.glyph_atlas = nil, nil
+
             -- No keys or delayed releases from the old host survive a rebind.
             Draw.hooks.generation = function() return 100 end
             Draw.hooks.game_atlas = function() return nil, "building" end
@@ -10785,12 +11883,48 @@ R"(            assert(alert.drawn.hints == 1, "one hint: GOT IT")
 struct FakeAtlasBridge {
     vise_gameui_api_v1 api{};
     vise_gameui_glyph glyphs[2] = {{72u, 1u, 2u, 3u, 4u, -1, 5}, {73u, 6u, 7u, 8u, 9u, 0, 10}};
+    vise_gameui_glyph extra_glyphs[2] = {{0x4F60u, 0u, 0u, 40u, 48u, 0, 36},
+                                         {0xC548u, 41u, 0u, 40u, 48u, 0, 36}};
     vise_gameui_atlas_font font{};
+    vise_gameui_atlas_font extra_font{};
     vise_gameui_atlas_rect shape{"white", 0u, 0u, 8u, 8u};
     vise_gameui_atlas_rect icon{"btn_a", 10u, 11u, 12u, 13u};
     vise_gameui_atlas atlas{};
+    vise_gameui_atlas extra_atlas{};
     int calls = 0;
+    int need_calls = 0;
+    int extra_calls = 0;
+    std::string needed;
 };
+
+vise_status_t VISE_CALL fake_need_text(void* ctx, const char* utf8, size_t len)
+{
+    auto& fake = *static_cast<FakeAtlasBridge*>(ctx);
+    if (!utf8 && len != 0u)
+        return VISE_ERR_INVALID_ARG;
+    ++fake.need_calls;
+    if (utf8 && len != 0u)
+        fake.needed.append(utf8, len);
+    return VISE_OK;
+}
+
+vise_status_t VISE_CALL fake_glyph_atlas(void* ctx, const vise_gameui_atlas** out, const char** reason)
+{
+    auto& fake = *static_cast<FakeAtlasBridge*>(ctx);
+    ++fake.extra_calls;
+    *out = nullptr;
+    *reason = nullptr;
+    if (fake.needed.empty()) {
+        *reason = "empty";
+        return VISE_OK;
+    }
+    if (fake.extra_calls == 1) {
+        *reason = "building";
+        return VISE_OK;
+    }
+    *out = &fake.extra_atlas;
+    return VISE_OK;
+}
 
 vise_status_t VISE_CALL fake_game_atlas(void* ctx, const vise_gameui_atlas** out, const char** reason)
 {
@@ -10876,10 +12010,28 @@ bool gameui_atlas_tests()
     fake.atlas.shapes = &fake.shape;
     fake.atlas.icon_count = 1u;
     fake.atlas.icons = &fake.icon;
+    fake.extra_font.face = "plain";
+    fake.extra_font.size = 36u;
+    fake.extra_font.line = 44;
+    fake.extra_font.ascent = 35;
+    fake.extra_font.descent = 9;
+    fake.extra_font.pad = 2;
+    fake.extra_font.cap_top = 8;
+    fake.extra_font.cap = 26;
+    fake.extra_font.glyph_count = 2u;
+    fake.extra_font.glyphs = fake.extra_glyphs;
+    fake.extra_atlas.key = 0xCAFEBABE0001ull;
+    fake.extra_atlas.texture_hash = 0x778899AAu;
+    fake.extra_atlas.width = 2048u;
+    fake.extra_atlas.height = 128u;
+    fake.extra_atlas.font_count = 1u;
+    fake.extra_atlas.fonts = &fake.extra_font;
     fake.api.size = sizeof(vise_gameui_api_v1);
     fake.api.version = VISE_GAMEUI_API_VERSION;
     fake.api.ctx = &fake;
     fake.api.game_atlas = &fake_game_atlas;
+    fake.api.need_text = &fake_need_text;
+    fake.api.glyph_atlas = &fake_glyph_atlas;
     fake.api.texture_set_request = &fake_texture_set_request;
     fake.api.texture_set_release = &fake_texture_set_release;
     g_fake_sets = {};
@@ -10911,6 +12063,28 @@ bool gameui_atlas_tests()
             elseif step == 3 then
                 assert(a == nil and why ~= nil and string.find(why, "scaleform_fontlib.rpf", 1, true), tostring(why))
                 vise.log("ATLAS_FAILURE_OK")
+            end
+        end)
+    )"));
+
+    CHECK(dir.write("check_glyph_atlas.luau", R"(
+        local step = 0
+        vise.on_tick(function()
+            step += 1
+            if step == 1 then
+                local ok, why = vise.gameui.need_text("你好안")
+                assert(ok == true and why == nil, tostring(why))
+                local a, reason = vise.gameui.glyph_atlas()
+                assert(a == nil and reason == "building", tostring(reason))
+            elseif step == 2 then
+                local a, reason = vise.gameui.glyph_atlas()
+                assert(a ~= nil and reason == nil, tostring(reason))
+                assert(a.key == "0x0000CAFEBABE0001", tostring(a.key))
+                assert(a.name == "vise_ui_kit_glyph_atlas", tostring(a.name))
+                assert(a.hash == 0x778899AA and a.width == 2048 and a.height == 128)
+                assert(#a.fonts == 1 and #a.fonts[1].glyphs == 14)
+                assert(a.fonts[1].glyphs[1] == 0x4F60 and a.fonts[1].glyphs[8] == 0xC548)
+                vise.log("GLYPH_ATLAS_OK")
             end
         end)
     )"));
@@ -10984,6 +12158,8 @@ bool gameui_atlas_tests()
     CHECK(host.logs.tick_failures == 0u);
     CHECK(has_info(host.logs, "ATLAS_OK"));
     CHECK(has_info(host.logs, "ATLAS_FAILURE_OK"));
+    CHECK(has_info(host.logs, "GLYPH_ATLAS_OK"));
+    CHECK(fake.need_calls == 1 && !fake.needed.empty());
     CHECK(has_info(host.logs, "SETS_OK"));
     CHECK(g_fake_sets.asks == 2 && g_fake_sets.releases == 1);
     CHECK(has_info(host.logs, "SHARE_A_RELEASED") && has_info(host.logs, "SHARE_B_RELEASED"));
@@ -12604,7 +13780,7 @@ bool error_messages_tests()
         CHECK(host.logs.warns.size() == 1u);
         CHECK(host.logs.warns[0] ==
               "Luau scripts folder has 3 .luau scripts, over max_scripts = 2, so new scripts and "
-              "edits are not loaded; raise max_scripts under [luau] in vise.ini (up to 64) or run "
+              "edits are not loaded; raise max_scripts under [luau] in vise.ini (up to 256) or run "
               "'vise-manage scripts disable <name> --target <game folder>'");
 
         // Logged once, not on every poll.
@@ -12885,6 +14061,8 @@ bool phone_home_apps_tests()
             end
             local ok, reason = phone.open_app("missing")
             assert(ok == false and reason == "not_supported")
+            ok, reason = phone.app_dot(19, true)
+            assert(ok == false and reason == "not_supported")
             vise.log("PHONE_APP_LEGACY")
         )lua") == VISE_OK);
         CHECK(legacy_host.core.dispatch(0.016) == VISE_OK);
@@ -12927,6 +14105,7 @@ bool phone_home_apps_tests()
         runtime.game.phone_unlock = +[](void*) {};
         runtime.game.phone_notify_field = +[](void*) {};
         runtime.game.phone_notify_appended = +[](void*) {};
+        runtime.game.phone_notify_cleared = +[](void*) {};
         runtime.game.phone_notify_removed = +[](void*, uint32_t) {};
         runtime.game.phone_new = +[](void** out, void* klass) {
             if (!out || s_grid.pool_used >= 64u) {
@@ -13065,17 +14244,28 @@ bool phone_home_apps_tests()
                 GameUI.update()
                 if tick == 1 then
                     for i = 1, 4 do register_app(i) end
+                    local dot = vise.gameui.phone.app_dot
+                    local ok, why = dot(999, true)
+                    assert(ok == false and why == "not_found")
+                    ok, why = dot(ids[3], 1)
+                    assert(ok == false and why == "invalid_arg")
+                    ok, why = dot("3", true)
+                    assert(ok == false and why == "invalid_arg")
+                    assert(dot(ids[3], true))
                     vise.log("MP_SINGLE_READY")
                 elseif tick == 2 then
                     assert(opened[3] == 1)
+                    assert(vise.gameui.phone.app_dot(ids[3], false))
                     for i = 5, 10 do register_app(i) end
                     vise.log("MP_TEN_READY")
                 elseif tick == 3 then
                     assert(opened[5] == 1 and opened[10] == 1 and opened[1] == nil)
-                    -- Remove 6 apps (down to 4: #1, #2, #3, #4) to collapse pager cleanly
+                    -- Remove 6 apps (down to 4: #1, #2, #3, #4): one page again
                     for i = 5, 10 do
                         assert(GameUI.phone.remove("app", ids[i]))
                     end
+                    local ok, why = vise.gameui.phone.app_dot(ids[5], true)
+                    assert(ok == false and why == "not_found")
                     vise.log("MP_COLLAPSED")
                 elseif tick == 4 then
                     -- Register up to 32 apps total and confirm 33rd is bounded
@@ -13096,22 +14286,31 @@ bool phone_home_apps_tests()
                         slot = 1
                         return
                     end
+                    -- One free slot and every stock app unavailable: page 1 holds
+                    -- app #1 on slot 15, and each later page one app on slot 0.
                     local home = phone.home_status()
                     assert(home.free_slots == 1 and home.page_count == count)
-                    assert(home.overflow_mode == (count == 1 and "none" or "cycle"))
+                    assert(home.overflow_mode == (count == 1 and "none" or "pager"))
                     local rows = phone.home_apps()
-                    assert(#rows == 16 and rows[1].id == 0x1000 and not rows[1].custom)
-                    assert(rows[1].locked and rows[1].label_hash == 0x2000)
-                    assert(#phone.unlocked_apps() == 1 and phone.unlocked_apps()[1].slot == 15)
+                    local at = home.page_index == 0 and 15 or 0
+                    if at == 15 then
+                        assert(#rows == 16 and rows[1].id == 0x1000 and not rows[1].custom)
+                        assert(rows[1].locked and rows[1].label_hash == 0x2000)
+                    else
+                        assert(#rows == 1 and rows[1].custom)
+                    end
+                    assert(#phone.unlocked_apps() == 1 and phone.unlocked_apps()[1].slot == at)
                     if slot <= count then
                         local app = phone.selected_app()
-                        assert(app.id == ids[slot] and app.id == rows[16].id)
-                        assert(app.slot == 15 and app.tile_id == app.id and app.custom)
+                        assert(app.id == ids[slot] and app.id == rows[at + 1].id)
+                        assert(app.slot == at and app.tile_id == app.id and app.custom)
                         assert(app.display_name == "MP " .. slot and not app.locked)
                         assert(home.page_index == slot - 1 and opened[slot] == 1)
                         if slot == count then
-                            local ok, why = phone.open_app(rows[1].id)
-                            assert(ok == false and why == "not_supported")
+                            -- A stock app opens only from its own tile, and only
+                            -- while it is on screen.
+                            local ok, why = phone.open_app(0x1000)
+                            assert(ok == false and why == (at == 15 and "not_supported" or "not_found"))
                             assert(phone.open_app(ids[1]))
                             assert(phone.open_app("mp_" .. count))
                             assert(phone.open_app("") == false)
@@ -13146,38 +14345,82 @@ bool phone_home_apps_tests()
         fill_grid();
         CHECK(*reinterpret_cast<uint32_t*>(list + 0x10u) == 16u);
         CHECK(tile_id(12u) != vise::core::phone_pager_app_id);
-        CHECK(focus_and_click(14u, tile_id(14u))); // app #3
+        auto* const third_wrapper = *reinterpret_cast<uint8_t**>(array + 0x28u + 14u * 8u);
+        auto* const third_item = *reinterpret_cast<uint8_t**>(third_wrapper + 8u);
+        CHECK(third_item[0x18u] == 1u);
+        // A duplicate focus before the queue drains must not deliver app #3
+        // twice. The following script tick checks its callback count.
+        uint32_t repeated_focus[6] = {0x984750E7u, 14u, tile_id(14u)};
+        uint32_t repeated_accept[6] = {0xB841988Cu, 0u, 0xE15DE0A1u};
+        CHECK(vise::core::game_ui_phone_event_peek(channel, repeated_focus) == 1u && repeated_focus[0] == 0u);
+        CHECK(vise::core::game_ui_phone_event_peek(channel, repeated_accept) == 1u && repeated_accept[0] == 0u);
+        repeated_focus[0] = 0x984750E7u;
+        CHECK(vise::core::game_ui_phone_event_peek(channel, repeated_focus) == 1u && repeated_focus[0] == 0u);
+        repeated_accept[0] = 0xB841988Cu;
+        CHECK(vise::core::game_ui_phone_event_peek(channel, repeated_accept) == 1u && repeated_accept[0] == 0u);
 
-        // Tick 2: app #3 callback fired; Luau registers apps #5..#10 (10 total -> 4 pages).
+        // Down on a page's bottom row and Up on its top row turn the page: the
+        // keys come from a test source, and the game thread's tick turns.
+        static bool keys[256] = {};
+        vise::core::game_ui_set_phone_key_source(
+            +[](int vk) noexcept { return vk >= 0 && vk < 256 && keys[vk]; });
+        constexpr int key_down = 0x28;
+        constexpr int key_up = 0x26;
+        auto press = [&](int vk) {
+            vise::core::game_ui_game_thread_tick(runtime);
+            keys[vk] = true;
+            vise::core::game_ui_game_thread_tick(runtime);
+            keys[vk] = false;
+            for (int i = 0; i < 5; ++i) // the turn comes on the 5th tick after the key up
+                vise::core::game_ui_game_thread_tick(runtime);
+        };
+        auto focus = [&](uint32_t idx) -> bool {
+            uint32_t f[6] = {0x984750E7u, idx, tile_id(idx)};
+            return vise::core::game_ui_phone_event_peek(channel, f) == 1u && f[0] == 0u;
+        };
+
+        // Tick 2: app #3 callback fired; Luau registers apps #5..#10. The fake's
+        // stock items are zeroed, so every stock app shows as unavailable, and a
+        // later page parks all 12 faded wrappers: pages of 4, 4 and 2.
         CHECK(mp_host.core.dispatch(0.016) == VISE_OK);
         CHECK(has_info(mp_host.logs, "MP_TEN_READY"));
+        CHECK(third_item[0x18u] == 0u);
         reset_grid();
         fill_grid();
         CHECK(*reinterpret_cast<uint32_t*>(list + 0x10u) == 16u);
-        CHECK(tile_id(12u) == vise::core::phone_pager_app_id);
+        const uint32_t first_app = tile_id(12u);
+        CHECK(first_app != 0u && first_app != vise::core::phone_pager_app_id);
         const uint32_t pool_fixed = s_grid.pool_used;
-        // Page 1 -> Page 2, launch app #5 (middle slot 14)
-        CHECK(focus_and_click(12u, vise::core::phone_pager_app_id));
+        vise::core::game_ui_game_thread_tick(runtime); // the first tick only meets the home
+        // Page 1 -> Page 2 (Down from app #2), launch app #5 (slot 0)
+        CHECK(focus(13u));
+        press(key_down);
+        CHECK(*reinterpret_cast<uint32_t*>(list + 0x10u) == 4u);
         CHECK(s_grid.pool_used == pool_fixed);
-        CHECK(focus_and_click(14u, tile_id(14u)));
-        // Page 2 -> Page 3 -> Page 4 (partial: 14 tiles), launch app #10 (slot 13)
-        CHECK(focus_and_click(12u, vise::core::phone_pager_app_id));
-        CHECK(focus_and_click(12u, vise::core::phone_pager_app_id));
-        CHECK(*reinterpret_cast<uint32_t*>(list + 0x10u) == 14u);
+        CHECK(focus_and_click(0u, tile_id(0u)));
+        // Page 2 -> Page 3 (2 tiles), launch app #10 (slot 1). A launch holds the
+        // pages until the next focus.
+        CHECK(focus(3u));
+        press(key_down);
+        CHECK(*reinterpret_cast<uint32_t*>(list + 0x10u) == 2u);
         CHECK(s_grid.pool_used == pool_fixed);
-        CHECK(focus_and_click(13u, tile_id(13u)));
+        CHECK(focus_and_click(1u, tile_id(1u)));
 
-        // Tick 3: app #5 & #10 callbacks fired; Luau removes #5..#10 -> collapses back to single-page!
+        // Tick 3: app #5 & #10 callbacks fired; Luau removes #5..#10 while page 3 is
+        // up: one page again, with the stock tiles back.
         CHECK(mp_host.core.dispatch(0.016) == VISE_OK);
         CHECK(has_info(mp_host.logs, "MP_COLLAPSED"));
         CHECK(*reinterpret_cast<uint32_t*>(list + 0x10u) == 16u);
-        CHECK(tile_id(12u) != vise::core::phone_pager_app_id);
+        CHECK(tile_id(0u) == 0x1000u && tile_id(12u) == first_app);
 
         // Tick 4: 32 apps cap + 33rd rejected + GameUI.close_all() cleans everything up.
         CHECK(mp_host.core.dispatch(0.016) == VISE_OK);
         CHECK(has_info(mp_host.logs, "MP_CAP_AND_CLOSE_OK"));
         CHECK(*reinterpret_cast<uint32_t*>(list + 0x10u) == stock_count);
 
+        // One free slot, every stock app unavailable: app #1 on page 1's slot 15
+        // and one app on each later page's slot 0. Down turns from each app in
+        // turn, and Up comes back.
         stock_count = 15u;
         for (const uint32_t total : {1u, 2u, 3u, 10u}) {
             CHECK(mp_host.core.dispatch(0.016) == VISE_OK);
@@ -13186,15 +14429,25 @@ bool phone_home_apps_tests()
             const uint32_t first = tile_id(15u);
             const uint32_t fixed = s_grid.pool_used;
             for (uint32_t i = 0u; i < total; ++i) {
-                const uint32_t id = tile_id(15u);
+                const uint32_t slot = i == 0u ? 15u : 0u;
+                const uint32_t id = tile_id(slot);
                 CHECK(id && id != vise::core::phone_pager_app_id);
-                CHECK(focus_and_click(15u, id));
+                CHECK(focus_and_click(slot, id));
                 CHECK(mp_host.core.dispatch(0.016) == VISE_OK);
-                uint32_t lost[6] = {0xDA4D50F6u, 15u, id};
-                CHECK(vise::core::game_ui_phone_event_peek(channel, lost) == 1u);
+                if (i + 1u < total) {
+                    CHECK(focus(slot));
+                    press(key_down);
+                    CHECK(*reinterpret_cast<uint32_t*>(list + 0x10u) == 1u);
+                }
                 CHECK(s_grid.pool_used == fixed);
             }
+            for (uint32_t page = total; page > 1u; --page) {
+                CHECK(focus(0u));
+                press(key_up);
+            }
             CHECK(tile_id(15u) == first);
+            uint32_t lost[6] = {0xDA4D50F6u, 15u, first}; // the focus leaves app #1
+            CHECK(vise::core::game_ui_phone_event_peek(channel, lost) == 1u);
             CHECK(mp_host.core.dispatch(0.016) == VISE_OK);
             CHECK(has_info(mp_host.logs, "ONE_SLOT_" + std::to_string(total) + "_OK"));
             CHECK(*reinterpret_cast<uint32_t*>(list + 0x10u) == stock_count);
@@ -13202,6 +14455,7 @@ bool phone_home_apps_tests()
 
         mp_host.plugin.stop();
         CHECK(mp_host.logs.reload_failures == 0u && mp_host.logs.tick_failures == 0u);
+        vise::core::game_ui_set_phone_key_source(nullptr);
         vise::core::game_ui_phone_event_original().store(nullptr);
         vise::core::game_ui_set_phone_ready(runtime, false);
     }
@@ -14588,6 +15842,8 @@ bool phone_call_screen_tests()
         uint64_t icon_key = 0u;
         uint64_t bg_key = 0u;
         uint32_t end_calls = 0u;
+        uint32_t groups = 0u;
+        int32_t choice = 0;
     } state;
 
     vise_gameui_api_v1 bridge{};
@@ -14806,6 +16062,82 @@ bool phone_call_screen_tests()
         CHECK(has_info(host.logs, "CALL_FACADE_OK"));
         CHECK(state.caller == "Contract Broker" && state.status_text == "Connected" &&
               state.icon_key == 0xABCDu && state.end_calls >= 1u);
+        host.plugin.stop();
+        CHECK(host.logs.reload_failures == 0u && host.logs.tick_failures == 0u);
+    }
+    // Drive PhoneComms through the native call bridge without creating legacy prompt groups.
+    {
+        state = {};
+        state.supported = true;
+        bridge.group_show = [](void* ctx, const char*, const char* const*,
+                               uint32_t, uint32_t* id) -> vise_status_t {
+            auto& s = *static_cast<CallBridge*>(ctx);
+            *id = ++s.groups;
+            return VISE_OK;
+        };
+        bridge.group_poll = [](void*, uint32_t, int32_t* choice) -> vise_status_t {
+            *choice = 0;
+            return VISE_OK;
+        };
+        bridge.group_close = [](void*, uint32_t) -> vise_status_t { return VISE_OK; };
+        TempDir dir("phone-comms-input");
+        std::error_code ec;
+        CHECK(std::filesystem::create_directories(dir.path / "lib", ec) && !ec);
+        std::string source;
+        CHECK(read_file_text(std::filesystem::path(luau_examples_dir).parent_path() /
+                             "lib/phone_comms.luau", source));
+        CHECK(dir.write("lib/phone_comms.luau", source));
+        CHECK(dir.write("incoming.luau", R"lua(
+            local calls = require("phone_comms")
+            local sam = calls.contact({ id = "sam", name = "Sam", callable = false })
+            local tick = 0
+            vise.on_tick(function()
+                tick += 1
+                if tick == 1 then
+                    assert(calls.incoming_call(sam, {
+                        on_answer = function() vise.log("ANSWERED") end,
+                        on_decline = function() vise.log("DECLINED") end,
+                        on_hangup = function(_, why) vise.log("ENDED " .. why) end,
+                    }))
+                elseif tick == 2 then
+                    assert(sam:answer())
+                elseif tick == 7 then
+                    assert(sam:hangup())
+                elseif tick == 8 then
+                    assert(calls.incoming_call(sam, {
+                        on_answer = function() vise.log("ANSWERED") end,
+                        on_decline = function() vise.log("DECLINED") end,
+                        on_hangup = function(_, why) vise.log("ENDED " .. why) end,
+                    }))
+                elseif tick == 9 then
+                    assert(sam:decline())
+                end
+            end)
+        )lua"));
+        Host host;
+        CHECK(host.start() && host.set_gameui_bridge != nullptr);
+        CHECK(host.set_gameui_bridge(&bridge) == VISE_OK && host.watch(dir.path) == VISE_OK);
+        // Wait for watcher to load incoming.luau and ring through native call bridge (no generic prompt group).
+        for (int i = 0; i < 4 && state.state != VISE_GAMEUI_PHONE_CALL_RINGING; ++i)
+            CHECK(host.core.dispatch(0.25) == VISE_OK);
+        CHECK(state.groups == 0u && state.state == VISE_GAMEUI_PHONE_CALL_RINGING);
+        // Tick 2: answer transitions to connected with 00:00 timer.
+        CHECK(host.core.dispatch(0.25) == VISE_OK && has_info(host.logs, "ANSWERED"));
+        CHECK(state.groups == 0u && state.state == VISE_GAMEUI_PHONE_CALL_CONNECTED &&
+              state.status_text == "00:00");
+        // Ticks 3..6: 1.0s elapsed updates timer to 00:01.
+        for (int i = 0; i < 4; ++i)
+            CHECK(host.core.dispatch(0.25) == VISE_OK);
+        CHECK(state.status_text == "00:01");
+        // Tick 7: hangup ends call #1.
+        CHECK(host.core.dispatch(0.25) == VISE_OK && has_info(host.logs, "ENDED hangup"));
+        // Tick 8: call #2 rings.
+        CHECK(host.core.dispatch(0.25) == VISE_OK &&
+              state.state == VISE_GAMEUI_PHONE_CALL_RINGING && state.groups == 0u);
+        // Tick 9: decline ends call #2.
+        CHECK(host.core.dispatch(0.25) == VISE_OK && has_info(host.logs, "DECLINED"));
+        CHECK(state.end_calls == 2u && !state.active_id && has_info(host.logs, "ENDED decline"));
+        CHECK(state.groups == 0u);
         host.plugin.stop();
         CHECK(host.logs.reload_failures == 0u && host.logs.tick_failures == 0u);
     }
@@ -17145,7 +18477,7 @@ bool anim_pose_scale_tests()
             assert(string.find(tostring(err), needle, 1, true) ~= nil, tostring(err))
         end
         assert(vise.anim.pose.is_available() == true)
-        local ok_scale, err_scale = vise.anim.pose.set(7, "skel_head", {
+        local ok_scale, err_scale = vise.anim.pose.set(7, 0, {
             scale = { x = 1.5, y = 2.0, z = 0.5 },
         })
         assert(ok_scale == true, tostring(err_scale))
@@ -17157,7 +18489,7 @@ bool anim_pose_scale_tests()
             additive = true,
         })
         assert(ok_both == true, tostring(err_both))
-        local ok_uniform, err_uniform = vise.anim.pose.set(7, "skel_spine", { scale = 1.25 })
+        local ok_uniform, err_uniform = vise.anim.pose.set(7, 3, { scale = 1.25 })
         assert(ok_uniform == true, tostring(err_uniform))
         fails_with(function()
             vise.anim.pose.set(7, "skel_head", { scale = { x = 0/0, y = 1, z = 1 } })
@@ -17179,7 +18511,7 @@ bool anim_pose_scale_tests()
     CHECK(capture.count == 3);
     CHECK(capture.peds[0] == 7u && capture.owners[0] != 0u);
     CHECK(capture.sets[0].size == static_cast<uint32_t>(sizeof(vise_anim_pose_override_v1)));
-    CHECK(capture.sets[0].bone == vise::luau::anim::joaat32_lower("skel_head"));
+    CHECK(capture.sets[0].bone == 0u);
     CHECK(capture.sets[0].flags == static_cast<uint32_t>(VISE_ANIM_POSE_WRITE_SCALE));
     CHECK(capture.sets[0].weight == 1.0f);
     CHECK(capture.sets[0].scale_x == 1.5f);
@@ -17202,12 +18534,599 @@ bool anim_pose_scale_tests()
     CHECK(capture.sets[1].pos_x == 0.25f && capture.sets[1].pos_y == -1.0f && capture.sets[1].pos_z == 3.0f);
     CHECK(capture.sets[1].scale_x == 1.5f && capture.sets[1].scale_y == 2.0f && capture.sets[1].scale_z == 0.5f);
 
-    CHECK(capture.sets[2].bone == vise::luau::anim::joaat32_lower("skel_spine"));
+    CHECK(capture.sets[2].bone == 3u);
     CHECK(capture.sets[2].flags == static_cast<uint32_t>(VISE_ANIM_POSE_WRITE_SCALE));
     CHECK(capture.sets[2].scale_x == 1.25f && capture.sets[2].scale_y == 1.25f && capture.sets[2].scale_z == 1.25f);
 
     host.plugin.stop();
     CHECK(capture.clears >= 1);
+    return true;
+}
+
+struct PoseHandleSet {
+    uint64_t lo = 0u;
+    uint64_t hi = 0u;
+    uint64_t owner = 0u;
+    uint32_t bone = 0u;
+};
+
+struct PoseHandleClear {
+    uint64_t lo = 0u;
+    uint64_t hi = 0u;
+    uint32_t bone = 0u;
+    int one_bone = 0;
+};
+
+struct PoseHandleCapture {
+    PoseHandleSet sets[12]{};
+    int set_count = 0;
+    PoseHandleClear clears[12]{};
+    int clear_count = 0;
+    int public_calls = 0;
+    int owner_clears = 0;
+};
+
+vise_status_t VISE_CALL pose_handle_public_set(void* ctx, uint64_t, uint64_t,
+                                               const vise_anim_pose_override_v1*) noexcept
+{
+    ++static_cast<PoseHandleCapture*>(ctx)->public_calls;
+    return VISE_ERR_INVALID_ARG;
+}
+
+vise_status_t VISE_CALL pose_handle_public_clear(void* ctx, uint64_t) noexcept
+{
+    ++static_cast<PoseHandleCapture*>(ctx)->public_calls;
+    return VISE_ERR_INVALID_ARG;
+}
+
+vise_status_t VISE_CALL pose_handle_clear_owner(void* ctx, uint64_t) noexcept
+{
+    ++static_cast<PoseHandleCapture*>(ctx)->owner_clears;
+    return VISE_OK;
+}
+
+vise_status_t VISE_CALL pose_handle_set(void* ctx, uint64_t ped_lo, uint64_t ped_hi, uint64_t owner,
+                                        const vise_anim_pose_override_v1* ov) noexcept
+{
+    auto& cap = *static_cast<PoseHandleCapture*>(ctx);
+    if (ov == nullptr || cap.set_count >= 12)
+        return VISE_ERR_INVALID_ARG;
+    PoseHandleSet& slot = cap.sets[cap.set_count++];
+    slot.lo = ped_lo;
+    slot.hi = ped_hi;
+    slot.owner = owner;
+    slot.bone = ov->bone;
+    return VISE_OK;
+}
+
+vise_status_t VISE_CALL pose_handle_clear_ped(void* ctx, uint64_t ped_lo, uint64_t ped_hi) noexcept
+{
+    auto& cap = *static_cast<PoseHandleCapture*>(ctx);
+    if (cap.clear_count >= 12)
+        return VISE_ERR_INVALID_ARG;
+    PoseHandleClear& slot = cap.clears[cap.clear_count++];
+    slot.lo = ped_lo;
+    slot.hi = ped_hi;
+    slot.one_bone = 0;
+    return VISE_OK;
+}
+
+vise_status_t VISE_CALL pose_handle_clear_bone(void* ctx, uint64_t ped_lo, uint64_t ped_hi,
+                                               uint32_t bone) noexcept
+{
+    auto& cap = *static_cast<PoseHandleCapture*>(ctx);
+    if (cap.clear_count >= 12)
+        return VISE_ERR_INVALID_ARG;
+    PoseHandleClear& slot = cap.clears[cap.clear_count++];
+    slot.lo = ped_lo;
+    slot.hi = ped_hi;
+    slot.bone = bone;
+    slot.one_bone = 1;
+    return VISE_OK;
+}
+
+vise_status_t VISE_CALL pose_handle_bone_count(void*, uint64_t, uint64_t, uint32_t* out_count) noexcept
+{
+    if (out_count == nullptr)
+        return VISE_ERR_INVALID_ARG;
+    *out_count = 8u;
+    return VISE_OK;
+}
+
+vise_status_t VISE_CALL pose_handle_resolve_name(void*, uint64_t, uint64_t, uint32_t name_hash,
+                                                 uint32_t* out_index) noexcept
+{
+    if (out_index == nullptr)
+        return VISE_ERR_INVALID_ARG;
+    if (name_hash == vise::luau::anim::joaat32_lower("skel_head")) {
+        *out_index = 2u;
+        return VISE_OK;
+    }
+    if (name_hash == vise::luau::anim::joaat32_lower("skel_tail0")) {
+        *out_index = 4u;
+        return VISE_OK;
+    }
+    return VISE_ERR_NOT_FOUND;
+}
+
+bool anim_pose_handle_bone_tests()
+{
+    PoseHandleCapture capture;
+    vise::AnimPoseApiExt api{};
+    api.base.size = static_cast<uint32_t>(sizeof(api));
+    api.base.ctx = &capture;
+    api.base.set_override = &pose_handle_public_set;
+    api.base.clear_ped = &pose_handle_public_clear;
+    api.base.clear_owner = &pose_handle_clear_owner;
+    api.base.is_hook_active = &pose_scale_test_active;
+    api.set_override_handle = &pose_handle_set;
+    api.clear_ped_handle = &pose_handle_clear_ped;
+    api.clear_bone_handle = &pose_handle_clear_bone;
+    api.bone_count = &pose_handle_bone_count;
+    api.resolve_bone_name = &pose_handle_resolve_name;
+
+    Host host;
+    const auto bind = host.module.symbol<vise_luau_set_anim_pose_bridge_fn>("vise_luau_set_anim_pose_bridge");
+    CHECK(bind != nullptr);
+    CHECK(host.start());
+    CHECK(bind(&api.base) == VISE_OK);
+    CHECK(host.queue(R"lua(
+        local function fails_with(fn, needle)
+            local ok, err = pcall(fn)
+            assert(ok == false, "expected an error")
+            assert(string.find(tostring(err), needle, 1, true) ~= nil, tostring(err))
+        end
+        local function u64le(n)
+            local parts = {}
+            for i = 1, 8 do
+                parts[i] = string.char(n % 256)
+                n = math.floor(n / 256)
+            end
+            return table.concat(parts)
+        end
+        local lo = 17
+        local hi1 = 34
+        local hi2 = 51
+        local h1 = u64le(lo) .. u64le(hi1)
+        local h2 = u64le(lo) .. u64le(hi2)
+        assert(#h1 == 16 and #h2 == 16)
+
+        local ok, err = vise.anim.pose.set(h1, "skel_head", { scale = 1 })
+        assert(ok == true, tostring(err))
+        ok, err = vise.anim.pose.set(h1, "no_such_bone", { scale = 1 })
+        assert(ok == false and err == "bone_not_found", tostring(err))
+        ok, err = vise.anim.pose.set(h1, 8, { scale = 1 })
+        assert(ok == false and err == "bone_out_of_range", tostring(err))
+        ok, err = vise.anim.pose.set(h2, 3, { scale = 1.5 })
+        assert(ok == true, tostring(err))
+        ok, err = vise.anim.pose.set({ lo = lo, hi = hi2 }, 1, { pos = { x = 0, y = 0, z = 1 } })
+        assert(ok == true, tostring(err))
+        ok, err = vise.anim.pose.set({ lo, hi2 }, 6, { scale = 1 })
+        assert(ok == true, tostring(err))
+        ok, err = vise.anim.pose.set("00000000000000110000000000000022", "skel_tail0", { scale = 2 })
+        assert(ok == true, tostring(err))
+        ok, err = vise.anim.pose.set("0x00000000000000110000000000000022", 5, { scale = 1 })
+        assert(ok == true, tostring(err))
+        ok, err = vise.anim.pose.set("0x100000001", 0, { scale = 1 })
+        assert(ok == true, tostring(err))
+        ok, err = vise.anim.pose.set(h2, 7, { scale = 1 })
+        assert(ok == true, tostring(err))
+
+        ok, err = vise.anim.pose.clear(h1, "skel_head")
+        assert(ok == true, tostring(err))
+        ok, err = vise.anim.pose.clear(h1, "no_such_bone")
+        assert(ok == false and err == "bone_not_found", tostring(err))
+        ok, err = vise.anim.pose.clear(h1, 8)
+        assert(ok == false and err == "bone_out_of_range", tostring(err))
+        ok, err = vise.anim.pose.clear(h2)
+        assert(ok == true, tostring(err))
+        ok, err = vise.anim.pose.clear(h1, 7)
+        assert(ok == true, tostring(err))
+
+        fails_with(function() vise.anim.pose.set("", 0, { scale = 1 }) end, "ped")
+        fails_with(function() vise.anim.pose.set("abcdefgh", 0, { scale = 1 }) end, "ped")
+        fails_with(function() vise.anim.pose.set(h1, "", { scale = 1 }) end, "empty")
+        fails_with(function() vise.anim.pose.set(h1, -1, { scale = 1 }) end, "uint32")
+        fails_with(function() vise.anim.pose.set(h1, 0/0, { scale = 1 }) end, "uint32")
+        fails_with(function() vise.anim.pose.set(h1, math.huge, { scale = 1 }) end, "uint32")
+        vise.log("pose_handle_ok")
+    )lua") == VISE_OK);
+    CHECK(host.core.dispatch(0.016) == VISE_OK);
+    CHECK(host.logs.reload_failures == 0u && host.logs.tick_failures == 0u);
+    CHECK(host.logs.last_info() == "pose_handle_ok");
+    CHECK(capture.public_calls == 0);
+    CHECK(capture.set_count == 8);
+    const PoseHandleSet expect_sets[8] = {
+        {17u, 34u, 0u, 2u}, {17u, 51u, 0u, 3u}, {17u, 51u, 0u, 1u}, {17u, 51u, 0u, 6u},
+        {17u, 34u, 0u, 4u}, {17u, 34u, 0u, 5u}, {0x100000001ull, 0u, 0u, 0u}, {17u, 51u, 0u, 7u},
+    };
+    for (int i = 0; i < 8; ++i) {
+        CHECK(capture.sets[i].lo == expect_sets[i].lo);
+        CHECK(capture.sets[i].hi == expect_sets[i].hi);
+        CHECK(capture.sets[i].bone == expect_sets[i].bone);
+        CHECK(capture.sets[i].owner != 0u);
+    }
+    CHECK(capture.sets[0].lo == capture.sets[1].lo);
+    CHECK(capture.sets[0].hi != capture.sets[1].hi);
+    CHECK(capture.clear_count == 3);
+    CHECK(capture.clears[0].one_bone == 1 && capture.clears[0].lo == 17u && capture.clears[0].hi == 34u &&
+          capture.clears[0].bone == 2u);
+    CHECK(capture.clears[1].one_bone == 0 && capture.clears[1].lo == 17u && capture.clears[1].hi == 51u);
+    CHECK(capture.clears[2].one_bone == 1 && capture.clears[2].lo == 17u && capture.clears[2].hi == 34u &&
+          capture.clears[2].bone == 7u);
+
+    host.plugin.stop();
+    CHECK(capture.owner_clears >= 1);
+    return true;
+}
+
+struct PoseManyHandle {
+    uint64_t lo = 0u;
+    uint64_t hi = 0u;
+    uint64_t owner = 0u;
+    vise_anim_pose_override_v1 ov{};
+};
+
+struct PoseManyBatch {
+    uint64_t lo = 0u;
+    uint64_t hi = 0u;
+    uint64_t owner = 0u;
+    std::vector<vise_anim_pose_override_v1> rows;
+};
+
+struct PoseManyCapture {
+    std::vector<PoseManyBatch> batches;
+    std::vector<PoseManyHandle> handles;
+    int public_sets = 0;
+    int bone_count_calls = 0;
+    int ped_from_handle_calls = 0;
+    int publish_calls = 0;
+};
+
+vise_status_t VISE_CALL pose_many_public_set(void* ctx, uint64_t, uint64_t,
+                                             const vise_anim_pose_override_v1*) noexcept
+{
+    ++static_cast<PoseManyCapture*>(ctx)->public_sets;
+    return VISE_ERR_INVALID_ARG;
+}
+
+vise_status_t VISE_CALL pose_many_public_clear(void*, uint64_t) noexcept
+{
+    return VISE_OK;
+}
+
+vise_status_t VISE_CALL pose_many_clear_owner(void*, uint64_t) noexcept
+{
+    return VISE_OK;
+}
+
+vise_status_t VISE_CALL pose_many_clear_ped_handle(void*, uint64_t, uint64_t) noexcept
+{
+    return VISE_OK;
+}
+
+vise_status_t VISE_CALL pose_many_clear_bone_handle(void*, uint64_t, uint64_t, uint32_t) noexcept
+{
+    return VISE_OK;
+}
+
+vise_status_t VISE_CALL pose_many_handle_set(void* ctx, uint64_t ped_lo, uint64_t ped_hi, uint64_t owner,
+                                            const vise_anim_pose_override_v1* ov) noexcept
+{
+    auto& cap = *static_cast<PoseManyCapture*>(ctx);
+    if (ov == nullptr)
+        return VISE_ERR_INVALID_ARG;
+    PoseManyHandle slot;
+    slot.lo = ped_lo;
+    slot.hi = ped_hi;
+    slot.owner = owner;
+    slot.ov = *ov;
+    cap.handles.push_back(slot);
+    return VISE_OK;
+}
+
+vise_status_t VISE_CALL pose_many_batch(void* ctx, uint64_t ped_lo, uint64_t ped_hi, uint64_t owner,
+                                       const vise_anim_pose_override_v1* overrides, uint32_t count) noexcept
+{
+    auto& cap = *static_cast<PoseManyCapture*>(ctx);
+    ++cap.ped_from_handle_calls;
+    ++cap.publish_calls;
+    if (overrides == nullptr || count == 0u || count > 64u)
+        return VISE_ERR_INVALID_ARG;
+    PoseManyBatch batch;
+    batch.lo = ped_lo;
+    batch.hi = ped_hi;
+    batch.owner = owner;
+    batch.rows.assign(overrides, overrides + count);
+    cap.batches.push_back(std::move(batch));
+    return VISE_OK;
+}
+
+vise_status_t VISE_CALL pose_many_bone_count(void* ctx, uint64_t, uint64_t, uint32_t* out_count) noexcept
+{
+    if (out_count == nullptr)
+        return VISE_ERR_INVALID_ARG;
+    ++static_cast<PoseManyCapture*>(ctx)->bone_count_calls;
+    *out_count = 48u;
+    return VISE_OK;
+}
+
+const vise_anim_pose_override_v1* find_pose_row(const PoseManyBatch& batch, uint32_t bone)
+{
+    const vise_anim_pose_override_v1* found = nullptr;
+    for (const vise_anim_pose_override_v1& row : batch.rows) {
+        if (row.bone == bone)
+            found = &row;
+    }
+    return found;
+}
+
+bool pose_rows_are_bones(const PoseManyBatch& batch, uint32_t count)
+{
+    if (batch.rows.size() != count)
+        return false;
+    std::vector<int> seen(count, 0);
+    for (const vise_anim_pose_override_v1& row : batch.rows) {
+        if (row.bone >= count)
+            return false;
+        ++seen[row.bone];
+    }
+    for (int hits : seen) {
+        if (hits != 1)
+            return false;
+    }
+    return true;
+}
+
+bool anim_pose_set_many_tests()
+{
+    PoseManyCapture capture;
+    vise::AnimPoseApiExt api{};
+    api.base.size = static_cast<uint32_t>(sizeof(api));
+    api.base.ctx = &capture;
+    api.base.set_override = &pose_many_public_set;
+    api.base.clear_ped = &pose_many_public_clear;
+    api.base.clear_owner = &pose_many_clear_owner;
+    api.base.is_hook_active = &pose_scale_test_active;
+    api.set_override_handle = &pose_many_handle_set;
+    api.clear_ped_handle = &pose_many_clear_ped_handle;
+    api.clear_bone_handle = &pose_many_clear_bone_handle;
+    api.bone_count = &pose_many_bone_count;
+    api.resolve_bone_name = &pose_handle_resolve_name;
+    api.set_overrides_batch = &pose_many_batch;
+
+    {
+    Host host;
+    const auto bind = host.module.symbol<vise_luau_set_anim_pose_bridge_fn>("vise_luau_set_anim_pose_bridge");
+    CHECK(bind != nullptr);
+    CHECK(host.start());
+    CHECK(bind(&api.base) == VISE_OK);
+    CHECK(host.queue(R"lua(
+        local function fails_with(fn, needle)
+            local ok, err = pcall(fn)
+            assert(ok == false, "expected an error")
+            assert(string.find(tostring(err), needle, 1, true) ~= nil, tostring(err))
+        end
+        local function u64le(n)
+            local parts = {}
+            for i = 1, 8 do
+                parts[i] = string.char(n % 256)
+                n = math.floor(n / 256)
+            end
+            return table.concat(parts)
+        end
+        local lo = 17
+        local hi = 34
+        local h1 = u64le(lo) .. u64le(hi)
+        assert(#h1 == 16)
+
+        local ok, err = vise.anim.pose.set_many(11, {})
+        assert(ok == false and err == "pose batch is empty", tostring(err))
+        fails_with(function() vise.anim.pose.set_many(11, "nope") end, "table")
+
+        ok, err = vise.anim.pose.set_many(h1, {
+            [0] = { rot = { x = 0, y = 0, z = 0, w = 1 } },
+            [1] = { pos = { x = 1, y = 2, z = 3 } },
+        })
+        assert(ok == true, tostring(err))
+
+        ok, err = vise.anim.pose.set_many({ lo = lo, hi = hi }, {
+            [1] = { rot = { x = 0, y = 0, z = 0, w = 1 } },
+        })
+        assert(ok == true, tostring(err))
+
+        ok, err = vise.anim.pose.set_many("00000000000000110000000000000022", {
+            { bone = 3, scale = 1.5 },
+        })
+        assert(ok == true, tostring(err))
+
+        ok, err = vise.anim.pose.set_many(h1, {
+            { bone = 4, scale = 1 },
+            { bone = 4, scale = 3 },
+        })
+        assert(ok == true, tostring(err))
+
+        local ten = {}
+        for i = 0, 9 do
+            ten[i] = { pos = { x = i, y = 0, z = 0 } }
+        end
+        ok, err = vise.anim.pose.set_many(h1, ten)
+        assert(ok == true, tostring(err))
+
+        local wide = {}
+        for i = 0, 31 do
+            wide[i] = { scale = 1 }
+        end
+        ok, err = vise.anim.pose.set_many(h1, wide)
+        assert(ok == true, tostring(err))
+
+        ok, err = vise.anim.pose.set_many(h1, {
+            [5] = { rot = { x = 0, y = 0, z = 0, w = 1 }, weight = 0.5 },
+            skel_head = { pos = { x = 0, y = 0, z = 0.5 } },
+        }, { weight = 0.25, additive = true, ttl_ms = 500 })
+        assert(ok == true, tostring(err))
+
+        ok, err = vise.anim.pose.set_many(h1, {
+            [0] = { rot = { x = 0, y = 0, z = 0, w = 1 }, weight = 0.25 },
+            [1] = { rot = { x = 0, y = 0, z = 0, w = 1 }, weight = 0.5 },
+        })
+        assert(ok == false and err == "pose_option_conflict", tostring(err))
+
+        ok, err = vise.anim.pose.set(h1, 2, { scale = 1.5 })
+        assert(ok == true, tostring(err))
+
+        ok, err = vise.anim.pose.set_many(h1, {
+            [0] = { scale = 1 },
+            [1] = { scale = 1 },
+            missing_bone = { scale = 1 },
+            skel_head = { scale = 1 },
+            [3] = { scale = 1 },
+        })
+        assert(ok == false and err == "bone_not_found", tostring(err))
+
+        ok, err = vise.anim.pose.set_many(h1, {
+            [0] = { scale = 1 },
+            [48] = { scale = 1 },
+        })
+        assert(ok == false and err == "bone_out_of_range", tostring(err))
+
+        fails_with(function()
+            vise.anim.pose.set_many(h1, {
+                [0] = { scale = 1, ttl = 10, ttl_ms = 20 },
+            })
+        end, "conflicts")
+        vise.log("pose_set_many_ok")
+    )lua") == VISE_OK);
+    CHECK(host.core.dispatch(0.016) == VISE_OK);
+    CHECK(host.logs.reload_failures == 0u && host.logs.tick_failures == 0u);
+    CHECK(host.logs.last_info() == "pose_set_many_ok");
+    CHECK(capture.public_sets == 0);
+    CHECK(capture.batches.size() == 7u);
+    CHECK(capture.ped_from_handle_calls == 7);
+    CHECK(capture.publish_calls == 7);
+    CHECK(capture.bone_count_calls == 10);
+    CHECK(capture.handles.size() == 1u);
+
+    std::size_t row_total = 0u;
+    for (const PoseManyBatch& batch : capture.batches) {
+        CHECK(batch.lo == 17u && batch.hi == 34u);
+        CHECK(batch.owner != 0u);
+        row_total += batch.rows.size();
+    }
+    CHECK(row_total == 50u);
+    CHECK(capture.ped_from_handle_calls == 7);
+
+    const PoseManyBatch& roots = capture.batches[0];
+    CHECK(roots.rows.size() == 2u);
+    const vise_anim_pose_override_v1* bone0 = find_pose_row(roots, 0u);
+    const vise_anim_pose_override_v1* bone1 = find_pose_row(roots, 1u);
+    CHECK(bone0 != nullptr && bone1 != nullptr);
+    CHECK(bone0->flags == static_cast<uint32_t>(VISE_ANIM_POSE_WRITE_ROTATION));
+    CHECK(bone0->rot_w == 1.0f);
+    CHECK(bone1->flags == static_cast<uint32_t>(VISE_ANIM_POSE_WRITE_TRANSLATION));
+    CHECK(bone1->pos_x == 1.0f && bone1->pos_y == 2.0f && bone1->pos_z == 3.0f);
+
+    CHECK(capture.batches[1].rows.size() == 1u);
+    CHECK(capture.batches[1].rows[0].bone == 1u);
+    CHECK(capture.batches[1].rows[0].flags == static_cast<uint32_t>(VISE_ANIM_POSE_WRITE_ROTATION));
+
+    CHECK(capture.batches[2].rows.size() == 1u);
+    CHECK(capture.batches[2].rows[0].bone == 3u);
+    CHECK(capture.batches[2].rows[0].flags == static_cast<uint32_t>(VISE_ANIM_POSE_WRITE_SCALE));
+    CHECK(capture.batches[2].rows[0].scale_x == 1.5f);
+    CHECK(capture.batches[2].rows[0].scale_y == 1.5f);
+    CHECK(capture.batches[2].rows[0].scale_z == 1.5f);
+
+    CHECK(capture.batches[3].rows.size() == 2u);
+    CHECK(capture.batches[3].rows[0].bone == 4u && capture.batches[3].rows[1].bone == 4u);
+    CHECK(capture.batches[3].rows[0].scale_x == 1.0f);
+    CHECK(capture.batches[3].rows[1].scale_x == 3.0f);
+
+    CHECK(pose_rows_are_bones(capture.batches[4], 10u));
+    const vise_anim_pose_override_v1* bone7 = find_pose_row(capture.batches[4], 7u);
+    CHECK(bone7 != nullptr && bone7->pos_x == 7.0f);
+    CHECK(pose_rows_are_bones(capture.batches[5], 32u));
+
+    const PoseManyBatch& shared = capture.batches[6];
+    CHECK(shared.rows.size() == 2u);
+    const vise_anim_pose_override_v1* weighted = find_pose_row(shared, 5u);
+    const vise_anim_pose_override_v1* head = find_pose_row(shared, 2u);
+    CHECK(weighted != nullptr && head != nullptr);
+    const uint32_t additive_rot = static_cast<uint32_t>(VISE_ANIM_POSE_WRITE_ROTATION) |
+                                  static_cast<uint32_t>(VISE_ANIM_POSE_ADDITIVE);
+    const uint32_t additive_pos = static_cast<uint32_t>(VISE_ANIM_POSE_WRITE_TRANSLATION) |
+                                  static_cast<uint32_t>(VISE_ANIM_POSE_ADDITIVE);
+    CHECK(weighted->flags == additive_rot);
+    CHECK(head->flags == additive_pos);
+    CHECK(weighted->weight == 0.5f && head->weight == 0.5f);
+    CHECK(weighted->ttl_ms == 500 && head->ttl_ms == 500);
+    CHECK(head->pos_z == 0.5f);
+
+    const PoseManyHandle& prior = capture.handles[0];
+    CHECK(prior.lo == 17u && prior.hi == 34u);
+    CHECK(prior.owner != 0u);
+    CHECK(prior.ov.bone == 2u);
+    CHECK(prior.ov.flags == static_cast<uint32_t>(VISE_ANIM_POSE_WRITE_SCALE));
+    CHECK(prior.ov.scale_x == 1.5f && prior.ov.scale_y == 1.5f && prior.ov.scale_z == 1.5f);
+    host.plugin.stop();
+    }
+
+    PoseManyCapture older;
+    vise::AnimPoseApiExt old_api{};
+    old_api.base.size = static_cast<uint32_t>(offsetof(vise::AnimPoseApiExt, set_overrides_batch));
+    old_api.base.ctx = &older;
+    old_api.base.set_override = &pose_many_public_set;
+    old_api.base.clear_ped = &pose_many_public_clear;
+    old_api.base.clear_owner = &pose_many_clear_owner;
+    old_api.base.is_hook_active = &pose_scale_test_active;
+    old_api.set_override_handle = &pose_many_handle_set;
+    old_api.clear_ped_handle = &pose_many_clear_ped_handle;
+    old_api.clear_bone_handle = &pose_many_clear_bone_handle;
+    old_api.bone_count = &pose_many_bone_count;
+    old_api.resolve_bone_name = &pose_handle_resolve_name;
+
+    Host fallback;
+    const auto bind_old = fallback.module.symbol<vise_luau_set_anim_pose_bridge_fn>("vise_luau_set_anim_pose_bridge");
+    CHECK(bind_old != nullptr);
+    CHECK(fallback.start());
+    CHECK(bind_old(&old_api.base) == VISE_OK);
+    CHECK(fallback.queue(R"lua(
+        local function u64le(n)
+            local parts = {}
+            for i = 1, 8 do
+                parts[i] = string.char(n % 256)
+                n = math.floor(n / 256)
+            end
+            return table.concat(parts)
+        end
+        local h1 = u64le(17) .. u64le(34)
+        local ok, err = vise.anim.pose.set_many(h1, {
+            { bone = 0, scale = 1 },
+            { bone = 1, scale = 1 },
+            { bone = 2, rot = { x = 0, y = 0, z = 0, w = 1 } },
+        })
+        assert(ok == true, tostring(err))
+        ok, err = vise.anim.pose.set(h1, 4, { scale = 1 })
+        assert(ok == true, tostring(err))
+        vise.log("pose_set_many_fallback_ok")
+    )lua") == VISE_OK);
+    CHECK(fallback.core.dispatch(0.016) == VISE_OK);
+    CHECK(fallback.logs.reload_failures == 0u && fallback.logs.tick_failures == 0u);
+    CHECK(fallback.logs.last_info() == "pose_set_many_fallback_ok");
+    CHECK(older.batches.empty());
+    CHECK(older.ped_from_handle_calls == 0);
+    CHECK(older.publish_calls == 0);
+    CHECK(older.public_sets == 0);
+    CHECK(older.bone_count_calls == 2);
+    CHECK(older.handles.size() == 4u);
+    CHECK(older.handles[0].ov.bone == 0u);
+    CHECK(older.handles[1].ov.bone == 1u);
+    CHECK(older.handles[2].ov.bone == 2u);
+    CHECK(older.handles[2].ov.flags == static_cast<uint32_t>(VISE_ANIM_POSE_WRITE_ROTATION));
+    CHECK(older.handles[3].ov.bone == 4u);
+    CHECK(older.handles[3].lo == 17u && older.handles[3].hi == 34u);
+    CHECK(older.handles[0].owner != 0u);
+    fallback.plugin.stop();
     return true;
 }
 
@@ -18541,6 +20460,145 @@ bool check_wide(const vise::luau::weapon::WeaponCatalogSnapshot& snap)
     return true;
 }
 
+struct FakeWeaponBridge {
+    uint32_t weapon_hash = 0u;
+    uint32_t spec_hash = 0u;
+    uint32_t template_hash = 0u;
+    uint32_t register_calls = 0u;
+    bool available = true;
+    char label[256]{};
+    char icon_name[256]{};
+    char template_icon_name[256]{};
+    uint64_t icon_key = 0u;
+    uint64_t template_icon_key = 0u;
+
+    static void copy_text(char* out, size_t cap, const char* text) noexcept
+    {
+        if (!out || cap == 0u)
+            return;
+        out[0] = '\0';
+        if (!text)
+            return;
+        size_t i = 0u;
+        for (; i + 1u < cap && text[i] != '\0'; ++i)
+            out[i] = text[i];
+        out[i] = '\0';
+    }
+
+    static vise_status_t VISE_CALL register_weapon(void* ctx,
+                                                   const vise_weapon_register_v1* request,
+                                                   vise_weapon_info_v1* out) noexcept
+    {
+        auto& self = *static_cast<FakeWeaponBridge*>(ctx);
+        if (!request || !out)
+            return VISE_ERR_INVALID_ARG;
+        ++self.register_calls;
+        self.weapon_hash = request->weapon_hash;
+        self.spec_hash = request->spec_hash;
+        self.template_hash = request->template_hash;
+        self.icon_key = request->icon_key;
+        self.template_icon_key = request->template_icon_key;
+        copy_text(self.label, sizeof(self.label), request->label);
+        copy_text(self.icon_name, sizeof(self.icon_name), request->icon_name);
+        copy_text(self.template_icon_name, sizeof(self.template_icon_name),
+                  request->template_icon_name);
+        out->weapon_hash = request->weapon_hash;
+        out->spec_hash = request->spec_hash;
+        out->template_weapon_hash = 0x28950C71u;
+        out->template_spec_hash = 0xED6E6008u;
+        out->label_text = 0x1234u;
+        out->icon_key = request->icon_key != 0u ? request->icon_key : 0x0123456789ABCDEFull;
+        out->template_icon_key = request->template_icon_key != 0u ? request->template_icon_key
+                                                                   : 0x35033DB14F5A016Eull;
+        out->icon_swapped = 3u;
+        out->droppable = 1u;
+        out->label = request->label;
+        out->icon_name = request->icon_name;
+        return VISE_OK;
+    }
+
+    static int32_t VISE_CALL is_registered(void* ctx, uint32_t key) noexcept
+    {
+        const auto& self = *static_cast<FakeWeaponBridge*>(ctx);
+        return key != 0u && (key == self.weapon_hash || key == self.spec_hash) ? 1 : 0;
+    }
+
+    static uint32_t VISE_CALL registered_count(void* ctx) noexcept
+    {
+        return static_cast<FakeWeaponBridge*>(ctx)->register_calls != 0u ? 1u : 0u;
+    }
+
+    static vise_status_t VISE_CALL list_registered(void* ctx, vise_weapon_info_v1* out,
+                                                   uint32_t cap, uint32_t* out_count) noexcept
+    {
+        const auto& self = *static_cast<FakeWeaponBridge*>(ctx);
+        if (!out_count)
+            return VISE_ERR_INVALID_ARG;
+        if (cap == 0u || !out || self.register_calls == 0u) {
+            *out_count = 0u;
+            return VISE_OK;
+        }
+        if (out[0].size < sizeof(vise_weapon_info_v1))
+            return VISE_ERR_ABI_MISMATCH;
+        out[0].weapon_hash = self.weapon_hash;
+        out[0].spec_hash = self.spec_hash;
+        out[0].template_weapon_hash = 0x28950C71u;
+        out[0].template_spec_hash = 0xED6E6008u;
+        out[0].label_text = 0x1234u;
+        out[0].icon_key = self.icon_key;
+        out[0].template_icon_key = self.template_icon_key;
+        out[0].icon_swapped = 3u;
+        out[0].droppable = 1u;
+        out[0].label = self.label[0] != '\0' ? self.label : nullptr;
+        out[0].icon_name = self.icon_name[0] != '\0' ? self.icon_name : nullptr;
+        *out_count = 1u;
+        return VISE_OK;
+    }
+
+    static int32_t VISE_CALL is_available(void* ctx) noexcept
+    {
+        return static_cast<FakeWeaponBridge*>(ctx)->available ? 1 : 0;
+    }
+};
+
+const char kWeaponRegisterBridgeScript[] = R"lua(
+local ok, info = vise.weapon.register({
+    name = "WEAPON_VISE_KATANA",
+    spec = "WEAPONSPEC_VISE_KATANA_DEFAULT",
+    template = "WEAPONSPEC_MELEE_MACHETE_DEFAULT",
+    label = "Katana",
+    icon = "weaponspec_vise_katana_default",
+})
+assert(ok == true)
+assert(info.weapon_hash == vise.joaat("WEAPON_VISE_KATANA"))
+assert(info.spec_hash == vise.joaat("WEAPONSPEC_VISE_KATANA_DEFAULT"))
+assert(info.item_hash == info.spec_hash)
+assert(info.template_weapon_hash == 0x28950C71)
+assert(info.template_spec_hash == 0xED6E6008)
+assert(info.label == "Katana")
+assert(info.label_text == 0x1234)
+assert(info.icon == "weaponspec_vise_katana_default")
+assert(info.icon_key == "0x0123456789ABCDEF")
+assert(info.template_icon_key == "0x35033DB14F5A016E")
+assert(info.icon_swapped == 3)
+assert(info.droppable == true)
+assert(vise.weapon.can_register() == true)
+assert(vise.weapon.is_registered("WEAPON_VISE_KATANA") == true)
+assert(vise.weapon.is_registered("WEAPONSPEC_VISE_KATANA_DEFAULT") == true)
+assert(vise.weapon.is_registered("NOPE") == false)
+assert(vise.weapon.registered_count() == 1)
+local rows = vise.weapon.list_registered()
+assert(#rows == 1)
+assert(rows[1].weapon_hash == info.weapon_hash and rows[1].label == "Katana")
+local bad, why = vise.weapon.register({ name = "", template = "WEAPON_TEST_PISTOL" })
+assert(bad == false and type(why) == "string")
+bad, why = vise.weapon.register({ name = "X", template = "Y", droppable = false })
+assert(bad == false and why == "droppable=false is not supported; weapons drop natively")
+bad, why = vise.weapon.register({ name = "X", template = 1.5 })
+assert(bad == false and why == "invalid template")
+vise.log("weapon_register_bridge_ok")
+)lua";
+
 const char kOfflineWeaponScript[] = R"lua(
 assert(type(vise.weapon) == "table")
 assert(type(vise.weapon.is_available) == "function")
@@ -18586,6 +20644,24 @@ assert(#ammo.ammo == 0)
 assert(vise.weapon.default_ammo("WEAPON_TEST_PISTOL") == nil)
 assert(vise.weapon.default_ammo(0x14982FDF) == nil)
 assert(vise.weapon.default_ammo(1.5) == nil)
+assert(type(vise.weapon.can_register) == "function")
+assert(type(vise.weapon.register) == "function")
+assert(type(vise.weapon.is_registered) == "function")
+assert(type(vise.weapon.registered_count) == "function")
+assert(type(vise.weapon.list_registered) == "function")
+assert(vise.weapon.can_register() == false)
+local ok_register, reason = vise.weapon.register({
+    name = "WEAPON_TEST_OFFLINE",
+    template = "WEAPON_TEST_PISTOL",
+})
+assert(ok_register == false and reason == "weapon registration unavailable")
+assert(vise.weapon.is_registered("WEAPON_TEST_OFFLINE") == false)
+assert(vise.weapon.registered_count() == 0)
+assert(#vise.weapon.list_registered() == 0)
+local bad_call, bad_reason = vise.weapon.register()
+assert(bad_call == false and type(bad_reason) == "string")
+bad_call, bad_reason = vise.weapon.register(1)
+assert(bad_call == false and type(bad_reason) == "string")
 vise.log("weapon_catalog_offline_ok")
 )lua";
 
@@ -18892,6 +20968,32 @@ bool weapon_catalog_tests()
 
     Host live;
     CHECK(live.start());
+    {
+        using SetWeaponBridge = vise_status_t (VISE_CALL*)(const vise_weapon_api_v1*);
+        const auto set_bridge = live.module.symbol<SetWeaponBridge>("vise_luau_set_weapon_bridge");
+        CHECK(set_bridge != nullptr);
+        FakeWeaponBridge fake{};
+        vise_weapon_api_v1 api{};
+        api.size = static_cast<uint32_t>(sizeof(api));
+        api.version = VISE_WEAPON_API_VERSION;
+        api.ctx = &fake;
+        api.register_weapon = &FakeWeaponBridge::register_weapon;
+        api.is_registered = &FakeWeaponBridge::is_registered;
+        api.registered_count = &FakeWeaponBridge::registered_count;
+        api.list_registered = &FakeWeaponBridge::list_registered;
+        api.is_available = &FakeWeaponBridge::is_available;
+        CHECK(set_bridge(&api) == VISE_OK);
+        if (!run_logged(live, kWeaponRegisterBridgeScript, "weapon_register_bridge_ok"))
+            return false;
+        CHECK(fake.register_calls == 1u);
+        CHECK(fake.weapon_hash == vise::luau::weapon::joaat32("WEAPON_VISE_KATANA"));
+        CHECK(fake.spec_hash == vise::luau::weapon::joaat32("WEAPONSPEC_VISE_KATANA_DEFAULT"));
+        CHECK(fake.template_hash == vise::luau::weapon::joaat32("WEAPONSPEC_MELEE_MACHETE_DEFAULT"));
+        CHECK(std::strcmp(fake.label, "Katana") == 0);
+        CHECK(std::strcmp(fake.icon_name, "weaponspec_vise_katana_default") == 0);
+        CHECK(std::strcmp(fake.template_icon_name, "WEAPONSPEC_MELEE_MACHETE_DEFAULT") == 0);
+        CHECK(set_bridge(nullptr) == VISE_OK);
+    }
     using SetWeaponCatalog = void (VISE_CALL*)(std::uintptr_t, vise::luau::weapon::ReadMemFn, void*);
     const auto set_catalog = live.module.symbol<SetWeaponCatalog>("vise_luau_set_test_weapon_catalog");
     CHECK(set_catalog != nullptr);
@@ -18919,7 +21021,10 @@ int main(int argc, char** argv)
     if (scenario == "story")
         return story_tests() ? 0 : 1;
     if (scenario == "unit")
-        return unit_storage_and_input() ? 0 : 1;
+        return (unit_storage_and_input() && package_watch_fast_poll_tests() &&
+                package_watch_asset_subsystem_unit_tests())
+                   ? 0
+                   : 1;
     if (scenario == "events")
         return (events_pubsub_and_hot_reload() && native_to_luau_event_channel()) ? 0 : 1;
     if (scenario == "storage")
@@ -19006,7 +21111,10 @@ int main(int argc, char** argv)
     if (scenario == "v070")
         return v070_api_tests() ? 0 : 1;
     if (scenario == "anim")
-        return anim_library_tests() && anim_pose_scale_tests() ? 0 : 1;
+        return anim_library_tests() && anim_pose_scale_tests() && anim_pose_handle_bone_tests() &&
+                       anim_pose_set_many_tests()
+                   ? 0
+                   : 1;
     if (scenario == "vehicle_addons")
         return vehicle_addons_tests() ? 0 : 1;
     if (scenario == "weapon_catalog")

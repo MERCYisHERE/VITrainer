@@ -11,7 +11,7 @@ This guide walks you from a clean runner directory to running **VISE** (*VI Scri
 
 ### Recommended: Zero-Dependency CLI (`vise-manage`)
 
-`vise-manage` ([`scripts/vise-manage.py`](../scripts/vise-manage.py) with thin PowerShell/Bash wrappers) installs or updates VISE safely while preserving your existing `vise.ini`, defaulting `enable_overlay = true` and `max_scripts = 32` on fresh installs, backing up any pre-existing `xinput1_4.dll`, and never touching save files. Requires Python `3.8+` (standard library only).
+`vise-manage` ([`scripts/vise-manage.py`](../scripts/vise-manage.py) with thin PowerShell/Bash wrappers) installs or updates VISE safely while preserving your existing `vise.ini`, defaulting `enable_overlay = true` and `max_scripts = 64` on fresh installs, backing up any pre-existing `xinput1_4.dll`, and never touching save files. Requires Python `3.8+` (standard library only).
 
 #### Windows x64 (`VODKA` / `LarpCity` / `CNF-Larp` / `Larp` / `LARPSLOP` / `ReVIctory` / `Vesper` / `VIctory`)
 
@@ -59,7 +59,7 @@ If you prefer manual extraction or reversible staging from a local build:
   <runner_dir>/
   ├── xinput1_4.dll          # 7-ordinal proxy bootstrapping vise_core.dll
   ├── vise_core.dll          # Pure VISE runtime + SEH fault isolation
-  ├── vise.ini               # Optional config (enable_overlay = true, max_scripts = 32 by default)
+  ├── vise.ini               # Optional config (enable_overlay = true, max_scripts = 64 by default)
   ├── profiles/
   │   ├── 1.0.2.1.json       # Build fingerprint + script-thread hook (0x03DE2550)
   │   └── natives.1.0.2.1.json  # 6,829 binary-audited 1.0.2.1 natives

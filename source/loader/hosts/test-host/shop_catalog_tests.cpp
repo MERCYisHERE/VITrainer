@@ -125,8 +125,10 @@ void test_prologues_and_tamper_rejection()
     CHECK(kItemDbGetItemShopCostHandlerPrologue[7] == 0x79u);
     CHECK(kItemDbGetItemShopCostHandlerPrologue[8] == 0x10u);
     CHECK(kItemDbGetItemShopCostHandlerPrologue[9] == 0x00u);
-    CHECK(kItemDbShopCostPriceOffset == 0xFFFFFFFFu);
-    CHECK(!shop_cost_price_store_enabled());
+    CHECK(kShopCostImplRva == 0x01906B90u);
+    CHECK(kShopCostImplPrologue[0] == 0x41u && kShopCostImplPrologue[15] == 0xC8u);
+    CHECK(kItemDbShopCostPriceOffset == 0x2Cu);
+    CHECK(shop_cost_price_store_enabled());
 }
 
 // ---------------------------------------------------------------------------

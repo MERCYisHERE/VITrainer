@@ -23,6 +23,7 @@ Reads:
   - docs/releases/v*.md & GameUI / VISE::_ADD_TEXT_MESSAGE guides (release metadata & doc index in site/data/meta.json)
   - plugins/vise-menu/src/weapon_catalog.hpp            (117 verified 32-bit weapon keys)
   - plugins/vise-menu/src/leonida_landmarks.hpp         (27 verified Leonida landmarks)
+  - docs/tuning-meta/*.json                     (tuning files, structs, fields, and bitsets; schema.json excluded)
   - docs/assets/* (and docs/images/* if present)
 
 Writes:
@@ -30,7 +31,8 @@ Writes:
   - site/data/assets-index.json                (compact vehicles, weapons & Leonida map index, < 250 KiB)
   - site/data/ecs-index.json                   (compact ECS component & struct field index, < 350 KiB)
   - site/data/world-systems.json               (compact Wave-2..7 12-domain deep RE systems index, < 550 KiB)
-  - site/data/meta.json                        (portal summary metadata & verified counts, < 32 KiB)
+  - site/data/tuning-meta-index.json           (compact tuning & meta explorer index, < 256 KiB)
+  - site/data/meta.json                        (portal summary metadata & verified counts, including tuning_meta, < 32 KiB)
   - site/assets/*                              (synchronized showcase imagery)
 
 Usage:
@@ -69,7 +71,21 @@ PED_FLAGS_ANIMS_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "ped-flags-anims-task
 VEHICLE_PAINTS_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "vehicle-paints-cosmetics-1.0.2.1.json"
 PED_SPAWNING_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "ped-spawning-population-1.0.2.1.json"
 ZONES_PATHFIND_SCRIPTS_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "zones-pathfind-scripts-1.0.2.1.json"
+SOCIAL_APP_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "social-app-1021.json"
+PARMANAGER_PSO_XML_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "parmanager-pso-xml-1.0.2.1.json"
+RPF_TUNING_CATALOG_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "rpf-tuning-catalog-1.0.2.1.json"
+PSO_SCHEMA_FORMAT_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "pso-schema-format-1.0.2.1.json"
 PROMOTION_CANDIDATES_PATH = REPO_ROOT / "docs" / "re-deep" / "promotion-candidates-v0.3.json"
+PSIN_LSCH_LENM_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "psin-lsch-lenm-1.0.2.1.json"
+COMMON_XML_SCHEMAS_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "common-xml-schemas-1.0.2.1.json"
+PSIN_VFS_PATH_MAPPING_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "psin-vfs-path-mapping-1.0.2.1.json"
+WANTED_WITNESS_PSIN_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "wanted-witness-psin-1.0.2.1.json"
+HANDLING_WEAPONS_PSIN_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "handling-weapons-psin-1.0.2.1.json"
+PEDS_WORLD_SHOPS_PSIN_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "peds-world-shops-psin-1.0.2.1.json"
+SNAPMATIC_UI_VM_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "snapmatic-ui-vm-1.0.2.1.json"
+VEHICLE_PART_PARAMS_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "vehicle-part-params-1.0.2.1.json"
+VEHICLE_MOD_SHOP_UI_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "vehicle-mod-shop-ui-1.0.2.1.json"
+RBF0_UI_AUX_RPF_RE_PATH = REPO_ROOT / "docs" / "re-deep" / "rbf0-ui-and-aux-rpf-schemas-1.0.2.1.json"
 RE_DEEP_DIR = REPO_ROOT / "docs" / "re-deep"
 RELEASES_DIR = REPO_ROOT / "docs" / "releases"
 GAME_UI_FRAMEWORK_DOC = REPO_ROOT / "docs" / "game-ui-framework.md"
@@ -113,7 +129,21 @@ DEEP_RE_DATASET_PATHS = (
 )
 INDEXED_RE_DEEP_JSON_PATHS = (
     *DEEP_RE_DATASET_PATHS,
+    SOCIAL_APP_RE_PATH,
+    PARMANAGER_PSO_XML_RE_PATH,
+    RPF_TUNING_CATALOG_RE_PATH,
+    PSO_SCHEMA_FORMAT_RE_PATH,
     PROMOTION_CANDIDATES_PATH,
+    PSIN_LSCH_LENM_RE_PATH,
+    COMMON_XML_SCHEMAS_RE_PATH,
+    PSIN_VFS_PATH_MAPPING_RE_PATH,
+    WANTED_WITNESS_PSIN_RE_PATH,
+    HANDLING_WEAPONS_PSIN_RE_PATH,
+    PEDS_WORLD_SHOPS_PSIN_RE_PATH,
+    SNAPMATIC_UI_VM_RE_PATH,
+    VEHICLE_PART_PARAMS_RE_PATH,
+    VEHICLE_MOD_SHOP_UI_RE_PATH,
+    RBF0_UI_AUX_RPF_RE_PATH,
 )
 LANDMARKS_HPP_PATH = REPO_ROOT / "plugins" / "vise-menu" / "src" / "leonida_landmarks.hpp"
 
@@ -123,6 +153,9 @@ INDEX_OUT_PATH = DATA_DIR / "natives-index.json"
 ASSETS_OUT_PATH = DATA_DIR / "assets-index.json"
 ECS_OUT_PATH = DATA_DIR / "ecs-index.json"
 WORLD_SYSTEMS_OUT_PATH = DATA_DIR / "world-systems.json"
+TUNING_META_DIR = REPO_ROOT / "docs" / "tuning-meta"
+TUNING_META_SCHEMA_PATH = TUNING_META_DIR / "schema.json"
+TUNING_META_OUT_PATH = DATA_DIR / "tuning-meta-index.json"
 META_OUT_PATH = DATA_DIR / "meta.json"
 ASSETS_OUT_DIR = SITE_DIR / "assets"
 ASSET_SOURCE_DIRS = [REPO_ROOT / "docs" / "assets", REPO_ROOT / "docs" / "images"]
@@ -132,6 +165,7 @@ MAX_NATIVES_INDEX_BYTES = 2 * 1024 * 1024   # 2 MiB budget
 MAX_ASSETS_INDEX_BYTES = 250 * 1024         # 250 KiB budget
 MAX_ECS_INDEX_BYTES = 350 * 1024            # 350 KiB budget
 MAX_WORLD_SYSTEMS_BYTES = 550 * 1024        # 550 KiB budget (9 deep-RE systems)
+MAX_TUNING_META_BYTES = 256 * 1024          # 256 KiB budget
 MAX_META_BYTES = 32 * 1024                  # 32 KiB budget
 MAX_TOTAL_DATA_BYTES = 2_500_000            # 2.5 MB (~2,441 KiB) combined budget
 
@@ -3628,15 +3662,420 @@ def build_promotion_summary(
     }
 
 
+_TUNING_DOMAIN_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+_TUNING_HEX_RE = re.compile(r"^0x[0-9A-Fa-f]+$")
+_TUNING_TOP_KEYS = frozenset({"schema", "domain", "title", "description", "files"})
+_TUNING_FILE_KEYS = frozenset({
+    "id", "entry_kind", "vfs_path", "format", "status", "summary", "source_notes", "structs",
+})
+_TUNING_STRUCT_KEYS = frozenset({"name", "vi_hash", "vi_type", "xpath_root", "summary", "fields"})
+_TUNING_FIELD_KEYS = frozenset({
+    "name", "type", "attr", "default_hint", "range_hint", "description", "verified", "bits", "patch_example",
+})
+_TUNING_BIT_KEYS = frozenset({"bit", "mask", "name", "description"})
+_TUNING_PATCH_KEYS = frozenset({"op", "xpath", "attr", "value", "text", "struct", "bits"})
+_TUNING_PATCH_BIT_KEYS = frozenset({"name", "mask", "enabled"})
+_TUNING_FORMATS = frozenset({"xml", "meta", "par_enum"})
+_TUNING_STATUSES = frozenset({"verified", "partial", "needs_decode"})
+_TUNING_ENTRY_KINDS = frozenset({"file", "decoded_schema", "enum"})
+_TUNING_VFS_PATH_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*:/[A-Za-z0-9_./-]+$")
+_TUNING_FIELD_TYPES = frozenset({"float", "int", "bool", "string", "bitset", "enum", "struct", "array"})
+_TUNING_PATCH_OPS = frozenset({"set_attr", "set_text", "set_bitset", "set_struct"})
+TUNING_META_INDEX_SCHEMA = "vise.tuning_meta.v1"
+
+
+def _tuning_fail(location: str, message: str) -> None:
+    raise ValueError(f"{location}: {message}")
+
+
+def _tuning_rel(path: Path) -> str:
+    try:
+        return path.relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _tuning_exact_keys(doc: dict[str, Any], allowed: frozenset[str], required: tuple[str, ...], location: str) -> None:
+    missing = [key for key in required if key not in doc]
+    if missing:
+        _tuning_fail(location, "missing required key(s): " + ", ".join(missing))
+    unknown = sorted(set(doc) - allowed)
+    if unknown:
+        _tuning_fail(location, "unknown key(s): " + ", ".join(unknown))
+
+
+def _tuning_nonempty_str(doc: dict[str, Any], key: str, location: str) -> str:
+    value = doc[key]
+    if not isinstance(value, str) or not value.strip():
+        _tuning_fail(location, f"{key} must be a non-empty string")
+    return value
+
+
+def _tuning_is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _tuning_json_scalar(value: object) -> bool:
+    if isinstance(value, bool) or isinstance(value, str):
+        return True
+    if _tuning_is_int(value):
+        return True
+    return isinstance(value, float) and value == value and value not in (float("inf"), float("-inf"))
+
+
+def _validate_tuning_patch(op: object, location: str) -> None:
+    if not isinstance(op, dict):
+        _tuning_fail(location, "patch_example must be an object")
+    _tuning_exact_keys(op, _TUNING_PATCH_KEYS, ("op", "xpath"), location)
+    if op["op"] not in _TUNING_PATCH_OPS:
+        _tuning_fail(location, f"patch op must be one of {', '.join(sorted(_TUNING_PATCH_OPS))}")
+    xpath = op["xpath"]
+    if not isinstance(xpath, str) or not xpath:
+        _tuning_fail(location, "patch xpath must be a non-empty string")
+    if op["op"] == "set_attr":
+        if "attr" not in op or not isinstance(op["attr"], str):
+            _tuning_fail(location, "set_attr requires attr")
+        if "value" not in op or not _tuning_json_scalar(op["value"]):
+            _tuning_fail(location, "set_attr value must be a string, number, or boolean")
+    elif op["op"] == "set_text":
+        if "text" not in op or not isinstance(op["text"], str):
+            _tuning_fail(location, "set_text requires text")
+    elif op["op"] == "set_struct":
+        if "struct" not in op or not isinstance(op["struct"], str) or not op["struct"].strip():
+            _tuning_fail(location, "set_struct requires struct")
+    elif op["op"] == "set_bitset":
+        bits = op.get("bits")
+        if not isinstance(bits, list):
+            _tuning_fail(location, "set_bitset requires bits")
+        for index, bit in enumerate(bits):
+            bit_loc = f"{location}.bits[{index}]"
+            if not isinstance(bit, dict):
+                _tuning_fail(bit_loc, "bit must be an object")
+            _tuning_exact_keys(bit, _TUNING_PATCH_BIT_KEYS, ("name", "mask", "enabled"), bit_loc)
+            if not isinstance(bit["name"], str) or not bit["name"].strip():
+                _tuning_fail(bit_loc, "name must be a non-empty string")
+            if not isinstance(bit["mask"], str) or not _TUNING_HEX_RE.fullmatch(bit["mask"]):
+                _tuning_fail(bit_loc, "mask must be a 0x hex string")
+            if not isinstance(bit["enabled"], bool):
+                _tuning_fail(bit_loc, "enabled must be a boolean")
+
+
+def _compact_tuning_patch(op: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {"op": op["op"], "xpath": op["xpath"]}
+    for key in ("attr", "value", "text", "struct"):
+        if key in op:
+            out[key] = op[key]
+    if "bits" in op:
+        out["bits"] = [
+            {"name": bit["name"], "mask": bit["mask"], "enabled": bit["enabled"]}
+            for bit in op["bits"]
+        ]
+    return out
+
+
+def _validate_tuning_field(field: object, location: str, *, entry_kind: str) -> None:
+    if not isinstance(field, dict):
+        _tuning_fail(location, "field must be an object")
+    _tuning_exact_keys(
+        field,
+        _TUNING_FIELD_KEYS,
+        ("name", "type", "attr", "description", "verified"),
+        location,
+    )
+    name = _tuning_nonempty_str(field, "name", location)
+    if field["type"] not in _TUNING_FIELD_TYPES:
+        _tuning_fail(location, f"type must be one of {', '.join(sorted(_TUNING_FIELD_TYPES))}")
+    if not isinstance(field["attr"], str):
+        _tuning_fail(location, "attr must be a string")
+    _tuning_nonempty_str(field, "description", location)
+    if not isinstance(field["verified"], bool):
+        _tuning_fail(location, "verified must be a boolean")
+    for optional in ("default_hint", "range_hint"):
+        if optional in field and (not isinstance(field[optional], str) or not field[optional].strip()):
+            _tuning_fail(location, f"{optional} must be a non-empty string")
+    if "bits" in field:
+        bits = field["bits"]
+        if not isinstance(bits, list):
+            _tuning_fail(location, "bits must be an array")
+        for index, bit in enumerate(bits):
+            bit_loc = f"{location}.bits[{index}]"
+            if not isinstance(bit, dict):
+                _tuning_fail(bit_loc, "bit must be an object")
+            _tuning_exact_keys(bit, _TUNING_BIT_KEYS, ("bit", "mask", "name", "description"), bit_loc)
+            if not _tuning_is_int(bit["bit"]) or bit["bit"] < 0:
+                _tuning_fail(bit_loc, "bit must be an integer >= 0")
+            if not isinstance(bit["mask"], str) or not _TUNING_HEX_RE.fullmatch(bit["mask"]):
+                _tuning_fail(bit_loc, "mask must be a 0x hex string")
+            _tuning_nonempty_str(bit, "name", bit_loc)
+            _tuning_nonempty_str(bit, "description", bit_loc)
+    if "patch_example" in field:
+        if entry_kind in {"enum", "decoded_schema"}:
+            _tuning_fail(location, "enum tables and decoded schemas cannot carry a VISE patch example")
+        _validate_tuning_patch(field["patch_example"], f"{location}.patch_example")
+    if field["verified"] is True and (name.startswith("SLOT_") or name.startswith("UNRESOLVED_")):
+        _tuning_fail(location, "verified field cannot use a SLOT_ or UNRESOLVED_ name")
+
+
+def _compact_tuning_field(field: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "name": field["name"],
+        "type": field["type"],
+        "attr": field["attr"],
+    }
+    for optional in ("default_hint", "range_hint"):
+        if optional in field:
+            out[optional] = field[optional]
+    out["description"] = field["description"]
+    out["verified"] = field["verified"]
+    if "bits" in field:
+        out["bits"] = [
+            {
+                "bit": bit["bit"],
+                "mask": bit["mask"],
+                "name": bit["name"],
+                "description": bit["description"],
+            }
+            for bit in field["bits"]
+        ]
+    if "patch_example" in field:
+        out["patch_example"] = _compact_tuning_patch(field["patch_example"])
+    return out
+
+
+def load_tuning_meta_documents(directory: Path) -> list[dict[str, Any]]:
+    """Load docs/tuning-meta/*.json except schema.json and reject a broken document."""
+    if not directory.is_dir():
+        _tuning_fail(_tuning_rel(directory), "tuning meta directory is missing")
+    paths = sorted(
+        (path for path in directory.glob("*.json") if path.name.lower() != "schema.json"),
+        key=lambda path: path.name,
+    )
+    if not paths:
+        _tuning_fail(_tuning_rel(directory), "no tuning meta domain files")
+    documents: list[dict[str, Any]] = []
+    seen_domains: set[str] = set()
+    for path in paths:
+        location = _tuning_rel(path)
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            _tuning_fail(location, f"invalid JSON ({exc})")
+        if not isinstance(doc, dict):
+            _tuning_fail(location, "root must be an object")
+        _tuning_exact_keys(doc, _TUNING_TOP_KEYS, ("schema", "domain", "title", "files"), location)
+        if doc["schema"] != TUNING_META_INDEX_SCHEMA:
+            _tuning_fail(location, f"schema must be {TUNING_META_INDEX_SCHEMA}")
+        domain = doc["domain"]
+        if not isinstance(domain, str) or not _TUNING_DOMAIN_RE.fullmatch(domain):
+            _tuning_fail(location, "domain must be a lowercase slug")
+        if domain != path.stem:
+            _tuning_fail(location, f"domain {domain!r} does not match filename")
+        if domain in seen_domains:
+            _tuning_fail(location, f"duplicate domain {domain}")
+        seen_domains.add(domain)
+        _tuning_nonempty_str(doc, "title", location)
+        if "description" in doc:
+            _tuning_nonempty_str(doc, "description", location)
+        files = doc["files"]
+        if not isinstance(files, list) or not files:
+            _tuning_fail(location, "files must be a non-empty array")
+        seen_ids: set[str] = set()
+        for file_index, file_doc in enumerate(files):
+            file_loc = f"{location} files[{file_index}]"
+            if not isinstance(file_doc, dict):
+                _tuning_fail(file_loc, "file must be an object")
+            _tuning_exact_keys(
+                file_doc,
+                _TUNING_FILE_KEYS,
+                ("id", "entry_kind", "vfs_path", "format", "status", "summary", "source_notes", "structs"),
+                file_loc,
+            )
+            file_id = file_doc["id"]
+            if not isinstance(file_id, str) or not _TUNING_DOMAIN_RE.fullmatch(file_id):
+                _tuning_fail(file_loc, "id must be a lowercase slug")
+            if file_id in seen_ids:
+                _tuning_fail(file_loc, f"duplicate file id {file_id}")
+            seen_ids.add(file_id)
+            entry_kind = file_doc["entry_kind"]
+            if entry_kind not in _TUNING_ENTRY_KINDS:
+                _tuning_fail(file_loc, "entry_kind must be file, decoded_schema, or enum")
+            if not isinstance(file_doc["vfs_path"], str):
+                _tuning_fail(file_loc, "vfs_path must be a string")
+            if entry_kind == "file":
+                if _TUNING_VFS_PATH_RE.fullmatch(file_doc["vfs_path"]) is None or ":/" not in file_doc["vfs_path"]:
+                    _tuning_fail(
+                        file_loc,
+                        "entry_kind file requires a non-empty vfs_path containing ':/'",
+                    )
+                if file_doc["format"] not in {"xml", "meta"}:
+                    _tuning_fail(file_loc, "file format must be xml or meta")
+            elif entry_kind == "decoded_schema":
+                if file_doc["vfs_path"] != "":
+                    _tuning_fail(file_loc, "decoded_schema entries must not invent a vfs_path")
+                if file_doc["format"] not in {"xml", "meta"}:
+                    _tuning_fail(file_loc, "decoded_schema format must be xml or meta")
+            else:
+                if file_doc["vfs_path"] != "":
+                    _tuning_fail(file_loc, "enum entries must not invent a vfs_path")
+                if file_doc["format"] != "par_enum":
+                    _tuning_fail(file_loc, "enum format must be par_enum")
+            if file_doc["status"] not in _TUNING_STATUSES:
+                _tuning_fail(file_loc, "status must be verified, partial, or needs_decode")
+            _tuning_nonempty_str(file_doc, "summary", file_loc)
+            _tuning_nonempty_str(file_doc, "source_notes", file_loc)
+            structs = file_doc["structs"]
+            if not isinstance(structs, list):
+                _tuning_fail(file_loc, "structs must be an array")
+            if entry_kind in {"enum", "decoded_schema"} and not structs:
+                _tuning_fail(file_loc, f"{entry_kind} needs at least one struct")
+            seen_fields: set[tuple[str, str]] = set()
+            for struct_index, struct_doc in enumerate(structs):
+                struct_loc = f"{file_loc}.structs[{struct_index}]"
+                if not isinstance(struct_doc, dict):
+                    _tuning_fail(struct_loc, "struct must be an object")
+                _tuning_exact_keys(
+                    struct_doc,
+                    _TUNING_STRUCT_KEYS,
+                    ("name", "vi_hash", "vi_type", "xpath_root", "summary", "fields"),
+                    struct_loc,
+                )
+                struct_name = _tuning_nonempty_str(struct_doc, "name", struct_loc)
+                vi_hash = struct_doc["vi_hash"]
+                if vi_hash is not None and (not isinstance(vi_hash, str) or not _TUNING_HEX_RE.fullmatch(vi_hash)):
+                    _tuning_fail(struct_loc, "vi_hash must be a 0x hex string or null")
+                vi_type = struct_doc["vi_type"]
+                if vi_type is not None and (not isinstance(vi_type, str) or not vi_type.strip()):
+                    _tuning_fail(struct_loc, "vi_type must be a non-empty string or null")
+                if not isinstance(struct_doc["xpath_root"], str):
+                    _tuning_fail(struct_loc, "xpath_root must be a string")
+                _tuning_nonempty_str(struct_doc, "summary", struct_loc)
+                struct_fields = struct_doc["fields"]
+                if not isinstance(struct_fields, list) or not struct_fields:
+                    _tuning_fail(struct_loc, "fields must be a non-empty array")
+                for field_index, field_doc in enumerate(struct_fields):
+                    field_loc = f"{struct_loc}.fields[{field_index}]"
+                    _validate_tuning_field(field_doc, field_loc, entry_kind=entry_kind)
+                    field_key = (struct_name, field_doc["name"])
+                    if field_key in seen_fields:
+                        _tuning_fail(field_loc, f"duplicate field {field_doc['name']}")
+                    seen_fields.add(field_key)
+        documents.append(doc)
+    documents.sort(key=lambda item: str(item["domain"]))
+    return documents
+
+
+def assert_tuning_file_vfs_paths(payload: dict[str, Any], location: str) -> None:
+    """Reject an entry_kind file that could emit a VISE patch with an empty target."""
+    domains = payload.get("domains")
+    if not isinstance(domains, list):
+        _tuning_fail(location, "domains must be an array")
+    for domain_index, domain in enumerate(domains):
+        domain_loc = f"{location} domains[{domain_index}]"
+        if not isinstance(domain, dict):
+            _tuning_fail(domain_loc, "domain must be an object")
+        files = domain.get("files")
+        if not isinstance(files, list):
+            _tuning_fail(domain_loc, "files must be an array")
+        domain_name = domain.get("domain", str(domain_index))
+        for file_index, file_doc in enumerate(files):
+            if not isinstance(file_doc, dict):
+                _tuning_fail(f"{domain_loc} files[{file_index}]", "file must be an object")
+            if file_doc.get("entry_kind") != "file":
+                continue
+            file_id = file_doc.get("id", str(file_index))
+            path = file_doc.get("vfs_path")
+            if (
+                not isinstance(path, str)
+                or _TUNING_VFS_PATH_RE.fullmatch(path) is None
+                or ":/" not in path
+            ):
+                _tuning_fail(
+                    f"{location} {domain_name}/{file_id}",
+                    "entry_kind file requires a non-empty vfs_path containing ':/'",
+                )
+
+
+def build_tuning_meta_payload(docs: list[dict[str, Any]], build_id: str) -> dict[str, Any]:
+    """Compact validated tuning documents into a deterministic portal index."""
+    domains_out: list[dict[str, Any]] = []
+    file_targets = 0
+    decoded_schemas = 0
+    enum_tables = 0
+    struct_count = 0
+    field_count = 0
+    verified_fields = 0
+    for doc in docs:
+        files_out: list[dict[str, Any]] = []
+        for file_doc in doc["files"]:
+            structs_out: list[dict[str, Any]] = []
+            for struct_doc in file_doc["structs"]:
+                fields_out: list[dict[str, Any]] = []
+                for field_doc in struct_doc["fields"]:
+                    fields_out.append(_compact_tuning_field(field_doc))
+                    field_count += 1
+                    if field_doc["verified"] is True:
+                        verified_fields += 1
+                structs_out.append({
+                    "name": struct_doc["name"],
+                    "vi_hash": struct_doc["vi_hash"],
+                    "vi_type": struct_doc["vi_type"],
+                    "xpath_root": struct_doc["xpath_root"],
+                    "summary": struct_doc["summary"],
+                    "fields": fields_out,
+                })
+                struct_count += 1
+            files_out.append({
+                "id": file_doc["id"],
+                "entry_kind": file_doc["entry_kind"],
+                "vfs_path": file_doc["vfs_path"],
+                "format": file_doc["format"],
+                "status": file_doc["status"],
+                "summary": file_doc["summary"],
+                "source_notes": file_doc["source_notes"],
+                "structs": structs_out,
+            })
+            if file_doc["entry_kind"] == "file":
+                file_targets += 1
+            elif file_doc["entry_kind"] == "decoded_schema":
+                decoded_schemas += 1
+            else:
+                enum_tables += 1
+        domain_out: dict[str, Any] = {
+            "domain": doc["domain"],
+            "title": doc["title"],
+        }
+        if "description" in doc:
+            domain_out["description"] = doc["description"]
+        domain_out["files"] = files_out
+        domains_out.append(domain_out)
+    return {
+        "schema": "vise.docs_site_tuning_meta.v1",
+        "build": build_id,
+        "stats": {
+            "domains": len(domains_out),
+            "files": file_targets,
+            "file_targets": file_targets,
+            "decoded_schemas": decoded_schemas,
+            "enum_tables": enum_tables,
+            "structs": struct_count,
+            "fields": field_count,
+            "verified_fields": verified_fields,
+        },
+        "domains": domains_out,
+    }
+
+
 def build_meta_payload(
     natives_payload: dict[str, Any],
     assets_payload: dict[str, Any],
     ecs_payload: dict[str, Any],
     world_payload: dict[str, Any],
+    tuning_payload: dict[str, Any],
     release_meta: dict[str, Any],
     docs_meta: dict[str, Any],
     promotion_meta: dict[str, Any],
 ) -> dict[str, Any]:
+    tuning_stats = tuning_payload["stats"]
     return {
         "schema": "vise.docs_site_meta.v1",
         "build": natives_payload.get("build", "1.0.2.1"),
@@ -3649,6 +4088,16 @@ def build_meta_payload(
         "assets": assets_payload["stats"],
         "ecs": ecs_payload["summary"],
         "world_systems": world_payload["stats"],
+        "tuning_meta": {
+            "domains": tuning_stats["domains"],
+            "files": tuning_stats["files"],
+            "file_targets": tuning_stats["file_targets"],
+            "decoded_schemas": tuning_stats["decoded_schemas"],
+            "enum_tables": tuning_stats["enum_tables"],
+            "structs": tuning_stats["structs"],
+            "fields": tuning_stats["fields"],
+            "verified_fields": tuning_stats["verified_fields"],
+        },
     }
 
 
@@ -3710,6 +4159,7 @@ def run_build(check_only: bool) -> int:
         ("VISE menu extension ABI header", MENU_EXT_HPP_PATH),
         ("trainer weapon catalog", WEAPON_CATALOG_HPP_PATH),
         ("Leonida landmarks catalog", LANDMARKS_HPP_PATH),
+        ("tuning meta schema", TUNING_META_SCHEMA_PATH),
     ]
     for label, path in required_inputs:
         if not path.is_file():
@@ -3794,11 +4244,22 @@ def run_build(check_only: bool) -> int:
         promo_candidates_doc,
         expected_discovered_total=int(natives_payload["stats"]["discovered_total"]),
     )
+    try:
+        tuning_docs = load_tuning_meta_documents(TUNING_META_DIR)
+        tuning_payload = build_tuning_meta_payload(
+            tuning_docs,
+            str(natives_payload.get("build", "1.0.2.1")),
+        )
+        assert_tuning_file_vfs_paths(tuning_payload, "tuning meta index")
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
     meta_payload = build_meta_payload(
         natives_payload,
         assets_payload,
         ecs_payload,
         world_payload,
+        tuning_payload,
         release_meta=release_meta,
         docs_meta=docs_meta,
         promotion_meta=promotion_meta,
@@ -3808,6 +4269,7 @@ def run_build(check_only: bool) -> int:
     assets_bytes = serialize_compact(assets_payload)
     ecs_bytes = serialize_compact(ecs_payload)
     world_bytes = serialize_compact(world_payload)
+    tuning_bytes = serialize_compact(tuning_payload)
     meta_bytes = serialize_compact(meta_payload)
 
     budgets = [
@@ -3815,6 +4277,7 @@ def run_build(check_only: bool) -> int:
         (ASSETS_OUT_PATH, assets_bytes, MAX_ASSETS_INDEX_BYTES),
         (ECS_OUT_PATH, ecs_bytes, MAX_ECS_INDEX_BYTES),
         (WORLD_SYSTEMS_OUT_PATH, world_bytes, MAX_WORLD_SYSTEMS_BYTES),
+        (TUNING_META_OUT_PATH, tuning_bytes, MAX_TUNING_META_BYTES),
         (META_OUT_PATH, meta_bytes, MAX_META_BYTES),
     ]
     for out_path, data_bytes, limit in budgets:
@@ -3839,6 +4302,24 @@ def run_build(check_only: bool) -> int:
     errors: list[str] = []
 
     if check_only:
+        if TUNING_META_OUT_PATH.is_file():
+            try:
+                saved_tuning = json.loads(TUNING_META_OUT_PATH.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                errors.append(
+                    f"site/data/tuning-meta-index.json: invalid JSON ({exc})"
+                )
+            else:
+                if isinstance(saved_tuning, dict):
+                    try:
+                        assert_tuning_file_vfs_paths(
+                            saved_tuning,
+                            "site/data/tuning-meta-index.json",
+                        )
+                    except ValueError as exc:
+                        errors.append(str(exc))
+                else:
+                    errors.append("site/data/tuning-meta-index.json: root must be an object")
         for out_path, expected_bytes, _limit in budgets:
             if not out_path.is_file():
                 errors.append(f"Missing generated index: {out_path.relative_to(REPO_ROOT)}")
@@ -3896,11 +4377,19 @@ def run_build(check_only: bool) -> int:
             f"wtw={wstats['weather_time_water_natives']}, ped_flags={wstats['ped_flags_anims_natives']}, "
             f"paints={wstats['paints_cosmetics_natives']}, ped_spawn={wstats['ped_spawning_natives']}, "
             f"zps={wstats['zones_pathfind_scripts_natives']}, "
-            f"deep_natives={wstats['total_world_natives']}]; "
+            f"deep_natives={wstats['total_world_natives']}], "
+            f"tuning=[domains={tuning_payload['stats']['domains']}, "
+            f"files={tuning_payload['stats']['file_targets']}, "
+            f"decoded={tuning_payload['stats']['decoded_schemas']}, "
+            f"enums={tuning_payload['stats']['enum_tables']}, "
+            f"structs={tuning_payload['stats']['structs']}, "
+            f"fields={tuning_payload['stats']['fields']}, "
+            f"verified={tuning_payload['stats']['verified_fields']}]; "
             f"sizes: natives={len(natives_bytes) / 1024:.1f} KiB, "
             f"assets={len(assets_bytes) / 1024:.1f} KiB, "
             f"ecs={len(ecs_bytes) / 1024:.1f} KiB, "
             f"world={len(world_bytes) / 1024:.1f} KiB, "
+            f"tuning={len(tuning_bytes) / 1024:.1f} KiB, "
             f"meta={len(meta_bytes) / 1024:.1f} KiB, "
             f"total={total_data_bytes / 1024:.1f} KiB) + "
             f"{len(source_assets)} assets up-to-date."
@@ -3958,6 +4447,15 @@ def run_build(check_only: bool) -> int:
         f"paints/lights ({wstats['paints_cosmetics_natives']}), ped-spawn/pop ({wstats['ped_spawning_natives']}), "
         f"zones/path/vm ({wstats['zones_pathfind_scripts_natives']}), "
         f"{wstats['total_world_natives']} total deep-disassembled natives [{len(world_bytes) / 1024:.1f} KiB]."
+    )
+    tstats = tuning_payload["stats"]
+    print(
+        f"Built {TUNING_META_OUT_PATH.relative_to(REPO_ROOT)}: "
+        f"{tstats['domains']} domains, {tstats['file_targets']} file targets, "
+        f"{tstats['decoded_schemas']} decoded schemas, "
+        f"{tstats['enum_tables']} enum tables, {tstats['structs']} structs, "
+        f"{tstats['fields']} fields ({tstats['verified_fields']} verified) "
+        f"[{len(tuning_bytes) / 1024:.1f} KiB]."
     )
     print(
         f"Built {META_OUT_PATH.relative_to(REPO_ROOT)}: "

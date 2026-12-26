@@ -7,14 +7,33 @@
 //! shops' headings or the slots' own labels. Slots not listed here hold no part the shops name
 //! (pieces a choice brings with it, presets, the six paint channels...): they're never shown.
 
-/// The shop's groups, in its order.
-pub const GROUPS: [&str; 6] = ["Pro Builds", "Cosmetics", "Bodywork", "Performance", "Wheels", "Interior"];
+/// The shop's groups, in its order, followed by conditional groups shown only when the vehicle
+/// actually carries emergency, weapon, marine, aviation or special equipment parts.
+pub const GROUPS: [&str; 9] = [
+    "Pro Builds",
+    "Cosmetics",
+    "Bodywork",
+    "Performance",
+    "Wheels",
+    "Interior",
+    "Emergency & Sirens",
+    "Weapons & Turrets",
+    "Special & Equipment",
+];
 pub const PRO_BUILDS: u8 = 0;
 pub const COSMETICS: u8 = 1;
 pub const BODYWORK: u8 = 2;
 pub const PERFORMANCE: u8 = 3;
 pub const WHEELS: u8 = 4;
 pub const INTERIOR: u8 = 5;
+pub const EMERGENCY: u8 = 6;
+pub const WEAPONS: u8 = 7;
+pub const SPECIAL: u8 = 8;
+
+/// Whether `group` is one of the extended non-mod-shop customization groups.
+pub const fn is_extended_group(group: u8) -> bool {
+    group >= EMERGENCY
+}
 
 /// `(slot, group, section, title)`, in the order the shop lists them. An empty section puts the
 /// list straight in the group; a section with one list for a vehicle shows that list directly.
@@ -129,6 +148,91 @@ pub const PLACES: &[(u32, u8, &str, &str)] = &[
     (0x25a8_7527, INTERIOR, "", "Stitching"),
     (0xfee2_8844, INTERIOR, "", "Trim"),
     (0x3997_fad5, INTERIOR, "", "Shifter Heads"),
+
+    // Emergency, police, fire & rescue equipment (only shown on vehicles that have these parts).
+    (0x290f_4879, EMERGENCY, "", "Sirens"),
+    (0x3df4_5510, EMERGENCY, "", "Light Bar"),
+    (0x3b15_e7e2, EMERGENCY, "", "Roofbar Siren"),
+    (0xff87_94da, EMERGENCY, "", "Front Lightbars"),
+    (0x1b69_fd33, EMERGENCY, "", "Front Bumper Sirens"),
+    (0x42a5_4ba9, EMERGENCY, "", "Rear Bumper Sirens"),
+    (0xc802_7e7e, EMERGENCY, "", "Grill Sirens"),
+    (0x89ff_4acf, EMERGENCY, "", "Interior Sirens"),
+    (0x6bb9_5519, EMERGENCY, "", "Siren Sound"),
+    (0xa3f3_538a, EMERGENCY, "", "Searchlight"),
+    (0x0de0_15ea, EMERGENCY, "", "Emergency Number"),
+    (0x08c0_8bc7, EMERGENCY, "", "Dashcam"),
+
+    // Military & vehicle-mounted weapons (only shown on vehicles that have these parts).
+    (0xf77d_2a3e, WEAPONS, "", "Turret"),
+    (0x9a90_19bc, WEAPONS, "", "Weapons 1"),
+    (0xc057_654a, WEAPONS, "", "Weapons 2"),
+    (0xae14_c0c5, WEAPONS, "", "Weapons 3"),
+    (0xea6d_a2f4, WEAPONS, "", "Jammer"),
+
+    // Special bodywork, marine, aviation, utility & extra equipment (only shown when present).
+    (0x232d_2b5f, SPECIAL, "Exterior Equipment", "Exterior Props"),
+    (0x63e5_6ddf, SPECIAL, "Exterior Equipment", "Bodywork"),
+    (0x6d72_26e5, SPECIAL, "Exterior Equipment", "Full Body Conversion"),
+    (0x6e5e_9918, SPECIAL, "Exterior Equipment", "Roof Extras"),
+    (0x9795_f416, SPECIAL, "Exterior Equipment", "Roof Accessories"),
+    (0xfa5b_c941, SPECIAL, "Exterior Equipment", "Roof Attachments"),
+    (0x7380_7192, SPECIAL, "Exterior Equipment", "Roof Scoop"),
+    (0xd450_d996, SPECIAL, "Exterior Equipment", "Cargo"),
+    (0x6c83_dbdb, SPECIAL, "Exterior Equipment", "Truckbed Crane"),
+    (0x7570_e9f7, SPECIAL, "Marine", "Bodyshell & Mast"),
+    (0xbe7e_6e4d, SPECIAL, "Marine", "Inboard / Outboard"),
+    (0xdcca_0177, SPECIAL, "Marine", "Boat Radar"),
+    (0x6da0_0764, SPECIAL, "Marine", "Boat Wind"),
+    (0x316c_e5e1, SPECIAL, "Marine", "Boat Name"),
+    (0x1a98_695d, SPECIAL, "Marine", "Boat Number"),
+    (0xcba0_b672, SPECIAL, "Marine", "Boat Number Removal"),
+    (0x3935_2203, SPECIAL, "Marine", "Outboard Stickers"),
+    (0xee46_32b2, SPECIAL, "Marine", "Boat Paint Layout"),
+    (0xd735_95a6, SPECIAL, "Aviation & Doors", "Flight Number"),
+    (0xef9f_3dc2, SPECIAL, "Aviation & Doors", "Fenders & Wings"),
+    (0x87c4_912b, SPECIAL, "Aviation & Doors", "Doors"),
+    (0x0013_7dc6, SPECIAL, "Aviation & Doors", "Front Doors"),
+    (0xd318_b641, SPECIAL, "Aviation & Doors", "Rear Doors"),
+    (0xb55e_9119, SPECIAL, "Body & Trim", "Trunk"),
+    (0xde13_880b, SPECIAL, "Body & Trim", "Trunk / Boot Mods"),
+    (0x1872_9f39, SPECIAL, "Body & Trim", "Trunk Accessories"),
+    (0xf7df_3bd4, SPECIAL, "Body & Trim", "Grill"),
+    (0x6358_72aa, SPECIAL, "Body & Trim", "Front Bullbar Extras"),
+    (0x7029_e21b, SPECIAL, "Body & Trim", "Front Bumper Accessories"),
+    (0xba84_1972, SPECIAL, "Body & Trim", "Mud Flaps"),
+    (0x74ad_8e42, SPECIAL, "Body & Trim", "Front Mud Flaps"),
+    (0xe07d_65e0, SPECIAL, "Body & Trim", "Rear Mud Flaps"),
+    (0x3f7f_3587, SPECIAL, "Body & Trim", "Badges"),
+    (0x3ba8_1545, SPECIAL, "Body & Trim", "Flag"),
+    (0x3e34_681f, SPECIAL, "Body & Trim", "Horn"),
+    (0x2169_93ea, SPECIAL, "Interior & Cabin", "Interior"),
+    (0xd628_c6ad, SPECIAL, "Interior & Cabin", "Interior Accessories"),
+    (0x4184_2dc9, SPECIAL, "Interior & Cabin", "Interior Extras"),
+    (0xac89_920d, SPECIAL, "Interior & Cabin", "Interior Props"),
+    (0xfc30_62ec, SPECIAL, "Interior & Cabin", "Door Props"),
+    (0x6e24_e5b7, SPECIAL, "Interior & Cabin", "Radio"),
+    (0x172f_eb5a, SPECIAL, "Interior & Cabin", "Speakers"),
+    (0x9578_6aeb, SPECIAL, "Glass & Tints", "Tail Light Tint"),
+    (0x1466_f110, SPECIAL, "Glass & Tints", "Window Tint 2"),
+    (0x40c3_8113, SPECIAL, "Glass & Tints", "Window Tint 3"),
+    (0x7513_9cd6, SPECIAL, "Glass & Tints", "Window Tint 4"),
+    (0x312a_ab15, SPECIAL, "Glass & Tints", "Window Tint 5"),
+    (0x2f88_8063, SPECIAL, "Service & Markings", "Taxi Number"),
+    (0x6219_3769, SPECIAL, "Service & Markings", "Bus Route Signs"),
+    (0x7fb0_f9cc, SPECIAL, "Service & Markings", "Train Route Signs"),
+    (0x9dc1_3f7c, SPECIAL, "Service & Markings", "Train Number"),
+    (0xb341_236f, SPECIAL, "Service & Markings", "Sticker"),
+    (0x22c1_0b34, SPECIAL, "Service & Markings", "Stickers"),
+    (0xd158_8a4a, SPECIAL, "Service & Markings", "Sticker 2"),
+    (0x655a_fdae, SPECIAL, "Service & Markings", "Sticker 3"),
+    (0x573f_2ff0, SPECIAL, "Service & Markings", "Sticker 4"),
+    (0x2b76_8e01, SPECIAL, "Service & Markings", "Sticker 5"),
+    (0xfa97_6e8f, SPECIAL, "Service & Markings", "Rear Window Sticker"),
+    (0x97b2_584c, SPECIAL, "Service & Markings", "Side Window Stickers"),
+    (0xa872_9566, SPECIAL, "Service & Markings", "Roof Sticker"),
+    (0x166c_a9ca, SPECIAL, "Service & Markings", "Hood Sticker"),
+    (0x5a4c_158a, SPECIAL, "Service & Markings", "Sign Colour"),
 ];
 
 /// Slots a motorcycle shows under Bodywork (Two Wheel Fury Motorsports lists its seats there).

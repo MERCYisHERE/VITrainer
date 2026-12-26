@@ -7,6 +7,7 @@
 #include <vise/game_files.hpp>
 #include <vise/game_ui.hpp>
 #include <vise/kit_atlas.hpp>
+#include <vise/unicode_glyph_atlas.hpp>
 #include <vise/map_rows.hpp>
 #include <vise/native_registry.hpp>
 
@@ -14,6 +15,7 @@
 #include <atomic>
 #include <bitset>
 #include <chrono>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -124,6 +126,8 @@ struct GameUiGame {
     void* (*pause_is_panel)(void* node) = nullptr;
     // Portable hosts can inject visibility; production reads the verified screen table.
     bool (*pause_is_open)() = nullptr;
+    // UIAPPS::_CLOSE_ALL_UIAPPS impl (0x44F8570): thread-safe enqueue of CloseAllUiApps.
+    uint8_t (*pause_close_all)() = nullptr;
 
     // Settings rows: the native rows builder (byte-checked before use).
     int (*settings_section_count)(void* rows, uint32_t* count) = nullptr;
@@ -132,7 +136,7 @@ struct GameUiGame {
     void* (*settings_section_find)(void* rows, uint32_t* hash) = nullptr;
     void (*settings_value_change)(void* page, void* address) = nullptr;
     void (*settings_row_refresh)(void* row) = nullptr;
-    void (*settings_row_labels)(void* row) = nullptr;
+    bool (*settings_row_visibility)(void* row) = nullptr;
 
     // Radio registry (audRadioAudioEntity, byte-checked before use). The
     // wheel reads this table; the parsed StationList is not the draw source.
@@ -170,6 +174,8 @@ struct GameUiGame {
         void* src_plus_8,
         uint32_t new_count,
         int32_t scroll_mode) = nullptr;
+    void* (*phone_event_queue)() = nullptr;
+    uint8_t (*phone_enqueue)(void* queue, uint32_t channel, const void* event) = nullptr;
 
     // Game texture sets (see GameTextureSetCalls).
     GameTextureSetCalls texture_sets{};
@@ -282,14 +288,59 @@ struct GameUiMapSprite {
 
 // Install the table's function pointers into runtime.api and return it.
 const vise_gameui_api_v1* make_game_ui_api(GameUiRuntime& runtime);
+
+vise_status_t game_ui_map_variant(GameUiRuntime& runtime, const vise_gameui_map_sprite_v1* sprite,
+                                  uint32_t* key, const void** record) noexcept;
+
+// Serves `text` for `hash` on the title's LocalizedText path (same rules as
+// the gameui API's text_override: the hash may be a new one or replace title
+// words). Used by the weapon registry for new weaponspec label keys.
+vise_status_t game_ui_text_override(GameUiRuntime& runtime, uint32_t hash, const char* text) noexcept;
+
+// Native 3D Phone Messages app (UiTextMessengerApp, 0xFACE6FBE, class 0xCBA665B2).
+// Injects/updates/removes custom conversation rows directly in _conversationsDataList
+// without mutating game saves, and polls user click events on those rows.
+vise_status_t game_ui_phone_messenger_upsert(GameUiRuntime& runtime, uint32_t contact_id,
+                                             const char* sender, const char* preview, bool unread,
+                                             uint64_t picture_key, bool outgoing = false) noexcept;
+vise_status_t game_ui_phone_messenger_set_replies(GameUiRuntime& runtime, uint32_t contact_id,
+                                                  const char* const* replies,
+                                                  uint32_t count) noexcept;
+vise_status_t game_ui_phone_messenger_remove(GameUiRuntime& runtime, uint32_t contact_id) noexcept;
+bool game_ui_phone_messenger_poll_open(GameUiRuntime& runtime, uint32_t contact_id) noexcept;
+int32_t game_ui_phone_messenger_poll_reply(GameUiRuntime& runtime, uint32_t contact_id) noexcept;
+
 // Waits for work the game UI started on its own threads (the kit atlas
 // drawing). Call it once the scripts have stopped, before the runtime goes.
 void game_ui_shutdown(GameUiRuntime& runtime) noexcept;
 
 // Drain queued row pictures and answer shutdown requests on the game thread.
 void game_ui_game_thread_tick(GameUiRuntime& runtime) noexcept;
+enum class PhoneNotificationKind : uint8_t {
+    app = 0,
+    sms = 1,
+    call = 2,
+};
 
-// Ask the next game-thread tick to release texture sets and row pictures.
+inline constexpr uint32_t phone_notification_sound = 0x175D347Au;
+inline constexpr uint32_t phone_ring_sound = 0xE078DA14u;
+inline constexpr uint32_t phone_hangup_sound = 0xC45824E7u;
+// Returns NOT_FOUND only when the provider is unbound (card fallback).
+vise_status_t game_ui_phone_notify(GameUiRuntime& runtime, const char* title, const char* body,
+                                   uint64_t picture, uint32_t duration_ms,
+                                   PhoneNotificationKind kind, uint32_t& id, uint32_t contact_id = 0u) noexcept;
+inline vise_status_t game_ui_phone_notify(GameUiRuntime& runtime, const char* title, const char* body,
+                                          uint64_t picture, uint32_t duration_ms, bool call_badge,
+                                          uint32_t& id) noexcept
+{
+    return game_ui_phone_notify(
+        runtime, title, body, picture, duration_ms,
+        call_badge ? PhoneNotificationKind::call : PhoneNotificationKind::app, id);
+}
+bool game_ui_phone_sound(GameUiRuntime& runtime, uint32_t cue) noexcept;
+vise_status_t phone_sound_native(void* user, NativeCallContext& ctx) noexcept;
+
+// Ask the next game-thread tick to release phone tasks, sounds, texture sets and row pictures.
 // Returns false on timeout or a failed picture release.
 bool game_ui_release_on_game_thread(GameUiRuntime& runtime, std::chrono::milliseconds wait) noexcept;
 
@@ -348,10 +399,23 @@ struct GameUiRuntime {
     std::atomic<bool> radio_disabled{false};
     bool pause_symbols_ok = false;
     std::atomic<bool> pause_ready{false};    // symbols + the four pause detours
+    std::atomic<bool> pause_close_ready{false};
+    std::atomic<bool> pause_close_disabled{false};
     bool settings_symbols_ok = false;
     std::atomic<bool> settings_ready{false}; // symbols + the two Settings detours
     std::atomic<bool> hud_disabled{false};
     std::atomic<bool> prompt_disabled{false};
+    std::atomic<bool> prompt_stack_ready{false};
+    const void* prompt_manager_slot = nullptr; // guarded by prompt_stack_mutex
+    struct ObservedPromptEntry {
+        uint32_t hash = 0u;
+        uint64_t seen_ms = 0u;
+        uint64_t seq = 0u;
+    };
+    std::mutex prompt_stack_mutex;
+    std::array<ObservedPromptEntry, 16> prompt_stack_entries{};
+    uint64_t prompt_stack_seq = 0u;
+    uint64_t prompt_stack_overflow_ms = 0u;
 
     struct PauseRowEntry {
         bool active = false;
@@ -361,15 +425,18 @@ struct GameUiRuntime {
         uint32_t label = 0u;  // text-hook heading hash
         uint32_t button = 0u; // text-hook button label hash
         uint32_t icon_index = 5u; // stock source child (Settings by default)
+        uint32_t texture_icon = 0u; // 0 = template icon, 7 = stock Quit icon texture
         std::string body;
-        void* widget = nullptr; // the row widget found at attach
-        uint64_t page = 0u;     // open alert page, 0 when closed
+        void* widget = nullptr;      // the row widget found at attach
+        void* last_widget = nullptr; // surviving widget pointer before temporary hide
+        uint64_t page = 0u;          // open alert page, 0 when closed
     };
     struct PauseBuild {
         struct Row {
             uint32_t id = 0u;
             uint32_t label = 0u;
             uint32_t icon_index = 5u;
+            uint32_t texture_icon = 0u;
         };
         std::array<Row, 4> rows{};
         std::size_t count = 0u;
@@ -382,7 +449,7 @@ struct GameUiRuntime {
         uint32_t section = 0u;
         uint32_t label = 0u; // text-hook label hash
         std::string text;
-        uint8_t value = 0u;    // the lent switch's byte
+        uint8_t value = 0u;    // last committed switch value
         bool changed = false;  // set by the value-change detour
     };
     std::mutex pause_mutex; // guards pause rows, source visits, focus and callbacks
@@ -395,6 +462,9 @@ struct GameUiRuntime {
     int32_t pause_focused = -1;
     bool pause_open = false;
     bool pause_focus_live = false;
+    // Row whose FocusGained is waiting for this router's top-level counts. -1 = none.
+    // An Accept never arms this; only a focus delivery does.
+    int32_t pause_focus_arm = -1;
     void* pause_router = nullptr; // original router delivering focus, never an Accept guess
     std::array<uint32_t, 3> pause_router_counts{};
     // Focus came inside the router's dispatch: restamp its counts when it returns.
@@ -446,6 +516,32 @@ struct GameUiRuntime {
         bool paged = false;             // pager or one-slot cycling
         bool cycling = false;
         bool grid_filled = false;       // true once flush_phone_apps filled this home
+        // Full pages, no pager tile: the first page is the stock apps and
+        // first_page_apps of ours after them; each later page shows up to
+        // page_size of ours from grid slot 0, over the stock tiles, whose
+        // fields stock_saved keeps for the way back to the first page.
+        uint32_t first_page_apps = 0u;
+        uint32_t stock_overwritten = 0u; // stock slots [0, n) carry tiles of ours
+        struct SavedTile {
+            uint32_t id = 0u;
+            uint32_t label = 0u;
+            uint64_t icon = 0u;
+            uint8_t dot = 0u;
+            uint8_t enabled = 0u;
+            uint8_t pulse = 0u;
+            uint8_t written_dot = 0u; // the dot the tile of ours there was given
+            bool written = false;     // the stock item shows a tile of ours
+        };
+        // Indexed by the stock tile's slot in the fill's order.
+        std::array<SavedTile, VISE_GAMEUI_PHONE_HOME_MAX> stock_saved{};
+        // While a later page is up, the slot in the fill's order of the
+        // wrapper each storage slot holds: an unavailable stock app's faded
+        // look stays with its wrapper, so a later page shows a parked unfaded
+        // wrapper in its place, and the first page puts the fill's order back.
+        // Slots, not addresses: the game's collector moves objects and
+        // updates the storage's references to them, not copies kept here.
+        std::array<uint32_t, VISE_GAMEUI_PHONE_HOME_MAX> fill_slot_at{};
+        bool order_saved = false;
     };
     struct PhoneFocus {
         uint32_t id = 0u;
@@ -496,14 +592,25 @@ struct GameUiRuntime {
     } phone_messages{};
     bool phone_symbols_ok = false;
     bool phone_event_symbols_ok = false;
+    bool phone_flow_symbols_ok = false;
     std::atomic<bool> phone_ready{false};
     std::atomic<bool> phone_events_ready{false};
     std::atomic<bool> phone_disabled{false};
     std::atomic<uint64_t> phone_home{0u};
+    // Monotonic session counter bumped on real home register/unregister (not on
+    // GC relocations of an already-open UiHomeScreen), plus whether the live
+    // home has been observed in the game's UI binding registry.
+    std::atomic<uint64_t> phone_home_session{0u};
+    std::atomic<bool> phone_home_bound_seen{false};
     // Offset from the registered object's fields (+8), selected by a validated clear.
     // The script class layout survives home recreation; reset when hooks/runtime reset.
     std::atomic<uint64_t> phone_grid_offset{0x28u};
     std::atomic<uint64_t> phone_contacts_obj{0u};
+    std::atomic<uint64_t> phone_messenger_obj{0u};
+    std::atomic<uint32_t> phone_messenger_focused_conv{0u};
+    std::atomic<uint32_t> phone_messenger_active_conv{0u};
+    std::atomic<uint32_t> phone_messenger_focused_reply{0u};
+    std::atomic<uint64_t> phone_social_obj{0u};
     std::atomic<uint64_t> phone_call_screen{0u}; // UiCallScreen object + 8 (VM field base)
     std::atomic<uint64_t> phone_wallpaper{0u};
     std::atomic<bool> phone_fill_active{false};
@@ -518,6 +625,9 @@ struct GameUiRuntime {
         bool overlay_active = false;
         uint32_t overlay_token = 0u;
         std::array<char, 64> overlay_label{};
+        // phone_nav_hold_serial when the claim up was made: its release ends
+        // only a hold that a launch made before it.
+        uint64_t overlay_hold_serial = 0u;
     };
     std::mutex phone_lifecycle_mutex; // leaf lock; never touch game memory while held
     PhoneLifecycle phone_lifecycle{};
@@ -525,7 +635,53 @@ struct GameUiRuntime {
     std::atomic<uint32_t> phone_call_live_id{0u};
     std::atomic<uint32_t> phone_call_live_applied{0u};
     std::atomic<uint32_t> phone_call_live_on_call{0u};
+    // Game thread only. VM registration callbacks never invoke MOBILE natives.
+    struct PhoneHandset {
+        uint32_t call_id = 0u;
+        std::array<uint64_t, 2> ped{};
+        uint64_t requested_ms = 0u;
+        bool seen = false;
+        bool at_ear = false;
+    };
+    PhoneHandset phone_handset{};
+
+    // The queue retains no movable VM references. The game thread owns the HUD handle.
+    struct PhoneNotification {
+        uint32_t uid = 0;
+        uint32_t header = 0;
+        uint32_t body = 0;
+        uint32_t call_id = 0;
+        uint64_t picture = 0;
+        uint64_t expires = 0;
+        PhoneNotificationKind kind = PhoneNotificationKind::app;
+        bool published = false;
+        uint32_t contact_id = 0u;
+    };
+    std::array<PhoneNotification, 33> phone_notifications{}; // phone_mutex, last slot for ringing
+    uint32_t next_notification = 0x56500000u; // disjoint from Messenger reply focus IDs
+    std::atomic<bool> phone_notifications_live{false};
+    uint32_t phone_notification_prompt = 0;
+
+    struct PhoneSound {
+        int32_t bank = -1;
+        int32_t sound = -1;
+        uint32_t ringing_call = 0u;
+        uint64_t started_ms = 0u;
+    };
+    PhoneSound phone_chime{};
+    PhoneSound phone_ringtone{};
+    std::atomic<bool> phone_resources_live{false};
+    struct PhoneReminder {
+        uint32_t source, title, action;
+        int kind;
+    };
+    struct ReminderCard {
+        std::array<PhoneReminder, 32> items{};
+        uint32_t count = 0;
+    };
+
     std::mutex phone_mutex; // guards the fields below
+    ReminderCard phone_reminders{};
     struct PhoneCallState {
         uint32_t id = 0u;
         uint32_t state = VISE_GAMEUI_PHONE_CALL_IDLE;
@@ -561,9 +717,56 @@ struct GameUiRuntime {
     };
     std::array<NativePhoneApp, phone_max_apps> phone_native_apps{};
     NativePhoneLaunch phone_native_launch = nullptr;
-
     PhonePagination phone_pages{};
     PhoneFocus phone_focus{};
+    // Page turns from the keyboard or a controller: Down on the grid's bottom
+    // row, Up on its top row. Game thread only, except the phone_nav_paused* hold below
+    // (set by a launch, from a tile or open_app; cleared by the next focus, a release,
+    // or the tick that meets another home).
+    struct PhoneNav {
+        int32_t last_slot = -1;
+        bool down_held = false;
+        bool up_held = false;
+        uint8_t pad_source = 0u;   // 0 keyboard/none, 1 XInput, 2 GameInput (changes cancel a turn)
+        uint64_t quiet_until = 0u; // steady clock ms: no turn before this
+        uint64_t home = 0u;
+        uint64_t home_session = 0u;
+        int8_t armed = 0;          // +1 Down, -1 Up: pressed where the page turns
+        int32_t armed_slot = -1;   // the focus at that press; the turn comes after the key up
+        uint32_t release_ticks = 0u; // ticks since the armed key came up
+        uint32_t focus_wait = 0u;  // ticks left for the view's focus after a turn
+        uint32_t column_serial = 0u; // the last key turn's serial (phone_column_turn)
+        int32_t column_target = -1;  // the slot that turn aims at, while it waits
+    };
+    PhoneNav phone_nav{};
+    // Held to set the hold below, and from a check of whose hold it is to the
+    // clear that follows (an app's own release, a claim's release, the tick that
+    // meets a new home), so a release on the UI thread cannot clear a hold that a
+    // launch on the script thread made after the check. A plain clear and a read
+    // need no lock. Innermost: it may be taken under phone_mutex, never under
+    // phone_lifecycle_mutex (a leaf), and nothing is taken under it.
+    std::mutex phone_nav_hold_mutex;
+    std::atomic<bool> phone_nav_paused{false};
+    // Counts the launches that made the hold, so a claim's release can tell a
+    // hold made before the claim (it ends) from one made while it was up.
+    std::atomic<uint64_t> phone_nav_hold_serial{0u};
+    // The home a launch made that hold on. The tick that meets a new home ends only
+    // a hold made on another home: a script can open an app before that tick.
+    std::atomic<uint64_t> phone_nav_paused_home{0u};
+    // The app that launch opened. A release under its id ends the hold even with
+    // nothing claimed (an app that shows no screen of its own); a release under
+    // another token, with nothing claimed, leaves it.
+    std::atomic<uint32_t> phone_nav_paused_app{0u};
+    // A key turn keeps the column through the view's focus reset after the
+    // refill (the focus pick detour, on a UI thread). phone_column_turn: the
+    // slot the turn came from (bits 0-7), Down (bit 8), the new page's tile
+    // count (bits 16-23) and the turn's serial (bits 32-63); 0 while no turn
+    // waits. A turn waits until phone_column_until (steady clock, ms).
+    // phone_column_landed: the slot the reset was turned to (bits 0-7) and
+    // that turn's serial (bits 32-63).
+    std::atomic<uint64_t> phone_column_turn{0u};
+    std::atomic<uint64_t> phone_column_until{0u};
+    std::atomic<uint64_t> phone_column_landed{0u};
     uint32_t next_phone_app_id = phone_first_app_id;
     uint64_t next_phone_app_order = 1u;
     struct PhoneContact {
@@ -604,6 +807,53 @@ struct GameUiRuntime {
     uint32_t next_phone_contact_id = first_phone_contact_id;
     std::bitset<phone_contact_id_count> published_phone_contacts;
 
+    struct PhoneMessengerChatMessage {
+        uint32_t label_hash = 0u;
+        bool outgoing = false;
+    };
+    static constexpr std::size_t phone_messenger_max_msgs = 16u;
+    static constexpr std::size_t phone_messenger_max_replies = 8u;
+    static constexpr uint32_t first_phone_messenger_reply_id = 0x564E0001u;
+    struct PhoneMessengerThread {
+        uint32_t conv_id = 0u;           // 0x564D0001 + slot (_objectId in list_item_conversation)
+        uint32_t contact_id = 0u;        // caller contact hash / native contact id
+        uint32_t header_label_hash = 0u; // TextHook hash for sender name
+        uint32_t body_label_hash = 0u;   // TextHook hash for latest message preview
+        uint32_t rendered_header = 0u;
+        uint32_t rendered_body = 0u;
+        uint64_t picture_key = 0u;
+        uint64_t rendered_picture = 0u;
+        uint8_t unread = 0u;
+        uint8_t rendered_unread = 0u;
+        bool active = false;
+        bool pending_open = false;
+        std::array<PhoneMessengerChatMessage, phone_messenger_max_msgs> msgs{};
+        uint32_t msg_count = 0u;
+        std::array<uint32_t, phone_messenger_max_replies> reply_label_hash{};
+        uint32_t reply_count = 0u;
+        uint32_t chat_generation = 0u;
+        uint32_t rendered_chat_generation = 0u;
+        int32_t pending_reply = -1;
+    };
+    static constexpr uint32_t first_phone_messenger_id = 0x564D0001u;
+    static constexpr std::size_t phone_messenger_max_threads = 16u;
+    std::array<PhoneMessengerThread, phone_messenger_max_threads> phone_messenger_threads{};
+    std::bitset<phone_messenger_max_threads> published_phone_messenger;
+    // A launcher and its streamed Messenger child can start on different ticks,
+    // and Home can register (retiring HUD notices) right before launcher start.
+    struct PhoneSmsOpen {
+        enum class Kick : uint8_t { none, focus, launch, accept, done };
+        uint32_t conv_id = 0u;
+        uint64_t deadline = 0u;
+        bool entered = false;
+        bool pending_launcher = false;
+        Kick kick = Kick::none;
+        bool queued = false;
+        bool inbox_focused = false;
+        uint32_t token_id = 0u;
+    };
+    PhoneSmsOpen phone_sms_open{}; // phone_mutex
+
     // Blips keep style hashes and component addresses. Names and records
     // keep their storage for the life of the process.
     struct MapStyleSlot {
@@ -643,6 +893,11 @@ struct GameUiRuntime {
     // map_sprites_mutex, read lock-free by the sprite lookup hook.
     std::array<std::atomic<uint64_t>, 32> map_sprite_swaps{};
     std::array<GameUiMapSprite, 256> map_sprites_made{};
+    // Optional, immutable display variants. Allocated once on first use and
+    // published separately so the standard name/revision API is unaffected.
+    static constexpr std::size_t map_variant_capacity = 2048u;
+    std::unique_ptr<GameUiMapSprite[]> map_variants;
+    std::atomic<std::size_t> map_variants_published{0u};
     std::size_t map_sprites_made_count = 0u;
     std::atomic<std::size_t> map_sprites_made_published{0u};
     std::array<PendingMapSpriteRelease, 256> map_sprite_pending_releases{};
@@ -817,6 +1072,45 @@ struct GameUiRuntime {
         }
     };
     GameAtlas game_atlas;
+
+    // On-demand supplemental Unicode glyph atlas for ui_kit (#439): collects
+    // non-Latin characters requested via need_text() across scripts and packs
+    // them into a versioned internal picture.
+    struct GlyphAtlas {
+        enum class Stage : uint8_t { idle, drawing, ready, failed };
+        std::mutex mutex;
+        Stage stage = Stage::idle;
+        vise_status_t status = VISE_OK;
+        std::string reason;
+        std::thread worker;
+        std::atomic<bool> drawn{false};
+        bool draw_ok = false;
+        std::string draw_reason;
+        std::vector<uint32_t> requested_codes;
+        std::vector<uint32_t> build_codes;
+        uint32_t wanted_revision = 0u;
+        uint32_t building_revision = 0u;
+        uint32_t built_revision = 0u;
+        uint64_t published_key = 0u;
+        std::string published_name;
+        KitAtlas atlas;
+        vise_gameui_atlas view{};
+        std::vector<vise_gameui_atlas_font> view_fonts;
+        std::vector<vise_gameui_glyph> view_glyphs;
+        std::vector<vise_gameui_atlas_rect> view_shapes;
+        std::vector<vise_gameui_atlas_rect> view_icons;
+
+        GlyphAtlas() = default;
+        GlyphAtlas(const GlyphAtlas&) = delete;
+        GlyphAtlas& operator=(const GlyphAtlas&) = delete;
+        ~GlyphAtlas()
+        {
+            if (worker.joinable())
+                worker.join();
+        }
+    };
+    GlyphAtlas glyph_atlas;
+    const UnicodeGlyphRasterizer* glyph_rasterizer_override = nullptr; // optional test hook
     bool atlas_draw_inline = false; // tests: draw on the calling thread
 
     // Optional one-shot copy for the overlay. Null means there is no overlay,
@@ -848,7 +1142,9 @@ struct GameUiRuntime {
     std::array<HeldTextureSet, max_texture_sets> texture_sets{};
     std::mutex picture_mutex; // guards `pictures` and `aliases`
     std::mutex picture_write_mutex; // serializes store changes across script and map calls
-    std::array<PictureEntry, 16> pictures{};
+    // picture_load and picture_rgba share these, for all scripts and plugins.
+    static constexpr std::size_t max_pictures = 64u;
+    std::array<PictureEntry, max_pictures> pictures{};
     std::array<PictureAlias, 16> aliases{};
     std::mutex track_mutex;
     std::array<NoticeEntry, 32> notices{};
@@ -959,6 +1255,10 @@ void* game_ui_text_lookup_entry(uint32_t hash) noexcept;
 bool game_ui_text_is_ours(uint32_t hash) noexcept;
 void game_ui_text_reset() noexcept;
 std::atomic<void*>& game_ui_text_original() noexcept;
+// Asked on every LocalizedText lookup: the hash whose set text stands in for
+// `hash` right now, or 0 for none. Any thread. Null turns it off.
+using GameUiTextRedirect = uint32_t (*)(uint32_t hash) noexcept;
+void game_ui_text_set_redirect(GameUiTextRedirect redirect) noexcept;
 void game_ui_text_hook_install(void* original) noexcept;
 void game_ui_button_hook_install(void* original) noexcept;
 void game_ui_set_override_ready(GameUiRuntime& runtime, bool ready) noexcept;
@@ -1025,11 +1325,61 @@ void game_ui_phone_hook_install(
     void* field_original,
     void* cleared_original,
     void* text_original) noexcept;
+void game_ui_clear_phone_reminders(GameUiRuntime& runtime) noexcept;
+int game_ui_phone_reminders(GameUiRuntime& runtime, GameUiRuntime::PhoneReminder* out, int cap) noexcept;
+bool game_ui_pause_row_state(GameUiRuntime& runtime, uint32_t row_id,
+                             bool& out_ready, bool& out_in_list, bool& out_focused) noexcept;
+uint32_t game_ui_radio_station_key(GameUiRuntime& runtime, uint32_t station_id) noexcept;
 void game_ui_set_phone_ready(GameUiRuntime& runtime, bool hooks_installed) noexcept;
+// Where the phone's page keys are read (tests). With neither source set: the
+// keyboard's arrow keys (GetAsyncKeyState) and an XInput controller's D-pad
+// and left stick, while the game window is in front. Either source set takes
+// the place of both devices.
+using GameUiPhoneKeyFn = bool (*)(int virtual_key) noexcept;
+// A controller: XInput's button bits and the left stick (up is positive).
+struct GameUiPhonePad {
+    uint16_t buttons;
+    int16_t stick_x;
+    int16_t stick_y;
+};
+using GameUiPhonePadFn = bool (*)(GameUiPhonePad& pad) noexcept;
+void game_ui_set_phone_key_source(GameUiPhoneKeyFn fn) noexcept;
+void game_ui_set_phone_pad_source(GameUiPhonePadFn fn) noexcept;
+// Page turns keep the column: Down lands on the new page's top row and Up on
+// the column's lowest tile (the bottom row, or the row above a short one), in
+// the column the turn came from (on the page's last tile when the page has
+// fewer tiles than that).
+uint32_t game_ui_phone_column_slot(uint32_t from, bool down, uint32_t count) noexcept;
+// What the view's focus pick (0x14232F000) fills in. On the phone grid's
+// panel the position is the child index and both second values are -1.
+struct GameUiFocusPick {
+    void* widget;       // the tile
+    int32_t index;      // its child index in the panel
+    int32_t index_b;
+    int32_t position;   // where the arrow keys move on from
+    int32_t position_b;
+};
+static_assert(sizeof(GameUiFocusPick) == 24u);
+std::atomic<void*>& game_ui_phone_focus_pick_original() noexcept;
+// The return address of the view reset's pick call and the vtable of the
+// phone grid's panel class, for the focus pick detour.
+void game_ui_phone_focus_pick_install(const void* reset_return, const void* grid_panel_vtable) noexcept;
+// The detour's work on the reset's pick (tests call it directly): after a
+// key turn, a pick of the phone grid's first tile becomes the tile in the
+// turn's column. True when the pick was changed.
+bool game_ui_phone_column_pick(GameUiRuntime& runtime, GameUiFocusPick& pick) noexcept;
+extern "C" void VISE_CALL game_ui_phone_focus_pick(
+    uint32_t skip, uint32_t option, void* out, void* panel, uint32_t mode, uint8_t flag) noexcept;
 void game_ui_set_phone_contacts_ready(GameUiRuntime& runtime, bool hooks_installed) noexcept;
 void game_ui_set_phone_item_source_ready(GameUiRuntime& runtime, bool hook_installed) noexcept;
 void game_ui_set_phone_events_ready(GameUiRuntime& runtime, bool hooks_installed) noexcept;
+void game_ui_native_phone_begin(GameUiRuntime& runtime, GameUiRuntime::NativePhoneLaunch launch) noexcept;
+bool game_ui_native_phone_register(GameUiRuntime& runtime, uint32_t native_id, const char* label,
+                                   uint64_t icon, bool locked) noexcept;
 std::atomic<void*>& game_ui_phone_event_original() noexcept;
+inline constexpr uint32_t phone_flow_start_rva = 0x0402F120u;
+std::atomic<void*>& game_ui_phone_flow_original() noexcept;
+extern "C" uint8_t VISE_CALL game_ui_phone_flow_start(void* flow, uint32_t entry) noexcept;
 std::atomic<void*>& game_ui_phone_item_source_original() noexcept;
 // The style test's call target: the call hook publishes the title's set
 // lookup here before its patch goes live.
@@ -1096,9 +1446,6 @@ extern "C" void VISE_CALL game_ui_phone_field_changed(void* cell, void* context)
 extern "C" void VISE_CALL game_ui_phone_array_cleared(void* cell, void* context) noexcept;
 extern "C" void VISE_CALL game_ui_phone_text_created(void* cell, void* context) noexcept;
 extern "C" void VISE_CALL game_ui_phone_peek_message(void* cell, void* context) noexcept;
-void game_ui_native_phone_begin(GameUiRuntime& runtime, GameUiRuntime::NativePhoneLaunch launch) noexcept;
-bool game_ui_native_phone_register(GameUiRuntime& runtime, uint32_t native_id, const char* label,
-                                   uint64_t icon, bool locked) noexcept;
 extern "C" uint8_t VISE_CALL game_ui_phone_event_peek(uint32_t channel, void* event) noexcept;
 extern "C" void VISE_CALL game_ui_phone_item_source_request(
     void* base, uint32_t start, uint32_t end) noexcept;
@@ -1165,6 +1512,16 @@ extern "C" void VISE_CALL game_ui_map_row_register_type(void* cell, void* contex
 extern "C" void VISE_CALL game_ui_map_row_event_deliver(
     const uint32_t* listener, const uint32_t* event) noexcept;
 extern "C" void VISE_CALL game_ui_map_row_invoke(void* call) noexcept;
+
+void game_ui_set_prompt_stack_ready(GameUiRuntime& runtime, bool ready) noexcept;
+// Caller holds prompt_stack_mutex across a complete sample.
+void game_ui_record_observed_prompt(
+    GameUiRuntime& runtime, uint32_t hash, uint64_t now_ms) noexcept;
+vise_status_t game_ui_prompt_stack_snapshot_at(
+    GameUiRuntime& runtime,
+    uint32_t window_ms,
+    uint64_t now_ms,
+    vise_gameui_prompt_stack_v1* out_stack) noexcept;
 
 } // namespace vise::core
 

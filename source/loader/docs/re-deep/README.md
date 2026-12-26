@@ -18,6 +18,7 @@ One line per report. **Static** reports come from disassembly. **In game** repor
 | [ambient-speech](ambient-speech-1.0.2.1.md) | in game | triggering and forcing ambient ped speech; `SubtitleData` bottom-center subtitles (`VISE::_SHOW_SUBTITLE`) and per-line viseme clips |
 | [skeleton-pose](skeleton-pose-1.0.2.1.md) | in game | writing ped pose, what gets overwritten |
 | [outfits-and-peds-tasks](outfits-and-peds-tasks-1.0.2.1.md) | in game | outfit natives, ped tasks, ragdoll, shooting |
+| [randomizer-model-swaps](randomizer-model-swaps-1.0.2.1.md) | in game | swapping ped and vehicle models before creation, copying a whole NPC look, pools, scene lights, crash guards, what breaks missions |
 | [vehicles-driving-traffic](vehicles-driving-traffic-1.0.2.1.md) | in game | control inputs, driving tasks, rotation, traffic lights |
 | [world-time-density](world-time-density-1.0.2.1.md) | in game | time scale, pause, clock, density, pools |
 | [script-engine-and-mission-starts](script-engine-and-mission-starts-1.0.2.1.md) | in game | starting scripts and missions from code, threads, recording |
@@ -31,5 +32,7 @@ One line per report. **Static** reports come from disassembly. **In game** repor
 | [law-peds-world](law-peds-world-1.0.2.1.md) | static | law system, world peds |
 | [weather-time-water](weather-time-water-1.0.2.1.md) | static | weather, wind, clock and time, water and ocean |
 | [cam-hud-streaming](cam-hud-streaming-1.0.2.1.md), [explosions-radio-weapons](explosions-radio-weapons-1.0.2.1.md), [interiors-props-timecycles](interiors-props-timecycles-1.0.2.1.md), [inventory-weapons-combat](inventory-weapons-combat-1.0.2.1.md), [player-swap-and-mods](player-swap-and-mods-1.0.2.1.md), [vehicle-paints-cosmetics](vehicle-paints-cosmetics-1.0.2.1.md), [zones-pathfind-scripts](zones-pathfind-scripts-1.0.2.1.md) | static | camera and HUD, explosions and weapons, interiors, inventory (`CInventory::Ext4` wardrobe, `HUD_SHOP_MENU`, `CPhotoManager`), player swap, paints, zones and scripts |
+| [phone-sms-notifs](phone-sms-notifs-1021.md) | static | transient phone notify, sms threads, incoming calls; save slots left alone |
+| [social-app](social-app-1021.md) | static | phone social feed is script heap; catalog and local-photo natives, Xbox social RTTI, no phone-app vtable |
 
 Native-name discovery and file-system reports (`discovered-unnamed-natives*`, `promotion-candidates-v0.3`, `rage9-fidevice-vfs`, `scarlett-1.0.2.1-assets`) are generated or file-format reports and are not listed.

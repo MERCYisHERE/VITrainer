@@ -60,6 +60,8 @@ struct Fake {
 };
 
 Fake g_fake;
+std::vector<std::string> g_logs;
+std::vector<bool> g_log_warns;
 
 void load_table(bool with_greet = true)
 {
@@ -124,9 +126,17 @@ void fake_on_fault(const char* step, const void*, const FaultReport&) noexcept
     g_fake.faults.emplace_back(step);
 }
 
+void fake_log(bool warn, const char* line)
+{
+    g_log_warns.push_back(warn);
+    g_logs.emplace_back(line ? line : "");
+}
+
 void reset_fake()
 {
     g_fake = Fake{};
+    g_logs.clear();
+    g_log_warns.clear();
     load_table();
 }
 
@@ -139,6 +149,7 @@ void make_native(TextLabelsNative& native)
     native.game.get_words = &fake_get_words;
     native.thread_ready = fake_thread_ready;
     native.on_fault = fake_on_fault;
+    native.log = fake_log;
 }
 
 // The status, and the bool the native returned (-1: none).
@@ -422,11 +433,11 @@ bool test_default_limits()
 {
     const auto parsed = parse_core_config("");
     CHECK(parsed.ok && parsed.error.empty());
-    CHECK(parsed.config.text_label_max_overrides == 256u);
+    CHECK(parsed.config.text_label_max_overrides == 1024u);
     CHECK(parsed.config.text_label_store_kib == 256u);
     TextLabelsNative slots;
     TextLabelsNative store;
-    static_assert(text_label_max_overrides == 256u && text_label_store_cap == 256u * 1024u);
+    static_assert(text_label_max_overrides == 1024u && text_label_store_cap == 256u * 1024u);
     return check_override_slots(slots, text_label_max_overrides) &&
            check_store_cap(store, text_label_store_cap);
 }
@@ -441,6 +452,14 @@ bool test_configured_limits()
     CHECK(parsed.config.text_label_store_kib == 65u);
     TextLabelsNative slots{parsed.config.text_label_max_overrides, parsed.config.text_label_store_kib};
     TextLabelsNative store{parsed.config.text_label_max_overrides, parsed.config.text_label_store_kib};
+    const auto raised = parse_core_config(
+        "[vise]\ntext_label_max_overrides = 2048\ntext_label_store_kib = 1536\n");
+    CHECK(raised.ok && raised.error.empty());
+    CHECK(raised.config.text_label_max_overrides == 2048u);
+    CHECK(raised.config.text_label_store_kib == 1536u);
+    TextLabelsNative expanded{
+        raised.config.text_label_max_overrides, raised.config.text_label_store_kib};
+    CHECK(expanded.overrides().size() == 2048u && expanded.words.capacity() == 1536u * 1024u);
     return check_override_slots(slots, 2u) && check_store_cap(store, 65u * 1024u);
 }
 
@@ -451,19 +470,19 @@ bool test_clamped_limits()
     CHECK(low.ok && low.error.empty());
     CHECK(low.config.text_label_max_overrides == 1u && low.config.text_label_store_kib == 64u);
     const auto high = parse_core_config(
-        "[vise]\ntext_label_max_overrides = 999999999999999999999\ntext_label_store_kib = 1025\n");
+        "[vise]\ntext_label_max_overrides = 999999999999999999999\ntext_label_store_kib = 2049\n");
     CHECK(high.ok && high.error.empty());
-    CHECK(high.config.text_label_max_overrides == 1024u && high.config.text_label_store_kib == 1024u);
+    CHECK(high.config.text_label_max_overrides == 4096u && high.config.text_label_store_kib == 2048u);
     const auto invalid = parse_core_config(
         "[vise]\ntext_label_max_overrides = -1\ntext_label_store_kib = 1024KiB\n");
     CHECK(!invalid.ok);
     CHECK(invalid.error.find("text_label_max_overrides") != std::string::npos);
     CHECK(invalid.error.find("text_label_store_kib") != std::string::npos);
-    CHECK(invalid.config.text_label_max_overrides == 256u && invalid.config.text_label_store_kib == 256u);
+    CHECK(invalid.config.text_label_max_overrides == 1024u && invalid.config.text_label_store_kib == 256u);
     TextLabelsNative slots{high.config.text_label_max_overrides, high.config.text_label_store_kib};
     TextLabelsNative store{low.config.text_label_max_overrides, low.config.text_label_store_kib};
-    CHECK(slots.words.capacity() == 1024u * 1024u && store.overrides().size() == 1u);
-    return check_override_slots(slots, 1024u) && check_store_cap(store, 64u * 1024u);
+    CHECK(slots.words.capacity() == 2048u * 1024u && store.overrides().size() == 1u);
+    return check_override_slots(slots, 4096u) && check_store_cap(store, 64u * 1024u);
 }
 
 bool test_keep_waits_a_second()
@@ -681,6 +700,23 @@ bool test_resolve_and_located()
     LocatorResult failed = located;
     failed.ok = false;
     CHECK(!text_labels_from_located(failed, filled));
+
+    // Partial recovery fills all 5 fields from an incomplete locator result
+    // once text_lock, lock, unlock, and get_words have been located.
+    LocatorResult without_find{};
+    without_find.ok = false;
+    for (const char* name : {"text_lock", "lock", "unlock", "get_words"})
+        without_find.found.push_back({name, 0x20u + static_cast<uint32_t>(std::strlen(name))});
+    TextLabelsHook recovered{};
+    CHECK(!text_labels_from_partial_located(without_find, 0u, recovered));
+    CHECK(text_labels_from_partial_located(without_find, 0x037580D0u, recovered));
+    CHECK(recovered.text_lock == 0x20u + 9u);
+    CHECK(recovered.lock == 0x20u + 4u);
+    CHECK(recovered.unlock == 0x20u + 6u);
+    CHECK(recovered.get_words == 0x20u + 9u);
+    CHECK(recovered.find_entry == 0x037580D0u);
+    without_find.found.pop_back();
+    CHECK(!text_labels_from_partial_located(without_find, 0x037580D0u, recovered));
     return true;
 }
 
@@ -785,7 +821,139 @@ bool test_full_override_slots_preserve_word_store()
     g_fake.calls.clear();
     CHECK(refused(set_label(native, 0x2000u + text_label_default_overrides, "brand-new-unused-words")));
     CHECK(native.words.used() == used_before);
-    CHECK(g_fake.calls.empty());
+    // Full slots still look the label up (under the game's lock) before warning.
+    const std::vector<std::string> expected = {"lock", "find", "unlock"};
+    CHECK(g_fake.calls == expected);
+    CHECK(g_fake.lock_depth == 0);
+    return true;
+}
+
+bool test_full_overrides_logged_once()
+{
+    reset_fake();
+    Table& table = g_fake.tables.back();
+    for (uint32_t i = 0; i < 3u; ++i) {
+        table.strings.emplace_back("w");
+        table.index[0x3000u + i] = table.entries.size();
+        table.entries.push_back(TextEntry{plain_vtable, table.strings.back().c_str()});
+    }
+    TextLabelsNative native{1u, 64u};
+    make_native(native);
+    CHECK(shown(set_label(native, 0x3000u, "one")));
+    CHECK(g_logs.empty());
+    const std::size_t used_before = native.words.used();
+    // A full pool with a label that does not exist neither logs nor uses the flag.
+    CHECK(refused(set_label(native, 0xDEADBEEFu, "missing")));
+    CHECK(g_logs.empty());
+    CHECK(native.words.used() == used_before);
+    CHECK(refused(set_label(native, 0x3001u, "two")));
+    CHECK(refused(set_label(native, 0x3002u, "three")));
+    CHECK(g_logs.size() == 1u);
+    CHECK(g_log_warns.size() == 1u && g_log_warns[0]);
+    CHECK(g_logs[0].find("text_label_max_overrides") != std::string::npos);
+    CHECK(g_logs[0].find("vise.ini") != std::string::npos);
+    return true;
+}
+
+bool test_full_store_logged_once()
+{
+    reset_fake();
+    Table& table = g_fake.tables.back();
+    const std::size_t capacity = 64u * 1024u;
+    const std::size_t count = capacity / (text_label_max + 1u);
+    table.entries.reserve(count + 2u);
+    for (uint32_t i = 0; i < count + 2u; ++i) {
+        table.strings.emplace_back("w");
+        table.index[0x4000u + i] = table.entries.size();
+        table.entries.push_back(TextEntry{plain_vtable, table.strings.back().c_str()});
+    }
+    TextLabelsNative native{1024u, 64u};
+    make_native(native);
+    std::string words(text_label_max, 'a');
+    const auto set_words = [&](std::size_t i, uint32_t label) {
+        std::snprintf(words.data(), words.size(), "%05zu", i);
+        words[5] = 'b';
+        return set_label(native, label, words.c_str());
+    };
+    for (std::size_t i = 0; i < count; ++i)
+        CHECK(shown(set_words(i, 0x4000u + static_cast<uint32_t>(i))));
+    CHECK(g_logs.empty());
+    const std::size_t used_before = native.words.used();
+    // A full store with a label that does not exist neither logs nor uses the flag.
+    CHECK(refused(set_label(native, 0xDEADBEEFu, "missing")));
+    CHECK(g_logs.empty());
+    CHECK(native.words.used() == used_before);
+    CHECK(refused(set_words(count, 0x4000u + static_cast<uint32_t>(count))));
+    CHECK(refused(set_words(count + 1u, 0x4000u + static_cast<uint32_t>(count + 1u))));
+    CHECK(g_logs.size() == 1u);
+    CHECK(g_log_warns.size() == 1u && g_log_warns[0]);
+    CHECK(g_logs[0].find("text_label_store_kib") != std::string::npos);
+    CHECK(g_logs[0].find("vise.ini") != std::string::npos);
+    CHECK(native.words.used() == used_before);
+    return true;
+}
+
+bool test_max_overrides_message()
+{
+    reset_fake();
+    Table& table = g_fake.tables.back();
+    table.entries.reserve(text_label_max_overrides_upper + 1u);
+    for (uint32_t i = 0; i <= text_label_max_overrides_upper; ++i) {
+        table.strings.emplace_back("w");
+        table.index[0x6000u + i] = table.entries.size();
+        table.entries.push_back(TextEntry{plain_vtable, table.strings.back().c_str()});
+    }
+    TextLabelsNative native{text_label_max_overrides_upper, 64u};
+    make_native(native);
+    for (uint32_t i = 0; i < text_label_max_overrides_upper; ++i)
+        CHECK(shown(set_label(native, 0x6000u + i, "x")));
+    CHECK(refused(set_label(native, 0x6000u + text_label_max_overrides_upper, "y")));
+    CHECK(g_logs.size() == 1u);
+    CHECK(g_log_warns.size() == 1u && g_log_warns[0]);
+    CHECK(g_logs[0].find("maximum") != std::string::npos);
+    CHECK(g_logs[0].find("fewer overrides") != std::string::npos);
+    CHECK(g_logs[0].find("raise") == std::string::npos);
+    return true;
+}
+
+bool test_max_store_message()
+{
+    reset_fake();
+    Table& table = g_fake.tables.back();
+    table.strings.emplace_back("w");
+    table.index[0x7000u] = table.entries.size();
+    table.entries.push_back(TextEntry{plain_vtable, table.strings.back().c_str()});
+    TextLabelsNative native{text_label_max_overrides_upper, text_label_max_store_kib};
+    make_native(native);
+    std::string words(text_label_max, 'a');
+    const auto set_words = [&](std::size_t i) {
+        std::snprintf(words.data(), words.size(), "%05zu", i);
+        words[5] = 'b';
+        return set_label(native, 0x7000u, words.c_str());
+    };
+    const std::size_t count = (text_label_max_store_kib * 1024u) / (text_label_max + 1u);
+    for (std::size_t i = 0; i < count; ++i)
+        CHECK(shown(set_words(i)));
+    CHECK(refused(set_label(native, 0xDEADBEEFu, "missing")));
+    CHECK(g_logs.empty());
+    CHECK(refused(set_words(count)));
+    CHECK(g_logs.size() == 1u);
+    CHECK(g_log_warns.size() == 1u && g_log_warns[0]);
+    CHECK(g_logs[0].find("maximum") != std::string::npos);
+    CHECK(g_logs[0].find("fewer words") != std::string::npos);
+    CHECK(g_logs[0].find("raise") == std::string::npos);
+    return true;
+}
+
+bool test_missing_label_not_logged()
+{
+    reset_fake();
+    TextLabelsNative native;
+    make_native(native);
+    CHECK(refused(set_label(native, 0xDEADBEEFu, "Hello")));
+    CHECK(refused(set_label(native, odd_type, "Hello")));
+    CHECK(g_logs.empty());
+    CHECK(g_log_warns.empty());
     return true;
 }
 
@@ -824,6 +992,11 @@ int main()
         {"wide_hash_refused", test_wide_hash_refused},
         {"invalid_utf8_refused", test_invalid_utf8_refused},
         {"full_override_slots_preserve_word_store", test_full_override_slots_preserve_word_store},
+        {"full_overrides_logged_once", test_full_overrides_logged_once},
+        {"full_store_logged_once", test_full_store_logged_once},
+        {"max_overrides_message", test_max_overrides_message},
+        {"max_store_message", test_max_store_message},
+        {"missing_label_not_logged", test_missing_label_not_logged},
         {"get_reads_game_words", test_get_reads_game_words},
     };
     int failed = 0;

@@ -344,13 +344,13 @@ function Folder.new(): any
             phone.was = if ok and type(was) == "number" and was ~= phone.rt then was else -1
             call("GRAPHICS::_UPDATE_RENDER_TARGET_ON_ENTITY", "h,i32,i32->i32", e, 0, phone.rt)
             phone.on = e
-            log_once("rt", "the folder is on the phone's display (render target " .. phone.rt .. ")")
+            log_once("rt", string.format("the folder is on the phone's display (rt=%d, was=%d)", phone.rt, phone.was))
         end
         phone.ent = e
         return true
     end
     local function phone_detach()
-        if phone.on and phone.was > 0 and valid(phone.on) then
+        if phone.on and phone.was >= 0 and valid(phone.on) then
             call("GRAPHICS::_UPDATE_RENDER_TARGET_ON_ENTITY", "h,i32,i32->i32", phone.on, 0, phone.was)
         end
         if phone.rt >= 0 then
@@ -490,15 +490,10 @@ function Folder.new(): any
             return
         end
         log("opens " .. a.label)
-        set_overlay_open(false)
-        if folder.mode == "phone" and phone.on ~= nil then
-            folder.open = false -- still drawn until the app has the phone's display
-            folder.release = true
-            folder.handover = { t = clock }
-        else
-            close_folder()
-        end
-
+        -- Immediately restore the phone's native render target and free our folder target
+        -- so both native modded apps (Siren, Pester, Fappages, etc.) and Luau apps render
+        -- live on the phone display instead of being hidden behind a stale folder texture.
+        close_folder()
     end
 
     local function input()

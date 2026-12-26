@@ -90,6 +90,8 @@ local state = {
     frames = 0,
     look_asked = -math.huge, -- when the game's atlas was last asked for
     look_told = {} :: { [string]: boolean },
+    extra_asked = -math.huge, -- when the supplemental Unicode glyph atlas was last asked for
+    extra_told = {} :: { [string]: boolean },
     set_told = {} :: { [string]: boolean },
 }
 Draw.state = state
@@ -134,6 +136,8 @@ end
 Draw.hooks = {
     generation = nil :: (() -> number)?,
     game_atlas = nil :: (() -> (any, any))?,
+    need_text = nil :: ((string) -> (any, any))?,
+    glyph_atlas = nil :: (() -> (any, any))?,
     texture_set = nil :: ((string) -> (any, any))?,
     texture_set_release = nil :: ((string) -> (any, any))?,
 }
@@ -173,6 +177,159 @@ local function index_glyphs()
     end
 end
 index_glyphs()
+
+-- UTF-8 by hand: the game's Luau has no utf8 library. A short or illegal
+-- sequence stays its lead byte, so ASCII and Latin-1 still round-trip and a
+-- cut CJK or Cyrillic tail cannot walk off the end of the string.
+local function codes(text: string): { number }
+    return Kit.decode_utf8(text)
+end
+
+local function utf8_char(code: number): string
+    if code < 0x80 then
+        return string.char(code)
+    elseif code < 0x800 then
+        return string.char(0xC0 + code // 64, 0x80 + code % 64)
+    elseif code < 0x10000 then
+        return string.char(0xE0 + code // 4096, 0x80 + (code // 64) % 64, 0x80 + code % 64)
+    end
+    return string.char(0xF0 + code // 262144, 0x80 + (code // 4096) % 64, 0x80 + (code // 64) % 64, 0x80 + code % 64)
+end
+
+-- On-demand supplemental Unicode glyph atlas (Chinese, Japanese, Korean,
+-- Cyrillic, Greek, extended Latin) built by VISE from system fonts.
+local Extra: any = nil
+local EW, EH = 1, 1
+local extra_font: any = nil
+local extra_glyphs: { [number]: number } = {}
+local extra_needed: { [number]: boolean } = {}
+local extra_needed_count = 0
+local extra_pending: { string } = {}
+local extra_dirty = false
+local extra_building = false
+local extra_sent_while_building = false
+local extra_flush_failed = false
+local EXTRA_MAX_CODES = 1024
+local GLYPH_ATLAS_EVENT = "vise.ui_kit.glyph_atlas"
+local glyph_atlas_sync_hooked = false
+
+local function index_extra_glyphs()
+    table.clear(extra_glyphs)
+    if type(Extra) == "table" and type(Extra.fonts) == "table" and #Extra.fonts > 0 then
+        extra_font = Extra.fonts[1]
+        local g = extra_font.glyphs
+        if type(g) == "table" then
+            for i = 1, #g, 7 do
+                extra_glyphs[g[i]] = i
+            end
+        end
+    else
+        extra_font = nil
+    end
+end
+
+local function want_extra_code(code: number): boolean
+    if code < 0x80 or code == 0xA0 or code == 0xFEFF then
+        return false
+    end
+    if (code >= 0x80 and code <= 0x9F) or (code >= 0x200B and code <= 0x200D) then
+        return false
+    end
+    -- The supplemental glyph atlas rasterizes BMP codepoints (<= 0xFFFF), matching
+    -- core/src/unicode_glyph_atlas.cpp. Skip supplementary-plane codepoints (e.g.
+    -- emoji) so they do not consume extra_needed slots or stall text_ready().
+    if (code >= 0xD800 and code <= 0xDFFF) or code > 0xFFFF then
+        return false
+    end
+    return true
+end
+
+local function note_missing_code(code: number)
+    if not want_extra_code(code) or extra_needed[code] or extra_needed_count >= EXTRA_MAX_CODES then
+        return
+    end
+    extra_needed[code] = true
+    extra_needed_count += 1
+    table.insert(extra_pending, utf8_char(code))
+    extra_dirty = true
+    if not extra_flush_failed then
+        state.extra_asked = -math.huge
+    end
+end
+
+local function flush_extra_pending(): boolean
+    if #extra_pending == 0 then
+        return true
+    end
+    local batch = table.concat(extra_pending)
+    local ok, why = gameui_call("need_text", batch)
+    if ok == true then
+        table.clear(extra_pending)
+        extra_flush_failed = false
+        extra_dirty = true
+        if extra_building then
+            extra_sent_while_building = true
+        end
+        state.extra_asked = -math.huge
+        return true
+    end
+    extra_flush_failed = true
+    local w = tostring(why)
+    if not state.extra_told[w] then
+        state.extra_told[w] = true
+        log("Unicode glyph requests are not ready (" .. w .. ")")
+    end
+    return false
+end
+
+local function check_extra()
+    if #extra_pending == 0 and not extra_dirty then
+        return
+    end
+    local interval = if extra_building then 0.05 else (1 - 1e-6)
+    if state.time - state.extra_asked < interval then
+        return
+    end
+    if #extra_pending > 0 and not flush_extra_pending() then
+        state.extra_asked = state.time
+        return
+    end
+    if not extra_dirty then
+        return
+    end
+    state.extra_asked = state.time
+    local atlas, why = gameui_call("glyph_atlas")
+    if type(atlas) == "table" and type(atlas.key) == "string" and type(atlas.fonts) == "table"
+        and #atlas.fonts > 0 and (atlas.width or 0) > 0 and (atlas.height or 0) > 0 then
+        local prev_key = if Extra ~= nil then Extra.key else nil
+        Extra = atlas
+        EW, EH = atlas.width, atlas.height
+        index_extra_glyphs()
+        extra_building = false
+        if extra_sent_while_building or #extra_pending > 0 then
+            extra_sent_while_building = false
+            extra_dirty = true
+            state.extra_asked = -math.huge
+        else
+            extra_dirty = false
+        end
+        if prev_key ~= atlas.key and vise ~= nil and vise.events ~= nil and vise.events.emit ~= nil then
+            pcall(vise.events.emit, GLYPH_ATLAS_EVENT, { key = atlas.key })
+        end
+    elseif why == "building" then
+        extra_building = true
+    elseif why == "empty" then
+        extra_building = false
+        extra_dirty = false
+    else
+        extra_building = false
+        local w = tostring(why)
+        if not state.extra_told[w] then
+            state.extra_told[w] = true
+            log("supplemental Unicode glyphs are not ready (" .. w .. ")")
+        end
+    end
+end
 
 -- The picture key and texture hash text and icons are drawn from.
 local function text_source(): (string, number)
@@ -268,12 +425,25 @@ local function refresh_host()
     table.clear(pictures)
     table.clear(state.overlay)
     table.clear(state.look_told)
+    table.clear(state.extra_told)
     table.clear(state.set_told)
     state.atlas_key, state.atlas_hash, state.atlas_failed = nil, 0, nil
-    state.look_asked, state.frame, state.backend = -math.huge, -1, nil
+    state.look_asked, state.extra_asked, state.frame, state.backend = -math.huge, -math.huge, -1, nil
     Text, TW, TH = Kit, Kit.width, Kit.height
     ICONS = Kit.icons or {}
     index_glyphs()
+    Extra, EW, EH, extra_font = nil, 1, 1, nil
+    table.clear(extra_glyphs)
+    table.clear(extra_pending)
+    extra_building, extra_sent_while_building, extra_flush_failed = false, false, false
+    if extra_needed_count > 0 then
+        for code in pairs(extra_needed) do
+            table.insert(extra_pending, utf8_char(code))
+        end
+        extra_dirty = true
+    else
+        extra_dirty = false
+    end
 end
 
 -- True once a set's pictures can be drawn. Asks VISE at most once a frame, and
@@ -441,6 +611,7 @@ function Draw.begin_frame(dt: number?)
     state.frames += 1
     refresh_host()
     check_look()
+    check_extra()
     release_unused_sets()
     if state.backend == nil then
         choose()
@@ -949,44 +1120,68 @@ function Draw.font_source(): string
     return if Text == Kit then "kit" else "game"
 end
 
--- UTF-8 by hand: the game's Luau has no utf8 library.
-local function codes(text: string): { number }
-    local out = {}
-    local i, n = 1, #text
-    while i <= n do
-        local b = string.byte(text, i)
-        local code, extra = b, 0
-        if b >= 0xF0 then
-            code, extra = b - 0xF0, 3
-        elseif b >= 0xE0 then
-            code, extra = b - 0xE0, 2
-        elseif b >= 0xC0 then
-            code, extra = b - 0xC0, 1
-        end
-        for k = 1, extra do
-            local c = string.byte(text, i + k) or 0x80
-            code = code * 64 + (c - 0x80)
-        end
-        table.insert(out, code)
-        i += 1 + extra
+-- Registers non-Latin text (Chinese, Japanese, Korean, Cyrillic, Greek,
+-- extended Latin) so VISE rasterizes its glyphs into the supplemental atlas.
+-- Returns true when every character in `text` is already ready to draw.
+function Draw.need_text(text: string): boolean
+    if type(text) ~= "string" or text == "" then
+        return true
     end
-    return out
+    local base_map = glyph_index[1]
+    local added = false
+    for _, code in ipairs(codes(text)) do
+        if (base_map == nil or base_map[code] == nil) and extra_glyphs[code] == nil and want_extra_code(code) then
+            if not extra_needed[code] and extra_needed_count < EXTRA_MAX_CODES then
+                note_missing_code(code)
+                added = true
+            end
+        end
+    end
+    if added and #extra_pending > 0 then
+        flush_extra_pending()
+    end
+    return Draw.text_ready(text)
 end
 
-local function utf8_char(code: number): string
-    if code < 0x80 then
-        return string.char(code)
-    elseif code < 0x800 then
-        return string.char(0xC0 + code // 64, 0x80 + code % 64)
-    elseif code < 0x10000 then
-        return string.char(0xE0 + code // 4096, 0x80 + (code // 64) % 64, 0x80 + code % 64)
+-- True when every character in `text` is available in the primary or
+-- supplemental glyph atlas (or, with no argument, when no glyph build is pending).
+function Draw.text_ready(text: string?): boolean
+    if text == nil then
+        return #extra_pending == 0 and not extra_dirty and not extra_building
     end
-    return string.char(0xF0 + code // 262144, 0x80 + (code // 4096) % 64, 0x80 + (code // 64) % 64, 0x80 + code % 64)
+    local base_map = glyph_index[1]
+    for _, code in ipairs(codes(text)) do
+        if want_extra_code(code) then
+            if (base_map == nil or base_map[code] == nil) and extra_glyphs[code] == nil then
+                return false
+            end
+        end
+    end
+    return true
+end
+
+local function is_cjk_breakable(code: number): boolean
+    return (code >= 0x2E80 and code <= 0x9FFF)
+        or (code >= 0xAC00 and code <= 0xD7AF)
+        or (code >= 0xF900 and code <= 0xFAFF)
+        or (code >= 0xFE30 and code <= 0xFE4F)
+        or (code >= 0xFF00 and code <= 0xFFEF)
 end
 
 local function advance(fi: number, font: any, code: number): number
-    local i = glyph_index[fi][code] or glyph_index[fi][63]
-    return if i ~= nil then font.glyphs[i + 6] else font.size * 0.5
+    local i = glyph_index[fi][code]
+    if i ~= nil then
+        return font.glyphs[i + 6]
+    end
+    if extra_font ~= nil then
+        local ei = extra_glyphs[code]
+        if ei ~= nil then
+            return extra_font.glyphs[ei + 6] * (font.size / extra_font.size)
+        end
+    end
+    note_missing_code(code)
+    local fb = glyph_index[fi][63]
+    return if fb ~= nil then font.glyphs[fb + 6] else font.size * 0.5
 end
 
 -- Width of a line of text at a size (UI units).
@@ -1063,22 +1258,62 @@ local function wrap_lines(text: string, fi: number, font: any, max_w: number, tr
         for word in string.gmatch(para, "%S+") do
             local wc = codes(word)
             local ww = t * math.max(0, #wc - 1)
+            local has_cjk = false
             for _, code in ipairs(wc) do
                 ww += advance(fi, font, code)
+                if not has_cjk and is_cjk_breakable(code) then
+                    has_cjk = true
+                end
             end
-            -- a space between words adds its advance and the gaps either side of it
-            if #line > 0 and lw + space + 2 * t + ww > max_w then
-                table.insert(lines, line)
-                line, lw = {}, 0
-            end
-            if #line > 0 then
+            if not has_cjk and ww <= max_w then
+                -- a space between words adds its advance and the gaps either side of it
+                if #line > 0 and lw + space + 2 * t + ww > max_w then
+                    table.insert(lines, line)
+                    line, lw = {}, 0
+                end
+                if #line > 0 then
+                    table.insert(line, 32)
+                    lw += space + 2 * t
+                end
+                for _, code in ipairs(wc) do
+                    table.insert(line, code)
+                end
+                lw += ww
+            elseif #line > 0 and lw + space + 2 * t + ww <= max_w then
                 table.insert(line, 32)
                 lw += space + 2 * t
+                for _, code in ipairs(wc) do
+                    table.insert(line, code)
+                end
+                lw += ww
+            elseif #line == 0 and ww <= max_w then
+                for _, code in ipairs(wc) do
+                    table.insert(line, code)
+                end
+                lw = ww
+            else
+                if #line > 0 then
+                    local first_w = advance(fi, font, wc[1])
+                    if has_cjk and is_cjk_breakable(wc[1]) and lw + space + 2 * t + first_w <= max_w then
+                        table.insert(line, 32)
+                        lw += space + 2 * t
+                    else
+                        table.insert(lines, line)
+                        line, lw = {}, 0
+                    end
+                end
+                for _, code in ipairs(wc) do
+                    local cw = advance(fi, font, code)
+                    local add = if #line > 0 then t + cw else cw
+                    if #line > 0 and lw + add > max_w then
+                        table.insert(lines, line)
+                        line, lw = {}, 0
+                        add = cw
+                    end
+                    table.insert(line, code)
+                    lw += add
+                end
             end
-            for _, code in ipairs(wc) do
-                table.insert(line, code)
-            end
-            lw += ww
         end
         table.insert(lines, line)
     end
@@ -1091,15 +1326,38 @@ local function draw_codes(cs: { number }, fi: number, font: any, x: number, y: n
     local g = font.glyphs
     local map = glyph_index[fi]
     local pen = x
+    local tr = tracking or 0
     for _, code in ipairs(cs) do
-        local i = map[code] or map[63]
+        local i = map[code]
         if i ~= nil then
             local gx, gy, gw, gh, xoff, adv = g[i + 1], g[i + 2], g[i + 3], g[i + 4], g[i + 5], g[i + 6]
             if code ~= 32 and code ~= 0xA0 then
                 piece(key, hash, pen + xoff * scale, y - font.pad * scale, gw * scale, gh * scale, c,
                     gx / TW, gy / TH, (gx + gw) / TW, (gy + gh) / TH, nil, "glyph")
             end
-            pen += adv * scale + (tracking or 0)
+            pen += adv * scale + tr
+        elseif extra_font ~= nil and extra_glyphs[code] ~= nil then
+            local ei = extra_glyphs[code]
+            local eg = extra_font.glyphs
+            local gx, gy, gw, gh, xoff, adv = eg[ei + 1], eg[ei + 2], eg[ei + 3], eg[ei + 4], eg[ei + 5], eg[ei + 6]
+            local escale = scale * (font.size / extra_font.size)
+            local ey = y + font.ascent * scale - (extra_font.pad + extra_font.ascent) * escale
+            if code ~= 32 and code ~= 0xA0 then
+                piece(Extra.key, Extra.hash, pen + xoff * escale, ey, gw * escale, gh * escale, c,
+                    gx / EW, gy / EH, (gx + gw) / EW, (gy + gh) / EH, nil, "glyph")
+            end
+            pen += adv * escale + tr
+        else
+            note_missing_code(code)
+            local fb = map[63]
+            if fb ~= nil then
+                local gx, gy, gw, gh, xoff, adv = g[fb + 1], g[fb + 2], g[fb + 3], g[fb + 4], g[fb + 5], g[fb + 6]
+                if code ~= 32 and code ~= 0xA0 then
+                    piece(key, hash, pen + xoff * scale, y - font.pad * scale, gw * scale, gh * scale, c,
+                        gx / TW, gy / TH, (gx + gw) / TW, (gy + gh) / TH, nil, "glyph")
+                end
+                pen += adv * scale + tr
+            end
         end
     end
 end
@@ -1171,9 +1429,29 @@ function Draw.count(): number
     return state.count
 end
 
+local function hook_glyph_atlas_sync()
+    if glyph_atlas_sync_hooked or not (vise ~= nil and vise.events ~= nil and vise.events.on ~= nil) then
+        return
+    end
+    glyph_atlas_sync_hooked = true
+    local ok = pcall(vise.events.on, GLYPH_ATLAS_EVENT, function(payload: any)
+        if type(payload) ~= "table" or type(payload.key) ~= "string" then
+            return
+        end
+        if (Extra ~= nil and Extra.key ~= payload.key) or (Extra == nil and extra_needed_count > 0) then
+            extra_dirty = true
+            state.extra_asked = -math.huge
+        end
+    end)
+    if not ok then
+        glyph_atlas_sync_hooked = false
+    end
+end
+
 -- Hooked now, while the script that requires the kit is loading: later the
 -- overlay fallback could not be hooked. It draws nothing unless that
 -- fallback is chosen.
 Draw.hook_overlay()
+hook_glyph_atlas_sync()
 
 return Draw

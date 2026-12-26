@@ -5,6 +5,8 @@
 // only reads that snapshot and writes frame channels. It never takes a lock
 // and never writes the pose-state block the game fills with vmovntps.
 
+#include <vise.h>
+
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -172,6 +174,10 @@ public:
     // were removed.
     std::size_t clear_ped(std::uint64_t ped);
 
+    // Drops one bone from every override on this ped. An entry with no bones
+    // left is removed. Returns how many bone rows were removed.
+    std::size_t clear_bone(std::uint64_t ped, std::uint32_t bone);
+
     // Drops every entry with this owner tag. One linear pass over the entries.
     std::size_t clear_owner(std::uint64_t owner);
 
@@ -186,9 +192,11 @@ public:
     // `frame_floats` is the length of `frame`. Channel indices are masked with
     // 0x7FFF and rejected when the float4 would run past the buffer. A null
     // frame or record pointer with a non-zero count fails and writes nothing.
-    // Returns false on a bad argument or an out-of-range channel; the frame
-    // is left unchanged in that case. Missing peds and expired entries are
-    // not errors.
+    // Returns false on a bad argument, an out-of-range channel, or a listed
+    // bone whose index is past `count`. A bone the mask skips is not an error.
+    // A zero record count does not fail a bone index. The frame is left
+    // unchanged when the call returns false. Missing peds and expired entries
+    // are not errors.
     bool apply_to_frame(float* frame, std::size_t frame_floats, const ChannelRecord* records,
                         std::size_t count, std::uint64_t ped, Clock::time_point now,
                         bool skip_shared_standin = false) const noexcept;
@@ -208,5 +216,122 @@ private:
 
     std::unique_ptr<State> state_;
 };
+
+// Script ped handles on 1.0.2.1 are 16 bytes. `lo` is shared across peds;
+// `hi` tells them apart. A raw CPed* uses hi == 0.
+struct PoseScriptHandle {
+    std::uint64_t lo = 0;
+    std::uint64_t hi = 0;
+};
+
+using PosePedFromHandleFn = void* (*)(const std::uint64_t* handle_16b);
+using PosePedSkeletonOfFn = void* (*)(void* ped);
+using PoseReadableFn = bool (*)(std::uintptr_t address, std::size_t size) noexcept;
+
+struct PoseResolveFns {
+    PosePedFromHandleFn ped_from_handle = nullptr;
+    PosePedSkeletonOfFn ped_skeleton_of = nullptr;
+    PoseReadableFn readable = nullptr;
+};
+
+struct PoseResolveResult {
+    void* ped = nullptr;
+    void* state = nullptr;
+    std::uint32_t bone_count = 0;
+};
+
+// Passes both handle halves to ped_from_handle. When hi != 0, a null result
+// stays null (lo is not a CPed*). When hi == 0, a null result may fall back
+// to a readable CPed* in lo (lo >= 0x100000000 and 0x100 bytes readable).
+PoseResolveResult resolve_pose_ped(std::uint64_t ped_lo, std::uint64_t ped_hi,
+                                   const PoseResolveFns& fns) noexcept;
+
+// Sum of group bone counts at state+0x14 / +0x18 / group+0x6C. 0 if the
+// layout is missing or illegal. Does not invent a count from channel indices.
+std::uint32_t pose_skeleton_bone_count(const void* state, PoseReadableFn readable) noexcept;
+
+// First matching hash, or -1. A null table or a zero count is -1.
+int pose_bone_index_for_hash(const std::uint32_t* hashes, std::uint32_t count,
+                             std::uint32_t hash) noexcept;
+
+// Optional name directory at state+0x1E0. Present only when the magic matches
+// and the count equals the summed group bone count. Real skeletons without
+// that trailer return -1.
+inline constexpr std::uint32_t kPoseBoneDirectoryMagic = 0x56424F4Eu;
+inline constexpr std::size_t kPoseBoneDirectoryOffset = 0x1E0u;
+
+int pose_bone_index_from_state(const void* state, PoseReadableFn readable,
+                               std::uint32_t name_hash) noexcept;
+
+// One set_many / set_overrides_batch. Same cap AnimPoseManager uses per ped.
+inline constexpr std::uint32_t kPoseBatchMaxOverrides = 4096u;
+
+enum class PoseBatchPrep : std::uint8_t { ok = 0, invalid_argument = 1, not_found = 2 };
+
+// Called at most once, and only after every row has passed structural checks
+// (flags, finite channels, weight, ttl, and agreement on the ped-level fields).
+using PoseBatchResolveFn = PoseResolveResult (*)(std::uint64_t ped_lo, std::uint64_t ped_hi, void* user);
+
+// Read the bones already stored for this skeleton. Null bones and a zero count
+// mean there is no entry yet. Not called when a row fails validation.
+using PoseBatchExistingFn = void (*)(std::uint64_t state_addr, const BoneOverride** out_bones,
+                                     std::size_t* out_count, void* user);
+
+// Called once with the merged bone list. Weight, blend, and ttl_ms are the
+// ped entry's single values: every input row carried the same ones.
+using PoseBatchPublishFn = PoseStatus (*)(std::uint64_t state_addr, float weight, PoseBlend blend,
+                                          std::int64_t ttl_ms, const BoneOverride* bones,
+                                          std::size_t bone_count, void* user);
+
+// Validates every override before resolve. `resolve` runs once. Bone indices
+// are checked against that skeleton before any callback that could publish.
+// A repeated bone index keeps the last row. `existing` rows stay, with updates
+// replaced in place. `publish` runs once. Weight, the additive flag, and
+// ttl_ms are one value for the ped; a batch whose rows disagree is
+// invalid_argument and does not resolve.
+[[nodiscard]] PoseBatchPrep commit_pose_override_batch(std::uint64_t ped_lo, std::uint64_t ped_hi,
+                                                       const vise_anim_pose_override_v1* overrides,
+                                                       std::uint32_t count, PoseBatchResolveFn resolve,
+                                                       void* resolve_user, PoseBatchExistingFn existing,
+                                                       void* existing_user, PoseBatchPublishFn publish,
+                                                       void* publish_user);
+
+// In-process extension of vise_anim_pose_api_v1. `base` is at offset 0 so a
+// caller that only knows the public struct still sees the four public
+// functions. vise.h itself is unchanged. `size` is sizeof(AnimPoseApiExt).
+// bone_count and resolve_bone_name may be null on their own. The three
+// handle callbacks are required together. `set_overrides_batch` is appended:
+// a table is new enough when size >= sizeof(AnimPoseApiExt) and the pointer
+// is set. Older tables stay usable through the handle callbacks when size
+// reaches `set_overrides_batch`.
+struct AnimPoseApiExt {
+    vise_anim_pose_api_v1 base;
+    vise_status_t(VISE_CALL* set_override_handle)(void* ctx, std::uint64_t ped_lo, std::uint64_t ped_hi,
+                                                  std::uint64_t owner_tag,
+                                                  const vise_anim_pose_override_v1* override);
+    vise_status_t(VISE_CALL* clear_ped_handle)(void* ctx, std::uint64_t ped_lo, std::uint64_t ped_hi);
+    vise_status_t(VISE_CALL* clear_bone_handle)(void* ctx, std::uint64_t ped_lo, std::uint64_t ped_hi,
+                                                std::uint32_t bone);
+    vise_status_t(VISE_CALL* bone_count)(void* ctx, std::uint64_t ped_lo, std::uint64_t ped_hi,
+                                         std::uint32_t* out_count);
+    vise_status_t(VISE_CALL* resolve_bone_name)(void* ctx, std::uint64_t ped_lo, std::uint64_t ped_hi,
+                                                std::uint32_t name_hash, std::uint32_t* out_index);
+    // One lock, one ped resolve, one snapshot for every bone in `overrides`.
+    // Weight, additive, and ttl_ms live on the ped entry (same as
+    // set_override_handle). Every row must carry the same three. A duplicate
+    // bone index keeps the last row and does not append a second one.
+    vise_status_t(VISE_CALL* set_overrides_batch)(void* ctx, std::uint64_t ped_lo, std::uint64_t ped_hi,
+                                                  std::uint64_t owner_tag,
+                                                  const vise_anim_pose_override_v1* overrides,
+                                                  std::uint32_t count);
+};
+
+static_assert(offsetof(AnimPoseApiExt, base) == 0u, "public pose api stays at offset 0");
+static_assert(offsetof(AnimPoseApiExt, set_overrides_batch) > offsetof(AnimPoseApiExt, resolve_bone_name),
+              "batch callback is appended");
+static_assert(offsetof(AnimPoseApiExt, resolve_bone_name) +
+                      sizeof(decltype(AnimPoseApiExt::resolve_bone_name)) ==
+                  offsetof(AnimPoseApiExt, set_overrides_batch),
+              "batch callback follows resolve_bone_name with no gap");
 
 } // namespace vise

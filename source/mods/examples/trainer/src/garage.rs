@@ -140,6 +140,16 @@ impl Appearance {
 
 }
 
+fn fit_item_allowing_cross_kit(v: &zrox::Vehicle<'_>, part: u32) -> Result<()> {
+    v.add_custom_item(part)?;
+    let needs_direct = v.resolved_shop_parts(part).unwrap_or_default().is_empty()
+        && !v.installed_custom_hashes().unwrap_or_default().contains(&part);
+    if needs_direct {
+        let _ = v.add_custom_item_direct(part);
+    }
+    Ok(())
+}
+
 pub fn restore_appearance(
     g: &Game<'_>, handle: ScriptHandle, appearance: Appearance,
     busy: Rc<Cell<bool>>, done: Box<dyn FnOnce(&Game<'_>, bool)>,
@@ -166,9 +176,9 @@ pub fn restore_appearance(
         }
     }
     for (index, &hash) in fit.iter().enumerate() {
-        if let Err(error) = vehicle.add_custom_item(hash) {
+        if let Err(error) = fit_item_allowing_cross_kit(&vehicle, hash) {
             for &part in &fit[..index] { let _ = vehicle.remove_custom_item(part); }
-            for &part in &displaced { let _ = vehicle.add_custom_item(part); }
+            for &part in &displaced { let _ = fit_item_allowing_cross_kit(&vehicle, part); }
             return Err(error);
         }
     }
@@ -562,10 +572,10 @@ pub fn apply_noting(
         return Ok(());
     }
     for (n, &(_, part)) in add.iter().enumerate() {
-        if let Err(error) = v.add_custom_item(part) {
+        if let Err(error) = fit_item_allowing_cross_kit(&v, part) {
             // Take back what this change already put on, so the vehicle stays as it was.
             for &(_, fitted) in &add[..n] { let _ = v.remove_custom_item(fitted); }
-            for &old in &cleared { let _ = v.add_custom_item(old); }
+            for &old in &cleared { let _ = fit_item_allowing_cross_kit(&v, old); }
             return Err(error);
         }
     }

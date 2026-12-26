@@ -151,7 +151,7 @@ pub unsafe fn resolve_imports(base: usize, size: usize) -> Result<[u64; IMPORT_C
 ///
 /// Call only after [`check_image`] succeeds for the supported build.
 pub fn resolve_verified_slots(img: &Mapped, timestamp: u32) -> Result<[u64; IMPORT_COUNT], ImportError> {
-    if timestamp != SUPPORTED.timestamp || img.size != SUPPORTED.size_of_image as usize {
+    if timestamp != SUPPORTED.timestamp || !SUPPORTED.matches_image_size(img.size as u32) {
         return Err(ImportError::UnverifiedImage);
     }
     let query = crate::sys::startup_memory_query().ok_or(ImportError::MemoryQueryUnavailable)?;
@@ -181,7 +181,7 @@ pub fn check_image(build: &Build, img: &Mapped, timestamp: u32) -> Result<usize,
     if timestamp != build.timestamp {
         return Err(Mismatch::Timestamp { found: timestamp });
     }
-    if img.size != build.size_of_image as usize {
+    if !build.matches_image_size(img.size as u32) {
         return Err(Mismatch::SizeOfImage { found: img.size as u32 });
     }
     let hook = build.input_dispatch;

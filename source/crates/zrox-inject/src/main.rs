@@ -162,10 +162,13 @@ mod win {
         }
     }
 
-    /// A program that runs the game: Larp, VODKA, Darner, a VIctory build, or the game itself.
+    /// A program that runs the game: Larp, VODKA, TEQUILA, Darner, a VIctory build, or the game itself.
     fn known_host(name: &str) -> bool {
         let name = name.to_ascii_lowercase();
-        matches!(name.as_str(), "larp.exe" | "vodka.exe" | "darner.exe" | "game_scarlett_master.exe") || name.contains("victory")
+        matches!(
+            name.as_str(),
+            "larp.exe" | "vodka.exe" | "tequila.exe" | "tequila-native.exe" | "darner.exe" | "game_scarlett_master.exe"
+        ) || name.contains("victory")
     }
 
     fn host_already_running() -> bool {
@@ -175,14 +178,14 @@ mod win {
     fn launch(args: impl Iterator<Item = std::ffi::OsString>) -> Result<String, String> {
         let launch_lock = AttachLock::acquire(0).map_err(|_| "VITrainer is already starting the game".to_string())?;
         if host_already_running() {
-            return Err("Larp or VODKA is already running. Open VITrainer without --launch to attach to it.".into());
+            return Err("Larp, VODKA or TEQUILA is already running. Open VITrainer without --launch to attach to it.".into());
         }
         let plan = crate::larp_launch::Plan::build(args)?;
         plan.print();
         let mut child = plan.start()?;
         drop(launch_lock);
-        if plan.vodka {
-            return launch_vodka(&plan, child);
+        if plan.vodka || plan.tequila {
+            return launch_launcher_host(&plan, child);
         }
         let pid = child.id();
         let started = Instant::now();
@@ -213,9 +216,10 @@ mod win {
         result
     }
 
-    /// VODKA's launcher is open: once you press Play there and `vodka.exe` runs the game, attach.
-    fn launch_vodka(plan: &crate::larp_launch::Plan, mut launcher: std::process::Child) -> Result<String, String> {
-        println!("VODKA's launcher is open: press Play there. VITrainer joins the game once it runs.");
+    /// VODKA/TEQUILA's launcher is open: once you press Play there and the runner runs the game, attach.
+    fn launch_launcher_host(plan: &crate::larp_launch::Plan, mut launcher: std::process::Child) -> Result<String, String> {
+        let label = if plan.tequila { "TEQUILA" } else { "VODKA" };
+        println!("{label}'s launcher is open: press Play there. VITrainer joins the game once it runs.");
         let started = Instant::now();
         let mut code_scan_at = Duration::from_secs(20);
         let mut launcher_open = true;
@@ -223,17 +227,24 @@ mod win {
             if launcher_open && launcher.try_wait().map_err(|e| e.to_string())?.is_some() {
                 launcher_open = false;
             }
-            let vodka: Vec<u32> = processes().into_iter()
-                .filter(|(_, name)| name.eq_ignore_ascii_case(crate::larp_launch::VODKA_EXE))
+            let hosts: Vec<u32> = processes().into_iter()
+                .filter(|(_, name)| {
+                    if plan.tequila {
+                        name.eq_ignore_ascii_case(crate::larp_launch::TEQUILA_EXE)
+                            || name.eq_ignore_ascii_case(crate::larp_launch::TEQUILA_NATIVE_EXE)
+                    } else {
+                        name.eq_ignore_ascii_case(crate::larp_launch::VODKA_EXE)
+                    }
+                })
                 .map(|(pid, _)| pid).collect();
-            if !launcher_open && vodka.is_empty() {
-                return Err("VODKA closed before the game started.".into());
+            if !launcher_open && hosts.is_empty() {
+                return Err(format!("{label} closed before the game started."));
             }
             let scan_code = started.elapsed() >= code_scan_at;
             if scan_code {
                 code_scan_at = started.elapsed() + Duration::from_secs(5);
             }
-            for pid in vodka {
+            for pid in hosts {
                 // SAFETY: plain handle open; closed below unless used.
                 let process = unsafe { OpenProcess(PROCESS_ALL_ACCESS, 0, pid) };
                 if process.is_null() {
@@ -242,7 +253,7 @@ mod win {
                 let base = find_image(process, SUPPORTED.timestamp, SUPPORTED.size_of_image)
                     .or_else(|| scan_code.then(|| find_image_by_code(process)).flatten());
                 if let Some(base) = base {
-                    println!("found the game in VODKA (process {pid}) at {base:#x}");
+                    println!("found the game in {label} (process {pid}) at {base:#x}");
                     let result = attach(pid, process, base, Some(plan));
                     unsafe { CloseHandle(process) };
                     return result;
@@ -422,7 +433,8 @@ mod win {
                     if h.starts_with(b"MZ")
                         && h.get(nt..nt + 4) == Some(b"PE\0\0".as_slice())
                         && u32_at(&h, nt + 8) == timestamp
-                        && u32_at(&h, nt + 24 + 56) == size_of_image
+                        && (u32_at(&h, nt + 24 + 56) == size_of_image
+                            || SUPPORTED.matches_image_size(u32_at(&h, nt + 24 + 56)))
                     {
                         return Some(base);
                     }

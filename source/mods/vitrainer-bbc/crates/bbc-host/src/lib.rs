@@ -7,7 +7,9 @@
 //! no pause-menu button cloning).
 
 pub mod detour;
+pub mod frame;
 pub mod host;
+pub mod lang;
 pub mod pause_entries;
 pub mod switches;
 

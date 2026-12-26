@@ -36,6 +36,8 @@ target_link_libraries(vise_compat_vicehook_headers INTERFACE
 
 if(WIN32)
     add_library(vise_compat_vicehook SHARED
+        vicehook/src/vh_anim_scene.cpp
+        vicehook/src/vh_catalog.cpp
         vicehook/src/vh_audio.cpp
         vicehook/src/vh_pixel_textures.cpp
         vicehook/src/vicehook_dll.cpp
@@ -51,6 +53,7 @@ if(WIN32)
         PREFIX ""
         SUFFIX ".dll"
     )
+    vise_attach_win32_version(vise_compat_vicehook DESCRIPTION "VISE ViceHook compatibility layer")
     target_include_directories(vise_compat_vicehook PRIVATE
         "${PROJECT_SOURCE_DIR}/core/include"
         "${PROJECT_SOURCE_DIR}/plugins/vise-menu/src"
@@ -73,6 +76,7 @@ if(WIN32)
             ole32
             d2d1
             dwrite
+            windowsapp
             windowscodecs
             mfplat mfreadwrite mfuuid xaudio2
     )

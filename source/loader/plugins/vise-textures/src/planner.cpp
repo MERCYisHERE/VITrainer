@@ -191,14 +191,15 @@ std::string plan_pool(const StockPool& stock, const std::string& rel, bool in_pa
     const std::uint64_t end = stock.chunks.back();
     out.new_chunks.push_back(chunk_word(file_of(va), va) | (end & ~((1ull << 52) - 1u)) | (end & (15ull << 26)));
 
-    if (out.added > 0xFFFFFFFFu - n ||
-        out.added > (0xFFFFFFFFu - stock.record_bytes) / 256u) {
-        return "the pool's record table does not fit";
+    // The texture-set resolver packs the pool index above a 15-bit slot
+    // (1.0.2.1 RVA 0x513FF10). Never let an append alias a different slot.
+    if (out.added != 0 && out.keys.size() > 0x8000u) {
+        return "the added texture index does not fit in a texture-set reference";
     }
     const std::uint32_t count = n + out.added;
-    const std::uint32_t record_bytes = stock.record_bytes + 256u * out.added;
+    // +12 is a skip after the keys (0x3BDD5F4), independent of the 16-byte
+    // records. No extra metadata is served there for added textures.
     std::memcpy(out.header.data() + 8, &count, 4);
-    std::memcpy(out.header.data() + 12, &record_bytes, 4);
     out.textures = count;
     log.push_back(format("  pool ready: %u replaced, %u added, %zu bytes of new data, chunk table %u -> %zu words",
                          out.replaced, out.added, out.region.size(), stock.chunk_count, out.new_chunks.size()));

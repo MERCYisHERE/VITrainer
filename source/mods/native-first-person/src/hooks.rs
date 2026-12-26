@@ -88,6 +88,7 @@ fn title_base_matches(base: usize) -> bool {
 }
 
 /// VISE maps the title image as a loaded module (see `vise.log` `matched target image`).
+/// On Tequila Native, the title image is the main process executable (`native\tequila.exe`).
 unsafe fn find_mapped_title_module() -> Option<usize> {
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     const NAME: &[u16] = &[
@@ -118,11 +119,20 @@ unsafe fn find_mapped_title_module() -> Option<usize> {
         0,
     ];
     let h = unsafe { GetModuleHandleW(NAME.as_ptr()) };
-    if h.is_null() {
-        return None;
+    if !h.is_null() {
+        let base = h as usize;
+        if title_base_matches(base) {
+            return Some(base);
+        }
     }
-    let base = h as usize;
-    title_base_matches(base).then_some(base)
+    let main = unsafe { GetModuleHandleW(core::ptr::null()) };
+    if !main.is_null() {
+        let base = main as usize;
+        if title_base_matches(base) {
+            return Some(base);
+        }
+    }
+    None
 }
 
 pub unsafe fn find_title_base() -> Option<usize> {

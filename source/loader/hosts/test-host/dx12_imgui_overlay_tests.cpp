@@ -330,6 +330,7 @@ struct PluginTestState {
     bool font_drew = false;
     uint32_t canvas_id = 0u;
     bool canvas_updated = false;
+    bool compat_layer_drew = false;
     bool canvas_drew_frame1 = false;
     bool canvas_drew_frame2 = false;
     bool canvas_destroyed = false;
@@ -682,8 +683,104 @@ int test_swapchain_edge_policy()
         !near_eq(nan_disp.font_scale, 1.0f) || !near_eq(inf_disp.font_scale, 1.0f))
         return fail("degenerate or non-finite overlay transform inputs must stay identity");
 
+    using vise::core::OverlayQueueSighting;
+    using vise::core::OverlayQueueUpdate;
+    using vise::core::classify_overlay_queue_sighting;
+    using vise::core::classify_overlay_queue_update;
+    using vise::core::overlay_command_list_is_reusable;
+    using vise::core::overlay_required_fence_for_frame;
+    using vise::core::same_swap_chain_identity;
+
+    const int direct = 0;
+    const int compute = 2;
+    if (classify_overlay_queue_sighting(compute, false) != OverlayQueueSighting::ignore ||
+        classify_overlay_queue_sighting(compute, true) != OverlayQueueSighting::ignore)
+        return fail("copy and compute queues must not be treated as the present queue");
+    if (classify_overlay_queue_sighting(direct, false) != OverlayQueueSighting::provisional_direct)
+        return fail("a direct ExecuteCommandLists queue is only provisional");
+    if (classify_overlay_queue_sighting(direct, true) != OverlayQueueSighting::authoritative_present)
+        return fail("ResizeBuffers1's present queue is authoritative");
+
+    if (classify_overlay_queue_update(OverlayQueueSighting::provisional_direct, false, false) !=
+        OverlayQueueUpdate::remember_provisional)
+        return fail("the first direct queue is remembered until the present queue is known");
+    if (classify_overlay_queue_update(OverlayQueueSighting::provisional_direct, true, false) !=
+            OverlayQueueUpdate::keep ||
+        classify_overlay_queue_update(OverlayQueueSighting::provisional_direct, false, true) !=
+            OverlayQueueUpdate::keep)
+        return fail("a later direct queue must not replace the latched present queue");
+    if (classify_overlay_queue_update(OverlayQueueSighting::authoritative_present, false, false) !=
+            OverlayQueueUpdate::adopt_authoritative ||
+        classify_overlay_queue_update(OverlayQueueSighting::authoritative_present, true, false) !=
+            OverlayQueueUpdate::adopt_authoritative)
+        return fail("a new ResizeBuffers1 present queue must replace the provisional queue");
+    if (classify_overlay_queue_update(OverlayQueueSighting::authoritative_present, true, true) !=
+        OverlayQueueUpdate::keep)
+        return fail("the same present queue is kept");
+
+    if (!overlay_command_list_is_reusable(0u, 0u) || !overlay_command_list_is_reusable(4u, 4u) ||
+        overlay_command_list_is_reusable(3u, 4u))
+        return fail("the overlay command list must stay untouched while its fence is in flight");
+
+    // Ordinary frames only gate on the selected ring slot's fence (even when a
+    // newer submission on another slot is still in flight); backend-wide
+    // transitions (RTV format rebind / font rebuild) must drain the latest
+    // submitted fence first.
+    if (overlay_required_fence_for_frame(0u, 5u, false) != 0u ||
+        !overlay_command_list_is_reusable(4u, overlay_required_fence_for_frame(0u, 5u, false)) ||
+        overlay_required_fence_for_frame(0u, 5u, true) != 5u ||
+        overlay_command_list_is_reusable(4u, overlay_required_fence_for_frame(0u, 5u, true)) ||
+        !overlay_command_list_is_reusable(5u, overlay_required_fence_for_frame(0u, 5u, true))) {
+        return fail("overlay frame fence gating must keep per-slot reuse on normal frames "
+                    "and require full GPU drain on backend transitions");
+    }
+
+    int bound_marker = 0;
+    int incoming_marker = 0;
+    if (!same_swap_chain_identity(&bound_marker, &bound_marker, nullptr, nullptr) ||
+        same_swap_chain_identity(nullptr, &incoming_marker, nullptr, nullptr) ||
+        same_swap_chain_identity(&bound_marker, &incoming_marker, nullptr, nullptr) ||
+        !same_swap_chain_identity(&bound_marker, &incoming_marker, &bound_marker, &bound_marker))
+        return fail("swapchain identity must follow the pointer or the IUnknown identity");
+
+    // Concurrent dual-swapchain (Streamline DLSS-G / FSR3 FG / 4x MFG) must not
+    // tear down and rebind while the bound swapchain is still active.
+    using vise::core::OverlayInitQueueChoice;
+    using vise::core::SwapChainRebindAction;
+    using vise::core::choose_overlay_init_queue;
+    using vise::core::classify_swapchain_rebind;
+    using vise::core::kProvisionalCrossThreadWaitPresents;
+    using vise::core::kSwapChainRebindConfirmCount;
+    using vise::core::kSwapChainRebindQuietMs;
+
+    if (classify_swapchain_rebind(true, 0u, 10u) != SwapChainRebindAction::ignore ||
+        classify_swapchain_rebind(true, kSwapChainRebindQuietMs - 1u, kSwapChainRebindConfirmCount) !=
+            SwapChainRebindAction::ignore ||
+        classify_swapchain_rebind(true, kSwapChainRebindQuietMs, kSwapChainRebindConfirmCount - 1u) !=
+            SwapChainRebindAction::ignore)
+        return fail("concurrent secondary swapchain must be ignored while bound swapchain is active");
+    if (classify_swapchain_rebind(true, kSwapChainRebindQuietMs, kSwapChainRebindConfirmCount) !=
+            SwapChainRebindAction::rebind ||
+        classify_swapchain_rebind(false, 0u, 1u) != SwapChainRebindAction::rebind)
+        return fail("retired swapchain or destroyed bound HWND must rebind");
+
+    // Init queue selection: authoritative > same-thread > bounded cross-thread fallback.
+    if (choose_overlay_init_queue(true, false, false, 0u) !=
+            OverlayInitQueueChoice::use_authoritative ||
+        choose_overlay_init_queue(true, true, true, 0u) !=
+            OverlayInitQueueChoice::use_authoritative ||
+        choose_overlay_init_queue(false, true, true, 0u) !=
+            OverlayInitQueueChoice::use_same_thread ||
+        choose_overlay_init_queue(false, false, false, 10u) != OverlayInitQueueChoice::wait ||
+        choose_overlay_init_queue(false, false, true, kProvisionalCrossThreadWaitPresents - 1u) !=
+            OverlayInitQueueChoice::wait ||
+        choose_overlay_init_queue(false, false, true, kProvisionalCrossThreadWaitPresents) !=
+            OverlayInitQueueChoice::use_cross_thread_fallback)
+        return fail("overlay init queue policy mismatch");
+
     std::printf("VISE DX12 swapchain edge policy: buffer-count, device-lost, "
-                "client clamp, aspect-ratio scale, and output-window retarget passed\n");
+                "client clamp, aspect-ratio scale, present-queue, dual-swapchain rebind, "
+                "and output-window retarget passed\n");
     return 0;
 }
 
@@ -881,6 +978,13 @@ int run()
         float vh = 0.0f;
         overlay.get_viewport_size(&vw, &vh);
         if (state.cpp_render_callbacks == 1u) {
+            // ViceHook's full RGBA picture exceeds the live canvas cap and
+            // its unaligned row width requires a padded DX12 upload pitch.
+            const std::vector<uint8_t> layer(1707u * 1067u * 4u, 0x80u);
+            state.compat_layer_drew =
+                !overlay.set_compat_layer(layer.data(), 1707u, 1067u, 1707u * 4u - 1u) &&
+                overlay.set_compat_layer(layer.data(), 1707u, 1067u, 1707u * 4u) &&
+                overlay.draw_compat_layer(0, 0, vw, vh);
             state.viewport_w_frame1 = vw;
             state.viewport_h_frame1 = vh;
             state.canvas_bounds_rejected =
@@ -1045,6 +1149,59 @@ int run()
     if (g_msg_counts.keydown_a != 1u)
         return fail("WM_KEYDOWN('A') did not pass through while overlay was hidden");
 
+    // A modal HUD page must receive wheel and Back even with ImGui windows hidden.
+    int wheel_delta = 0;
+    int key_calls = 0;
+    overlay.set_key_fn([&](uint32_t, bool, uint32_t) { ++key_calls; }, {},
+        [&](uint32_t vk, bool pressed, int delta) {
+            wheel_delta += delta;
+            return delta != 0 || (pressed && vk == VK_ESCAPE);
+        });
+    const auto wheel_result = SendMessageW(window.hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, -120), 0);
+    const auto back_result = SendMessageW(window.hwnd, WM_KEYDOWN, VK_ESCAPE, 0);
+    overlay.set_key_fn({});
+    if (wheel_result != 1 || back_result != 1 || wheel_delta != -120 || key_calls != 0)
+        return fail("HUD wheel or Escape escaped the input filter");
+
+    // Idle HUD consumer regression test (#385): when a plugin registers a HUD
+    // callback (e.g. vi-emotes-pose) that draws zero vertices while closed,
+    // Present must leave the backbuffer and command queue untouched (0 frames
+    // submitted) and still render immediately once the HUD draws geometry.
+    {
+        std::atomic<uint32_t> hud_calls{0u};
+        std::atomic<bool> hud_draw_rect{false};
+        overlay.set_hud_fn([&]() {
+            hud_calls.fetch_add(1u, std::memory_order_relaxed);
+            if (hud_draw_rect.load(std::memory_order_acquire)) {
+                const vise_draw_api_v1 draw = vise::core::make_public_overlay_draw_api(&overlay);
+                draw.draw_rect(draw.ctx, 12.0f, 12.0f, 40.0f, 20.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f);
+            }
+        });
+        for (int i = 0; i < 3; ++i) {
+            hr = dx12.swap_chain->Present(0u, 0u);
+            if (FAILED(hr))
+                return fail_hr("Present (idle HUD no-op frame)", hr);
+        }
+        if (const int rc = verify_device_healthy(dx12.device.Get(), "idle HUD no-op"); rc != 0)
+            return rc;
+        if (hud_calls.load() != 3u || overlay.stats().frames_rendered != 0u)
+            return fail("idle HUD callback with zero vertices should not submit GPU overlay work");
+
+        hud_draw_rect.store(true, std::memory_order_release);
+        hr = dx12.swap_chain->Present(0u, 0u);
+        if (FAILED(hr))
+            return fail_hr("Present (active HUD rect frame)", hr);
+        if (const int rc = verify_device_healthy(dx12.device.Get(), "active HUD rect"); rc != 0)
+            return rc;
+        if (overlay.stats().frames_rendered != 1u)
+            return fail("active HUD rect should submit an overlay frame");
+
+        overlay.set_hud_fn({});
+        hr = dx12.wait_for_gpu();
+        if (FAILED(hr))
+            return fail_hr("wait_for_gpu after HUD test", hr);
+    }
+
     // Press VK_INSERT to show overlay; verify it toggles visible and is consumed.
     (void)SendMessageW(window.hwnd, WM_KEYDOWN, VK_INSERT, 0);
     if (!overlay.visible() || g_msg_counts.keydown_insert != 0u)
@@ -1064,7 +1221,7 @@ int run()
 
     {
         const Dx12ImGuiStats s = overlay.stats();
-        if (s.frames_rendered != 1u || FAILED(s.last_hr) ||
+        if (s.frames_rendered != 2u || FAILED(s.last_hr) ||
             state.c_render_callbacks != 1u || state.cpp_render_callbacks != 1u ||
             state.observed_offline_ui != 1u || state.frame_logs != 1u || !state.image_drawn ||
             !state.utf8_image_drawn || !state.abs_image_drawn || !state.abs_image_rel_rejected) {
@@ -1087,6 +1244,8 @@ int run()
                          state.font_push_frame1);
             return fail("custom font load, dedupe, or rejection failed on frame 1");
         }
+        if (!state.compat_layer_drew)
+            return fail("ViceHook full viewport layer upload or draw failed");
         if (!state.canvas_bounds_rejected || state.canvas_id == 0u || !state.canvas_updated ||
             !state.canvas_drew_frame1 ||
             state.viewport_w_frame1 != static_cast<float>(kInitialWidth) ||
@@ -1120,7 +1279,7 @@ int run()
 
     {
         const Dx12ImGuiStats s = overlay.stats();
-        if (s.frames_rendered != 2u || s.width != kResizedWidth ||
+        if (s.frames_rendered != 3u || s.width != kResizedWidth ||
             s.height != kResizedHeight || s.buffer_count != kBufferCount ||
             FAILED(s.last_hr) ||
             state.c_render_callbacks != 2u || state.cpp_render_callbacks != 2u ||
@@ -1175,7 +1334,7 @@ int run()
     hr = dx12.swap_chain->Present(0u, 0u);
     if (FAILED(hr))
         return fail_hr("Present (hidden between frames 2 and 3)", hr);
-    if (overlay.stats().frames_rendered != 2u || state.c_render_callbacks != 2u)
+    if (overlay.stats().frames_rendered != 3u || state.c_render_callbacks != 2u)
         return fail("overlay rendered while hidden after VK_F2");
 
     // Disabling Insert toggle lets VK_INSERT pass straight through without toggling visibility.
@@ -1209,13 +1368,129 @@ int run()
 
     {
         const Dx12ImGuiStats s = overlay.stats();
-        if (s.frames_rendered != 3u || FAILED(s.last_hr) ||
+        if (s.frames_rendered != 4u || FAILED(s.last_hr) ||
             state.c_render_callbacks != 3u || state.cpp_render_callbacks != 3u ||
             state.observed_offline_ui != 3u || state.frame_logs != 3u ||
             !state.canvas_destroyed) {
             return fail("unexpected counts or canvas destroy state after visible ImGui frame 3");
         }
     }
+
+    // Outside an active ImGui frame, image draws must be rejected cleanly
+    // rather than recording texture uploads onto a closed command list.
+    if (overlay.draw_image_texture("vise-menu-preview.png", 0.0f, 0.0f, 32.0f, 32.0f,
+                                   1.0f, 1.0f, 1.0f, 1.0f))
+        return fail("draw_image_texture succeeded outside an active ImGui frame");
+
+    // Regression test for frame-gen / overlapping-Present UI flicker:
+    // Stall the WARP direct queue behind an unsignaled fence so submitted
+    // overlay command lists remain in flight on the GPU, then issue back-to-back
+    // Presents. Per-slot command lists across the 8-slot ring must keep
+    // rendering without skipping frames while earlier slots are in flight.
+    {
+        ComPtr<ID3D12Fence> blocker_fence;
+        hr = dx12.device->CreateFence(0u, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&blocker_fence));
+        if (FAILED(hr))
+            return fail_hr("CreateFence (overlap blocker)", hr);
+        struct BlockerReleaseGuard {
+            ID3D12Fence* fence = nullptr;
+            UINT64 release_value = 0u;
+            ~BlockerReleaseGuard()
+            {
+                if (fence != nullptr)
+                    (void)fence->Signal(release_value);
+            }
+        } release_blocker{blocker_fence.Get(), 2u};
+
+        hr = dx12.wait_for_gpu();
+        if (FAILED(hr))
+            return fail_hr("wait_for_gpu before overlapping-present regression test", hr);
+
+        hr = dx12.command_queue->Wait(blocker_fence.Get(), 1u);
+        if (FAILED(hr))
+            return fail_hr("ID3D12CommandQueue::Wait (overlap blocker)", hr);
+
+        const uint64_t frames_before_overlap = overlay.stats().frames_rendered;
+        // Issue kBufferCount back-to-back Presents while the queue is stalled
+        // behind blocker_fence=1. A single shared command list gated by one
+        // global fence would skip the second Present and cause HUD flicker.
+        for (UINT i = 0u; i < kBufferCount; ++i) {
+            hr = dx12.swap_chain->Present(0u, 0u);
+            if (FAILED(hr))
+                return fail_hr("Present (overlapping in-flight frame)", hr);
+        }
+        const Dx12ImGuiStats overlap_stats = overlay.stats();
+        if (overlap_stats.frames_rendered != frames_before_overlap + kBufferCount ||
+            FAILED(overlap_stats.last_hr)) {
+            return fail("overlapping Presents while a prior overlay draw is in flight "
+                        "skipped frames (UI flicker regression)");
+        }
+
+        hr = blocker_fence->Signal(1u);
+        if (FAILED(hr))
+            return fail_hr("ID3D12Fence::Signal (overlap blocker release)", hr);
+        hr = dx12.wait_for_gpu();
+        if (FAILED(hr))
+            return fail_hr("wait_for_gpu after overlapping-present regression test", hr);
+        if (const int rc = verify_device_healthy(dx12.device.Get(), "overlapping presents"); rc != 0)
+            return rc;
+
+        // Pending custom font rebuilds must still drain all in-flight overlay
+        // submissions instead of letting per-slot draws starve rebuild_custom_fonts().
+        if (state.font_available) {
+            hr = dx12.command_queue->Wait(blocker_fence.Get(), 2u);
+            if (FAILED(hr))
+                return fail_hr("ID3D12CommandQueue::Wait (font drain blocker)", hr);
+
+            const uint64_t frames_before_font = overlay.stats().frames_rendered;
+            hr = dx12.swap_chain->Present(0u, 0u);
+            if (FAILED(hr))
+                return fail_hr("Present (in-flight before pending font rebuild)", hr);
+            if (overlay.stats().frames_rendered != frames_before_font + 1u)
+                return fail("expected in-flight frame before font rebuild to render");
+
+            const uint32_t drain_font_id = overlay.load_font("fonts/custom.ttf", 22.0f);
+            if (drain_font_id == 0u)
+                return fail("load_font failed during font-drain regression test");
+
+            // While the prior submission is still blocked on the GPU, the next
+            // Present must skip submitting new work so the GPU can drain.
+            hr = dx12.swap_chain->Present(0u, 0u);
+            if (FAILED(hr))
+                return fail_hr("Present (skipped while draining for font rebuild)", hr);
+            if (overlay.stats().frames_rendered != frames_before_font + 1u) {
+                return fail("overlay submitted a new frame while draining GPU for a pending "
+                            "font rebuild");
+            }
+
+            hr = blocker_fence->Signal(2u);
+            release_blocker.fence = nullptr;
+            if (FAILED(hr))
+                return fail_hr("ID3D12Fence::Signal (font drain release)", hr);
+            hr = dx12.wait_for_gpu();
+            if (FAILED(hr))
+                return fail_hr("wait_for_gpu after font drain release", hr);
+
+            // Once drained, the next Present must rebuild the font atlas and resume rendering.
+            hr = dx12.swap_chain->Present(0u, 0u);
+            if (FAILED(hr))
+                return fail_hr("Present (resumed after font rebuild drain)", hr);
+            if (overlay.stats().frames_rendered != frames_before_font + 2u ||
+                overlay.custom_font(drain_font_id) == nullptr) {
+                return fail("font rebuild did not complete once in-flight overlay frames drained");
+            }
+            if (const int rc = verify_device_healthy(dx12.device.Get(), "font rebuild drain"); rc != 0)
+                return rc;
+        } else {
+            hr = blocker_fence->Signal(2u);
+            release_blocker.fence = nullptr;
+            if (FAILED(hr))
+                return fail_hr("ID3D12Fence::Signal (blocker cleanup)", hr);
+        }
+    }
+
+    const uint32_t c_callbacks_before_uninstall = state.c_render_callbacks;
+    const uint32_t cpp_callbacks_before_uninstall = state.cpp_render_callbacks;
 
     // A key callback still running on another thread when the overlay tears
     // down: uninstall must wait for it before the renderer goes. A WM_NCDESTROY
@@ -1266,7 +1541,8 @@ int run()
         return fail_hr("Present (post-uninstall)", hr);
     if (const int rc = verify_device_healthy(dx12.device.Get(), "post-uninstall"); rc != 0)
         return rc;
-    if (state.c_render_callbacks != 3u || state.cpp_render_callbacks != 3u)
+    if (state.c_render_callbacks != c_callbacks_before_uninstall ||
+        state.cpp_render_callbacks != cpp_callbacks_before_uninstall)
         return fail("overlay callbacks ran after uninstall()");
 
     session.stop();

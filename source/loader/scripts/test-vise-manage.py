@@ -354,6 +354,32 @@ class ViseManageTests(unittest.TestCase):
         # A likely typo points at the key.
         self.assertEqual(mod.INI_KEY_ALIAS_HINTS.get("tick_mode"), "game_tick")
 
+    def test_qol_config_is_opt_in(self) -> None:
+        spec = importlib.util.spec_from_file_location("vise_manage_qol", str(CLI_PATH))
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["vise_manage_qol"] = mod
+        spec.loader.exec_module(mod)
+
+        for text in ("[vise]\n", mod.DEFAULT_VISE_INI):
+            parsed = mod.parse_vise_ini_text(text)
+            self.assertTrue(parsed.ok, parsed.errors)
+            self.assertFalse(parsed.config["hide_cursor"])
+            self.assertFalse(parsed.config["auto_skip_intro"])
+            self.assertFalse(parsed.config["skip_intro_videos"])
+            self.assertTrue(parsed.config["game_ui_phone"])
+            self.assertTrue(parsed.config["game_ui_text"])
+            self.assertTrue(parsed.config["pause_plugins_submenu"])
+        for key in ("hide_cursor", "auto_skip_intro", "skip_intro_videos"):
+            self.assertIn(f"{key} = false", mod.DEFAULT_VISE_INI)
+            parsed = mod.parse_vise_ini_text(f"[vise]\n{key} = true\n")
+            self.assertTrue(parsed.ok, parsed.errors)
+            self.assertTrue(parsed.config[key])
+        for key in ("game_ui_phone", "game_ui_text", "pause_plugins_submenu"):
+            parsed = mod.parse_vise_ini_text(f"[vise]\n{key} = false\n")
+            self.assertTrue(parsed.ok, parsed.errors)
+            self.assertFalse(parsed.config[key])
+
     def test_text_label_limits_in_vise_ini(self) -> None:
         spec = importlib.util.spec_from_file_location("vise_manage_text_labels", str(CLI_PATH))
         assert spec is not None and spec.loader is not None
@@ -362,22 +388,28 @@ class ViseManageTests(unittest.TestCase):
         spec.loader.exec_module(mod)
 
         default = mod.parse_vise_ini_text("[vise]\n")
-        self.assertEqual(default.config["text_label_max_overrides"], 256)
+        self.assertEqual(default.config["text_label_max_overrides"], 1024)
         self.assertEqual(default.config["text_label_store_kib"], 256)
         custom = mod.parse_vise_ini_text(
-            "[vise]\ntext_label_max_overrides = 512\ntext_label_store_kib = 128\n"
+            "[vise]\ntext_label_max_overrides = 2048\ntext_label_store_kib = 1536\n"
         )
         self.assertTrue(custom.ok, custom.errors)
-        self.assertEqual(custom.config["text_label_max_overrides"], 512)
-        self.assertEqual(custom.config["text_label_store_kib"], 128)
+        self.assertEqual(custom.config["text_label_max_overrides"], 2048)
+        self.assertEqual(custom.config["text_label_store_kib"], 1536)
 
         clamped = mod.parse_vise_ini_text(
             "[vise]\ntext_label_max_overrides = 0\ntext_label_store_kib = 99999999999999\n"
         )
         self.assertTrue(clamped.ok, clamped.errors)
         self.assertEqual(clamped.config["text_label_max_overrides"], 1)
-        self.assertEqual(clamped.config["text_label_store_kib"], 1024)
+        self.assertEqual(clamped.config["text_label_store_kib"], 2048)
         self.assertEqual(len(clamped.clamped_limits), 2)
+        clamped_high = mod.parse_vise_ini_text(
+            "[vise]\ntext_label_max_overrides = 5000\n"
+        )
+        self.assertTrue(clamped_high.ok, clamped_high.errors)
+        self.assertEqual(clamped_high.config["text_label_max_overrides"], 4096)
+        self.assertEqual(len(clamped_high.clamped_limits), 1)
         bad = mod.parse_vise_ini_text("[vise]\ntext_label_store_kib = 1MiB\n")
         self.assertFalse(bad.ok)
 
@@ -392,9 +424,11 @@ class ViseManageTests(unittest.TestCase):
             "plugins/locales/de.json",
             "plugins/locales/es.json",
             "plugins/locales/fr.json",
+            "plugins/locales/ko-KR.json",
             "plugins/locales/pt-BR.json",
             "plugins/locales/ru.json",
             "plugins/locales/tr.json",
+            "plugins/locales/vi.json",
             "plugins/locales/zh-TW.json",
             "plugins/locales/readme.txt",
             "plugins/locales/README.txt",
@@ -798,7 +832,7 @@ class ViseManageTests(unittest.TestCase):
             # Verify the new defaults on a fresh install.
             ini_text = (target / "vise.ini").read_text(encoding="utf-8")
             self.assertIn("enable_overlay = true", ini_text)
-            self.assertIn("max_scripts = 32", ini_text)
+            self.assertIn("max_scripts = 64", ini_text)
 
             # Verify user saves & runner config untouched
             self.assertEqual(save_file.read_bytes(), save_payload)
@@ -834,7 +868,7 @@ class ViseManageTests(unittest.TestCase):
             forced_ini = (target / "vise.ini").read_text(encoding="utf-8")
             self.assertIn("tick_hz = 60", forced_ini)
             self.assertIn("enable_overlay = true", forced_ini)
-            self.assertIn("max_scripts = 32", forced_ini)
+            self.assertIn("max_scripts = 64", forced_ini)
             self.assertEqual(save_file.read_bytes(), save_payload)
 
     def test_install_linux_tar_gz_and_directory_bundle(self) -> None:
@@ -1628,7 +1662,7 @@ class ViseManageTests(unittest.TestCase):
             self.assertNotIn("VISE.ini", {p.name for p in target.iterdir()})
             ini_text = (target / "vise.ini").read_text(encoding="utf-8")
             self.assertIn("enable_overlay = true", ini_text)
-            self.assertIn("max_scripts = 32", ini_text)
+            self.assertIn("max_scripts = 64", ini_text)
 
             # Customize vise.ini and re-install without --force-config -> preserved
             custom_ini = "[vise]\ntick_hz = 120\nenable_overlay = false\n"
@@ -1655,7 +1689,7 @@ class ViseManageTests(unittest.TestCase):
             forced_ini = (target / "vise.ini").read_text(encoding="utf-8")
             self.assertIn("tick_hz = 60", forced_ini)
             self.assertIn("enable_overlay = true", forced_ini)
-            self.assertIn("max_scripts = 32", forced_ini)
+            self.assertIn("max_scripts = 64", forced_ini)
 
     def test_lookup_protagonist_and_landmark_kinds(self) -> None:
         res_prot = run_cli("lookup", "jason", "--kind", "protagonist", "--json")
@@ -1793,11 +1827,12 @@ class ViseManageTests(unittest.TestCase):
                 any(c["id"] == "manifest.integrity" and c["status"] == "ok" for c in rep_ok["checks"])
             )
 
-            # Modify one installed file, delete another, and exceed 128 entries in scripts/
+            # Modify one installed file, delete another, and exceed the default
+            # directory limit (max_scripts 64 * 4 = 256).
             (target / "scripts" / "vise_trainer.luau").write_text("-- modified\n", encoding="utf-8")
             (target / "plugins" / "vise-menu.asi").unlink()
-            for idx in range(129):
-                (target / "scripts" / f"extra_{idx:02d}.txt").write_text("x", encoding="utf-8")
+            for idx in range(257):
+                (target / "scripts" / f"extra_{idx:03d}.txt").write_text("x", encoding="utf-8")
 
             res_warn = run_cli("doctor", "--target", str(target), "--json")
             self.assertEqual(res_warn.returncode, 0, res_warn.stdout + res_warn.stderr)
@@ -1808,7 +1843,7 @@ class ViseManageTests(unittest.TestCase):
             self.assertEqual(checks_by_id["manifest.modified"]["status"], "warn")
             self.assertEqual(checks_by_id["manifest.missing"]["status"], "warn")
             self.assertEqual(checks_by_id["scripts.directory_limit"]["status"], "warn")
-            self.assertIn("128", checks_by_id["scripts.directory_limit"]["message"])
+            self.assertIn("256", checks_by_id["scripts.directory_limit"]["message"])
 
     def test_toggle_item_already_enabled_and_already_disabled_errors(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1976,7 +2011,7 @@ class ViseManageTests(unittest.TestCase):
             checks_bad = {c["id"]: c for c in doc_bad["checks"]}
             self.assertEqual(checks_bad["config.vise_ini"]["status"], "error")
             self.assertEqual(checks_bad["config.luau_limit_clamped.max_scripts"]["status"], "warn")
-            self.assertIn("clamped to 64", checks_bad["config.luau_limit_clamped.max_scripts"]["message"])
+            self.assertIn("clamped to 256", checks_bad["config.luau_limit_clamped.max_scripts"]["message"])
 
     def test_doctor_warns_when_the_game_watchdog_is_stopped(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -2028,7 +2063,7 @@ class ViseManageTests(unittest.TestCase):
             # Configure all three Luau limits outside vise-luau clamp bounds.
             (target / "vise.ini").write_text(
                 "[vise]\n"
-                "max_scripts = 128\n"
+                "max_scripts = 512\n"
                 "max_source_bytes = 1024\n"
                 "max_storage_bytes = 2097152\n"
                 "max_memory_bytes = 1073741824\n",
@@ -2039,14 +2074,14 @@ class ViseManageTests(unittest.TestCase):
             report = json.loads(res.stdout)
             checks = {c["id"]: c for c in report["checks"]}
             self.assertEqual(checks["config.luau_limit_clamped.max_scripts"]["status"], "warn")
-            self.assertIn("64", checks["config.luau_limit_clamped.max_scripts"]["message"])
+            self.assertIn("256", checks["config.luau_limit_clamped.max_scripts"]["message"])
             self.assertEqual(checks["config.luau_limit_clamped.max_source_bytes"]["status"], "warn")
             self.assertIn("4096", checks["config.luau_limit_clamped.max_source_bytes"]["message"])
             self.assertEqual(checks["config.luau_limit_clamped.max_storage_bytes"]["status"], "warn")
             self.assertIn("1048576", checks["config.luau_limit_clamped.max_storage_bytes"]["message"])
 
             clamped = {item["key"]: item for item in report["config"]["clamped_limits"]}
-            self.assertEqual(clamped["max_scripts"]["clamped"], 64)
+            self.assertEqual(clamped["max_scripts"]["clamped"], 256)
             self.assertEqual(clamped["max_source_bytes"]["clamped"], 4096)
             self.assertEqual(clamped["max_storage_bytes"]["clamped"], 1048576)
             self.assertEqual(checks["config.luau_limit_clamped.max_memory_bytes"]["status"], "warn")
@@ -2805,6 +2840,57 @@ class ViseManageTests(unittest.TestCase):
             self.assertEqual(faulted["status"], "warnings")
 
 
+    def test_doctor_accepts_dev_bridge_and_tracer_sections(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            win_zip = root / "win.zip"
+            self._create_windows_bundle_zip(win_zip)
+            target = root / "runner"
+            self.assertEqual(
+                run_cli("install", "--target", str(target), "--bundle", str(win_zip)).returncode,
+                0,
+            )
+
+            def doctor(ini: str):
+                (target / "vise.ini").write_text(ini, encoding="utf-8")
+                res = run_cli("doctor", "--target", str(target), "--json")
+                return res.returncode, json.loads(res.stdout)["config"]
+
+            code, cfg = doctor(
+                "[vise]\ntick_hz = 60\n"
+                "[DEV_BRIDGE]\nenabled = true\nport = 8765\ntoken = \"\"\nbind = \"127.0.0.1\"\n"
+                "[tracer]\nenabled = true\nlog_file = trace.log\nport = anything\n"
+            )
+            self.assertEqual(code, 0)
+            self.assertTrue(cfg["ok"])
+            self.assertEqual(cfg["duplicate_keys"], [])
+
+            for line in ("enabled = yes", "port = 0", "bind = 0.0.0.0", "prot = 1", "port ="):
+                code, cfg = doctor(f"[dev_bridge]\n{line}\n")
+                self.assertEqual(code, 1, line)
+                self.assertFalse(cfg["ok"], line)
+
+            # Huge numbers are reported, not a traceback; leading zeros stay valid.
+            for section, key in (("dev_bridge", "port"), ("vise", "tick_hz")):
+                code, cfg = doctor(f"[{section}]\n{key} = {'9' * 5000}\n")
+                self.assertEqual(code, 1, key)
+                self.assertFalse(cfg["ok"], key)
+                code, cfg = doctor(f"[{section}]\n{key} = {'0' * 5000}60\n")
+                self.assertEqual(code, 0, key)
+
+            # Core folds ASCII only, so a Kelvin sign is not the 'k' in 'token'.
+            code, cfg = doctor("[dev_bridge]\nto\u212Aen = secret\n")
+            self.assertEqual(code, 1)
+
+            # A fresh install must not split a value at a Unicode line separator.
+            bundled = "[dev_bridge]\ntoken = \u2028secret\n"
+            spec = importlib.util.spec_from_file_location("vise_manage_ini_split", str(CLI_PATH))
+            vise_manage = importlib.util.module_from_spec(spec)
+            sys.modules[spec.name] = vise_manage
+            spec.loader.exec_module(vise_manage)
+            written = vise_manage.apply_install_ini_defaults(bundled.encode("utf-8")).decode("utf-8")
+            self.assertIn("token = \u2028secret", written)
+
     def test_doctor_deep_vise_ini_validation_sections_duplicates_types_and_bounds(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -3382,7 +3468,7 @@ local api = require( --[[ shared API ]] "api")
             parsed = mod.parse_vise_ini_text(safe)
             self.assertTrue(parsed.ok, parsed.errors)
             self.assertIs(parsed.config["enable_overlay"], True)
-            self.assertEqual(parsed.config["max_scripts"], 32)
+            self.assertEqual(parsed.config["max_scripts"], 64)
             self.assertEqual(parsed.duplicate_keys, [])
             self.assertEqual(safe.lower().count("enable_overlay"), 1)
 
@@ -3452,7 +3538,7 @@ local api = require( --[[ shared API ]] "api")
             self.assertEqual(rep_ign["status"], "warnings")
             self.assertTrue(rep_ign["config"]["ok"])
             self.assertEqual(rep_ign["config"]["values"]["tick_hz"], 60)
-            self.assertEqual(rep_ign["config"]["values"]["max_scripts"], 32)
+            self.assertEqual(rep_ign["config"]["values"]["max_scripts"], 64)
             fixes = {
                 c["id"].rsplit(".", 1)[-1]: c["fix"]
                 for c in rep_ign["checks"]
@@ -3821,6 +3907,63 @@ local api = require( --[[ shared API ]] "api")
                 snapshot(),
                 {"xinput1_4.dll": b"FOREIGN", "game.exe": b"GAME", "scripts/lib/util.luau": b"-- my edit\n"},
             )
+
+    def test_former_community_locale_install_preserves_active_overrides(self) -> None:
+        for rel in ("plugins/locales/ko-KR.json", "plugins/locales/vi.json"):
+            with self.subTest(rel=rel):
+                self._check_locale_install_preserves_active_overrides(rel)
+
+    def _check_locale_install_preserves_active_overrides(self, rel: str) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle = root / "bundle.zip"
+
+            def install(target: Path, version: bytes) -> None:
+                self._create_windows_bundle_zip(bundle)
+                with zipfile.ZipFile(bundle, "a") as archive:
+                    archive.writestr("VISE-Runner-Bundle-0.1.0-windows-x64/" + rel, version)
+                result = run_cli("install", "--target", str(target), "--bundle", str(bundle), "--platform", "windows")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+            for case, data in (("edited", b"custom"), ("untracked", b"personal"), ("identical", b"three")):
+                with self.subTest(case=case):
+                    target = root / case
+                    pack = target / rel
+                    if case == "edited":
+                        install(target, b"one")
+                        install(target, b"two")
+                        self.assertEqual(pack.read_bytes(), b"two")
+                    pack.parent.mkdir(parents=True, exist_ok=True)
+                    pack.write_bytes(data)
+                    install(target, b"three")
+                    self.assertEqual(pack.read_bytes(), data)
+                    result = run_cli("uninstall", "--target", str(target))
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertEqual(pack.read_bytes(), data)
+
+    def test_korean_locale_rollback_restores_previous_pack(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp)
+            rel = "plugins/locales/ko-KR.json"
+            pack = target / rel
+            pack.parent.mkdir(parents=True)
+            pack.write_bytes(b"bundled")
+            backup = pack.with_name(pack.name + ".pre-vise.bak")
+            backup.write_bytes(b"personal")
+            record = target / ".vise-manage-manifest.json"
+            record.write_text(json.dumps({
+                "schema": "vise.manage-manifest.v1", "platform": "windows",
+                "files": [{"path": rel, "sha256": hashlib.sha256(pack.read_bytes()).hexdigest()}],
+            }), encoding="utf-8")
+            preview = run_cli("uninstall", "--target", str(target), "--dry-run")
+            self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+            self.assertIn(rel, preview.stdout)
+            self.assertEqual(pack.read_bytes(), b"bundled")
+            self.assertTrue(record.exists())
+            result = run_cli("uninstall", "--target", str(target))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(pack.read_bytes(), b"personal")
+            self.assertFalse(record.exists())
 
     def test_uninstall_ignores_record_entries_vise_could_not_have_written(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -4609,6 +4752,73 @@ local api = require( --[[ shared API ]] "api")
                     if warnings:
                         self.assertIn("importer.asi", warnings[0]["detail"])
 
+    def test_vodka_linux_config_and_prefix_discovery(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            home = root / "home"
+            config = home / ".config" / "app.skuza.vodka" / "launcher-config.json"
+            config.parent.mkdir(parents=True)
+            linux_bundle = root / "linux.tar.gz"
+            windows_bundle = root / "windows.zip"
+            self._create_linux_bundle_tar(linux_bundle)
+            self._create_windows_bundle_zip(windows_bundle)
+            env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home / ".config"),
+                       XDG_DATA_HOME=str(home / ".local" / "share"), APPDATA=str(root / "roaming"),
+                       LOCALAPPDATA=str(root / "local"), VISE_SKIP_SYSTEM_SCAN="1")
+            for key in ("PENGVIN_DIR", "VISE_LINUX_RUNNERS_DIR", "WINEPREFIX", "STEAM_COMPAT_DATA_PATH"):
+                env.pop(key, None)
+            cases = (
+                (root / "custom directory" / "vodka", linux_bundle, True),
+                (home / ".local" / "share" / "app.skuza.vodka" / "versions" / "0.8.1" / "vodka", linux_bundle, False),
+                (home / ".local" / "share" / "app.skuza.vodka" / "runners" / "0.8.1" / "vodka", linux_bundle, False),
+                (home / "Games" / "larp-dilih" / "vodka-0.8.1" / "vodka.exe", windows_bundle, False),
+                (home / ".wine" / "drive_c" / "Games" / "vodka" / "vodka.exe", windows_bundle, False),
+                (home / ".local" / "share" / "Steam" / "steamapps" / "compatdata" / "123" / "pfx" /
+                 "drive_c" / "Games" / "vodka" / "vodka.exe", windows_bundle, False),
+            )
+            for exe, bundle, configured in cases:
+                with self.subTest(exe=exe):
+                    exe.parent.mkdir(parents=True, exist_ok=True)
+                    exe.touch()
+                    config.write_text(json.dumps({"paths": {"larpExe": str(exe) if configured else ""}}),
+                                      encoding="utf-8")
+                    result = run_cli("install", "--bundle", str(bundle), "--dry-run", "--json", env=env)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertEqual(Path(json.loads(result.stdout)["target"]), exe.parent)
+                    exe.unlink()
+
+            prefix = root / "custom wine prefix"
+            exe = prefix / "drive_c" / "custom directory" / "vodka.exe"
+            exe.parent.mkdir(parents=True)
+            exe.touch()
+            config = prefix / "drive_c" / "users" / "player" / "AppData" / "Roaming" / "app.skuza.vodka" / "launcher-config.json"
+            config.parent.mkdir(parents=True)
+            config.write_text(json.dumps({"paths": {"larpExe": r"C:\custom directory\vodka.exe"}}), encoding="utf-8")
+            result = run_cli("install", "--bundle", str(windows_bundle), "--dry-run", "--json",
+                             env=dict(env, WINEPREFIX=str(prefix)))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(Path(json.loads(result.stdout)["target"]), exe.parent)
+
+    def test_menu_key_preserves_settings_and_supports_fresh_install(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            runner = Path(tmp).resolve()
+            (runner / "pengvin.exe").touch()
+            settings = runner / "plugins" / "vise-menu-settings.json"
+            result = run_cli("menu-key", "Home", "--target", str(runner), "--json")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(json.loads(settings.read_text())["ui"]["toggle_vk"], 36)
+            for original in ({"version": 1, "ui": {"toggle_vk": 45, "language": "en"}, "extra": [1]},
+                             {"toggle_vk": 45, "language": "en", "extra": [1]}):
+                settings.write_text(json.dumps(original), encoding="utf-8")
+                result = run_cli("menu-key", "F9", "--target", str(runner))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                original.get("ui", original)["toggle_vk"] = 120
+                self.assertEqual(json.loads(settings.read_text()), original)
+            settings.write_text("{bad", encoding="utf-8")
+            result = run_cli("menu-key", "Home", "--target", str(runner))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(settings.read_text(), "{bad")
+
     def test_install_autodetects_pengvin_and_linux_runners(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -4655,10 +4865,13 @@ local api = require( --[[ shared API ]] "api")
             self.assertEqual(res_redir.returncode, 0, res_redir.stdout + res_redir.stderr)
             self.assertEqual(Path(json.loads(res_redir.stdout)["target"]), pengvin_bin_dir)
 
-            # Adding a second Linux runner triggers multi-runner disambiguation.
+            # Additional Linux runners trigger multi-runner disambiguation.
             xmem_dir = fake_home / "opt" / "xmem"
             xmem_dir.mkdir(parents=True)
             (xmem_dir / "xmem").write_bytes(b"\x7fELF-stub")
+            nativ64_dir = fake_home / "opt" / "Nativ64"
+            nativ64_dir.mkdir(parents=True)
+            (nativ64_dir / "nativ64").write_bytes(b"\x7fELF-stub")
             res_multi = run_cli(
                 "install", "--bundle", str(linux_tar), "--platform", "linux", "--dry-run",
                 env=base_env,
@@ -4667,8 +4880,9 @@ local api = require( --[[ shared API ]] "api")
             self.assertIn("Multiple runner folders found", res_multi.stderr)
             self.assertIn(str(pengvin_bin_dir), res_multi.stderr)
             self.assertIn(str(xmem_dir), res_multi.stderr)
+            self.assertIn(str(nativ64_dir), res_multi.stderr)
 
-            # Clean up ~/Games/PengVIn and ~/opt/xmem, then test PENGVIN_DIR + Rust Linux target layout.
+            # Clear the auto-detected trees before testing the PENGVIN_DIR override.
             shutil.rmtree(fake_home / "Games")
             shutil.rmtree(fake_home / "opt")
 
@@ -6110,6 +6324,207 @@ class VmodPackageTests(unittest.TestCase):
         result = self._pack(selfish, self.root / "selfish.vmod")
         self.assertNotEqual(result.returncode, 0, self._text(result))
         self.assertIn("itself", self._text(result))
+
+
+class TestNewScaffolder(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+
+    def _run_in(self, cwd: Path, *cli_args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(CLI_PATH), *cli_args],
+            cwd=str(cwd),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_new_package_scaffold_and_manifest_schema(self) -> None:
+        out_dir = self.root / "neon_drift"
+        res = run_cli(
+            "new",
+            "neon_drift",
+            "--type",
+            "package",
+            "--out",
+            str(out_dir),
+            "--author",
+            "Leticia",
+            "--title",
+            "Neon Drift",
+            "--json",
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertEqual(payload["schema"], "vise.new.v1")
+        self.assertEqual(payload["id"], "neon_drift")
+        self.assertEqual(payload["title"], "Neon Drift")
+        self.assertEqual(payload["author"], "Leticia")
+        self.assertEqual(payload["type"], "package")
+        self.assertEqual(Path(payload["out_dir"]).resolve(), out_dir.resolve())
+
+        expected_files = {
+            ".github/workflows/mod-tests.yml",
+            ".vscode/settings.json",
+            "README.md",
+            "scripts/main.luau",
+            "tests/mod.test.luau",
+            "vise.mod.json",
+        }
+        self.assertEqual(set(payload["files"]), expected_files)
+        for rel in expected_files:
+            self.assertTrue((out_dir / rel).is_file(), f"missing {rel}")
+
+        # Verify vise.mod.json strictly satisfies core/include/vise/mod_package.hpp (vise.mod.v1)
+        manifest_path = out_dir / "vise.mod.json"
+        raw_manifest = manifest_path.read_bytes()
+        self.assertLessEqual(len(raw_manifest), 64 * 1024)
+        manifest = json.loads(raw_manifest.decode("utf-8"))
+        self.assertEqual(manifest["schema"], "vise.mod.v1")
+        self.assertEqual(manifest["id"], "neon_drift")
+        self.assertEqual(manifest["name"], "Neon Drift")
+        self.assertEqual(manifest["author"], "Leticia")
+        self.assertEqual(manifest["entry"], "scripts/main.luau")
+        self.assertIsInstance(manifest["plugins"], list)
+        self.assertEqual(manifest["plugins"], [])
+        self.assertIsInstance(manifest["load_order"], int)
+        self.assertNotIsInstance(manifest["load_order"], bool)
+        self.assertTrue((out_dir / manifest["entry"]).is_file())
+
+        # Verify .vscode/settings.json is valid JSON and scripts/main.luau uses hot-reload & storage
+        vscode_settings = json.loads((out_dir / ".vscode/settings.json").read_text(encoding="utf-8"))
+        self.assertEqual(vscode_settings["files.associations"]["*.luau"], "luau")
+
+        main_src = (out_dir / "scripts/main.luau").read_text(encoding="utf-8")
+        self.assertIn("vise.on_tick", main_src)
+        self.assertIn("vise.hot.take()", main_src)
+        self.assertIn("vise.hot.keep", main_src)
+        self.assertIn("vise.storage.get", main_src)
+        self.assertIn("vise.storage.set", main_src)
+        self.assertIn("vise.on_unload", main_src)
+
+        test_src = (out_dir / "tests/mod.test.luau").read_text(encoding="utf-8")
+        self.assertIn('require("vise_test")', test_src)
+
+        # Verify generated Luau script passes vise-manage validate --strict
+        val = run_cli("validate", str(out_dir / "scripts/main.luau"), "--strict")
+        self.assertEqual(val.returncode, 0, val.stdout + val.stderr)
+
+    def test_new_defaults_to_package_and_cwd_subdir(self) -> None:
+        res = self._run_in(self.root, "new", "starter-pack", "--json")
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertEqual(payload["type"], "package")
+        self.assertEqual(payload["title"], "Starter Pack")
+        self.assertEqual(payload["author"], "Author")
+        expected_dir = self.root / "starter-pack"
+        self.assertTrue((expected_dir / "vise.mod.json").is_file())
+        self.assertTrue((expected_dir / "scripts/main.luau").is_file())
+
+    def test_new_luau_scaffold(self) -> None:
+        out_dir = self.root / "quick_hud"
+        res = run_cli(
+            "new",
+            "quick_hud",
+            "--type",
+            "luau",
+            "--out",
+            str(out_dir),
+            "--json",
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertEqual(payload["schema"], "vise.new.v1")
+        self.assertEqual(payload["type"], "luau")
+        self.assertEqual(
+            set(payload["files"]),
+            {"quick_hud.luau", "tests/quick_hud.test.luau", "README.md"},
+        )
+        self.assertFalse((out_dir / "vise.mod.json").exists())
+        self.assertTrue((out_dir / "quick_hud.luau").is_file())
+        self.assertTrue((out_dir / "tests/quick_hud.test.luau").is_file())
+        val = run_cli("validate", str(out_dir / "quick_hud.luau"), "--strict")
+        self.assertEqual(val.returncode, 0, val.stdout + val.stderr)
+
+    def test_new_cpp_scaffold(self) -> None:
+        out_dir = self.root / "native_helper"
+        res = run_cli(
+            "new",
+            "native_helper",
+            "--type",
+            "cpp",
+            "--out",
+            str(out_dir),
+            "--author",
+            "Leticia",
+            "--title",
+            "Native Helper",
+            "--json",
+        )
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        payload = json.loads(res.stdout)
+        self.assertEqual(payload["schema"], "vise.new.v1")
+        self.assertEqual(payload["type"], "cpp")
+        self.assertEqual(set(payload["files"]), {"CMakeLists.txt", "src/plugin.cpp", "README.md"})
+
+        cmake_text = (out_dir / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn("find_package(VISE CONFIG REQUIRED)", cmake_text)
+        self.assertIn("vise::sdk_cpp", cmake_text)
+        self.assertIn("cxx_std_20", cmake_text)
+
+        cpp_text = (out_dir / "src/plugin.cpp").read_text(encoding="utf-8")
+        self.assertIn("#include <vise.hpp>", cpp_text)
+        self.assertIn("#include <vise_builtins.hpp>", cpp_text)
+        self.assertIn("VISE_PLUGIN_ENTRY", cpp_text)
+        self.assertIn("VISE_PLUGIN_SHUTDOWN", cpp_text)
+        self.assertIn("Leticia", cpp_text)
+
+    def test_new_rejects_invalid_and_traversal_names(self) -> None:
+        bad_names = [
+            "",
+            "../escape",
+            "a/b",
+            "a\\b",
+            "C:evil",
+            "CON",
+            "con",
+            "nul",
+            "com1",
+            "lpt9",
+            "MyMod",
+            "_leading",
+            "-leading",
+            "bad.dot",
+            "lib",
+            "examples",
+            "a" * 65,
+        ]
+        for bad in bad_names:
+            out_dir = self.root / f"out_{len(bad)}_{abs(hash(bad))}"
+            res = run_cli("new", "--out", str(out_dir), "--json", "--", bad)
+            self.assertNotEqual(res.returncode, 0, f"expected failure for name={bad!r}")
+            self.assertFalse(out_dir.exists(), f"should not create dir for name={bad!r}")
+            err_payload = json.loads(res.stdout)
+            self.assertIn("error", err_payload)
+
+    def test_new_refuses_non_empty_dir_without_force_and_allows_force(self) -> None:
+        out_dir = self.root / "existing_mod"
+        out_dir.mkdir()
+        sentinel = out_dir / "keep.txt"
+        sentinel.write_text("existing\n", encoding="utf-8")
+
+        refused = run_cli("new", "existing_mod", "--out", str(out_dir), "--json")
+        self.assertNotEqual(refused.returncode, 0, refused.stdout + refused.stderr)
+        self.assertIn("not empty", json.loads(refused.stdout)["error"].lower())
+        self.assertFalse((out_dir / "vise.mod.json").exists())
+        self.assertEqual(sentinel.read_text(encoding="utf-8"), "existing\n")
+
+        forced = run_cli("new", "existing_mod", "--out", str(out_dir), "--force", "--json")
+        self.assertEqual(forced.returncode, 0, forced.stdout + forced.stderr)
+        self.assertTrue((out_dir / "vise.mod.json").is_file())
+        self.assertTrue((out_dir / "scripts/main.luau").is_file())
 
 
 if __name__ == "__main__":

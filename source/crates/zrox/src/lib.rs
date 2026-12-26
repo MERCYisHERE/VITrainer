@@ -92,6 +92,7 @@ pub use catalog::{VehicleModel, WeaponModel};
 pub use cutscene::Cutscene;
 pub use entity::{Entity, EntityKind, Object, PoolStats, ScriptHandle};
 pub use vehicle_style::{VehicleCustomItem, VehiclePart, Wheel};
+pub use zrox_rt::engine::OwnedGarageVehicle;
 pub use error::{Error, Result};
 pub use particles::{EffectOptions, LoopedEffect, ParticleEffect};
 pub use events::{Args, GameEvent, ModEvent, RemovedEntity, Value, Zone};

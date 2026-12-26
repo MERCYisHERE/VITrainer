@@ -136,6 +136,23 @@ After `phone_call_state`, the table contains `map_style_add`, `map_style_remove`
 `phone_screen_state` and `phone_overlay_set` follow `text_clear`.
 The `phone_contact_callable_*` entries follow `phone_overlay_set`;
 `text_override`, `phone_select_watch` and `phone_select_poll` follow `picture_source` (after the `prompt_show_for`, `prompt_shown` and `picture_key` entries).
+`phone_app_dot(ctx, id, on)` follows `save_data_reset`. Pass the registered tile ID
+and 1 to show its notification dot or 0 to clear it.
+`pause_close(ctx)` follows `phone_app_dot`. It enqueues the title's
+close-UI-apps command onto the UI thread without synthesizing input and is safe
+to call from any thread while the Pause Menu is open. It returns `VISE_OK` when
+the close request was accepted, `VISE_ERR_INVALID_ARG` when `ctx` is null,
+`VISE_ERR_UNAVAILABLE` when the Pause Menu is not open or the UI app manager is
+not active, `VISE_ERR_NOT_SUPPORTED` when the close symbol could not be
+verified on this build (or was disabled after a fault), and
+`VISE_ERR_INTERNAL` if the call faults (disabling `pause_close` until game
+restart).
+`need_text(ctx, utf8, len)` and `glyph_atlas(ctx, out_atlas, out_reason)` follow
+`pause_close`. `need_text` collects non-Latin BMP UTF-8 codepoints across
+scripts, and `glyph_atlas` builds and publishes the shared supplemental Unicode
+atlas (`2048x<=1024`) on demand (returning `VISE_OK` with `*out_atlas == NULL`
+and `*out_reason` `"empty"` or `"building"` until ready; see
+[pictures.md](pictures.md#supplemental-unicode-and-cjk-glyph-atlas)).
 Check that
 `size >= offsetof(field) + sizeof(field)` and the function pointer is non-null
 before calling any of them. The Luau plugin binds older tables and returns
@@ -159,7 +176,7 @@ answers `VISE_ERR_UNAVAILABLE` elsewhere; it then keeps one slot for the
 session. Later sets work on any thread: each slot has two buffers, so the
 words before stay intact until the set after for a title thread still reading
 them. `VISE_ERR_INVALID_ARG` answers hash `0`, a hash the title has a text
-under and VISE's own hashes, so no stock text is replaced. At most 512 hashes
+under and VISE's own hashes, so no stock text is replaced. At most 4096 hashes
 get a slot per session, then `text_set` returns `VISE_ERR_OUT_OF_MEMORY` for
 new hashes while claimed ones keep working. `text_clear` stops serving a hash
 (`VISE_ERR_NOT_FOUND` if it is not served); a later `text_set` serves it
@@ -203,7 +220,9 @@ overlay, and releasing while already idle returns `VISE_OK`. Any active overlay
 is automatically cleared (and `home_change_generation` incremented) on phone
 unregister/close, fresh home registration, home-grid clear/fill, and core
 restart, so a crashed or non-cooperative native overlay cannot deadlock folder
-or shell mods.
+or shell mods. After a launch from the phone home, an idle release under the id
+of the app that launch opened lets the home's pages turn again: an app that
+shows no screen of its own says it is done this way.
 
 `map_style_add` makes a blip style of the caller's on the game thread and returns its hash in
 `out_style`; pass the hash as a blip's style. `size` is `sizeof(vise_gameui_map_style_v1)`.

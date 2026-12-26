@@ -6,9 +6,11 @@
  */
 
 #include <vise/compat/vicehook_bridge.h>
+#include <vise/fault_guard.hpp>
 #include <vise/native_registry.hpp>
 #include <vise/offline_core.hpp>
 #include <vise/offline_module.hpp>
+#include <vise/offline_plugin_manager.hpp>
 
 #include <filesystem>
 #include <memory>
@@ -21,40 +23,120 @@
 
 namespace vise::compat {
 
+#ifdef _WIN32
+// Keep a reference through plugin loading, including delayed imports. Never
+// initialize or shut down a provider owned by another loader.
+class LoadedViceHook {
+public:
+    enum class Kind { none, bridge, upstream, incompatible };
+
+    LoadedViceHook() = default;
+    LoadedViceHook(const LoadedViceHook&) = delete;
+    LoadedViceHook& operator=(const LoadedViceHook&) = delete;
+
+    ~LoadedViceHook()
+    {
+        if (module_)
+            FreeLibrary(module_);
+    }
+
+    template<class Attach>
+    vise::offline::PluginManager::ViceHookProvider prepare(vise::offline::Core& core, Attach attach)
+    {
+        using Provider = vise::offline::PluginManager::ViceHookProvider;
+        const bool first = !module_;
+        const auto kind = probe();
+        if (kind == Kind::upstream) {
+            if (first)
+                core.log(VISE_LOG_INFO, "upstream ViceHook.dll is active; delegating ViceHook mod imports to it");
+            return Provider::upstream;
+        }
+        if (kind == Kind::incompatible) {
+            core.log(VISE_LOG_WARN, "cannot use loaded ViceHook.dll: ambiguous DLL name, missing "
+                                    "core exports or invalid getHookVersion");
+            return Provider::unavailable;
+        }
+        return attach() ? Provider::bridge : Provider::unavailable;
+    }
+
+    Kind probe() noexcept
+    {
+        if (module_)
+            return unique_basename(module_) ? Kind::upstream : Kind::incompatible;
+        if (!GetModuleHandleW(L"ViceHook.dll"))
+            return Kind::none;
+
+        HMODULE existing = nullptr;
+        if (!GetModuleHandleExW(0, L"ViceHook.dll", &existing))
+            return Kind::incompatible;
+        Kind kind = Kind::incompatible;
+        if (unique_basename(existing)) {
+            if (GetProcAddress(existing, "vise_compat_vicehook_init") ||
+                GetProcAddress(existing, "vise_compat_vicehook_bind_host")) {
+                kind = Kind::bridge;
+            } else if (compatible(existing)) {
+                module_ = existing;
+                return Kind::upstream;
+            }
+        }
+        FreeLibrary(existing);
+        return kind;
+    }
+
+private:
+    static bool unique_basename(HMODULE existing) noexcept
+    {
+        // With two full-path loads Windows can resolve imports to either DLL.
+        const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
+        if (snapshot == INVALID_HANDLE_VALUE)
+            return false;
+        MODULEENTRY32W module{};
+        module.dwSize = sizeof(module);
+        bool found = false;
+        for (BOOL more = Module32FirstW(snapshot, &module); more;
+             more = Module32NextW(snapshot, &module)) {
+            if (CompareStringOrdinal(module.szModule, -1, L"ViceHook.dll", -1, TRUE) != CSTR_EQUAL)
+                continue;
+            found = module.hModule == existing;
+            if (!found)
+                break;
+        }
+        const bool unique = found && GetLastError() == ERROR_NO_MORE_FILES;
+        CloseHandle(snapshot);
+        return unique;
+    }
+
+    static bool compatible(HMODULE module) noexcept
+    {
+        for (const char* name : {"scriptRegister", "scriptUnregister", "scriptWait",
+                                 "nativeInit", "nativePush64", "nativeCall"}) {
+            if (!GetProcAddress(module, name))
+                return false;
+        }
+        struct Version {
+            uint32_t (*get)();
+            uint32_t value;
+        } version{reinterpret_cast<uint32_t (*)()>(GetProcAddress(module, "getHookVersion")), 0};
+        if (!version.get)
+            return true;
+        const auto report = vise::core::invoke_guarded([](void* user) {
+            auto& v = *static_cast<Version*>(user);
+            v.value = v.get();
+        }, &version);
+        // Core functions date to 0.1.0. Check additional imports per plugin
+        // so older releases can still serve mods that use only their API.
+        return !report.faulted && version.value >= 0x000100u && version.value <= 0xffffffu;
+    }
+
+    HMODULE module_ = nullptr;
+};
+#endif
+
 inline bool is_external_vicehook_loaded_in_process() noexcept
 {
 #ifdef _WIN32
-    const auto classify = [](DWORD flags, const wchar_t* name_or_address) {
-        HMODULE existing = nullptr;
-        if (!GetModuleHandleExW(flags, name_or_address, &existing))
-            return false;
-        const bool external = GetProcAddress(existing, "vise_compat_vicehook_init") == nullptr;
-        FreeLibrary(existing);
-        return external;
-    };
-    if (classify(0, L"ViceHook.dll"))
-        return true;
-    if (!GetModuleHandleW(L"ViceHook.dll"))
-        return false;
-
-    // A name-only lookup is ambiguous when two copies are loaded by full path.
-    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
-    if (snapshot == INVALID_HANDLE_VALUE)
-        return true;
-    bool external = false;
-    MODULEENTRY32W module{};
-    module.dwSize = sizeof(module);
-    for (BOOL more = Module32FirstW(snapshot, &module); more;
-         more = Module32NextW(snapshot, &module)) {
-        if (CompareStringOrdinal(module.szModule, -1, L"ViceHook.dll", -1, TRUE) == CSTR_EQUAL &&
-            classify(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-                     reinterpret_cast<const wchar_t*>(module.modBaseAddr))) {
-            external = true;
-            break;
-        }
-    }
-    CloseHandle(snapshot);
-    return external;
+    const auto kind = LoadedViceHook{}.probe();
+    return kind == LoadedViceHook::Kind::upstream || kind == LoadedViceHook::Kind::incompatible;
 #else
     return false;
 #endif

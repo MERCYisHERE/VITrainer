@@ -64,6 +64,10 @@
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>
             World &amp; Systems
           </a>
+          <a href="#tuning-meta">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+            Tuning &amp; Meta
+          </a>
           <a href="#showcase">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg>
             Showcase
@@ -78,7 +82,7 @@
         <div class="build">GTA VI &nbsp;1.0.2.1</div>
         <h1 id="project-title">VI Script Extender</h1>
         <nav class="project-links" aria-label="Project links">
-          <a href="https://github.com/letilav0/VISE/releases/latest" target="_blank" rel="noopener noreferrer">Download <span id="release-version">v0.9.1</span></a>
+          <a href="https://github.com/letilav0/VISE/releases/latest" target="_blank" rel="noopener noreferrer">Download <span id="release-version">v0.9.5</span></a>
           <a href="https://github.com/letilav0/VISE" target="_blank" rel="noopener noreferrer">View on GitHub</a>
           <a href="https://fluxer.gg/qVj9nZUv" target="_blank" rel="noopener noreferrer">Join Fluxer</a>
         </nav>
@@ -102,6 +106,10 @@
         <a href="#world-systems">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>
           World &amp; systems
+        </a>
+        <a href="#tuning-meta">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/></svg>
+          Tuning &amp; meta
         </a>
         <button id="copy-filter-link" class="copy-link" type="button" title="Copy a link to this native search">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19"/></svg>
@@ -1269,6 +1277,60 @@
       </div>
     </section>
 
+    <!-- 1.0.2.1 Tuning & Meta Explorer -->
+    <section hidden class="section tuning-section" id="tuning-meta">
+      <div class="container">
+        <div class="section-header">
+          <div>
+            <h2>Tuning &amp; meta</h2>
+            <p class="section-desc">Verified GTA VI <code>1.0.2.1</code> VFS patch targets, decoded XML/PSIN schemas, and shared parEnum tables. <strong id="tm-stat-files">0</strong> VFS patch targets, <strong id="tm-stat-schemas">0</strong> decoded <code>1.0.2.1</code> XML/PSIN schemas, <strong id="tm-stat-enums">0</strong> shared enums, <strong id="tm-stat-fields">0</strong> verified fields. <a href="https://github.com/letilav0/VISE/blob/main/docs/xml-patching-guide.md" target="_blank" rel="noopener noreferrer">XML patching guide</a> · <a href="https://github.com/letilav0/VISE/tree/main/docs/tuning-meta" target="_blank" rel="noopener noreferrer">docs/tuning-meta</a></p>
+          </div>
+          <div class="section-header-actions fw-header-links">
+            <a class="btn btn-ghost btn-sm" href="https://github.com/letilav0/VISE/blob/main/docs/xml-patching-guide.md" target="_blank" rel="noopener noreferrer">XML patching guide</a>
+            <a class="btn btn-ghost btn-sm" href="https://github.com/letilav0/VISE/tree/main/docs/tuning-meta" target="_blank" rel="noopener noreferrer">Contribute a decoded XML</a>
+          </div>
+        </div>
+
+        <div class="tuning-shell">
+          <div class="sub-toolbar">
+            <div class="search-wrap sub-search">
+              <span class="search-icon" aria-hidden="true">&#8981;</span>
+              <label class="sr-only" for="tm-search">Search tuning paths, enums, fields, and hashes</label>
+              <input id="tm-search" class="search-input" type="search" placeholder="Search path, enum, field, or hash" autocomplete="off" spellcheck="false">
+              <button id="tm-clear-search" class="clear-btn hidden" type="button" aria-label="Clear tuning search">&times;</button>
+            </div>
+          </div>
+
+          <div class="filter-pills tm-pills" id="tm-domain-pills" role="group" aria-label="Filter by tuning domain"></div>
+          <div class="filter-pills tm-pills" id="tm-kind-pills" role="group" aria-label="Filter by tuning entry kind">
+            <button class="filter-pill active" data-tm-kind="all" type="button" aria-pressed="true">
+              All <span class="pill-count" data-tm-kind-count="all">0</span>
+            </button>
+            <button class="filter-pill" data-tm-kind="file" type="button" aria-pressed="false">
+              VFS Patch Targets <span class="pill-count" data-tm-kind-count="file">0</span>
+            </button>
+            <button class="filter-pill" data-tm-kind="decoded_schema" type="button" aria-pressed="false">
+              Decoded 1.0.2.1 Schemas <span class="pill-count" data-tm-kind-count="decoded_schema">0</span>
+            </button>
+            <button class="filter-pill" data-tm-kind="enum" type="button" aria-pressed="false">
+              Shared Enums <span class="pill-count" data-tm-kind-count="enum">0</span>
+            </button>
+          </div>
+
+          <div class="sub-meta-row">
+            <div class="results-summary" id="tm-summary" aria-live="polite">Loading tuning catalog</div>
+          </div>
+
+          <div class="tm-list" id="tm-list">
+            <div class="loading-state">
+              <div class="spinner" aria-hidden="true"></div>
+              <span>Loading 1.0.2.1 tuning files</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Showcase Gallery -->
     <section hidden class="section showcase-section" id="showcase">
       <div class="container">
@@ -1817,7 +1879,13 @@ VISE_ROOT_DIR="$PWD/vise-runtime" \
     </div>
   </footer>
 
+  <audio id="menu-music" loop preload="none" crossorigin="anonymous">
+    <source src="https://media.vise.website/pause-theme.ogg" type="audio/ogg; codecs=opus">
+    <source src="https://media.vise.website/pause-theme.m4a" type="audio/mp4">
+  </audio>
+
   <nav class="hud-prompts" aria-label="Shortcuts">
+    <button id="music-toggle" type="button" aria-keyshortcuts="m" aria-pressed="false" title="Toggle pause menu music (M)"><span class="music-bars" aria-hidden="true"><i></i><i></i><i></i></span><span id="music-label">Music</span><kbd>M</kbd></button>
     <button id="theme-toggle" type="button" aria-keyshortcuts="t" title="Switch between Vice Dusk and Midnight">Theme <span class="sr-only" id="theme-label">Vice Dusk</span><kbd>T</kbd></button>
     <button id="hud-search" type="button" aria-keyshortcuts="/" title="Search the native database">Search <kbd>/</kbd></button>
     <span class="move-hint">Navigate <kbd>↑</kbd><kbd>↓</kbd></span>

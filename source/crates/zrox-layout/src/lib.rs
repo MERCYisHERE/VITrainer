@@ -338,13 +338,21 @@ pub enum Mismatch {
 }
 
 impl Build {
+    /// Whether `size_of_image` matches this build, allowing appended native-runner sections
+    /// (such as Tequila Native's `.pcdata`/`.pctext` tail sections) while `.text`/`.rdata`/`.data`
+    /// RVAs and every verified signature remain identical.
+    pub const fn matches_image_size(&self, size_of_image: u32) -> bool {
+        size_of_image >= self.size_of_image
+            && size_of_image <= self.size_of_image.saturating_add(0x0010_0000)
+    }
+
     /// Checks the headers' values. Separate from [`Build::verify`] so a caller can report a wrong
     /// build before reading any code.
     pub fn check_headers(&self, timestamp: u32, size_of_image: u32, image_base: u64) -> Result<(), Mismatch> {
         if timestamp != self.timestamp {
             return Err(Mismatch::Timestamp { found: timestamp });
         }
-        if size_of_image != self.size_of_image {
+        if !self.matches_image_size(size_of_image) {
             return Err(Mismatch::SizeOfImage { found: size_of_image });
         }
         if image_base != self.preferred_base {

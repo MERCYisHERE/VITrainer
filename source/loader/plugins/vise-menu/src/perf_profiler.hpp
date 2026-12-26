@@ -305,6 +305,28 @@ public:
         frame_fps_.record(frame_count, now_sec);
     }
 
+    // Last rendered frame duration (MISC::GET_FRAME_TIME, seconds). This is the
+    // render rate. A script-tick counter that never advances must not replace it.
+    void record_render_frame_dt(float frame_dt_sec, double now_sec) noexcept {
+        if (!std::isfinite(frame_dt_sec) || frame_dt_sec < 1.0e-4f || frame_dt_sec > 0.5f ||
+            !std::isfinite(now_sec)) {
+            return;
+        }
+        const double instant = std::clamp(1.0 / static_cast<double>(frame_dt_sec), 0.0, 999.0);
+        std::lock_guard<std::mutex> lk(mutex_);
+        if (!render_fps_valid_ || !std::isfinite(render_fps_stamp_sec_) || now_sec < render_fps_stamp_sec_) {
+            render_fps_ = instant;
+            render_fps_valid_ = true;
+            render_fps_stamp_sec_ = now_sec;
+            return;
+        }
+        const double age = now_sec - render_fps_stamp_sec_;
+        render_fps_stamp_sec_ = now_sec;
+        const double alpha = 1.0 - std::exp(-age / 0.25);
+        render_fps_ += (instant - render_fps_) * std::clamp(alpha, 0.0, 1.0);
+        render_fps_ = std::clamp(render_fps_, 0.0, 999.0);
+    }
+
     void record_tick_wall_time(double now_sec) noexcept {
         std::lock_guard<std::mutex> lk(mutex_);
         ++tick_wall_seq_;
@@ -328,6 +350,9 @@ public:
         frame_fps_.reset();
         tick_wall_fps_.reset();
         tick_wall_seq_ = 0u;
+        render_fps_ = 0.0;
+        render_fps_stamp_sec_ = 0.0;
+        render_fps_valid_ = false;
     }
 
     [[nodiscard]] PerfProfilerSnapshot snapshot() const {
@@ -336,7 +361,9 @@ public:
         out.total_ticks = sections_[static_cast<std::size_t>(PerfSection::TotalTick)].samples;
         out.dt_avg_ms = dt_stats_.avg_ms;
         out.tick_hz = (dt_stats_.avg_ms > 0.01) ? std::clamp(1000.0 / dt_stats_.avg_ms, 0.0, 1000.0) : 0.0;
-        if (frame_fps_.has_advance && frame_fps_.current_fps > 0.0) {
+        if (render_fps_valid_ && render_fps_ > 0.0) {
+            out.game_fps = render_fps_;
+        } else if (frame_fps_.has_advance && frame_fps_.current_fps > 0.0) {
             out.game_fps = frame_fps_.current_fps;
         } else if (tick_wall_fps_.has_advance && tick_wall_fps_.current_fps > 0.0) {
             out.game_fps = tick_wall_fps_.current_fps;
@@ -363,6 +390,9 @@ private:
     GameFpsWindow frame_fps_{};
     GameFpsWindow tick_wall_fps_{};
     std::uint32_t tick_wall_seq_ = 0u;
+    double render_fps_ = 0.0;
+    double render_fps_stamp_sec_ = 0.0;
+    bool render_fps_valid_ = false;
 };
 
 } // namespace vise_menu

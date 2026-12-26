@@ -12,9 +12,8 @@
 
 namespace vise_menu::scarlett {
 
-// Locates the mapped GTA VI Xbox Series 1.0.2.1 (game_scarlett_master.exe) image
-// in the current process address space by validating its PE64 signature, image
-// size (0x0B06D000), and COFF timestamp (0x6AF783D4). Returns 0 if not loaded.
+// Prefer Core's matched 1.0.2.1 image. Without a host base, search once per
+// session for an executable PE64 mapping with the expected timestamp and RVAs.
 [[nodiscard]] uintptr_t game_image_base() noexcept;
 
 // Seeds or clears the cached 1.0.2.1 image base from the ABI 1.2 host target_image
@@ -270,6 +269,24 @@ inline constexpr uint32_t kPersCharLucia = 0xD058819Fu; // joaat32("player_lucia
 // current byte is a boolean (0 or 1), and writes 0 under SEH.
 [[nodiscard]] bool unlock_protagonist_relationship_level() noexcept;
 
+// Own only the world timer pause requested by this menu. Trainer serializes
+// changes with its state mutex. No script dispatch is needed for either edge.
+class GamePause {
+public:
+    GamePause() = default;
+    GamePause(const GamePause&) = delete;
+    GamePause& operator=(const GamePause&) = delete;
+    ~GamePause() { (void)set(false); }
+
+    [[nodiscard]] bool active() const noexcept { return base_ != 0; }
+    [[nodiscard]] bool resume_pending() const noexcept { return resume_pending_; }
+    [[nodiscard]] bool set(bool paused) noexcept;
+
+private:
+    uintptr_t base_ = 0;
+    bool resume_pending_ = false;
+};
+
 // ---------------------------------------------------------------------------
 // Clock Pause Safety Wrapper (GTA VI 1.0.2.1 CLOCK::PAUSE_CLOCK guard)
 // CLOCK::PAUSE_CLOCK (0x03CD53C0 -> 0x03CE0480 -> 0x029974E0) acquires the
@@ -467,6 +484,52 @@ struct PaintModItem {
 // SEH-guarded runtime enumerator walking g_ModItemCatalog (0x0AB83EB8) for any CModItemInfo
 // carrying `trait_id` (e.g. kTraitWindowTint = 0x86, kTraitPlateStyle = 0x49).
 [[nodiscard]] std::vector<uint32_t> enumerate_trait_mod_items(uint32_t trait_id) noexcept;
+
+struct LiveVehiclePreset {
+    uint32_t preset_hash = 0u;
+    uint32_t make_item_hash = 0u;
+};
+
+// Pure helper: drops zero hashes, deduplicates by preset_hash (keeping first non-zero
+// make_item_hash), and sorts ascending by preset_hash for deterministic UI display.
+[[nodiscard]] inline std::vector<LiveVehiclePreset> normalize_live_vehicle_presets(
+    std::vector<LiveVehiclePreset> items) {
+    items.erase(std::remove_if(items.begin(), items.end(),
+                               [](const LiveVehiclePreset& e) { return e.preset_hash == 0u; }),
+                items.end());
+    std::sort(items.begin(), items.end(), [](const LiveVehiclePreset& a, const LiveVehiclePreset& b) {
+        if (a.preset_hash != b.preset_hash) {
+            return a.preset_hash < b.preset_hash;
+        }
+        return a.make_item_hash > b.make_item_hash;
+    });
+    std::vector<LiveVehiclePreset> out;
+    out.reserve(items.size());
+    for (const auto& entry : items) {
+        if (!out.empty() && out.back().preset_hash == entry.preset_hash) {
+            if (out.back().make_item_hash == 0u && entry.make_item_hash != 0u) {
+                out.back().make_item_hash = entry.make_item_hash;
+            }
+            continue;
+        }
+        out.push_back(entry);
+    }
+    return out;
+}
+
+// SEH-guarded runtime enumerator walking g_VehiclePresetCatalog (0x0A922F18) relative to
+// g_ItemDatabaseBase (0x0AB83EC0), discovering all loaded vehicle presets (including story /
+// standout / uncatalogued variants not listed in factory_versions.hpp). Offline-safe.
+[[nodiscard]] std::vector<LiveVehiclePreset> enumerate_live_vehicle_presets(
+    const natives::Invoker& inv,
+    size_t max_entries = 8192u) noexcept;
+
+// Queries VEHICLE::_GET_POSSIBLE_PRESETS_FOR_VEHICLE (0xC16C62D9131B10A7) for a live
+// vehicle handle, returning normalized presets valid for that model (including any
+// unlisted/story presets in g_VehiclePresetCatalog). Offline-safe.
+[[nodiscard]] std::vector<LiveVehiclePreset> enumerate_vehicle_presets(
+    const natives::Invoker& inv,
+    vise::NativeHandle vehicle) noexcept;
 
 // ---------------------------------------------------------------------------
 // Verified 1.0.2.1 Radio & AnimPostFX Hashes
@@ -731,6 +794,7 @@ enum class GiveItemFit : uint64_t {
 
 // Polls retired tasks. Deletes an entity that resolves after cancel or timeout.
 void poll_retired_async_tasks(const natives::Invoker& inv) noexcept;
+[[nodiscard]] bool has_retired_async_tasks() noexcept;
 
 // ---------------------------------------------------------------------------
 // Story Character Inventory Wardrobe (Jason / Lucia)
@@ -917,6 +981,9 @@ struct PedPoolSnapshot {
 // ---------------------------------------------------------------------------
 [[nodiscard]] bool firstperson_native_supported(std::string* out_why = nullptr) noexcept;
 void firstperson_native_tick(bool want_on, bool paused, double now_seconds) noexcept;
+// True while an off-tick still has a hook, an applied mode, or a restore to finish.
+// A leftover component pointer is not work.
+[[nodiscard]] bool firstperson_native_busy() noexcept;
 void firstperson_native_shutdown() noexcept;
 [[nodiscard]] int firstperson_native_mode() noexcept;
 [[nodiscard]] const char* firstperson_native_status(bool want_on,

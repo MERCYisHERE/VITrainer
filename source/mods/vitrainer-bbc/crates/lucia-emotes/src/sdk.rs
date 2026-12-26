@@ -106,3 +106,20 @@ pub fn register_choice(
 ) {
     bbc_mods::switches::register_c_choice(group,key,label,help,values,get,set);
 }
+
+#[allow(clippy::too_many_arguments)]
+pub fn register_slider(
+    group: &'static str, key: &'static str, label: &'static str, help: &'static str,
+    min: i32, max: i32, step: i32, suffix: &'static str, legacy_on: Option<i32>,
+    get: extern "C" fn() -> i32, set: extern "C" fn(i32),
+) {
+    bbc_mods::switches::register_c_slider(group, key, label, help, min, max, step, suffix, legacy_on, get, set);
+}
+
+pub(crate) mod language {
+    use std::borrow::Cow;
+    #[allow(dead_code)]
+    pub fn mode() -> u8 { 0 }
+    #[allow(dead_code)]
+    pub fn tr(text: &str) -> Cow<'_, str> { Cow::Borrowed(text) }
+}

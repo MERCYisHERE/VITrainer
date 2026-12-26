@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -53,6 +54,10 @@ struct PoolPlan {
         std::uint64_t key;
     };
     std::vector<Span> spans;
+
+    std::span<const std::uint64_t> added_keys() const {
+        return std::span<const std::uint64_t>(keys).last(added);
+    }
 };
 
 // Reads a stock pool's directory from disk. Returns an empty string on success.

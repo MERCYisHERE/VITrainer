@@ -1,6 +1,6 @@
 [package]
 name = "vi-body"
-version = "1.5.2"
+version = "1.5.5"
 edition = "2024"
 license = "GPL-3.0-or-later"
 

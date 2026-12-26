@@ -1,0 +1,38 @@
+{
+  "schema": "vise.xml_patch.v1",
+  "mod": "stealth-witness",
+  "priority": 100,
+  "target": "common:/data/tune/wanted.meta",
+  "ops": [
+    {
+      "op": "set_text",
+      "path": "WitnessInformation/NumWitnesses",
+      "value": "0"
+    },
+    {
+      "op": "bitset_clear",
+      "path": "WitnessInformation/Flags",
+      "mask": "0x01"
+    },
+    {
+      "op": "bitset_clear",
+      "path": "WitnessInformation/Flags",
+      "mask": "0x02"
+    },
+    {
+      "op": "set_text",
+      "path": "CDispatchResponse/MinWantedLevel",
+      "value": "0"
+    },
+    {
+      "op": "set_text",
+      "path": "CDispatchResponse/MaxWantedLevel",
+      "value": "1"
+    },
+    {
+      "op": "set_text",
+      "path": "CDispatchData/WantedResponse",
+      "value": "WANTED_CLEAN"
+    }
+  ]
+}

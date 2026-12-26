@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 
 // ABI 1.6: game function hooks as a plugin sees them, through its host table.
 
@@ -144,7 +145,8 @@ bool hooks_on_windows()
     {
         HookTestImage image;
         CHECK(image.build());
-        Core core;
+        auto core_holder = std::make_unique<Core>();
+        Core& core = *core_holder;
         Core::Plugin plugin(core);
         Core::Plugin other(core);
         CHECK(plugin.start(init_first) == VISE_OK);
@@ -270,7 +272,8 @@ bool hooks_on_windows()
     {
         HookTestImage image;
         CHECK(image.build());
-        Core core;
+        auto core_holder = std::make_unique<Core>();
+        Core& core = *core_holder;
         image.attach(core);
         HookShutdownState state;
         state.fn = image.fn(sum_rva);
@@ -296,7 +299,8 @@ bool hooks_on_windows()
     {
         HookTestImage image;
         CHECK(image.build());
-        Core core;
+        auto core_holder = std::make_unique<Core>();
+        Core& core = *core_holder;
         image.attach(core);
         Core::Plugin plugin(core);
         CHECK(plugin.start(init_first) == VISE_OK);
@@ -316,7 +320,8 @@ bool hooks_on_windows()
     {
         HookTestImage image;
         CHECK(image.build());
-        Core core;
+        auto core_holder = std::make_unique<Core>();
+        Core& core = *core_holder;
         image.attach(core);
         Core::Plugin plugin(core);
         Core::Plugin other(core);
@@ -363,7 +368,8 @@ bool hooks_on_windows()
     {
         HookTestImage image;
         CHECK(image.build());
-        Core core;
+        auto core_holder = std::make_unique<Core>();
+        Core& core = *core_holder;
         image.attach(core);
         Core::Plugin plugin(core);
         CHECK(plugin.start(init_first) == VISE_OK);
@@ -391,7 +397,8 @@ bool hooks_on_windows()
     {
         HookTestImage image;
         CHECK(image.build());
-        Core core;
+        auto core_holder = std::make_unique<Core>();
+        Core& core = *core_holder;
         image.attach(core);
         Core::Plugin plugin(core);
         CHECK(plugin.start(init_first) == VISE_OK);
@@ -416,7 +423,8 @@ bool hooks_on_windows()
     {
         HookTestImage image;
         CHECK(image.build());
-        Core core;
+        auto core_holder = std::make_unique<Core>();
+        Core& core = *core_holder;
         image.attach(core);
         Core::Plugin plugin(core);
         g_failed_start_hooked = false;
@@ -435,7 +443,8 @@ bool abi_16_hooks()
 {
     // Off by default, and off without a game image.
     {
-        Core core;
+        auto core_holder = std::make_unique<Core>();
+        Core& core = *core_holder;
         Core::Plugin plugin(core);
         CHECK(plugin.start(init_first) == VISE_OK);
         const vise::Host api(first_api);
@@ -469,7 +478,8 @@ bool abi_16_hooks()
 
     // A host table from before ABI 1.6 has no hook functions.
     {
-        Core core;
+        auto core_holder = std::make_unique<Core>();
+        Core& core = *core_holder;
         Core::Plugin plugin(core);
         CHECK(plugin.start(init_first) == VISE_OK);
         vise_host_api_v1 older = *first_api;

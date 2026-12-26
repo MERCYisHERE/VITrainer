@@ -7124,13 +7124,16 @@ type ViseKnownNativeName =
 
 -- VISE host-provided built-in natives (hud_hint, interaction_text, text_labels,
 -- text_messages, outfit_collections, model_outfits, outfit_items, vehicle_create,
--- ped_create, objective_text).
+-- ped_create, objective_text, phone_comms).
 type ViseBuiltinNativeName =
     | "VISE::_SHOW_HINT"
     | "VISE::_SET_INTERACTION_PROMPT_TEXT"
     | "VISE::_SET_TEXT_LABEL"
     | "VISE::_CLEAR_TEXT_LABEL"
     | "VISE::_GET_TEXT_LABEL"
+    | "VISE::_SET_TIMECYCLE_VAR_OVERRIDE"
+    | "VISE::_CLEAR_TIMECYCLE_VAR_OVERRIDE"
+    | "VISE::_GET_TIMECYCLE_VAR"
     | "VISE::_ADD_TEXT_MESSAGE"
     | "VISE::_LOAD_OUTFIT_COLLECTION"
     | "VISE::_REQUEST_MODEL_OUTFIT"
@@ -7138,16 +7141,97 @@ type ViseBuiltinNativeName =
     | "VISE::_CREATE_VEHICLE"
     | "VISE::_CREATE_PED"
     | "VISE::_CREATE_OBJECT"
+    | "VISE::_CREATE_PED_TRACKED"
+    | "VISE::_CREATE_VEHICLE_TRACKED"
+    | "VISE::_CREATE_OBJECT_TRACKED"
+    | "VISE::_CREATE_RESULT"
+    | "VISE::_CREATE_RELEASE"
+    | "VISE::_GET_VEHICLE_PART_PARAM_F32"
+    | "VISE::_SET_VEHICLE_PART_PARAM_F32"
+    | "VISE::_GET_VEHICLE_PART_PARAM_I32"
+    | "VISE::_SET_VEHICLE_PART_PARAM_I32"
+    | "VISE::_GET_VEHICLE_PART_PARAM_BOOL"
+    | "VISE::_SET_VEHICLE_PART_PARAM_BOOL"
+    | "VISE::_RESET_VEHICLE_PART_PARAM"
+    | "VISE::_GET_VEHICLE_PART_COUNT"
+    | "VISE::_GET_VEHICLE_PART_ID_AT"
+    | "VISE::_GET_VEHICLE_PARAM_COUNT"
+    | "VISE::_GET_VEHICLE_PARAM_AT"
+    | "VISE::_PED_BONE_SET_ROTATION"
+    | "VISE::_PED_BONE_SET_OFFSET"
+    | "VISE::_PED_BONE_SET_SCALE"
+    | "VISE::_PED_BONE_CLEAR"
+    | "VISE::_PED_BONE_CLEAR_ALL"
+    | "VISE::_PED_BONE_OVERRIDE_COUNT"
+    | "VISE::_PED_BONE_COUNT"
+    | "VISE::_WEAPON_INFO_COUNT"
+    | "VISE::_WEAPON_INFO_HASH_AT"
+    | "VISE::_WEAPON_INFO_GET_U32"
+    | "VISE::_WEAPON_INFO_SET_U32"
+    | "VISE::_WEAPON_INFO_RESET"
+    | "VISE::_WEAPON_INFO_RESET_ALL"
+    | "VISE::_GET_VEHICLE_HANDLING_F32"
+    | "VISE::_SET_VEHICLE_HANDLING_F32"
+    | "VISE::_RESET_VEHICLE_HANDLING_FIELD"
+    | "VISE::_RESET_VEHICLE_HANDLING"
+    | "VISE::_GET_VEHICLE_HANDLING_FIELD_COUNT"
+    | "VISE::_GET_VEHICLE_HANDLING_FIELD_AT"
+    | "VISE::_GET_VEHICLE_HANDLING_FIELD_NAME_AT"
+    | "VISE::_GET_VEHICLE_MOD_KIT_HASH"
+    | "VISE::_GET_VEHICLE_MOD_KIT_GROUP_COUNT"
+    | "VISE::_GET_VEHICLE_MOD_KIT_ITEM_COUNT"
+    | "VISE::_GET_VEHICLE_MOD_KIT_ITEM_HASH"
+    | "VISE::_SET_VEHICLE_PLATE_TEXT"
+    | "VISE::_GET_VEHICLE_PLATE_TEXT"
+    | "VISE::_GET_PAINT_COUNT"
+    | "VISE::_GET_PAINT_INFO_AT"
+    | "VISE::_GET_PAINT_RGB"
+    | "VISE::_GET_VEHICLE_PRESET_COUNT"
+    | "VISE::_GET_VEHICLE_PRESET_AT"
+    | "VISE::_GET_VEHICLE_LIGHT_GROUP_COUNT"
+    | "VISE::_GET_VEHICLE_LIGHT_GROUP_AT"
+    | "VISE::_POOL_GET_CAPACITY"
+    | "VISE::_POOL_GET_COUNT"
+    | "VISE::_POOL_SNAPSHOT"
+    | "VISE::_POOL_SNAPSHOT_AT"
+    | "VISE::_POOL_FIND_NEAREST"
+    | "VISE::_POOL_COUNT_IN_RADIUS"
+    | "VISE::_WEATHER_TYPE_COUNT"
+    | "VISE::_WEATHER_TYPE_AT"
+    | "VISE::_WEATHER_GET_SNOW_OVERRIDE"
+    | "VISE::_WEATHER_SET_SNOW_OVERRIDE"
+    | "VISE::_WEATHER_CLEAR_SNOW_OVERRIDE"
+    | "VISE::_WEATHER_GET_WETNESS"
+    | "VISE::_WEATHER_SET_WETNESS_OVERRIDE"
+    | "VISE::_WEATHER_CLEAR_WETNESS_OVERRIDE"
+    | "VISE::_WIND_SET_DIRECTION_OVERRIDE"
+    | "VISE::_WIND_CLEAR_DIRECTION_OVERRIDE"
+    | "VISE::_CLOCK_GET_MS_PER_MINUTE"
+    | "VISE::_CLOCK_SET_MS_PER_MINUTE"
+    | "VISE::_LAW_GET_PED_STATE"
+    | "VISE::_LAW_GET_PED_FLAGS"
+    | "VISE::_LAW_SET_PED_FLAG"
+    | "VISE::_LAW_GET_MAX_WANTED"
+    | "VISE::_LAW_GET_THREAT_STATE"
+    | "VISE::_LAW_GET_PED_INCIDENT_ID"
+    | "VISE::_DOOR_GET_COUNT"
+    | "VISE::_DOOR_SNAPSHOT"
+    | "VISE::_DOOR_SNAPSHOT_AT"
+    | "VISE::_DOOR_GET_INFO"
+    | "VISE::_DOOR_GET_POS"
+    | "VISE::_DOOR_FIND_NEAREST"
     | "VISE::_GIVE_ITEM_TO_PED"
     | "VISE::_SHOW_OBJECTIVE"
     | "VISE::_CLEAR_OBJECTIVE"
     | "VISE::_START_GPS_ROUTE"
+    | "VISE::_START_GPS_ROUTE_TO_BLIP"
     | "VISE::_SET_ENTITY_CAN_BREAK"
     | "VISE::_ADD_CASH"
     | "VISE::_GET_BANK_BALANCE"
     | "VISE::_LX_BANK"
     | "VISE::_BANK_CREDIT"
     | "VISE::_BANK_ROOM"
+    | "VISE::_BANK_DEBIT"
     | "VISE::_FLOW_RUN"
     | "VISE::_FLOW_STATUS"
     | "VISE::_FLOW_IS_RUNNING"
@@ -7163,6 +7247,50 @@ type ViseBuiltinNativeName =
     | "VISE::_WARDROBE_GET_ITEM"
     | "VISE::_WARDROBE_HAS_ITEM"
     | "VISE::_WARDROBE_ADD_ITEM"
+    | "VISE::_ITEM_INFO_FIND"
+    | "VISE::_ITEM_INFO_COUNT"
+    | "VISE::_ITEM_INFO_HASH_AT"
+    | "VISE::_GAME_IMAGE_BASE"
+    | "VISE::_ITEM_INFO_ADD"
+    | "VISE::_WARDROBE_GRANT"
+    | "VISE::_WARDROBE_GRANT_V"
+    | "VISE::_ITEM_INFO_PRELOAD"
+    | "VISE::_ITEM_OWN_KIT"
+    | "VISE::_WARDROBE_SLOT_OF"
+    | "VISE::_ITEM_SET_ADD_LIKE"
+    | "VISE::_ITEM_SET_ADD_SECTION"
+    | "VISE::_TEXT_SET"
+    | "VISE::_ITEM_SET_NAME"
+    | "VISE::_ITEM_COST_SET"
+    | "VISE::_ITEM_COST_CLEAR"
+    | "VISE::_STORE_ITEM_ADD"
+    | "VISE::_ITEM_SET_ADD_TO_NODE"
+    | "VISE::_STORE_ITEM_INFO"
+    | "VISE::_STORE_OPEN_SECTION"
+    | "VISE::_STORE_KIT_LOADED"
+    | "VISE::_STORE_ITEM_SHOW"
+    | "VISE::_GAME_MEMORY"
+    | "VISE::_STORE_RACKS_WATCH"
+    | "VISE::_STORE_COUNTER_OPEN"
+    | "VISE::_PHONE_NOTIFY"
+    | "VISE::_PHONE_PLAY_SOUND"
+    | "VISE::_SMS_SEND"
+    | "VISE::_SMS_SET_REPLIES"
+    | "VISE::_SMS_POLL_REPLY"
+    | "VISE::_SMS_CLEAR_THREAD"
+    | "VISE::_PHONE_INCOMING_CALL"
+    | "VISE::_PHONE_CALL_STATE"
+    | "VISE::_PHONE_END_CALL"
+    | "VISE::_SOCIAL_REGISTER_PROFILE"
+    | "VISE::_SOCIAL_ADD_POST"
+    | "VISE::_SOCIAL_ADD_COMMENT"
+    | "VISE::_SOCIAL_SET_LIKE"
+    | "VISE::_SOCIAL_POLL_EVENT"
+    | "VISE::_SOCIAL_CLEAR"
+    | "VISE::_SOCIAL_SNAPSHOT"
+    | "VISE::_SOCIAL_REMOVE"
+    | "VISE::_SOCIAL_SET_IMAGE"
+    | "VISE::_SOCIAL_SET_INTERACT"
 
 -- Any canonical 'NAMESPACE::NAME' in profiles/natives.1.0.2.1.json,
 -- VISE built-in native ('VISE::...'), or 64-bit hex hash literal ('0x...').
@@ -7276,7 +7404,7 @@ type VisePadAxis = "LX" | "LY" | "RX" | "RY" | "LT" | "RT" | string
 type VisePadType = "dualsense" | "dualshock" | "xbox" | "nintendo" | "generic" | "none"
 
 -- Active gamepad backend returned by vise.input.pad_backend().
-type VisePadBackend = "sdl3" | "xinput" | "evdev" | "none"
+type VisePadBackend = "sdl3" | "xinput" | "gameinput" | "evdev" | "none"
 
 type ViseInputApi = {
     -- Polls a Win32 virtual-key code (0..255). Returns false when unavailable or out of range.
@@ -7288,7 +7416,8 @@ type ViseInputApi = {
     -- Rising-edge key press detector (true once per press per script tick, Win32 and Linux evdev).
     -- Accepts numeric VK 0..255 or friendly key name. Returns false when offline/invalid.
     just_pressed: (vk_or_name: ViseKeyCode) -> boolean,
-    -- True while a gamepad is connected via SDL3 or XInput (false when disconnected/offline).
+    -- True while a gamepad is connected via SDL3, XInput, or the game's GameInput devices
+    -- (false when disconnected/offline).
     pad_connected: () -> boolean,
     -- True while a gamepad button is held. LT / RT count as held past the trigger threshold.
     -- Accepts both Xbox ("A", "LB") and PlayStation ("CROSS", "L1", "TOUCHPAD") names.
@@ -7303,7 +7432,7 @@ type ViseInputApi = {
     pad_type: () -> VisePadType,
     -- Display name of the active controller (e.g. "DualSense Wireless Controller"), or nil if disconnected.
     pad_name: () -> string?,
-    -- Active gamepad backend ("sdl3", "xinput", "evdev", or "none").
+    -- Active gamepad backend ("sdl3", "xinput", "gameinput", "evdev", or "none").
     pad_backend: () -> VisePadBackend,
 }
 
@@ -7572,6 +7701,42 @@ type ViseUiApi = {
         rounding: number?,
         thickness: number?
     ) -> (),
+    -- Hardware linear gradient. direction 0 fades left to right, 1 fades top to
+    -- bottom. Channels are 0..1. False when the overlay has no gradient (the
+    -- caller should fill with draw_rect). Requires an active HUD callback.
+    draw_rect_gradient: (
+        x: number,
+        y: number,
+        w: number,
+        h: number,
+        r0: number,
+        g0: number,
+        b0: number,
+        a0: number,
+        r1: number,
+        g1: number,
+        b1: number,
+        a1: number,
+        direction: number?
+    ) -> boolean,
+    -- Text in the overlay typeface at size_px (positive). weight is 0 regular,
+    -- 1 semibold, 2 bold. align is 0 left, 1 center, 2 right. False when the
+    -- overlay cannot draw at that size. Requires an active HUD callback.
+    draw_text_px: (
+        x: number,
+        y: number,
+        text: string,
+        size_px: number,
+        r: number,
+        g: number,
+        b: number,
+        a: number,
+        weight: number?,
+        align: number?
+    ) -> boolean,
+    -- Pixel size of text at size_px and weight (same codes as draw_text_px).
+    -- Returns 0, 0 when the overlay cannot measure. Requires an active HUD callback.
+    measure_text_px: (text: string, size_px: number, weight: number?) -> (number, number),
     -- One rectangle of the static game atlas (UV 0..1). The host keeps that
     -- picture and uploads it once. False when it is not ready or this call is
     -- outside a HUD callback. Tint channels default to 1.
@@ -7774,12 +7939,12 @@ type ViseGameUiPhoneApp = {
 }
 type ViseGameUiPhoneHome = {
     free_slots: number, page_index: number, page_count: number,
-    overflow_mode: "none" | "cycle" | "pager",
+    overflow_mode: "none" | "cycle" | "pager", -- "pager": more than one page; "cycle" is no longer reported
 }
 type ViseGameUiPhoneMessage = { slot: number, message_hash: number, thread_hash: number, state: number }
 
 type ViseGameUiPhoneApi = {
-    -- Up to 32 apps. With one free slot, move focus away and back to cycle.
+    -- Up to 32 apps. Apps past the free slots go on pages (Down on the bottom row, Up on the top row).
     app_add: (id: string, label: string?, icon_key: ViseGameUiKey?, stock_id: number?) -> (number | boolean, string?),
     app_remove: (id: number) -> (boolean, string?),
     app_poll: (id: number) -> (number | boolean, string?),
@@ -7792,6 +7957,7 @@ type ViseGameUiPhoneApi = {
     -- Unavailable on 1.0.2.1; returns (false, "not_supported").
     reminders: () -> (boolean, string?),
     app_lock: (id: number, locked: boolean) -> (boolean, string?),
+    app_dot: (id: number, on: boolean) -> (boolean, string?),
     label_watch: (hash: number, on: boolean?) -> (boolean, string?),
     label_show: (hash: number, shown: number) -> (boolean, string?),
     label_rows: (hash: number, on: boolean?, header: boolean?) -> (boolean, string?),
@@ -7837,6 +8003,7 @@ type ViseGameUiPhoneApi = {
     screen_state: () -> (ViseGameUiPhoneState | boolean, string?),
     -- Claims (active = true) or releases (active = false) overlay occupancy over the phone home screen.
     -- Auto-resets on phone close, home-grid clear/fill, core restart, and script unload.
+    -- Home pages don't turn while it is claimed; releasing it lets them turn again at once.
     overlay_set: (token: number?, active: boolean, label: string?) -> (boolean, string?),
 }
 
@@ -7930,9 +8097,15 @@ type ViseGameUiApi = {
     mission_flag: () -> (boolean?, string?),
     save_get: (name: string) -> (number | boolean, string?, string?),
     save_set: (name: string, generation: number, payload: string) -> (boolean, string?),
+    -- Drops the loaded playthrough's blobs and advances the generation. Does not write a save.
+    -- Returns the generation now current, or false and why. Emits vise.save.new_game
+    -- with { generation = number } when it takes effect.
+    save_reset: () -> (number | boolean, string?),
     -- The UI kit's atlas of the game's own font and button icons, built once a session from the
     -- game's files: nil, "building" while it runs; nil, reason when it can't be built (docs/ui/pictures.md).
     game_atlas: () -> (ViseGameUiAtlas?, string?),
+    need_text: (utf8: string) -> (boolean, string?),
+    glyph_atlas: () -> (ViseGameUiAtlas?, string?),
     -- Ask the game to load one of its own texture sets, or one single UI picture by its key
     -- (vise.mm3_64 of the name): true once loaded, false while loading (docs/ui/pictures.md).
     texture_set: (key: ViseGameUiKey) -> (boolean?, string?),
@@ -8166,12 +8339,63 @@ type ViseAnimPoseOptions = {
     ttl: number?,
 }
 
+type ViseAnimPoseHandle = {
+    lo: number,
+    hi: number,
+}
+
+-- One row of vise.anim.pose.set_many. Map form omits `bone` and uses the table
+-- key (a skeleton index, or a name such as "skel_head"). List form sets `bone`
+-- on the row. A row whose `bone` field is set is a list row, including when the
+-- key is 1. `{ [1] = { rot = ... } }` is bone 1. `{ { bone = 1, rot = ... } }`
+-- is a list row for bone 1. Bone 0 is the skeleton root.
+-- weight, additive, and ttl / ttl_ms are one value for the whole ped. A row
+-- that sets one of them sets it for every bone in the call. Two rows that
+-- disagree fail the call. ttl and ttl_ms are the same milliseconds field.
+type ViseAnimPoseBatchBone = {
+    bone: (number | string)?,
+    rot: ViseAnimPoseQuat?,
+    pos: ViseAnimPoseVec3?,
+    scale: (ViseAnimPoseVec3 | number)?,
+    weight: number?,
+    additive: boolean?,
+    ttl: number?,
+    ttl_ms: number?,
+}
+
+-- Defaults for weight, additive, and ttl / ttl_ms when a bone row omits them.
+-- Does not supply rot, pos, or scale.
+type ViseAnimPoseSharedOptions = {
+    weight: number?,
+    additive: boolean?,
+    ttl: number?,
+    ttl_ms: number?,
+}
+
 type ViseAnimPoseApi = {
-    -- Bone is a lowercase JOAAT32 name ("skel_r_upperarm") or a u32 hash.
-    -- Ped is a non-zero number or a hex string. Options need rot, pos, or scale.
+    -- Ped accepts a 16-byte binary handle (the string from native "->h": little-endian
+    -- lo then hi), a { lo, hi } table, a 32-hex-digit string of lo then hi (optional
+    -- "0x" prefix), or a non-zero number / "0x..." string holding a raw CPed*.
+    -- Bone is a skeleton index, or a bone name such as "skel_head". A name that is
+    -- not on that ped returns false, "bone_not_found". An index at or past the
+    -- skeleton's bone count returns false, "bone_out_of_range". When the bone count
+    -- is unknown, a numeric index is accepted and resolved later by the pose hook.
+    -- Options need rot, pos, or scale.
     -- False plus "anim pose service unavailable" when the host has not bound vise.anim_pose.v1.
-    set: (ped: number | string, bone: number | string, opts: ViseAnimPoseOptions?) -> (boolean, string?),
-    clear: (ped: number | string) -> (boolean, string?),
+    set: (ped: number | string | ViseAnimPoseHandle, bone: number | string, opts: ViseAnimPoseOptions?) -> (boolean, string?),
+    -- Writes every bone on one ped with one ped resolve and one snapshot.
+    -- `bones` is a map `{ [bone] = { rot, pos, scale, ... } }` or a list
+    -- `{ { bone = bone, rot, pos, scale }, ... }`. An empty table returns
+    -- false, "pose batch is empty". A bone name that is not on the ped returns
+    -- false, "bone_not_found" and does not change the pose. An index at or past
+    -- the bone count returns false, "bone_out_of_range" the same way. The same
+    -- bone twice keeps the last row. Weight, additive, and ttl / ttl_ms are
+    -- stored once on the ped. shared_opts fills any a row omits. A row that
+    -- sets one of them sets it for the whole ped. Two explicit values that
+    -- differ return false, "pose_option_conflict", and do not publish.
+    set_many: (ped: number | string | ViseAnimPoseHandle, bones: { [number | string]: ViseAnimPoseBatchBone } | { ViseAnimPoseBatchBone }, shared_opts: ViseAnimPoseSharedOptions?) -> (boolean, string?),
+    -- No bone clears every override on the ped. A bone clears that one bone.
+    clear: (ped: number | string | ViseAnimPoseHandle, bone: (number | string)?) -> (boolean, string?),
     -- Drops every override this script published.
     clear_all: () -> (boolean, string?),
     is_available: () -> boolean,
@@ -8374,6 +8598,54 @@ type ViseAmmoCatalog = {
     ammo: { ViseAmmoEntry },
 }
 
+type ViseWeaponRegisterOptions = {
+    -- Required new weapon hash (CWeaponInfo key). A string is a JOAAT32 name
+    -- hashed with vise.joaat (not a hex literal); a number is the u32 hash. 0 is refused.
+    name: number | string,
+    -- Optional new weaponspec/item hash (weaponspec catalog key and item hash).
+    -- Defaults to the name hash. A string is hashed with JOAAT32.
+    spec: (number | string)?,
+    -- Required stock weapon or weaponspec hash/name to clone. Pass a
+    -- weaponspec name string (for example "weaponspec_melee_machete_default")
+    -- to also auto-detect its stock icon key for the icon swap.
+    template: number | string,
+    -- Optional display name (1..255 UTF-8 bytes, no control characters), served
+    -- for the new weaponspec label, the item UI name label and dropped pickups.
+    label: string?,
+    -- Optional icon. A plain string is the icon texture name (hashed with MM3-64
+    -- x64-128, the texture-pool key); a "0x..." string or number is an explicit
+    -- 64-bit key; false keeps the template icon.
+    icon: (string | number | boolean)?,
+    -- Optional stock icon texture name/key to swap inside the cloned item UI raw
+    -- records. When omitted, a weaponspec template name string is used automatically.
+    template_icon: (string | number | boolean)?,
+    -- Optional, default true. Dropped pickups are native and carry the new
+    -- weapon/spec hash, label and icon; false is refused on 1.0.2.1.
+    droppable: boolean?,
+}
+
+type ViseWeaponRegistration = {
+    weapon_hash: number,
+    spec_hash: number,
+    -- Same as spec_hash: the ITEMDATABASE item hash for this weapon.
+    item_hash: number,
+    template_weapon_hash: number,
+    template_spec_hash: number,
+    -- Display name (nil when the template label is kept).
+    label: string?,
+    -- Text hash holding the item name label (0 when no label was given).
+    label_text: number,
+    -- Icon texture name passed in the request (nil when none).
+    icon: string?,
+    -- New icon texture key as "0x..." text (nil when the template icon is kept).
+    icon_key: string?,
+    -- Stock icon key that the cloned UI records held (as "0x..." text; nil when not known).
+    template_icon_key: string?,
+    -- Number of 8-byte stock icon keys replaced in the cloned item UI raw records.
+    icon_swapped: number,
+    droppable: boolean,
+}
+
 type ViseWeaponApi = {
     -- True when the live 1.0.2.1 weapon and ammo catalogs can be read.
     is_available: () -> boolean,
@@ -8384,6 +8656,19 @@ type ViseWeaponApi = {
     ammo_catalog: () -> ViseAmmoCatalog,
     -- Nil when the catalog is unavailable, the weapon is absent, or it has no ammo.
     default_ammo: (key: number | string) -> number?,
+    -- True once the weapon registration bridge and 1.0.2.1 catalogs are available.
+    can_register: () -> boolean,
+    -- Registers a new standalone weapon: clones a stock template's CWeaponInfo and
+    -- weaponspec rows under the new weapon/spec hashes, publishes both sorted
+    -- catalogs, clones the template item record/UI data, serves the label and swaps
+    -- the icon key. Returns (true, registration) on success, or (false, reason).
+    -- The same request again is success and keeps the first registration. Rows stay
+    -- until VISE shuts down. Call from a script tick on the game script thread.
+    register: (opts: ViseWeaponRegisterOptions) -> (boolean, ViseWeaponRegistration | string?),
+    -- Hash of a registered weapon or weaponspec/item; a string is hashed with JOAAT32.
+    is_registered: (key: number | string) -> boolean,
+    registered_count: () -> number,
+    list_registered: () -> { ViseWeaponRegistration },
 }
 
 type ViseMod = {

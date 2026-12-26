@@ -1,8 +1,12 @@
-//! In-memory switch and multi-value choice registry for all embedded BBC mods.
+//! In-memory switch, choice, and numeric slider registry for all embedded BBC mods.
 //!
 //! Does NOT read or write `mods.ini` — persistence is owned by VITrainer's
 //! `store.txt` and synchronized via `vitrainer-bbc.asi`'s C-ABI exports so
 //! standalone VITrainer never collides with BBC Mod Manager files.
+//!
+//! Sliders registered via `register_slider` / `register_c_slider` are seamlessly
+//! exposed as `Choice` entries (`"0%"`, `"5%"`, ..., `"200%"`) so VITrainer's
+//! existing `BBC Mods` menu renders and persists them without changing the C-ABI.
 
 use std::ffi::c_void;
 use std::sync::Mutex;
@@ -48,6 +52,77 @@ impl SwitchEntry {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct Slider {
+    pub group: &'static str,
+    pub key: &'static str,
+    pub label: &'static str,
+    pub help: &'static str,
+    pub min: i32,
+    pub max: i32,
+    pub step: i32,
+    pub suffix: &'static str,
+    pub legacy_on: Option<i32>,
+    pub get: fn() -> i32,
+    pub set: fn(i32),
+}
+
+#[derive(Clone, Copy)]
+pub enum SliderKind {
+    Rust { get: fn() -> i32, set: fn(i32) },
+    C { get: extern "C" fn() -> i32, set: extern "C" fn(i32) },
+}
+
+#[derive(Clone, Copy)]
+pub struct SliderEntry {
+    pub group: &'static str,
+    pub key: &'static str,
+    pub label: &'static str,
+    pub help: &'static str,
+    pub min: i32,
+    pub max: i32,
+    pub step: i32,
+    pub suffix: &'static str,
+    pub legacy_on: Option<i32>,
+    pub kind: SliderKind,
+}
+
+impl SliderEntry {
+    fn step_i64(self) -> i64 {
+        i64::from(self.step.max(1))
+    }
+
+    pub fn max_steps(self) -> usize {
+        let span = i64::from(self.max.max(self.min)) - i64::from(self.min);
+        (span / self.step_i64()).min(i64::from(i32::MAX)) as usize
+    }
+
+    pub fn value_at(self, index: usize) -> i32 {
+        (i64::from(self.min) + index.min(self.max_steps()) as i64 * self.step_i64()) as i32
+    }
+
+    pub fn index_of(self, value: i32) -> usize {
+        let offset = i64::from(value.max(self.min)) - i64::from(self.min);
+        let nearest = (offset + self.step_i64() / 2) / self.step_i64();
+        (nearest as usize).min(self.max_steps())
+    }
+
+    pub fn get(self) -> i32 {
+        match self.kind {
+            SliderKind::Rust { get, .. } => get(),
+            SliderKind::C { get, .. } => get(),
+        }
+    }
+
+    pub fn set(self, value: i32) {
+        let clamped = value.clamp(self.min, self.max);
+        match self.kind {
+            SliderKind::Rust { set, .. } => set(clamped),
+            SliderKind::C { set, .. } => set(clamped),
+        }
+    }
+}
+
 pub type CValuesPush = extern "C" fn(ctx: *mut c_void, ptr: *const u8, len: usize);
 pub type CValuesFn = extern "C" fn(ctx: *mut c_void, push: CValuesPush);
 
@@ -74,6 +149,7 @@ pub enum ChoiceKind {
         get: extern "C" fn() -> usize,
         set: extern "C" fn(usize),
     },
+    Slider(SliderEntry),
 }
 
 #[derive(Clone, Copy)]
@@ -104,6 +180,14 @@ impl ChoiceEntry {
                 values((&mut out as *mut Vec<String>).cast(), push_str);
                 out
             }
+            ChoiceKind::Slider(s) => {
+                let steps = s.max_steps();
+                let mut out = Vec::with_capacity(steps + 1);
+                for idx in 0..=steps {
+                    out.push(format!("{}{}", s.value_at(idx), s.suffix));
+                }
+                out
+            }
         }
     }
 
@@ -111,6 +195,7 @@ impl ChoiceEntry {
         match self.kind {
             ChoiceKind::Rust { get, .. } => get(),
             ChoiceKind::C { get, .. } => get(),
+            ChoiceKind::Slider(s) => s.index_of(s.get()),
         }
     }
 
@@ -118,14 +203,14 @@ impl ChoiceEntry {
         match self.kind {
             ChoiceKind::Rust { set, .. } => set(idx),
             ChoiceKind::C { set, .. } => set(idx),
+            ChoiceKind::Slider(s) => s.set(s.value_at(idx)),
         }
     }
 }
 
 static SWITCHES: Mutex<Vec<SwitchEntry>> = Mutex::new(Vec::new());
 static CHOICES: Mutex<Vec<ChoiceEntry>> = Mutex::new(Vec::new());
-/// Every key in the order it was registered, and whether it's a choice (the mods register their
-/// rows in the order they show them, switches and choices mixed).
+/// Every key in the order it was registered, and whether it's a choice/slider.
 static ORDER: Mutex<Vec<(&'static str, bool)>> = Mutex::new(Vec::new());
 
 fn note_order(key: &'static str, choice: bool) {
@@ -135,7 +220,7 @@ fn note_order(key: &'static str, choice: bool) {
     }
 }
 
-/// One registered row of a group: key, label, help, and whether it's a choice.
+/// One registered row of a group: key, label, help, and whether it's a choice/slider.
 #[derive(Clone, Copy)]
 pub struct Entry {
     pub key: &'static str,
@@ -236,6 +321,72 @@ pub fn register_c_choice(
     });
     drop(g);
     note_order(key, true);
+}
+
+fn register_slider_entry(entry: SliderEntry) {
+    let mut g = CHOICES.lock().unwrap_or_else(|e| e.into_inner());
+    g.retain(|e| e.key != entry.key);
+    g.push(ChoiceEntry {
+        group: entry.group,
+        key: entry.key,
+        label: entry.label,
+        help: entry.help,
+        kind: ChoiceKind::Slider(entry),
+    });
+    drop(g);
+    note_order(entry.key, true);
+}
+
+pub fn register_slider(slider: Slider) {
+    register_slider_entry(SliderEntry {
+        group: slider.group,
+        key: slider.key,
+        label: slider.label,
+        help: slider.help,
+        min: slider.min,
+        max: slider.max,
+        step: slider.step,
+        suffix: slider.suffix,
+        legacy_on: slider.legacy_on,
+        kind: SliderKind::Rust { get: slider.get, set: slider.set },
+    });
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn register_c_slider(
+    group: &'static str,
+    key: &'static str,
+    label: &'static str,
+    help: &'static str,
+    min: i32,
+    max: i32,
+    step: i32,
+    suffix: &'static str,
+    legacy_on: Option<i32>,
+    get: extern "C" fn() -> i32,
+    set: extern "C" fn(i32),
+) {
+    register_slider_entry(SliderEntry {
+        group,
+        key,
+        label,
+        help,
+        min,
+        max,
+        step,
+        suffix,
+        legacy_on,
+        kind: SliderKind::C { get, set },
+    });
+}
+
+pub fn set_slider_index(key: &str, index: usize) -> bool {
+    if let Some(c) = find_choice(key) {
+        c.set(index);
+        true
+    } else {
+        false
+    }
 }
 
 pub fn find_switch(key: &str) -> Option<SwitchEntry> {

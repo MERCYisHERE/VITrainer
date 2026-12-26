@@ -69,6 +69,37 @@ class InstallViseCmdTests(unittest.TestCase):
         self.assertEqual(res.returncode, expected, output)
         return output
 
+    def test_upgrade_replaces_readonly_managed_files_only(self) -> None:
+        self.make_bundle("1")
+        self.run_installer("/install")
+        managed = self.runner / "vise_core.dll"
+        plugin = self.runner / "plugins" / "vise-menu.asi"
+        unrelated = self.runner / "user-save.dat"
+        unrelated.write_bytes(b"save")
+        for file in (managed, plugin, unrelated):
+            file.chmod(0o444)
+            self.addCleanup(lambda path=file: path.chmod(0o666) if path.exists() else None)
+        self.make_bundle("2")
+        self.run_installer("/install")
+        self.assertEqual(managed.read_bytes(), b"core 2")
+        self.assertEqual(plugin.read_bytes(), b"menu 2")
+        self.assertTrue(managed.stat().st_mode & 0o200)
+        self.assertTrue(plugin.stat().st_mode & 0o200)
+        self.assertFalse(unrelated.stat().st_mode & 0o200)
+        self.assertEqual(unrelated.read_bytes(), b"save")
+
+    def test_permission_error_names_destination_and_explains_recovery(self) -> None:
+        self.make_bundle("1")
+        blocked = self.runner / "vise_core.dll"
+        blocked.mkdir()
+        output = self.run_installer("/install", 1)
+        self.assertIn(str(blocked), output)
+        self.assertIn("Destination is a directory", output)
+        self.assertIn("Read-only", output)
+        self.assertIn("Controlled Folder Access", output)
+        self.assertIn("Close the runner", output)
+        self.assertFalse((self.runner / "xinput1_4.dll").exists())
+
     def test_auto_detection_lists_americas_launcher_runner_patterns(self) -> None:
         self.make_bundle("1")
         sources = self.root / "local" / "AmericasLauncher" / "sources"
@@ -147,6 +178,98 @@ class InstallViseCmdTests(unittest.TestCase):
             self.assertIn(f"] {folder}  [{name}]", output)
         self.assertTrue((local / "Aura" / "engine" / "xinput1_4.dll").is_file())
         self.assertFalse((local / "Aura" / "xinput1_4.dll").exists())
+
+    def test_native_mode_runners_detected_and_installed(self) -> None:
+        self.make_bundle("1")
+        local = self.root / "local"
+        roaming = self.root / "roaming"
+        darner_root = self.root / "Darner"
+        darner_native = darner_root / "native"
+        darner_native.mkdir(parents=True)
+        (darner_root / "darner.exe").touch()
+        (darner_native / "darner.exe").touch()
+        (darner_native / "darner_native.dll").touch()
+
+        lsn_root = self.root / "LarpSandwich_Native"
+        lsn_bin = lsn_root / "bin"
+        lsn_bin.mkdir(parents=True)
+        (lsn_root / "game-dir.txt").write_text(r"D:\Games\GTA VI", encoding="utf-8")
+        (lsn_bin / "hustler.exe").touch()
+        (lsn_bin / "hustler_game.dll").touch()
+
+        def run_for(target: Path) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                ["cmd.exe", "/c", str(self.bundle / INSTALLER.name), "/install", str(target)],
+                capture_output=True,
+                stdin=subprocess.DEVNULL,
+                text=True,
+                timeout=120,
+            )
+
+        for stem in ("CoinTosser", "LMB", "Coroq", "CNF - Inevitable Build"):
+            child = self.root / stem / "bin"
+            child.mkdir(parents=True)
+            (child / (stem + ".exe")).touch()
+            result = run_for(child.parent)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue((child / "xinput1_4.dll").is_file())
+            if stem.startswith("CNF"):
+                self.assertIn("amdxc64 stack overflow", result.stdout)
+
+        marker_bin = self.root / "Hustler-release" / "bin"
+        marker_bin.mkdir(parents=True)
+        (marker_bin.parent / "PLAY.cmd").touch()
+        (marker_bin / "hustler_game.dll").touch()
+        result = run_for(marker_bin.parent)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((marker_bin / "xinput1_4.dll").is_file())
+        self.assertFalse((marker_bin.parent / "xinput1_4.dll").exists())
+
+        # Fresh LarpSandwich_Native (START.cmd + MAKE.cmd, bin/ has only shadermaker.exe before larp.exe is built)
+        fresh_lsn = self.root / "LarpSandwich_Fresh" / "bin"
+        fresh_lsn.mkdir(parents=True)
+        (fresh_lsn.parent / "START.cmd").write_text("@echo off\r\n", encoding="utf-8")
+        (fresh_lsn.parent / "MAKE.cmd").write_text("@echo off\r\n", encoding="utf-8")
+        (fresh_lsn / "shadermaker.exe").touch()
+        r_fresh_lsn = run_for(fresh_lsn.parent)
+        self.assertEqual(r_fresh_lsn.returncode, 0, r_fresh_lsn.stdout + r_fresh_lsn.stderr)
+        self.assertTrue((fresh_lsn / "xinput1_4.dll").is_file())
+        self.assertFalse((fresh_lsn.parent / "xinput1_4.dll").exists())
+
+        # Explicit install into pure native-mode package redirects into bin\ (hustler.exe)
+        r_lsn = run_for(lsn_root)
+        self.assertEqual(r_lsn.returncode, 0, r_lsn.stdout + r_lsn.stderr)
+        self.assertTrue((lsn_bin / "xinput1_4.dll").is_file())
+
+        # Explicit install into Darner root keeps standard install AND prints native-mode hint
+        r_darner = run_for(darner_root)
+        out_darner = r_darner.stdout + r_darner.stderr
+        self.assertEqual(r_darner.returncode, 0, out_darner)
+        self.assertTrue((darner_root / "xinput1_4.dll").is_file())
+        self.assertIn("Native-mode runtime also found", out_darner)
+
+        # Explicit install into Darner\native succeeds cleanly
+        r_native = run_for(darner_native)
+        self.assertEqual(r_native.returncode, 0, r_native.stdout + r_native.stderr)
+        self.assertTrue((darner_native / "xinput1_4.dll").is_file())
+
+        # Auto-detection labels Darner\native as Native mode
+        darner_app = local / "Darner"
+        (darner_app / "native").mkdir(parents=True)
+        (darner_app / "darner.exe").touch()
+        (darner_app / "native" / "darner.exe").touch()
+        (darner_app / "native" / "darner_native.dll").touch()
+        res = subprocess.run(
+            ["cmd.exe", "/c", str(self.bundle / INSTALLER.name)],
+            env=dict(os.environ, LOCALAPPDATA=str(local), APPDATA=str(roaming)),
+            input="1\n0\n0\n",
+            text=True,
+            capture_output=True,
+            timeout=120,
+        )
+        out = res.stdout + res.stderr
+        self.assertEqual(res.returncode, 0, out)
+        self.assertIn(f"] {darner_app / 'native'}  [darner.exe | Native mode]", out)
 
     def test_unknown_fork_discovery_requires_a_runner_layout(self) -> None:
         self.make_bundle("1")
@@ -322,7 +445,7 @@ class InstallViseCmdTests(unittest.TestCase):
         ini = self.read("vise.ini")
         self.assertIn("log_level = debug", ini)
         self.assertIn("enable_overlay = true", ini)
-        self.assertIn("[luau]\nmax_scripts = 32", ini)
+        self.assertIn("[luau]\nmax_scripts = 64", ini)
         self.assertNotIn("enable_overlay = false", ini)
         self.assertNotIn("max_scripts = 8", ini)
         self.assertIn(f"Drop .asi mods into {self.runner / 'plugins'}", output)
@@ -346,7 +469,7 @@ class InstallViseCmdTests(unittest.TestCase):
         self.assertEqual(self.read("plugins/.disabled/vise-menu.asi"), "menu 1")
         ini = self.read("vise.ini")
         self.assertIn("enable_overlay = true", ini)
-        self.assertIn("max_scripts = 32", ini)
+        self.assertIn("max_scripts = 64", ini)
 
     def install(self, version: str) -> str:
         self.make_bundle(version)
@@ -449,7 +572,7 @@ class InstallViseCmdTests(unittest.TestCase):
         self.run_installer("/install")
         self.assertIn("log_level = debug", self.read("vise.ini"))
         self.assertIn("enable_overlay = true", self.read("vise.ini"))
-        self.assertIn("max_scripts = 32", self.read("vise.ini"))
+        self.assertIn("max_scripts = 64", self.read("vise.ini"))
         self.run_installer("/install")
         manifest = json.loads(self.read(".vise-install-manifest.json"))
         self.assertTrue(set(local).isdisjoint(manifest["installed_files"]))
@@ -704,9 +827,15 @@ class InstallViseCmdTests(unittest.TestCase):
         self.make_bundle("2")
         manifest = self.runner / ".vise-install-manifest.json"
         previous = manifest.read_bytes()
+        core = self.runner / "vise_core.dll"
+        core.chmod(0o444)
+        self.addCleanup(lambda: core.chmod(0o666) if core.exists() else None)
         with manifest.open("rb"):
             output = self.run_installer("/install", expected=3)
+        self.assertIn(str(manifest), output)
+        self.assertIn("Controlled Folder Access", output)
         self.assertIn("Rolling back", output)
+        self.assertFalse(core.stat().st_mode & 0o200)
         self.assertEqual(self.read("vise_core.dll"), "core 1")
         self.assertEqual(self.read("plugins/vise-menu.asi"), "menu 1")
         self.assertEqual(self.read("scripts/mymod.luau"), "-- mymod 1")
@@ -737,11 +866,16 @@ class InstallViseCmdTests(unittest.TestCase):
         plugin.write_bytes(b"menu 2")
         extra = self.bundle / "plugins/extra.asi"
         extra.write_bytes(b"extra")
-        self.assertIn("no checksum", self.run_installer("/install", expected=1))
+        skipped = self.run_installer("/install")
+        self.assertIn("[!]", skipped)
+        self.assertIn("Skipping extra non-VISE file(s) in bundle folder: plugins/extra.asi.", skipped)
+        self.assertIn(
+            r"Install your own mods directly into the runner's plugins\ or scripts\ folder after VISE finishes.",
+            skipped,
+        )
         self.assertFalse(self.exists("plugins/extra.asi"))
-        extra.unlink()
-        self.run_installer("/install")
         self.assertEqual(self.read("vise_core.dll"), "core 2")
+        self.assertEqual(self.read("plugins/vise-menu.asi"), "menu 2")
 
     def test_disabled_proxy_upgrade_and_uninstall(self) -> None:
         self.write("xinput1_4.dll", "original")
@@ -849,6 +983,61 @@ class InstallViseCmdTests(unittest.TestCase):
         self.run_installer("/install")
         self.assertTrue(self.exists("plugins/hello.asi"))
 
+    def test_korean_locale_preserves_community_override(self) -> None:
+        self.check_locale_preserves_community_override("plugins/locales/ko-KR.json")
+
+    def test_vietnamese_locale_preserves_community_override(self) -> None:
+        self.check_locale_preserves_community_override("plugins/locales/vi.json")
+
+    def check_locale_preserves_community_override(self, rel: str) -> None:
+        self.make_bundle("1")
+        pack = self.bundle / rel
+        pack.parent.mkdir()
+        pack.write_text('{"Settings":"bundle"}')
+        self.write(rel, '{"Settings":"custom"}')
+        self.run_installer("/install")
+        self.assertEqual(self.read(rel), '{"Settings":"custom"}')
+        self.assertNotIn(rel, json.loads(self.read(".vise-install-manifest.json"))["installed_files"])
+        self.run_installer("/uninstall")
+        self.assertEqual(self.read(rel), '{"Settings":"custom"}')
+
+    def test_korean_locale_upgrade_and_local_edits(self) -> None:
+        self.check_locale_upgrade_and_local_edits("plugins/locales/ko-KR.json")
+
+    def test_vietnamese_locale_upgrade_and_local_edits(self) -> None:
+        self.check_locale_upgrade_and_local_edits("plugins/locales/vi.json")
+
+    def check_locale_upgrade_and_local_edits(self, rel: str) -> None:
+        self.make_bundle("1")
+        pack = self.bundle / rel
+        pack.parent.mkdir()
+        for version in ("1", "2"):
+            pack.write_text(version)
+            self.run_installer("/install")
+            self.assertEqual(self.read(rel), version)
+        self.write(rel, "edited")
+        pack.write_text("3")
+        self.run_installer("/install")
+        self.assertEqual(self.read(rel), "edited")
+        self.run_installer("/uninstall")
+        self.assertEqual(self.read(rel), "edited")
+
+    def test_korean_locale_in_place_without_inventory(self) -> None:
+        self.check_locale_in_place_without_inventory("plugins/locales/ko-KR.json")
+
+    def test_vietnamese_locale_in_place_without_inventory(self) -> None:
+        self.check_locale_in_place_without_inventory("plugins/locales/vi.json")
+
+    def check_locale_in_place_without_inventory(self, rel: str) -> None:
+        self.make_bundle("1")
+        shutil.copytree(self.bundle, self.runner, dirs_exist_ok=True)
+        self.bundle = self.runner
+        self.write(rel, "personal")
+        self.run_installer("/install")
+        self.assertNotIn(rel, json.loads(self.read(".vise-install-manifest.json"))["installed_files"])
+        self.run_installer("/uninstall")
+        self.assertEqual(self.read(rel), "personal")
+
     def test_vicehook_install_upgrade_backup_uninstall_and_locales_preserved(self) -> None:
         self.write("ViceHook.dll", "upstream vicehook")
         self.write("plugins/locales/pt-BR.json", '{"_name": "Portugues BR"}\n')
@@ -908,7 +1097,7 @@ class InstallViseCmdTests(unittest.TestCase):
         self.make_bundle("1")
         (self.bundle / "ViceHook.dll").write_bytes(b"bundled compatibility bridge")
         result = self.run_installer("/install")
-        self.assertIn("Kerosene-compatible bridge", result)
+        self.assertIn("ViceHook 0.34.0 / Kerosene-compatible bridge", result)
         self.assertEqual(self.read("ViceHook.dll"), "bundled compatibility bridge")
         self.assertFalse(self.exists("plugins/ViceHook.dll"))
         self.assertEqual(self.read("plugins/ViceHook.dll.pre-vise.bak"), "standalone plugin bridge")
@@ -990,6 +1179,7 @@ class InstallViseCmdTests(unittest.TestCase):
             zf.writestr("mods/Kerosene.asi", f"kerosene asi {version}")
             zf.writestr("mods/Kerosene/banner.png", f"banner {version}")
             zf.writestr("mods/Kerosene/themes/dark.ini", f"[theme]\nname=dark-{version}\n")
+            zf.writestr("mods/Kerosene/themes/update.sh", "unexpected")
             zf.writestr("mods/Kerosene/update.bat", "@echo off\n")
             zf.writestr("mods/Kerosene/updater/install.bat", "@echo off\n")
             zf.writestr("mods/Kerosene/ViceHook.dll", "nested foreign vicehook")
@@ -1175,6 +1365,8 @@ class InstallViseCmdTests(unittest.TestCase):
         self.assertFalse(self.exists("plugins/ViceHook.dll"))
         self.assertFalse(self.exists("plugins/Kerosene/ViceHook.dll"))
         self.assertFalse(self.exists("plugins/Kerosene/update.bat"))
+        self.assertTrue(self.exists("plugins/Kerosene/licenses/Kerosene-LICENSE.txt"))
+        self.assertFalse(self.exists("plugins/Kerosene/themes/update.sh"))
         self.assertFalse(self.exists("plugins/Kerosene/updater/install.bat"))
         self.assertFalse(self.exists("plugins/escaped.dll"))
         self.assertFalse(self.exists("mods/ViceHook.dll"))
@@ -1579,6 +1771,9 @@ class InstallViseCmdTests(unittest.TestCase):
         fresh = self.run_installer("/install")
         self.assertIn("Applied default vise.ini", fresh)
         self.assertIn("enable_overlay = true", self.read("vise.ini"))
+        self.assertIn("hide_cursor = false", self.read("vise.ini"))
+        self.assertIn("auto_skip_intro = false", self.read("vise.ini"))
+        self.assertIn("skip_intro_videos = false", self.read("vise.ini"))
         self.assertNotIn("hides ViceHook overlay draws", fresh)
         self.assertNotIn(r"Stale mods\Kerosene.asi", fresh)
 
@@ -1783,21 +1978,64 @@ class InstallViseCmdTests(unittest.TestCase):
         self.assertNotIn(r"Found .asi mod(s) in mods\:", output)
 
     def test_bundle_with_foreign_plugin_explains_how_to_recover(self) -> None:
-        # Issue #312: a bundle folder (for example the game's mods\ folder) that
-        # also holds another mod's plugins\*.asi must fail with an actionable message.
+        # A third-party file dropped into the extracted bundle is not part of the
+        # release. Install the verified VISE files, warn, and leave the extra file behind.
         self.make_bundle("1")
-        (self.bundle / "plugins/modmee.asi").write_bytes(b"third party")
+        foreign = {
+            "plugins/modmee.asi": b"third party",
+            "scripts/helpme.luau": b"-- help",
+            "profiles/extra.json": b"{}\n",
+            "tools/extra.py": b"# extra\n",
+            "mods/stream/extra.ztd": b"asset",
+            "plugins/another.asi": b"sixth",
+        }
+        for rel, data in foreign.items():
+            path = self.bundle / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
         lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(self.bundle).as_posix()}\n"
-                 for p in self.bundle.rglob("*") if p.is_file() and p.name != "modmee.asi"]
+                 for p in self.bundle.rglob("*") if p.is_file() and p.relative_to(self.bundle).as_posix() not in foreign]
         (self.bundle / "SHA256SUMS.txt").write_text("".join(lines))
-        output = self.run_installer("/install", expected=1)
-        self.assertIn("SHA256SUMS.txt has no checksum for plugins/modmee.asi", output)
-        self.assertIn("own empty folder", output)
-        self.assertIn(r"plugins\ folder", output)
-        self.assertFalse(self.exists("xinput1_4.dll"))
-        (self.bundle / "plugins/modmee.asi").unlink()
-        self.run_installer("/install")
-        self.assertTrue(self.exists("xinput1_4.dll"))
+        output = self.run_installer("/install")
+        self.assertIn("VISE INSTALLED SUCCESSFULLY", output)
+        self.assertIn("[!]", output)
+        self.assertIn("Skipping extra non-VISE file(s) in bundle folder:", output)
+        for rel in (
+            "mods/stream/extra.ztd",
+            "plugins/another.asi",
+            "plugins/modmee.asi",
+            "profiles/extra.json",
+            "scripts/helpme.luau",
+        ):
+            self.assertIn(rel, output)
+        self.assertIn("(+1 more)", output)
+        self.assertNotIn("tools/extra.py", output)
+        self.assertIn(
+            r"Install your own mods directly into the runner's plugins\ or scripts\ folder after VISE finishes.",
+            output,
+        )
+        for rel in foreign:
+            self.assertFalse(self.exists(rel), rel)
+        self.assertEqual(self.read("xinput1_4.dll"), "proxy 1")
+        self.assertEqual(self.read("plugins/vise-menu.asi"), "menu 1")
+        self.assertEqual(self.read("scripts/mymod.luau"), "-- mymod 1")
+        manifest = json.loads(self.read(".vise-install-manifest.json"))
+        self.assertTrue(set(foreign).isdisjoint(manifest["installed_files"]))
+
+        plugin = self.bundle / "plugins/vise-menu.asi"
+        plugin.write_bytes(b"tampered")
+        mismatched = self.run_installer("/install", expected=1)
+        self.assertIn("SHA256SUMS.txt mismatch for plugins/vise-menu.asi", mismatched)
+        self.assertEqual(self.read("plugins/vise-menu.asi"), "menu 1")
+        self.assertFalse(self.exists("plugins/modmee.asi"))
+
+        plugin.write_bytes(b"menu 1")
+        (self.bundle / "scripts/mymod.luau").unlink()
+        missing = self.run_installer("/install", expected=1)
+        self.assertIn("Missing files from SHA256SUMS.txt:", missing)
+        self.assertIn("scripts/mymod.luau", missing)
+        self.assertEqual(self.read("scripts/mymod.luau"), "-- mymod 1")
+        self.assertFalse(self.exists("scripts/helpme.luau"))
 
     def test_bundle_extracted_inside_runner_mods_folder_is_rejected_with_hint(self) -> None:
         # Exact Issue #312 layout: user extracted the VISE ZIP into <runner>\mods\

@@ -120,7 +120,7 @@ int test_vicehook_p0()
         const auto by_ord = GetProcAddress(dll, MAKEINTRESOURCEA(ordinal));
         CHECK(by_name != nullptr && by_name == by_ord);
     }
-    CHECK(getHookVersion() == 0x001400u);
+    CHECK(getHookVersion() == 0x002200u);
 
     // 2. Verify vh_pad_kind_observe state transitions.
     {
@@ -284,12 +284,10 @@ int test_vicehook_p0()
         CHECK(control.key_blocked(static_cast<uint32_t>('V')) == 1);
         CHECK(control.key_blocked(VK_LBUTTON) == 0);
         CHECK(core.dispatch(0.016) == VISE_OK);
-        const int console_key = getHookKey(VH_KEY_CONSOLE);
+        CHECK(getHookKey(VH_KEY_CONSOLE) == 0);
         const int reload_key = getHookKey(VH_KEY_RELOAD);
         const auto blocked_after_tick = [&](uint32_t vk) {
-            const bool hook_key = vk != 0u && (vk == static_cast<uint32_t>(console_key) ||
-                                               vk == static_cast<uint32_t>(reload_key));
-            return hook_key ? 1 : 0;
+            return (vk != 0u && vk == static_cast<uint32_t>(reload_key)) ? 1 : 0;
         };
         CHECK(control.key_blocked(VK_ESCAPE) == blocked_after_tick(VK_ESCAPE));
         CHECK(control.key_blocked(static_cast<uint32_t>('V')) == blocked_after_tick(static_cast<uint32_t>('V')));

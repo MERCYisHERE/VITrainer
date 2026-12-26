@@ -122,22 +122,29 @@ inline constexpr uint32_t kItemDbCreateCollectionHandlerRva = 0x03E8C990u;
 inline constexpr uint32_t kItemDbCreateCollectionFillRva    = 0x03E9F480u;
 inline constexpr uint32_t kItemDbReleaseCollectionImplRva   = 0x03E9AF30u;
 inline constexpr uint32_t kItemDbCollectionSlotReaderRva    = 0x03E9BFE0u;
-inline constexpr uint32_t kItemDbCollectionPoolRva          = 0x093F7460u;
+inline constexpr uint32_t kItemDbCollectionPoolRva          = 0x098F7460u;
 inline constexpr uint32_t kItemDbIsItemBlockedHandlerRva    = 0x03E8DFD0u;
 inline constexpr uint32_t kItemDbGetItemShopCostHandlerRva  = 0x03E8DA70u;
+inline constexpr uint32_t kShopCostImplRva                  = 0x01906B90u;
 inline constexpr uint32_t kItemDbItemSetsSingletonRva       = 0x0ABB8E50u;
 inline constexpr uint32_t kItemDbItemDefsSingletonRva       = 0x0ABB9AA8u;
 
-// Cash dword inside the _ITEMDATABASE_GET_ITEM_SHOP_COST out-buffer.
-// Both published signatures agree args[0] is the item hash and the return
-// cell is a bool. Neither names the price byte. 0xFFFFFFFF keeps the live
-// detour from storing.
-inline constexpr uint32_t kItemDbShopCostPriceOffset = 0xFFFFFFFFu;
+// Common 1.0.2.1 shop cost implementation (0x01906B90), called by both
+// GET_ITEM_SHOP_COST (0x03E8DA70) and GET_ACQUIRE_COST_BY_INDEX (0x03E8CFD0).
+// Writes currency array pointer at out+0x10 (count +0x08, stride +0x10,
+// first currency hash +0x28 == 0x7C407083, amount +0x2C).
+inline constexpr uint32_t kItemDbShopCostPriceOffset = 0x2Cu;
+inline constexpr uint32_t kShopCashCurrencyHash      = 0x7C407083u;
 
 inline constexpr bool shop_cost_price_store_enabled() noexcept
 {
     return kItemDbShopCostPriceOffset != 0xFFFFFFFFu;
 }
+
+inline constexpr std::array<uint8_t, 16> kShopCostImplPrologue = {
+    0x41u, 0x57u, 0x41u, 0x56u, 0x41u, 0x55u, 0x41u, 0x54u,
+    0x56u, 0x57u, 0x55u, 0x53u, 0x48u, 0x81u, 0xECu, 0xC8u,
+};
 
 // Verified runtime collection pool layout at kItemDbCollectionPoolRva.
 inline constexpr std::size_t kItemDbCollectionSlotCount          = 5u;

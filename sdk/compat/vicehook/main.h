@@ -25,8 +25,10 @@ typedef short SHORT;
 #endif
 
 #ifdef __cplusplus
+#  include <cstddef>
 #  include <cstdint>
 #else
+#  include <stddef.h>
 #  include <stdint.h>
 #  include <stdbool.h>
 #endif
@@ -122,14 +124,84 @@ VH_API void preloadTextures(const int* ids, int n);
 /* Frees a texture's decoded pixels; it is decoded again if drawn later. */
 VH_API void releaseTexture(int texture);
 
+/* Cached overlay layers (0.21.0) */
+VH_API int layerBegin(int layer);
+VH_API void layerEnd(void);
+VH_API void layerDraw(int layer, float dx, float dy);
+VH_API void layerFree(int layer);
+
+/* Styled text (0.21.0) */
+#define VH_TEXT_ONE_LINE 0
+#define VH_TEXT_WRAP 1
+#define VH_TEXT_SHRINK 2
+typedef struct VhTextStyle {
+    uint32_t size;
+    int font;
+    float textSize;
+    uint32_t rgba, rgbaBottom;
+    float outline;
+    uint32_t outlineRgba;
+    float shadowX, shadowY, shadowBlur;
+    uint32_t shadowRgba;
+    float tracking;
+    int noKerning, align, fit;
+    float lineSpacing;
+} VhTextStyle;
+VH_API int textStyleCreate(const VhTextStyle* style);
+VH_API void drawTextStyled(const char* utf8, float x, float y, float w, float h, int style);
+
+/* Linear gradient rectangles and nested clip rectangles (0.24.0) */
+VH_API void drawGradient(float x, float y, float w, float h, uint32_t from, uint32_t to,
+                         int across, float radius, float line);
+VH_API void clipBegin(float x, float y, float w, float h);
+VH_API void clipEnd(void);
+
 /* World spawning and weapon helpers */
 VH_API BOOL spawnObject(uint64_t modelKey, Vector3 pos, Object* out);
 VH_API BOOL spawnVehicle(uint64_t modelKey, Vector3 pos, float heading, Vehicle* out);
 VH_API BOOL spawnPed(uint64_t modelKey, Vector3 pos, float heading, Ped* out);
 VH_API BOOL giveWeapon(Ped ped, uint32_t weaponKey);
 VH_API int getVehicleParts(Vehicle vehicle, uint32_t* out, int cap);
+/* 0.29.2: 1 fits, 0 incompatible, -1 unknown (including unavailable catalogue). */
+VH_API int vehicleModFits(Vehicle vehicle, uint32_t part);
 VH_API BOOL addVehiclePart(Vehicle vehicle, uint32_t part);
 VH_API BOOL removeVehiclePart(Vehicle vehicle, uint32_t part);
+
+/* Per-vehicle handling fields (0.22.0 - 0.30.0) */
+#define VH_HANDLING_MASS 0x4BC594CBu
+#define VH_HANDLING_TOP_SPEED 0xB52D7A76u
+#define VH_HANDLING_SPEED_CAP 0x03F0E258u
+#define VH_HANDLING_TURN_CAP 0xA53EB712u
+#define VH_HANDLING_UPSHIFT 0x138D6563u
+#define VH_HANDLING_GEAR_COUNT 0xF74439D3u
+#define VH_HANDLING_GEAR_RATIO(n) (0x1A356EF1u + (uint32_t)(n))
+#define VH_HANDLING_GRIP 0x6FAD1258u
+#define VH_HANDLING_BRAKE_FORCE 0x16AA4AD2u
+#define VH_HANDLING_TRACTION_BIAS 0x5AE5DD39u
+#define VH_HANDLING_LOW_SPEED_TRACTION_LOSS 0x320358FFu
+#define VH_HANDLING_STEERING_LOCK 0x4E509B0Du
+#define VH_HANDLING_HANDBRAKE_FORCE 0x69876089u
+#define VH_HANDLING_WHEEL_MASS 0x80EFA1C7u
+#define VH_HANDLING_BRAKE_BIAS 0xDE308644u
+VH_API BOOL vehicleHandlingSet(Vehicle vehicle, uint32_t field, float value);
+VH_API BOOL vehicleHandlingGet(Vehicle vehicle, uint32_t field, float* out);
+VH_API void vehicleHandlingReset(Vehicle vehicle);
+
+/* Entity pool capacity and per-script mission entity counts (0.21.0 - 0.22.0) */
+#ifndef VH_WORLD_PEDS
+#  define VH_WORLD_PEDS 0
+#  define VH_WORLD_VEHICLES 1
+#  define VH_WORLD_OBJECTS 2
+#  define VH_WORLD_PICKUPS 3
+#endif
+VH_API BOOL poolCapacity(int kind, int* used, int* max);
+typedef struct VhScriptSpawns {
+    uint32_t thread;
+    uint32_t script;
+    int vehicles, peds, objects;
+} VhScriptSpawns;
+VH_API BOOL scriptSpawnCount(int kind, int* count, int* limit);
+VH_API int scriptSpawnCounts(VhScriptSpawns* out, int cap);
 
 /* Story helpers */
 VH_API BOOL addStoryCash(void);
@@ -151,11 +223,133 @@ VH_API int getLogPath(char* out, int cap);
 VH_API int getPatterns(char* out, int cap);
 VH_API int getHookBuild(char* out, int cap);
 
-/* Plugin inventory and deferred reload */
+/* 0.30.0 scene controls run on the script thread. Origin is optional
+ * (x, y, z, heading). State bits are loaded (1), started (2), playing (4).
+ * List and reminders return the total even if cap is smaller. */
+#define VH_SCENE_BOOL 1
+#define VH_SCENE_INT 2
+#define VH_SCENE_FLOAT 3
+#define VH_SCENE_HASH 4
+VH_API int animSceneMake(uint32_t scene, const float* origin);
+VH_API BOOL animSceneRelease(int id);
+VH_API BOOL animSceneBind(int id, uint32_t entry, Entity entity);
+VH_API BOOL animSceneStart(int id);
+VH_API BOOL animSceneEnter(int id, Ped ped, uint32_t entry);
+VH_API int animSceneState(int id, uint32_t* state);
+VH_API BOOL animSceneSet(int id, uint32_t var, int kind, double value);
+VH_API BOOL animSceneGet(int id, uint32_t var, int kind, double* out);
+VH_API int animSceneList(int* out, int cap);
+
+/* Last complete Home card. Unknown kinds are reported as zero. */
+#define VH_REMINDER_TEXT 1
+#define VH_REMINDER_SOCIAL 2
+#define VH_REMINDER_NEWS 3
+typedef struct VhPhoneReminder {
+    uint32_t source;
+    uint32_t title;
+    uint32_t action;
+    int kind;
+} VhPhoneReminder;
+VH_API int phoneReminders(VhPhoneReminder* out, int cap);
+
+/* Phone home, screen overlay and text message store (0.24.0 - 0.29.2) */
+#define VH_PHONE_TILE_BADGE 1
+VH_API int phoneHomeApps(uint32_t* out, int cap);
+VH_API int phoneHomeStatus(uint32_t* ids, uint32_t* flags, int cap);
+VH_API int phoneHomeGeneration(void);
+VH_API uint32_t phoneFocusedApp(void);
+VH_API BOOL phoneScreenShow(int layer);
+VH_API BOOL phoneScreenOpen(void);
+
+typedef struct VhPhoneThread {
+    uint32_t thread;
+    int messages;
+    uint32_t newest;
+    int unread;
+} VhPhoneThread;
+VH_API int phoneThreads(VhPhoneThread* out, int cap);
+VH_API int phoneMessages(uint32_t thread, uint32_t* out, int cap);
+VH_API int phoneMessageState(uint32_t message);
+
+/* Radio stations (0.24.0) */
+VH_API uint32_t radioStationAdd(const char* id, const char* name, const wchar_t* folder);
+VH_API BOOL radioStationRemove(uint32_t station);
+VH_API BOOL radioStationIcon(uint32_t station, uint64_t icon);
+VH_API BOOL radioStationTune(uint32_t station);
+VH_API uint32_t radioStationNow(void);
+
+/* Ped bone translation and scale overrides (0.28.1) */
+VH_API BOOL pedBoneTransformSet(Ped ped, int boneTag,
+                                float tx, float ty, float tz,
+                                float sx, float sy, float sz);
+VH_API void pedBoneTransformClear(Ped ped, int boneTag);
+
+/* Pause menu rows, alerts and Settings rows (0.28.1 - 0.29.2) */
+typedef void (*VhPauseRowFn)(int id, void* ctx);
+typedef struct VhPauseRowInfo {
+    int ready, inList, focused, opened, pageOpen;
+} VhPauseRowInfo;
+VH_API int pauseRowAdd(const char* label, const char* text, VhPauseRowFn fn, void* ctx);
+VH_API BOOL pauseRowRemove(int id);
+VH_API BOOL pauseRowInfo(int id, VhPauseRowInfo* out);
+VH_API BOOL pauseRowPass(int id, BOOL pass);
+
+VH_API int alertOpen(const char* heading, const char* body, const char* buttons);
+VH_API BOOL alertUpdate(int id, const char* heading, const char* body, const char* buttons);
+VH_API int alertPoll(int id);
+VH_API int alertState(int id);
+VH_API BOOL alertClose(int id);
+
+VH_API int settingsSectionAdd(const char* label);
+VH_API BOOL settingsSectionRemove(int id);
+typedef void (*VhSettingsRowFn)(int id, void* ctx);
+VH_API int settingsRowAdd(int section, const char* label, VhSettingsRowFn fn, void* ctx);
+VH_API BOOL settingsRowRemove(int id);
+
+/* Item info, prices, wardrobe and weapon wheel items (0.29.2) */
+VH_API BOOL itemInfoAdd(uint32_t newKey, uint32_t cloneKey);
+VH_API BOOL itemInfoRemove(uint32_t key);
+VH_API BOOL itemInfoHas(uint32_t key);
+VH_API BOOL itemPriceAdd(uint32_t item, uint32_t like);
+VH_API BOOL itemPriceRemove(uint32_t item);
+VH_API BOOL itemPriceHas(uint32_t item);
+VH_API int wardrobeItems(Ped ped, uint32_t* out, int cap);
+VH_API BOOL wheelItemAdd(uint32_t key);
+VH_API BOOL wheelItemRemove(uint32_t key);
+VH_API BOOL wheelItemHas(uint32_t key);
+
+/* Input ownership stack and shared entity ownership tags (0.21.0) */
+VH_API int inputOwnerPush(HMODULE module, const char* name, uint32_t block);
+VH_API BOOL inputOwnerPop(int id);
+VH_API BOOL inputOwnerIsTop(int id);
+VH_API int inputOwnerTop(char* name, int cap);
+VH_API BOOL entityOwnerSet(Entity entity, const char* owner);
+VH_API int entityOwnerGet(Entity entity, char* out, int cap);
+VH_API int entitiesOwnedBy(const char* owner, Entity* out, int cap);
+
+/* Plugin inventory, manifest requirements, support bundle and deferred reload */
+#define VH_PLUGIN_NEEDS 0x20564802u
 VH_API void pluginsReload(void);
 VH_API int getPluginCount(void);
 VH_API int getPluginInfo(int index, char* name, int cap, uint32_t* error);
+VH_API int getPluginNeeds(int index, char* out, int cap);
+VH_API BOOL supportBundle(char* outPath, int cap);
 VH_API void requestPluginReload(void);
+
+/* Game-font styled text, vehicle plates, nearest paint, camera view mode and pedals (0.21.0 - 0.29.2) */
+VH_API void drawGameText(const char* font, const char* utf8,
+                         float x, float y, float w, float h, int style);
+VH_API BOOL vehiclePlateGet(Vehicle v, char* out, int cap);
+VH_API BOOL vehiclePlateSet(Vehicle v, const char* text);
+VH_API BOOL paintNearest(int slot, uint32_t rgb,
+                         uint32_t* part, uint32_t* colour, float* distance);
+VH_API BOOL vehiclePaintNearest(Vehicle vehicle, int slot, uint32_t rgb,
+                                uint32_t* part, uint32_t* colour, float* distance);
+VH_API int cameraViewMode(void);
+VH_API BOOL cameraViewModeSet(int mode);
+#define VH_PEDAL_GAS   0
+#define VH_PEDAL_BRAKE 1
+VH_API BOOL vehiclePedal(Ped vehicle, int pedal, float value, int ms);
 
 /* Host hotkeys and diagnostics */
 #define VH_KEY_CONSOLE 0
@@ -165,6 +359,106 @@ VH_API int getHookKey(int which);
 VH_API BOOL setHookKey(int which, int vk);
 VH_API void setPerfLog(BOOL on);
 VH_API BOOL gameInView(void);
+
+/* Screenshot capture (0.21.0): saves the game frame as a PNG at utf8Path
+ * (relative to ViceHook's folder unless absolute). Returns a positive request id
+ * or 0 on refusal; captureScreenState reports 0 waiting, 1 written, -1 error/timeout. */
+VH_API int captureScreen(const char* utf8Path, BOOL overlay);
+VH_API int captureScreenState(int id);
+
+/* Multi-line text height measurement, live key state, and per-frame gamepad holds (0.31.0 - 0.32.0) */
+VH_API float getTextHeight(const char* utf8, float size, int font);
+VH_API BOOL keyIsDown(int vk);
+
+#define VH_PADMASK_LT          0x10000u
+#define VH_PADMASK_RT          0x20000u
+#define VH_PADMASK_LEFT_STICK  0x40000u
+#define VH_PADMASK_RIGHT_STICK 0x80000u
+VH_API BOOL holdGamePad(HMODULE module, const char* owner, uint32_t mask);
+
+/* World projection, nearby entity query, synchronous raycast, batch ped bones and game state (0.32.0) */
+VH_API BOOL worldToScreen(const Vector3* at, float* x, float* y);
+VH_API int worldGetNear(int kind, const Vector3* pos, float radius, Entity* out, int cap);
+
+#define VH_RAY_ALL           (-1)
+#define VH_RAY_GLASS_STOPS   4
+#define VH_RAY_THROUGH_GLASS 7
+typedef struct VhRayHit {
+    Vector3 pos;
+    Vector3 normal;
+    Entity entity;
+} VhRayHit;
+VH_STATIC_ASSERT(sizeof(VhRayHit) == 48, "VhRayHit keeps its size for good");
+VH_API int raycast(const Vector3* from, const Vector3* to, int flags, Entity ignore, int options, VhRayHit* hit);
+
+#define VH_BONE_ROTATION  1
+#define VH_BONE_TRANSFORM 2
+#define VH_BONE_CLEAR     4
+typedef struct VhBonePose {
+    int tag;
+    int flags;       /* VH_BONE_* */
+    float rot[3];    /* X, Y, Z in degrees */
+    float pos[3];    /* metres, at most 1 each way */
+    float scale[3];  /* 0.1 to 4; 1 is the bone's own size */
+    int result;      /* written by the call */
+} VhBonePose;
+VH_STATIC_ASSERT(sizeof(VhBonePose) == 48, "VhBonePose keeps its size for good");
+VH_API int pedBonesSet(Ped ped, VhBonePose* bones, int n, int stride);
+
+#define VH_STATE_LOADING    1u
+#define VH_STATE_FADED_OUT  2u
+#define VH_STATE_FADING     4u
+#define VH_STATE_MAP        8u
+#define VH_STATE_PAUSE_MENU 16u
+#define VH_STATE_PAUSED     32u
+#define VH_STATE_SWITCHING  64u
+#define VH_STATE_CUTSCENE   128u
+#define VH_STATE_DEAD       256u
+#define VH_STATE_SHOP_MENU  512u
+#define VH_STATE_PHONE      1024u
+#define VH_STATE_MENU       2048u
+#define VH_STATE_NOT_READY  0x80000000u
+VH_API uint32_t gameState(uint32_t* known);
+
+/* Per-plugin INI config and rolling log helpers (0.32.0) */
+VH_API int configGetInt(const char* section, const char* key, int def);
+VH_API float configGetFloat(const char* section, const char* key, float def);
+VH_API BOOL configGetBool(const char* section, const char* key, BOOL def);
+VH_API int configGetString(const char* section, const char* key, const char* def, char* out, int cap);
+VH_API BOOL configSet(const char* section, const char* key, const char* value);
+VH_API int configVersion(void);
+VH_API BOOL modLog(const char* utf8);
+VH_API int configGetStringIn(const char* iniPath, const char* section, const char* key,
+                             const char* def, char* out, int cap);
+VH_API BOOL configSetIn(const char* iniPath, const char* section, const char* key, const char* value);
+VH_API int configVersionIn(const char* iniPath);
+VH_API BOOL modLogIn(const char* logPath, const char* utf8);
+
+/* Phone tile notification dot (0.33.0) */
+VH_API BOOL phoneAppBadge(uint32_t id, BOOL on);
+
+/* Fault-isolated / held plugin tracking (0.32.0) */
+#define VH_PLUGIN_SET_ASIDE 0x20564803u
+#define VH_PLUGIN_HELD      0x20564804u
+VH_API int turnPluginOn(const char* file);
+VH_API int getModAside(const char* id, char* why, int cap);
+
+/* Pause-menu save holds and save backup/restore queue (0.32.0) */
+VH_API BOOL holdPauseSave(DWORD ms, const char* why);
+VH_API int pauseSavesRefused(void);
+
+#define VH_SAVES_OFF       (-1)
+#define VH_SAVES_IDLE      0
+#define VH_SAVES_BUSY      1
+#define VH_SAVES_PENDING   2
+#define VH_SAVES_FINISHING 3
+#define VH_SAVES_ASKING    4
+VH_API int savesState(void);
+VH_API int savesInfo(char* out, int cap);
+VH_API int savesList(char* out, int cap);
+VH_API int savesBackup(void);
+VH_API int savesRestore(const char* id);
+VH_API int savesCancel(void);
 
 /* Optional plugin export: extern "C" __declspec(dllexport) void ViceHookOnLoad(void);
  * Called outside the loader lock. Register a script fiber for native calls. */

@@ -8,6 +8,30 @@ use zrox::Game;
 pub const GROUP: u8 = 11;
 pub const PAGE: u32 = 495;
 
+/// Universal suspension and ride height slots available in `vehicle-stance-values.bin`
+/// (supplied on motorcycles and non-shop wheeled vehicles whose mod kits omit them).
+pub const SUSPENSION_SLOTS: [u32; 3] = [
+    0xe6de_018f, // Suspension
+    0x5dab_d1fe, // Front Ride Height
+    0xd2ba_6a19, // Rear Ride Height
+];
+
+/// Returns every universal measured part hash stored for `slot` in `vehicle-stance-values.bin`.
+pub fn universal_parts(slot: u32) -> Vec<u32> {
+    let records = include_bytes!("vehicle-stance-values.bin").as_chunks::<16>().0;
+    let key = |bytes: &[u8]| u32::from_le_bytes(bytes[..4].try_into().unwrap());
+    let mut out = Vec::new();
+    for row in records {
+        if key(row) == slot {
+            let part = key(&row[4..]);
+            if part != 0 && !out.contains(&part) {
+                out.push(part);
+            }
+        }
+    }
+    out
+}
+
 pub const SLOTS: &[(u32, &str)] = &[
     (0x2210_2152, "Camber"),
     (0xf75a_745a, "Front Camber"),
@@ -224,6 +248,17 @@ mod tests {
         let rear = measurement(0xd2ba_6a19, 0xfa11_83d2).unwrap();
         assert_eq!(measured_label(0x5dab_d1fe, front.0, front.1), "-10 mm");
         assert_eq!(measured_label(0xd2ba_6a19, rear.0, rear.1), "-20 mm");
+    }
+
+    #[test]
+    fn universal_suspension_parts_cover_lower_and_raise_for_bikes() {
+        for slot in SUSPENSION_SLOTS {
+            let parts = universal_parts(slot);
+            assert!(parts.len() >= 50, "slot {slot:08x} had only {} items", parts.len());
+            let values: Vec<i32> = parts.iter().filter_map(|&p| measurement(slot, p).map(|(v, _)| v)).collect();
+            assert!(values.iter().any(|&v| v < 0), "slot {slot:08x} missing lowered values");
+            assert!(values.iter().any(|&v| v > 0), "slot {slot:08x} missing raised values");
+        }
     }
 }
 

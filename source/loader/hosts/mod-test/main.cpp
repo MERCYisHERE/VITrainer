@@ -6,6 +6,8 @@
 // The exit code is 0 when every test passed, 1 when one failed, 2 when the run could not start.
 
 #include <vise/cash.hpp>
+#include <vise/door_natives.hpp>
+#include <vise/entity_pools.hpp>
 #include <vise/game_ui_runtime.hpp>
 #include <vise/gps_route.hpp>
 #include <vise/hud_hint.hpp>
@@ -20,10 +22,13 @@
 #include <vise/outfit_collections.hpp>
 #include <vise/outfit_items.hpp>
 #include <vise/ped_spawn.hpp>
+#include <vise/pose_weapon_natives.hpp>
 #include <vise/text_labels.hpp>
 #include <vise/text_messages.hpp>
 #include <vise/timecycle_vars.hpp>
 #include <vise/vehicle_create.hpp>
+#include <vise/vehicle_handling_natives.hpp>
+#include <vise/vehicle_part_params.hpp>
 #include <vise/offline_core.hpp>
 #include <vise/offline_plugin.hpp>
 #include <vise.hpp>
@@ -465,7 +470,9 @@ constexpr std::pair<uint64_t, const char*> vise_builtin_natives[] = {
     {vise::core::lx_bank_native_hash, vise::core::lx_bank_native_name},
     {vise::core::bank_credit_native_hash, vise::core::bank_credit_native_name},
     {vise::core::bank_room_native_hash, vise::core::bank_room_native_name},
+    {vise::core::bank_debit_native_hash, vise::core::bank_debit_native_name},
     {vise::core::gps_route_native_hash, vise::core::gps_route_native_name},
+    {vise::core::gps_route_to_blip_native_hash, vise::core::gps_route_to_blip_native_name},
     {vise::core::hud_hint_native_hash, vise::core::hud_hint_native_name},
     {vise::core::interaction_text_native_hash, vise::core::interaction_text_native_name},
     {vise::core::model_outfit_request_native_hash, vise::core::model_outfit_request_native_name},
@@ -484,6 +491,53 @@ constexpr std::pair<uint64_t, const char*> vise_builtin_natives[] = {
     {vise::core::timecycle_var_clear_native_hash, vise::core::timecycle_var_clear_native_name},
     {vise::core::timecycle_var_get_native_hash, vise::core::timecycle_var_get_native_name},
     {vise::core::vehicle_create_native_hash, vise::core::vehicle_create_native_name},
+    {vise::core::get_vehicle_part_param_f32_hash, vise::core::get_vehicle_part_param_f32_name},
+    {vise::core::set_vehicle_part_param_f32_hash, vise::core::set_vehicle_part_param_f32_name},
+    {vise::core::get_vehicle_part_param_i32_hash, vise::core::get_vehicle_part_param_i32_name},
+    {vise::core::set_vehicle_part_param_i32_hash, vise::core::set_vehicle_part_param_i32_name},
+    {vise::core::get_vehicle_part_param_bool_hash, vise::core::get_vehicle_part_param_bool_name},
+    {vise::core::set_vehicle_part_param_bool_hash, vise::core::set_vehicle_part_param_bool_name},
+    {vise::core::reset_vehicle_part_param_hash, vise::core::reset_vehicle_part_param_name},
+    {vise::core::get_vehicle_part_count_hash, vise::core::get_vehicle_part_count_name},
+    {vise::core::get_vehicle_part_id_at_hash, vise::core::get_vehicle_part_id_at_name},
+    {vise::core::get_vehicle_param_count_hash, vise::core::get_vehicle_param_count_name},
+    {vise::core::get_vehicle_param_at_hash, vise::core::get_vehicle_param_at_name},
+    {vise::core::get_vehicle_handling_f32_hash, vise::core::get_vehicle_handling_f32_name},
+    {vise::core::set_vehicle_handling_f32_hash, vise::core::set_vehicle_handling_f32_name},
+    {vise::core::reset_vehicle_handling_field_hash, vise::core::reset_vehicle_handling_field_name},
+    {vise::core::reset_vehicle_handling_hash, vise::core::reset_vehicle_handling_name},
+    {vise::core::get_vehicle_handling_field_count_hash, vise::core::get_vehicle_handling_field_count_name},
+    {vise::core::get_vehicle_handling_field_at_hash, vise::core::get_vehicle_handling_field_at_name},
+    {vise::core::get_vehicle_handling_field_name_at_hash, vise::core::get_vehicle_handling_field_name_at_name},
+    {vise::core::get_vehicle_mod_kit_hash_hash, vise::core::get_vehicle_mod_kit_hash_name},
+    {vise::core::get_vehicle_mod_kit_group_count_hash, vise::core::get_vehicle_mod_kit_group_count_name},
+    {vise::core::get_vehicle_mod_kit_item_count_hash, vise::core::get_vehicle_mod_kit_item_count_name},
+    {vise::core::get_vehicle_mod_kit_item_hash_hash, vise::core::get_vehicle_mod_kit_item_hash_name},
+    {vise::core::pool_get_capacity_hash, vise::core::pool_get_capacity_name},
+    {vise::core::pool_get_count_hash, vise::core::pool_get_count_name},
+    {vise::core::pool_snapshot_hash, vise::core::pool_snapshot_name},
+    {vise::core::pool_snapshot_at_hash, vise::core::pool_snapshot_at_name},
+    {vise::core::pool_find_nearest_hash, vise::core::pool_find_nearest_name},
+    {vise::core::pool_count_in_radius_hash, vise::core::pool_count_in_radius_name},
+    {vise::core::ped_bone_set_rotation_hash, vise::core::ped_bone_set_rotation_name},
+    {vise::core::ped_bone_set_offset_hash, vise::core::ped_bone_set_offset_name},
+    {vise::core::ped_bone_set_scale_hash, vise::core::ped_bone_set_scale_name},
+    {vise::core::ped_bone_clear_hash, vise::core::ped_bone_clear_name},
+    {vise::core::ped_bone_clear_all_hash, vise::core::ped_bone_clear_all_name},
+    {vise::core::ped_bone_override_count_hash, vise::core::ped_bone_override_count_name},
+    {vise::core::ped_bone_count_hash, vise::core::ped_bone_count_name},
+    {vise::core::weapon_info_count_hash, vise::core::weapon_info_count_name},
+    {vise::core::weapon_info_hash_at_hash, vise::core::weapon_info_hash_at_name},
+    {vise::core::weapon_info_get_u32_hash, vise::core::weapon_info_get_u32_name},
+    {vise::core::weapon_info_set_u32_hash, vise::core::weapon_info_set_u32_name},
+    {vise::core::weapon_info_reset_hash, vise::core::weapon_info_reset_name},
+    {vise::core::weapon_info_reset_all_hash, vise::core::weapon_info_reset_all_name},
+    {vise::core::door_get_count_hash, vise::core::door_get_count_name},
+    {vise::core::door_snapshot_hash, vise::core::door_snapshot_name},
+    {vise::core::door_snapshot_at_hash, vise::core::door_snapshot_at_name},
+    {vise::core::door_get_info_hash, vise::core::door_get_info_name},
+    {vise::core::door_get_pos_hash, vise::core::door_get_pos_name},
+    {vise::core::door_find_nearest_hash, vise::core::door_find_nearest_name},
     {vise::story::flow_run_hash, "VISE::_FLOW_RUN"},
     {vise::story::mission_active_hash, "VISE::_IS_MISSION_ACTIVE"},
     {vise::story::flow_status_hash, "VISE::_FLOW_STATUS"},
@@ -499,6 +553,29 @@ constexpr std::pair<uint64_t, const char*> vise_builtin_natives[] = {
     {vise::core::wardrobe_get_item_native_hash, vise::core::wardrobe_get_item_native_name},
     {vise::core::wardrobe_has_item_native_hash, vise::core::wardrobe_has_item_native_name},
     {vise::core::wardrobe_add_item_native_hash, vise::core::wardrobe_add_item_native_name},
+    // Clothing items, store racks and the store counter. Same hashes core registers
+    // on 1.0.2.1, so a test can fake them. Offline they answer zero until faked.
+    {0x5649534549494144ull, "VISE::_ITEM_INFO_ADD"},
+    {0x5649534557475254ull, "VISE::_WARDROBE_GRANT"},
+    {0x5649534557475256ull, "VISE::_WARDROBE_GRANT_V"},
+    {0x5649534549505245ull, "VISE::_ITEM_INFO_PRELOAD"},
+    {0x56495345494B4954ull, "VISE::_ITEM_OWN_KIT"},
+    {0x5649534557534C54ull, "VISE::_WARDROBE_SLOT_OF"},
+    {0x564953455341444Cull, "VISE::_ITEM_SET_ADD_LIKE"},
+    {0x5649534553414453ull, "VISE::_ITEM_SET_ADD_SECTION"},
+    {0x5649534554585354ull, "VISE::_TEXT_SET"},
+    {0x56495345494E414Dull, "VISE::_ITEM_SET_NAME"},
+    {0x5649534549435354ull, "VISE::_ITEM_COST_SET"},
+    {0x564953454943434Cull, "VISE::_ITEM_COST_CLEAR"},
+    {0x5649534553544941ull, "VISE::_STORE_ITEM_ADD"},
+    {0x564953455341544Eull, "VISE::_ITEM_SET_ADD_TO_NODE"},
+    {0x5649534553544946ull, "VISE::_STORE_ITEM_INFO"},
+    {0x564953454F50534Eull, "VISE::_STORE_OPEN_SECTION"},
+    {0x56495345534B4954ull, "VISE::_STORE_KIT_LOADED"},
+    {0x5649534553545348ull, "VISE::_STORE_ITEM_SHOW"},
+    {0x564953454D454D47ull, "VISE::_GAME_MEMORY"},
+    {0x56495345524B5754ull, "VISE::_STORE_RACKS_WATCH"},
+    {0x56495345434E5452ull, "VISE::_STORE_COUNTER_OPEN"},
 };
 
 // The fake game and what one test file reported.
@@ -551,6 +628,7 @@ struct Game {
     vise_luau_test_arg_fn test_arg = nullptr;
     vise_luau_set_test_key_fn set_test_key = nullptr; // null with an older plugin
     vise_luau_set_test_pad_fn set_test_pad = nullptr;
+    vise_luau_flush_storage_fn flush_storage = nullptr;
 
     // Every key up and the controller unplugged; afterwards only the tests press anything.
     void reset_input() const
@@ -602,12 +680,13 @@ vise_status_t fake_picture_store(Game& game, std::string_view name, fs::path fil
             return VISE_ERR_INVALID_ARG;
         existing->second.file = std::move(file);
     } else {
-        if (game.pictures.size() >= 16u)
-            return VISE_ERR_OUT_OF_MEMORY;
+        // The game refuses a file it already holds before it looks for room.
         if (!file.empty() && std::any_of(game.pictures.begin(), game.pictures.end(), [&](const auto& entry) {
                 return entry.second.file == file;
             }))
             return VISE_ERR_INVALID_ARG;
+        if (game.pictures.size() >= vise::core::GameUiRuntime::max_pictures)
+            return VISE_ERR_OUT_OF_MEMORY;
         game.pictures.emplace(key, FakePicture{std::string(name), std::move(file)});
     }
     *out_key = key;
@@ -1212,6 +1291,8 @@ void on_test_event(void* user, vise_str_view_t name_view, vise_str_view_t payloa
                 reply_error(game, "storage_read needs a script stem");
                 return;
             }
+            if (game.flush_storage != nullptr)
+                (void)game.flush_storage();
             const auto storage_path = vise::luau::resolve_storage_path(game.workspace, stem);
             if (!storage_path) {
                 reply_error(game, "invalid storage stem '" + stem + "'");
@@ -1389,7 +1470,9 @@ Options parse_options(const std::vector<std::string>& args)
     if (o.mod.empty())
         usage("give the mod's scripts folder");
     std::error_code ec;
-    o.mod = fs::absolute(o.mod, ec);
+    o.mod = fs::absolute(o.mod, ec).lexically_normal();
+    if (o.mod.filename().empty())
+        o.mod = o.mod.parent_path();
     if (!fs::is_directory(o.mod, ec))
         usage("'" + utf8(o.mod) + "' is not a folder");
     if (o.tests.empty())
@@ -1415,10 +1498,20 @@ Options parse_options(const std::vector<std::string>& args)
     return o;
 }
 
+// A mod folder with a vise.mod.json is a one-folder package: it runs from
+// `<root>/packages/<id>/` beside the `<root>/scripts/` folder the runtime watches.
+bool is_package(const Options& o)
+{
+    std::error_code ec;
+    return fs::is_regular_file(o.mod / "vise.mod.json", ec);
+}
+
 // Copies the mod into the workspace: its files and folders, without dot-folders and the tests.
 void copy_mod(const Options& o, const fs::path& workspace)
 {
     std::error_code ec;
+    const fs::path into = is_package(o) ? workspace.parent_path() / "packages" / o.mod.filename() : workspace;
+    fs::create_directories(into, ec);
     for (const auto& entry : fs::directory_iterator(o.mod, ec)) {
         const auto name = entry.path().filename();
         const auto text = utf8(name);
@@ -1426,15 +1519,22 @@ void copy_mod(const Options& o, const fs::path& workspace)
             continue;
         ec.clear();
         if (entry.is_directory(ec)) {
-            fs::copy(entry.path(), workspace / name, fs::copy_options::recursive, ec);
+            fs::copy(entry.path(), into / name, fs::copy_options::recursive, ec);
         } else if (entry.is_regular_file(ec)) {
-            fs::copy_file(entry.path(), workspace / name, ec);
+            fs::copy_file(entry.path(), into / name, ec);
         }
         if (ec)
             throw std::runtime_error("could not copy '" + utf8(entry.path()) + "': " + ec.message());
     }
     // VISE's own modules, unless the mod brings its own copy.
     fs::create_directories(workspace / "lib", ec);
+    // Tests are flat scripts, where require("@/x") is not available: they reach the package's
+    // modules as require("<id>/x"). The package itself still only resolves "@/x".
+    if (is_package(o) && fs::is_directory(o.mod / "scripts" / "lib", ec)) {
+        fs::copy(o.mod / "scripts" / "lib", workspace / "lib" / o.mod.filename(), fs::copy_options::recursive, ec);
+        if (ec)
+            throw std::runtime_error("could not copy the package modules: " + ec.message());
+    }
     for (const auto& entry : fs::directory_iterator(o.lib, ec)) {
         if (entry.path().extension() != ".luau" || !entry.is_regular_file())
             continue;
@@ -1690,8 +1790,9 @@ FileOutcome run_file(const Options& o, const std::vector<vise::core::NativeMapEn
 #else
     const auto pid = static_cast<unsigned long>(getpid());
 #endif
-    const fs::path workspace =
+    const fs::path root =
         fs::temp_directory_path() / ("vise-mod-test-" + std::to_string(pid) + "-" + std::to_string(nonce));
+    const fs::path workspace = is_package(o) ? root / "scripts" : root;
     std::error_code ec;
     if (!fs::create_directories(workspace, ec)) {
         fail_file("could not make a workspace: " + ec.message());
@@ -1708,7 +1809,7 @@ FileOutcome run_file(const Options& o, const std::vector<vise::core::NativeMapEn
             else
                 fs::remove_all(path, ignored);
         }
-    } cleanup{workspace, o.keep};
+    } cleanup{root, o.keep};
 
     const auto stem = script_stem_for(test_file);
     try {
@@ -1785,6 +1886,7 @@ FileOutcome run_file(const Options& o, const std::vector<vise::core::NativeMapEn
     game.test_arg = module.symbol<vise_luau_test_arg_fn>("vise_luau_test_arg");
     game.set_test_key = module.symbol<vise_luau_set_test_key_fn>("vise_luau_set_test_key");
     game.set_test_pad = module.symbol<vise_luau_set_test_pad_fn>("vise_luau_set_test_pad");
+    game.flush_storage = module.symbol<vise_luau_flush_storage_fn>("vise_luau_flush_storage");
     game.reset_input();
     const auto watch = module.symbol<vise_luau_watch_directory_fn>("vise_luau_watch_directory");
     const auto folder = utf8(workspace);

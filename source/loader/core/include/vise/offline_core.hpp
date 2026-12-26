@@ -25,13 +25,13 @@ namespace vise::offline {
 // core alive until all its sessions have been destroyed.
 class Core {
 public:
-    static constexpr std::size_t tick_capacity = 16;
-    static constexpr std::size_t ui_capacity = 16;
+    static constexpr std::size_t tick_capacity = 64;
+    static constexpr std::size_t ui_capacity = 64;
     static constexpr std::size_t event_capacity = 64;
     static constexpr std::size_t script_capacity = vise::core::FiberScheduler::max_fibers;
-    static constexpr std::size_t hud_capacity = 16;
-    static constexpr std::size_t key_capacity = 16;
-    static constexpr std::size_t pause_capacity = 8;
+    static constexpr std::size_t hud_capacity = 64;
+    static constexpr std::size_t key_capacity = 64;
+    static constexpr std::size_t pause_capacity = 64;
     static constexpr std::size_t hook_capacity = 128;
     static constexpr std::size_t max_ui_tab_name = 64;
     static constexpr std::size_t max_pause_label = VISE_PAUSE_ENTRY_MAX_LABEL_BYTES;
@@ -52,6 +52,12 @@ public:
         vise_status_t (*add_row_ex)(void* user, std::string_view label,
                                     uint32_t icon_kind, uint32_t icon_index,
                                     uint64_t icon_key, uint32_t* out_row_id) noexcept = nullptr;
+        bool (*is_pause_open)(void* user) noexcept = nullptr;
+        // Providing a renderer bundles default rows. Check readiness before taking input.
+        bool (*plugins_ready)() noexcept = nullptr;
+        // How many default entries may take a native row of their own before the
+        // rest share VISE Plugins. 0 bundles all of them.
+        std::size_t direct_rows = 0;
     };
 
     enum class StartFailure {
@@ -96,6 +102,7 @@ public:
     Core& operator=(const Core&) = delete;
 
     bool overlay_enabled() const noexcept;
+    void set_overlay_enabled(bool enabled) noexcept;
     std::size_t ui_count() const noexcept;
     std::size_t event_subscription_count() const noexcept;
     std::size_t script_count() const noexcept;
@@ -138,6 +145,20 @@ public:
     // Each dispatch uses the registration order at its start. Removals take
     // effect immediately, and new registrations begin on the next dispatch.
     vise_status_t dispatch(double dt_seconds) noexcept;
+    // Runs a script-thread lifecycle callback (such as ViceHook plugin reload
+    // unload handlers) with native dispatch open on the active script thread.
+    template <typename Fn>
+    void run_in_script_tick(Fn&& fn)
+    {
+        const bool previous = in_script_tick_;
+        in_script_tick_ = true;
+        struct ResetGuard {
+            bool& flag;
+            bool previous;
+            ~ResetGuard() noexcept { flag = previous; }
+        } guard{in_script_tick_, previous};
+        fn();
+    }
     // Copy of the fixed-table tick budget. record/end_frame run inside dispatch
     // and do not allocate; this copy is the only snapshot the host should log.
     vise::PerfBudgetTracker::Snapshot perf_budget() const;
@@ -175,6 +196,54 @@ public:
                                     const vise_pause_command_v1& command) noexcept;
     // Clears any active custom page flags when the game rebuilds the pause list.
     void notify_pause_menu_rebuilt() noexcept;
+    uint32_t pause_entry_backend_row_id(vise_handle_t handle) const noexcept;
+
+    struct PauseInput {
+        enum Button : uint32_t {
+            up = 1,
+            down = 2,
+            accept = 4,
+            back = 8,
+            click = 16,
+            left = 32,
+            right = 64,
+            lb = 128,
+            rb = 256,
+        };
+        enum class GamepadKind : uint8_t { xbox = 0, playstation = 1, nintendo = 2 };
+        uint32_t held = 0;
+        uint32_t pad = 0;
+        float x = -1, y = -1;
+        GamepadKind pad_kind = GamepadKind::xbox;
+        bool pad_connected = false;
+    };
+    struct ViseSettingsValues {
+        bool hide_cursor = false;
+        bool auto_skip_intro = false;
+        bool skip_intro_videos = false;
+        bool update_reminder = true;
+        uint8_t frame_gen_compat = 0; // 0 = auto, 1 = safe, 2 = off
+        bool enable_luau_watch = true;
+        bool enable_save_blob = true;
+        uint8_t log_level = 2; // 0 = error, 1 = warn, 2 = info, 3 = debug
+        bool game_ui_phone = true;
+        bool game_ui_text = true;
+    };
+    struct ViseSettingsBackend {
+        void* user = nullptr;
+        void (*read)(void* user, ViseSettingsValues* out) noexcept = nullptr;
+        bool (*write)(void* user, const ViseSettingsValues& values) noexcept = nullptr;
+    };
+    void set_vise_settings_backend(const ViseSettingsBackend* backend) noexcept;
+    bool pause_plugins_open() const noexcept { return plugins_open_.load(); }
+    bool pause_plugins_child_active() const noexcept
+    {
+        return plugins_child_active_.load(std::memory_order_acquire);
+    }
+    bool capture_pause_input(uint32_t vk, bool pressed, int wheel_delta = 0) noexcept;
+    void render_pause_plugins_backdrop(const vise_draw_api_v1& draw) noexcept;
+    void render_pause_plugins(const vise_draw_api_v1& draw, PauseInput input,
+                              uint64_t now_ms) noexcept;
 
     // Game function hooks (ABI 1.6, "hooks" capability). Off until the host
     // turns them on, which only a host running inside the game should do: a
@@ -341,6 +410,7 @@ private:
         uint32_t backend_row_id = 0;
         uint32_t icon_kind = VISE_PAUSE_ICON_DEFAULT;
         uint32_t icon_index = 5u;
+        bool direct = false; // default entry placed outside VISE Plugins
         bool page_active = false;
         std::array<char, max_pause_label> label{};
         std::size_t label_len = 0;
@@ -374,6 +444,8 @@ private:
     KeySlot* find_key_locked(vise_handle_t handle) noexcept;
     void erase_key_locked(KeySlot& slot) noexcept;
     PauseSlot* find_pause_locked(vise_handle_t handle) noexcept;
+    vise_status_t open_plugins_locked(bool from_child = false) noexcept;
+    void sync_plugins_child_active_locked() noexcept;
     PauseSlot* find_pause_by_row_locked(uint32_t backend_row_id) noexcept;
     vise_handle_t pause_handle_for_slot(const PauseSlot& slot) const noexcept;
     uint32_t erase_pause_locked(PauseSlot& slot) noexcept;
@@ -400,6 +472,8 @@ private:
                             void* user, vise_handle_t& handle) noexcept;
     vise_status_t add_script(Plugin& owner, vise_script_fn callback, void* user,
                              vise_handle_t& handle) noexcept;
+    void note_script_pool_exhausted() noexcept;
+    void log_callback_limit(const char* kind, std::size_t capacity) const noexcept;
     vise_status_t add_hud(Plugin& owner, vise_hud_fn callback, void* user,
                           vise_handle_t& handle) noexcept;
     vise_status_t add_key(Plugin& owner, vise_key_fn callback, void* user,
@@ -410,7 +484,7 @@ private:
     vise_status_t update_pause_page_state(Plugin& owner, vise_handle_t handle, bool active,
                                           bool restore_focus) noexcept;
     bool invoke_pause_select(Plugin* owner, vise_handle_t handle, vise_pause_select_fn callback,
-                             void* user) noexcept;
+                             void* user, bool* out_faulted = nullptr) noexcept;
     bool invoke_pause_command(Plugin* owner, vise_handle_t handle, vise_pause_command_fn callback,
                               void* user, const vise_pause_command_v1& command) noexcept;
     vise_status_t emit_event_impl(Plugin* sender, vise_str_view_t name,
@@ -436,6 +510,7 @@ private:
     std::size_t event_emit_depth_ = 0;
     std::array<ScriptSlot, script_capacity> script_slots_{};
     std::size_t script_count_ = 0;
+    bool script_pool_warned_ = false;
     bool in_fiber_tick_ = false;
     std::vector<Plugin*> deferred_fiber_stops_;
     mutable std::mutex hud_mutex_;
@@ -452,6 +527,26 @@ private:
     uint32_t next_synthetic_pause_row_id_ = 1u;
     bool pause_menu_enabled_ = false;
     PauseMenuBackend pause_backend_{};
+    ViseSettingsBackend vise_settings_backend_{};
+    uint32_t plugins_row_ = 0;
+    std::atomic<bool> plugins_open_{false};
+    std::atomic<bool> plugins_child_active_{false};
+    struct PluginsPage {
+        vise_handle_t selection{};
+        std::size_t first = 0;
+        uint32_t previous = 0, pending = 0, repeat = 0;
+        int wheel = 0;
+        uint64_t repeat_at = 0, opened_at = 0, closing_at = 0, settings_opened_at = 0,
+                 settings_tab_at = 0;
+        float x = -1, y = -1;
+        bool started = false, closing = false, gamepad = false, from_child = false;
+        bool settings_selected = false, settings_open = false, settings_loaded = false;
+        bool settings_dirty_restart = false, settings_save_failed = false;
+        uint8_t settings_tab = 0;
+        std::size_t settings_row = 0;
+        PauseInput::GamepadKind pad_kind = PauseInput::GamepadKind::xbox;
+        ViseSettingsValues settings_values{};
+    } plugins_;
     mutable std::mutex hook_mutex_;
     std::array<HookSlot, hook_capacity> hook_slots_{};
     std::size_t hook_count_ = 0;
@@ -467,7 +562,7 @@ private:
     const vise::core::NativeRegistry* native_registry_ = nullptr;
     std::atomic<const vise::core::LogHistory*> log_history_{nullptr};
     std::atomic<std::size_t> plugin_objects_{0}; // Live Plugin objects; see set_log_history.
-    bool overlay_enabled_ = false;
+    std::atomic<bool> overlay_enabled_{false};
     bool lifecycle_active_ = false;
     bool dispatching_ = false;
     bool in_script_tick_ = false;

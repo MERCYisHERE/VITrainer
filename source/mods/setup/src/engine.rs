@@ -25,7 +25,7 @@ use windows_sys::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, SHGetKn
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const DRIVE_FIXED: u32 = 3;
 
-pub const APP_VERSION: &str = "1.0.2";
+pub const APP_VERSION: &str = "1.0.3";
 pub const MANIFEST_NAME: &str = ".vitrainer-install-manifest.json";
 pub const CLI_MANIFEST_NAME: &str = ".vise-manage-manifest.json";
 pub const OPTIONAL_SELECTION_REL: &str = "plugins/VITrainer-OptionalMods.ini";
@@ -58,6 +58,8 @@ pub const PRIMARY_RUNNER_EXES: &[&str] = &[
     "vodka.exe",
     "vodka-amd.exe",
     "vodka_amd.exe",
+    "tequila.exe",
+    "tequila-native.exe",
     "whiskey.exe",
     "minixs.exe",
     "jaxe.exe",
@@ -87,6 +89,9 @@ const RUNNER_PROCS: &[&str] = &[
     "vodka.exe",
     "vodka-amd.exe",
     "vodka_amd.exe",
+    "tequila.exe",
+    "tequila-native.exe",
+    "tequila-launcher.exe",
     "whiskey.exe",
     "minixs.exe",
     "jaxe.exe",
@@ -550,6 +555,22 @@ pub fn is_pure_game_data_folder(dir: &Path) -> bool {
 
 pub fn resolve_subfolder_redirect(dir: &Path) -> (PathBuf, Vec<String>, bool) {
     let dir = normalize_dir(dir);
+    // If the user selects TEQUILA\native, redirect up to the parent TEQUILA folder
+    // because xinput1_4.dll / vise_core.dll / plugins live at the TEQUILA root.
+    if dir
+        .file_name()
+        .map(|n| n.to_string_lossy().eq_ignore_ascii_case("native"))
+        .unwrap_or(false)
+    {
+        if let Some(parent) = dir.parent() {
+            if parent.join("tequila.exe").is_file() || parent.join("tequila-launcher.exe").is_file() {
+                let p_exes = get_runner_exes_in_dir(parent, true);
+                if !p_exes.is_empty() {
+                    return (normalize_dir(parent), p_exes, true);
+                }
+            }
+        }
+    }
     let primary = get_runner_exes_in_dir(&dir, true);
     if !primary.is_empty() {
         return (dir, primary, false);
@@ -558,6 +579,7 @@ pub fn resolve_subfolder_redirect(dir: &Path) -> (PathBuf, Vec<String>, bool) {
         "bin",
         "larp\\bin",
         "vodka\\bin",
+        "tequila\\bin",
         "whiskey\\bin",
         "minixs\\bin",
         "jaxe\\bin",
@@ -589,6 +611,20 @@ pub fn running_runners_in_dir(target_dir: &Path) -> Vec<RunningRunner> {
             });
         }
     }
+    // Also check TEQUILA's native\ subfolder (native\tequila.exe / native\tequila-native.exe)
+    let native_dir = target_dir.join("native");
+    if native_dir.is_dir() {
+        for exe in ["tequila.exe", "tequila-native.exe", "tequila_native.dll"] {
+            let p = native_dir.join(exe);
+            if p.is_file() && is_file_locked(&p) {
+                locked.push(RunningRunner {
+                    name: format!("native\\{exe}"),
+                    pid: 0,
+                    dir: Some(normalize_dir(target_dir)),
+                });
+            }
+        }
+    }
     if locked.is_empty() {
         let core = target_dir.join("vise_core.dll");
         if core.is_file() && is_file_locked(&core) {
@@ -600,6 +636,46 @@ pub fn running_runners_in_dir(target_dir: &Path) -> Vec<RunningRunner> {
         }
     }
     locked
+}
+
+fn hidden_runners_path() -> PathBuf {
+    crate::updater::vitrainer_data_dir().join("hidden_runners.json")
+}
+
+pub fn load_hidden_runners() -> HashSet<String> {
+    let path = hidden_runners_path();
+    let Ok(raw) = fs::read_to_string(path) else {
+        return HashSet::new();
+    };
+    serde_json::from_str::<Vec<String>>(&raw)
+        .map(|v| v.into_iter().map(|s| s.to_lowercase()).collect())
+        .unwrap_or_default()
+}
+
+fn save_hidden_runners(set: &HashSet<String>) {
+    let dir = crate::updater::vitrainer_data_dir();
+    let _ = fs::create_dir_all(&dir);
+    let mut list: Vec<String> = set.iter().cloned().collect();
+    list.sort();
+    if let Ok(json) = serde_json::to_string_pretty(&list) {
+        let _ = fs::write(hidden_runners_path(), json + "\n");
+    }
+}
+
+pub fn hide_runner_dir(dir: &Path) {
+    let norm = normalize_dir(dir).to_string_lossy().to_lowercase();
+    let mut set = load_hidden_runners();
+    if set.insert(norm) {
+        save_hidden_runners(&set);
+    }
+}
+
+pub fn unhide_runner_dir(dir: &Path) {
+    let norm = normalize_dir(dir).to_string_lossy().to_lowercase();
+    let mut set = load_hidden_runners();
+    if set.remove(&norm) {
+        save_hidden_runners(&set);
+    }
 }
 
 fn is_file_locked(path: &Path) -> bool {
@@ -628,6 +704,7 @@ fn fixed_drives() -> Vec<PathBuf> {
 }
 
 pub fn find_candidate_runners(bundle: &Path) -> Vec<RunnerCandidate> {
+    let hidden = load_hidden_runners();
     let mut seen: HashSet<String> = HashSet::new();
     let mut out: Vec<RunnerCandidate> = Vec::new();
     let start = Instant::now();
@@ -638,7 +715,24 @@ pub fn find_candidate_runners(bundle: &Path) -> Vec<RunnerCandidate> {
         if !norm.is_dir() {
             return;
         }
+        // Never register TEQUILA\native as a standalone runner chip; redirect to parent TEQUILA.
+        let norm = if norm
+            .file_name()
+            .map(|n| n.to_string_lossy().eq_ignore_ascii_case("native"))
+            .unwrap_or(false)
+            && norm
+                .parent()
+                .map(|p| p.join("tequila.exe").is_file() || p.join("tequila-launcher.exe").is_file())
+                .unwrap_or(false)
+        {
+            normalize_dir(norm.parent().unwrap())
+        } else {
+            norm
+        };
         let key = norm.to_string_lossy().to_lowercase();
+        if hidden.contains(&key) {
+            return;
+        }
         if seen.insert(key) {
             let installed = has_vitrainer_installed(&norm);
             let ver = if installed { read_package_version(&norm) } else { None };
@@ -722,6 +816,8 @@ pub fn find_candidate_runners(bundle: &Path) -> Vec<RunnerCandidate> {
             "cnf-larp\\bin",
             "vodka",
             "vodka\\bin",
+            "tequila",
+            "tequila\\bin",
             "whiskey",
             "whiskey\\bin",
             "minixs",
@@ -755,7 +851,23 @@ pub fn find_candidate_runners(bundle: &Path) -> Vec<RunnerCandidate> {
         }
     }
     if let Ok(roaming) = std::env::var("APPDATA") {
-        inspect_dir(&PathBuf::from(roaming).join("Ignition"), "AppData", &mut add);
+        let roam = PathBuf::from(&roaming);
+        inspect_dir(&roam.join("Ignition"), "AppData", &mut add);
+        for (cfg_rel, src_lbl) in [
+            ("app.tequila.launcher\\launcher-config.json", "Tequila Launcher"),
+            ("app.skuza.vodka\\launcher-config.json", "VODKA Launcher"),
+        ] {
+            if let Ok(raw) = fs::read_to_string(roam.join(cfg_rel)) {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    if let Some(exe_str) = v.pointer("/paths/larpExe").and_then(|x| x.as_str()) {
+                        let p = PathBuf::from(exe_str);
+                        if let Some(parent) = p.parent() {
+                            inspect_dir(parent, src_lbl, &mut add);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // 3. Bundle folder, parent, and siblings
@@ -806,7 +918,7 @@ pub fn find_candidate_runners(bundle: &Path) -> Vec<RunnerCandidate> {
     }
 
     let keywords = [
-        "larp", "cnf", "gimzzy", "ignition", "vodka", "whiskey", "minixs", "jaxe", "dilih",
+        "larp", "cnf", "gimzzy", "ignition", "vodka", "tequila", "whiskey", "minixs", "jaxe", "dilih",
         "ditto", "vesper", "victory", "foxhound", "darner", "oceandrive", "xmem", "runner",
         "translation", "launcher", "gta", "grand theft auto", "vitrainer",
     ];
@@ -1438,7 +1550,7 @@ fn find_game_root_for_showroom(target_dir: &Path, bundle_dir: &Path) -> Option<P
         roots.push(p.join("AMERICAS"));
     };
 
-    for var in ["VITRAINER_GAME_ROOT", "VICTORY_GAME_DIR", "LARP_GAME_DIR", "VODKA_GAME_DIR"] {
+    for var in ["VITRAINER_GAME_ROOT", "VICTORY_GAME_DIR", "LARP_GAME_DIR", "VODKA_GAME_DIR", "TEQUILA_GAME_DIR"] {
         if let Ok(val) = std::env::var(var) {
             let v = val.trim().trim_matches('"');
             if !v.is_empty() {
@@ -1468,7 +1580,7 @@ fn find_game_root_for_showroom(target_dir: &Path, bundle_dir: &Path) -> Option<P
                 }
             }
         }
-        for cfg in ["victory.toml", "larp.toml", "vodka.toml", "whiskey.toml", "options.ini"] {
+        for cfg in ["victory.toml", "larp.toml", "vodka.toml", "tequila.toml", "whiskey.toml", "options.ini"] {
             if let Ok(raw) = fs::read_to_string(rd.join(cfg)) {
                 for line in raw.lines() {
                     if let Some((k, v)) = line.split_once('=') {
@@ -1485,12 +1597,18 @@ fn find_game_root_for_showroom(target_dir: &Path, bundle_dir: &Path) -> Option<P
         }
     }
 
-    // VODKA / BBC launcher configs
+    // VODKA / TEQUILA / BBC launcher configs
     if let Ok(ap) = std::env::var("APPDATA") {
-        if let Ok(raw) = fs::read_to_string(PathBuf::from(ap).join("app.skuza.vodka\\launcher-config.json")) {
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
-                if let Some(gd) = v.pointer("/paths/gameDir").and_then(|x| x.as_str()) {
-                    push_pair(PathBuf::from(gd));
+        let ap_dir = PathBuf::from(ap);
+        for cfg_rel in [
+            "app.skuza.vodka\\launcher-config.json",
+            "app.tequila.launcher\\launcher-config.json",
+        ] {
+            if let Ok(raw) = fs::read_to_string(ap_dir.join(cfg_rel)) {
+                if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    if let Some(gd) = v.pointer("/paths/gameDir").and_then(|x| x.as_str()) {
+                        push_pair(PathBuf::from(gd));
+                    }
                 }
             }
         }
@@ -1682,7 +1800,7 @@ pub fn install_core(
             exit_code: 1,
             title: "Wrong folder selected".to_string(),
             subtitle: "That looks like your GTA VI .rpf game data folder (no runner executable).".to_string(),
-            details: vec!["Select your runner folder instead (e.g. LMB\\bin, VODKA, Vesper, or VIctory).".to_string()],
+            details: vec!["Select your runner folder instead (e.g. LMB\\bin, VODKA, TEQUILA, or Vesper).".to_string()],
             target_dir,
             launch_target: None,
             warnings: Vec::new(),
@@ -2410,6 +2528,7 @@ pub fn uninstall_core(
         "vise.ini",
         "vitrainer.log",
         "profiles/1.0.2.1.json",
+        "profiles/1.0.2.1-tequila-native.json",
         "profiles/natives.1.0.2.1.json",
         "profiles/natives.example.json",
         "profiles/schema.json",

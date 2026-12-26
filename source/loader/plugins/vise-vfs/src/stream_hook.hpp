@@ -136,7 +136,7 @@ struct StartupManifest {
 
 // Read-only snapshot of standard rows in the 1.0.2.1 `g_StreamingModuleTable`
 // (RVA 0x0764AA10, 255 pointers). Empty when that image is not mapped.
-[[nodiscard]] std::vector<StreamingPoolEntry> snapshot_streaming_pools_1021() noexcept;
+[[nodiscard]] std::vector<StreamingPoolEntry> snapshot_streaming_pools_1021(uintptr_t base) noexcept;
 
 // Runtime inline hook on GTA VI 1.0.2.1 `strPackfileManager::RegisterStreamingFile`
 // (RVA 0x0258E220, exact 16-byte position-independent prologue) paired with
@@ -152,10 +152,11 @@ public:
     StreamHook(const StreamHook&) = delete;
     StreamHook& operator=(const StreamHook&) = delete;
 
-    // Validates the 1.0.2.1 PE64 image, verifies RawStreamer::sm_Instance vtable
+    // At the resolved 1.0.2.1 base, verifies RawStreamer::sm_Instance vtable
     // and the 16-byte RegisterStreamingFile prologue, then installs the hook.
     // File binding is deferred to the mount or title thread.
-    [[nodiscard]] StreamHookInstallResult install(StreamIndex* index,
+    [[nodiscard]] StreamHookInstallResult install(uintptr_t base,
+                                                  StreamIndex* index,
                                                   StreamLogFn log_fn = nullptr,
                                                   void* log_user = nullptr,
                                                   std::string* out_detail = nullptr) noexcept;

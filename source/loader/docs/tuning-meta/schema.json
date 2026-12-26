@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/letilav0/VISE/blob/main/docs/tuning-meta/schema.json",
+  "title": "vise.tuning_meta.v1",
+  "description": "GTA VI 1.0.2.1 tuning catalog. entry_kind file is a real VFS path. entry_kind decoded_schema is a common.rpf XML or data.rpf PSIN schema with no confirmed vfs_path. entry_kind enum is a shared parEnum table (JOAAT32 + value), not a .meta file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "domain", "title", "description", "files"],
+  "properties": {
+    "schema": { "const": "vise.tuning_meta.v1" },
+    "domain": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "title": { "type": "string", "minLength": 1 },
+    "description": { "type": "string", "minLength": 1 },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/file" }
+    }
+  },
+  "$defs": {
+    "hex": {
+      "type": "string",
+      "pattern": "^0x[0-9A-Fa-f]+$"
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "entry_kind", "vfs_path", "format", "status", "summary", "source_notes", "structs"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "entry_kind": { "enum": ["file", "decoded_schema", "enum"] },
+        "vfs_path": { "type": "string" },
+        "format": { "enum": ["xml", "meta", "par_enum"] },
+        "status": { "enum": ["verified", "partial", "needs_decode"] },
+        "summary": { "type": "string", "minLength": 1 },
+        "source_notes": { "type": "string", "minLength": 1 },
+        "structs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/struct" }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "entry_kind": { "const": "file" } },
+            "required": ["entry_kind"]
+          },
+          "then": {
+            "properties": {
+              "vfs_path": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[A-Za-z][A-Za-z0-9_]*:/[A-Za-z0-9_./-]+$"
+              },
+              "format": { "enum": ["xml", "meta"] }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "entry_kind": { "const": "enum" } },
+            "required": ["entry_kind"]
+          },
+          "then": {
+            "properties": {
+              "vfs_path": { "const": "" },
+              "format": { "const": "par_enum" },
+              "structs": { "minItems": 1 }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "entry_kind": { "const": "decoded_schema" } },
+            "required": ["entry_kind"]
+          },
+          "then": {
+            "properties": {
+              "vfs_path": { "const": "" },
+              "format": { "enum": ["xml", "meta"] },
+              "structs": { "minItems": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "struct": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "vi_hash", "vi_type", "xpath_root", "summary", "fields"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "vi_hash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hex" }] },
+        "vi_type": { "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1 }] },
+        "xpath_root": { "type": "string" },
+        "summary": { "type": "string", "minLength": 1 },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/field" }
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type", "attr", "description", "verified"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "type": {
+          "enum": ["float", "int", "bool", "string", "bitset", "enum", "struct", "array"]
+        },
+        "attr": { "type": "string" },
+        "default_hint": { "type": "string" },
+        "range_hint": { "type": "string" },
+        "description": { "type": "string", "minLength": 1 },
+        "verified": { "type": "boolean" },
+        "bits": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/bit" }
+        },
+        "patch_example": { "$ref": "#/$defs/patch_op" }
+      }
+    },
+    "bit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bit", "mask", "name", "description"],
+      "properties": {
+        "bit": { "type": "integer", "minimum": 0 },
+        "mask": { "$ref": "#/$defs/hex" },
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string", "minLength": 1 }
+      }
+    },
+    "patch_op": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "xpath"],
+      "properties": {
+        "op": { "enum": ["set_attr", "set_text", "set_bitset", "set_struct"] },
+        "xpath": { "type": "string", "minLength": 1 },
+        "attr": { "type": "string" },
+        "value": { "type": ["string", "number", "boolean"] },
+        "text": { "type": "string" },
+        "struct": { "type": "string" },
+        "bits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "mask", "enabled"],
+            "properties": {
+              "name": { "type": "string" },
+              "mask": { "$ref": "#/$defs/hex" },
+              "enabled": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

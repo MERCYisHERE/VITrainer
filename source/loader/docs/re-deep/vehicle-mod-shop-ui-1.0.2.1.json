@@ -1,0 +1,460 @@
+{
+  "schema": "vise.re_vehicle_mod_shop_ui.v1",
+  "build": "1.0.2.1",
+  "platform": "xbox-series-scarlett",
+  "binary": "game_scarlett_master.exe",
+  "image_base": "0x140000000",
+  "size_of_image": "0x0B06D000",
+  "coff_timestamp": "0x6AF783D4",
+  "file_size": 120181760,
+  "summary": {
+    "set_vehicle_mod_present": false,
+    "get_num_vehicle_mods_present": false,
+    "set_vehicle_mod_kit_writes_fitted_hash": false,
+    "fitted_kit_hash_offset": "0x2E0",
+    "kit_id_byte_offset": "0x518",
+    "kit_id_float_offset": "0x51C",
+    "shop_page_hook": "0x04A8446E",
+    "apply_hook": "0x03D1E490",
+    "vise_reader_walks_group_array": "A_only"
+  },
+  "absent_gtav_hash_immediates": [
+    {"name": "SET_VEHICLE_MOD", "hash": "0x6AF0636DDEDCB6DD", "hits": 0, "ascii": 0},
+    {"name": "GET_NUM_VEHICLE_MODS", "hash": "0xE38E9162A2500646", "hits": 0, "ascii": 0},
+    {"name": "GET_VEHICLE_MOD", "hash": "0x772960298DA26FDB", "hits": 0, "ascii": 0},
+    {"name": "GET_NUM_MOD_KITS", "hash": "0x33F2E3FE70EAAE1D", "hits": 0, "ascii": 0},
+    {"name": "SET_VEHICLE_MOD_KIT", "hash": "0x1F2AA07F00B3217A", "hits": 0, "ascii": 0},
+    {"name": "GET_VEHICLE_MOD_KIT", "hash": "0x6325D1A044AE510D", "hits": 0, "ascii": 0},
+    {"name": "TOGGLE_VEHICLE_MOD", "hash": "0x2A1F4F37F95BAD08", "hits": 0, "ascii": 0},
+    {"name": "IS_TOGGLE_MOD_ON", "hash": "0x84B233A8C8FC8AE7", "hits": 0, "ascii": 0}
+  ],
+  "correction": {
+    "id": "SET_VEHICLE_MOD_KIT_DOES_NOT_WRITE_FITTED_HASH",
+    "native": "VEHICLE::SET_VEHICLE_MOD_KIT",
+    "hash": "0x3A33F4F946FA55EE",
+    "stub_rva": "0x04A93DF0",
+    "impl_rva": "0x04A9CCF0",
+    "positive_core_rva": "0x03D45FF0",
+    "clear_core_rva": "0x03D46040",
+    "proof": "kitId <= 0 and not -1 returns at 0x04A9CD4F. -1 tail-jumps 0x03D46040 which stores 0xFF at +0x518 and IEEE-754 -1.0f at +0x51C. Positive tail-jumps 0x03D45FF0 which writes only those two fields via 0x04E76280([modComp+0x298], kitId). Fitted kit hash +0x2E0 is read by the catalog walks and is not stored here."
+  },
+  "globals": [
+    {"rva": "0x0AB83EC0", "name": "g_ItemDatabaseBase", "xrefs": 1879, "on_disk": "bss", "role": "Added to a non-zero u32 catalog delta"},
+    {"rva": "0x0AB83EB8", "name": "g_ModItemCatalog", "xrefs": 74, "on_disk": "bss", "role": "Mod item entries, u32 key at entry+0x20"},
+    {"rva": "0x0A922F20", "name": "g_ModKitCatalog", "xrefs": 45, "on_disk": "bss", "role": "Mod kit entries keyed by modComp+0x2E0"},
+    {"rva": "0x0A922F28", "name": "g_ModItemChassisCatalog", "xrefs": 57, "on_disk": "bss", "role": "Loaded by 0x04AA8370; not walked by the shop natives in this note"},
+    {"rva": "0x0A922F18", "name": "g_VehiclePresetCatalog", "xrefs": 31, "on_disk": "bss", "role": "Preset catalog; entry layout not reviewed"},
+    {"rva": "0x0A922F70", "name": "g_PaintCatalog", "xrefs": 23, "on_disk": "bss", "role": "Paint catalog"},
+    {"rva": "0x093F35B8", "name": "g_ModSlotCatalog", "xrefs": 10, "on_disk": "bss", "role": "Slot hash to bit index 0..0x41F in modComp+0x3D0"},
+    {"rva": "0x0A922F48", "name": "g_ModelSlotCatalog", "xrefs": 6, "on_disk": "bss", "role": "Model slot catalog, separate from mod-kit lists"},
+    {"rva": "0x0A922F30", "name": "qword_key_catalog", "role": "Loaded by 0x04AAAF60. Key compare is qword [entry+0x20]. Not the mod-shop u32 catalog."},
+    {"rva": "0x0AAD44E0", "name": "g_VehicleScriptLock", "role": "Taken by call 0x00004B40, released by tail-jmp 0x04D9DAB0"},
+    {"rva": "0x092E1398", "name": "pending_list_pool", "role": "Apply allocates a pending-add list from here when modComp+0x288 is null. Do not hook."},
+    {"rva": "0x0ABC4288", "name": "scrArray_type", "role": "r8 of the first 0x00AEB590 alloc"},
+    {"rva": "0x0ABCE178", "name": "scr_heap_window_lo", "role": "Window check lea rdx,[rcx+0x1FFFFF]"},
+    {"rva": "0x0ABCE1E8", "name": "scr_heap_window_base", "role": "cmp against immediate 0x1000000"},
+    {"rva": "0x0ABCE1F8", "name": "scr_heap_mark", "role": "Mark byte written when the new array falls in the window"}
+  ],
+  "structs": {
+    "CItemCatalogIndex": {
+      "sorted_rule": "binary iff byte[+0x20]==1 and byte[+0x21]!=1, else linear stride 4",
+      "entry_rule": "cmovne base+delta when delta!=0; key u32 at entry+0x20; valid byte entry+0x19==1",
+      "exception": "TestOccupiedSlotBit 0x03D45760 and 0x03D45799 use cmove, the opposite zero-delta predicate",
+      "offsets": {
+        "0x14": "u32 count (loaded)",
+        "0x18": "u32* deltas (loaded)",
+        "0x20": "u8 bSorted (loaded)",
+        "0x21": "u8 bDirty (loaded)",
+        "0x10": "declared capacity in the VISE header; not loaded by the walks in this pass"
+      }
+    },
+    "CModKitInfo": {
+      "offsets": {
+        "0x19": "u8 valid==1",
+        "0x20": "u32 kitHash",
+        "0x4C": "u32 countA",
+        "0x50": "ptr* arrayA groups",
+        "0x5C": "u32 countB",
+        "0x60": "ptr* arrayB",
+        "0x6C": "u32 directCount (EnumModSlots only; store past truncation)",
+        "0x70": "ptr* directList"
+      },
+      "array_b_note": "EnumModSlots treats B like groups (slot accessor on [elem+0x10]). _GET_MOD_KIT_ITEMS treats B like items (meta at +0x10, filter byte meta+0x0D) and does not call 0x009672D0 on it in the dumped range."
+    },
+    "CModGroup": {
+      "offsets": {
+        "0x10": "ptr slot holder, passed to 0x0073B020",
+        "holder+0x14": "u32 slot count, read as [accessor+4]",
+        "holder+0x18": "u32* slot hashes, read as [accessor+8]",
+        "0x28": "item atArray header; 0x009672D0 returns group+0x28",
+        "0x2C": "u32 item count",
+        "0x30": "CModItemInfo**"
+      }
+    },
+    "CModItemInfo": {
+      "offsets": {
+        "0x10": "meta*",
+        "0x19": "u8 valid==1",
+        "0x20": "u32 itemHash"
+      }
+    },
+    "CModItemMeta": {
+      "offsets": {
+        "0x0C": "u32 slotHash, passed through 0x00019DA0",
+        "0x0D": "u8 filter byte, passed to 0x00005970",
+        "0x18": "u32 categoryHash, passed through 0x00019DA0",
+        "0x40": "shop-type byte bitset, indices 0..0x2B, accessor 0x0036B6C0"
+      }
+    },
+    "CVehicleModComponent": {
+      "offsets": {
+        "0x288": "pending-add list; null allocates from 0x092E1398",
+        "0x290": "pending-remove list; count +0x0C, ptrs +0x10",
+        "0x298": "ptr passed to 0x04E76280",
+        "0x2E0": "u32 fittedModKitHash (read, not written by SET_VEHICLE_MOD_KIT)",
+        "0x304": "u32 installedCount",
+        "0x308": "CModItemInfo** installed",
+        "0x3D0": "u32 bitset, index <= 0x41F, dword index = bit>>5",
+        "0x518": "u8 kitId byte; clear stores 0xFF",
+        "0x51C": "f32 kitId float; clear stores IEEE-754 -1.0f"
+      }
+    },
+    "scrArray": {
+      "offsets": {
+        "0x08": "u32 count",
+        "0x0C": "u32 capacity",
+        "0x10": "u32 stride",
+        "0x20": "type/descriptor pointer passed as r8 to 0x00AEB590",
+        "0x28": "element bytes cleared by 0x03DE0440"
+      },
+      "reset_rva": "0x03DE0440",
+      "alloc_rva": "0x00AEB590",
+      "push_rva": "0x00E5EEE0",
+      "publish_rva": "0x014A2360",
+      "reset_note": "Zeros count and clears count*stride bytes at +0x28. Does not free the object and does not write the caller's scrArray* slot."
+    },
+    "atArray_u32": {
+      "used_by": "EnumModSlots out pointer",
+      "offsets": {
+        "0x00": "u32 capacity",
+        "0x04": "u32 count",
+        "0x08": "u32* hashes"
+      },
+      "stores": ["0x03816F4F", "0x03817049"]
+    }
+  },
+  "ecs": {
+    "CVehicleECS_C1E": {
+      "rva": "0x04E68150",
+      "callers": 151,
+      "prologue": "89 C8 25 00 00 3E 00 3D 00 00 04 00 75 3A 81 E1",
+      "mask": "0x3E0000",
+      "expect": "0x40000",
+      "index_mask": "0x1FFFF",
+      "tables": ["0x0ABBDFE4", "0x0ABBDFF0", "0x0ABBE000"],
+      "null_word": "0xFFFF"
+    },
+    "GlobalECS_G40": {
+      "rva": "0x04E681D0",
+      "callers": 48,
+      "prologue": "B8 11 05 00 00 48 8D 15 D4 71 D5 05 C4 E2 78 F7",
+      "bextr_imm": "0x511",
+      "table_rva": "0x0ABBF3B0",
+      "record_stride": "0x238"
+    },
+    "vehicle_handle_offset": "0x9C",
+    "resolve_rva": "0x00D35050"
+  },
+  "natives": [
+    {
+      "name": "VEHICLE::SET_VEHICLE_MOD_KIT",
+      "hash": "0x3A33F4F946FA55EE",
+      "hash_site_rva": "0x04A93E37",
+      "stub_rva": "0x04A93DF0",
+      "impl_rva": "0x04A9CCF0",
+      "cores": ["0x03D45FF0", "0x03D46040"],
+      "stub_prologue": "56 57 48 83 EC 38 83 79 10 00 48 89 CE 78 35 48",
+      "args": "vehicle 16B, i32 kitId",
+      "hook": false,
+      "note": "Does not write +0x2E0. Not an injection point."
+    },
+    {
+      "name": "VEHICLE::_ADD_MOD_ITEM_TO_VEHICLE",
+      "hash": "0xF8D9720AB9633C40",
+      "hash_site_rva": "0x04A7E3D7",
+      "stub_rva": "0x04A7E390",
+      "impl_rva": "0x04ABE000",
+      "core_rva": "0x03D1E490",
+      "stub_prologue": "56 57 48 83 EC 38 83 79 10 00 48 89 CE 78 35 48",
+      "core_prologue": "56 57 48 8B 05 1F 5A E6 06 48 85 C0 41 0F 94 C0",
+      "args": "vehicle 16B, u32 itemHash",
+      "early_out_rva": "0x03D1E55C",
+      "early_out_ret_rva": "0x03D1E55F",
+      "success_rva": "0x03D1E560",
+      "e8_callers": ["0x0121DF3A", "0x02F7A6F8", "0x03D2059B", "0x03D45CE8", "0x03D45E15", "0x03D45E5D", "0x04C332B0"]
+    },
+    {
+      "name": "VEHICLE::_REMOVE_MOD_ITEM_FROM_VEHICLE",
+      "hash": "0xBAF45734DD937C4E",
+      "hash_site_rva": "0x04A8CF87",
+      "stub_rva": "0x04A8CF40",
+      "impl_rva": "0x04AA5360",
+      "core_rva": "0x03D1E200",
+      "stub_prologue": "56 57 48 83 EC 38 83 79 10 00 48 89 CE 78 35 48",
+      "core_e8_callers": 10
+    },
+    {
+      "name": "VEHICLE::_GET_MOD_ITEMS_FOR_SLOT",
+      "hash": "0x0E0FD900737C79F8",
+      "hash_site_rva": "0x04A8447F",
+      "stub_rva": "0x04A84430",
+      "call_rva": "0x04A84469",
+      "post_call_rva": "0x04A8446E",
+      "unlock_jmp_rva": "0x04A84477",
+      "impl_rva": "0x04AB0790",
+      "impl_ret_rva": "0x04AB0A16",
+      "stub_prologue": "56 57 48 83 EC 38 83 79 10 00 48 89 CE 78 3D 48",
+      "impl_prologue": "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC E8",
+      "args": "vehicle 16B, u32 slot, scrArray* filter, scrArray** out",
+      "out_arg_offset": "0x20"
+    },
+    {
+      "name": "VEHICLE::_GET_MOD_ITEMS_IN_SLOT",
+      "hash": "0xE51D7285C47A12D1",
+      "hash_site_rva": "0x04A844DB",
+      "stub_rva": "0x04A84490",
+      "call_rva": "0x04A844C5",
+      "post_call_rva": "0x04A844CA",
+      "unlock_jmp_rva": "0x04A844D3",
+      "impl_rva": "0x04AB0620",
+      "impl_ret_rva": "0x04AB078B",
+      "stub_prologue": "56 57 48 83 EC 38 83 79 10 00 48 89 CE 78 39 48",
+      "impl_prologue": "41 57 41 56 41 54 56 57 53 48 83 EC 48 48 8B 01"
+    },
+    {
+      "name": "VEHICLE::_GET_MOD_SLOTS_FOR_VEHICLE",
+      "hash": "0x2E5604C482904422",
+      "hash_site_rva": "0x04A84608",
+      "stub_rva": "0x04A845C0",
+      "call_rva": "0x04A845F2",
+      "post_call_rva": "0x04A845F7",
+      "unlock_jmp_rva": "0x04A84600",
+      "impl_rva": "0x04AAFF30",
+      "core_rva": "0x03816DB0",
+      "core_call_rva": "0x04AAFF80",
+      "stub_prologue": "56 57 48 83 EC 38 83 79 10 00 48 89 CE 78 36 48",
+      "core_prologue": "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 38",
+      "out": "atArray<u32>* at arg+0x10",
+      "core_ret": "not in the 220-insn dump; fail target 0x0381717D"
+    },
+    {
+      "name": "VEHICLE::_GET_MOD_KIT_ITEMS",
+      "hash": "0x16622DEA083F0D14",
+      "hash_site_rva": "0x04A845A2",
+      "stub_rva": "0x04A84550",
+      "call_rva": "0x04A84582",
+      "post_call_rva": "0x04A84587",
+      "bool_store_rva": "0x04A8458B",
+      "unlock_jmp_rva": "0x04A8459A",
+      "impl_rva": "0x04AB00A0",
+      "impl_truncated_at": "0x04AB03C8",
+      "stub_prologue": "56 57 48 83 EC 38 83 79 10 00 48 89 CE 78 40 48",
+      "returns": "BOOL in al, stored by the stub"
+    },
+    {
+      "name": "VEHICLE::_GET_SHOP_TYPES_FOR_MOD_ITEM",
+      "hash": "0xEDF4BCCE7422ED10",
+      "hash_site_rva": "0x04A85CFD",
+      "stub_rva": "0x04A85CC0",
+      "call_rva": "0x04A85CE7",
+      "post_call_rva": "0x04A85CEC",
+      "unlock_jmp_rva": "0x04A85CF5",
+      "impl_rva": "0x04AACC20",
+      "impl_ret_rva": "0x04AACE0F",
+      "miss_rva": "0x04AACE06",
+      "stub_prologue": "56 57 48 83 EC 28 83 79 10 00 48 89 CE 78 2B 48",
+      "impl_prologue": "41 56 56 57 53 48 83 EC 28 48 89 D6 48 8B 15 85",
+      "bit_last_inclusive": "0x2B",
+      "alloc_count_immediate": "0x2C"
+    },
+    {
+      "name": "VEHICLE::_GET_VEHICLE_MOD_ITEM_SLOT",
+      "hash": "0xAC7E989CA0303B7A",
+      "hash_site_rva": "0x04A86C82",
+      "stub_rva": "0x04A86C40",
+      "impl_rva": "0x04AAADF0",
+      "impl_ret_rva": "0x04AAAE17",
+      "core_rva": "0x03817BC0",
+      "core_ret_rva": "0x03817CA7",
+      "args": "u32 itemHash",
+      "miss": "returns -1 when core returns 0"
+    },
+    {
+      "name": "VEHICLE::_GET_VEHICLE_MOD_CATEGORY_FROM_ITEM",
+      "hash": "0x40A1B1F0CA052032",
+      "hash_site_rva": "0x04A86BC2",
+      "stub_rva": "0x04A86B80",
+      "impl_rva": "0x04AAAE80",
+      "impl_ret_rva": "0x04AAAF5F",
+      "miss_seed_rva": "0x04AAAE9A",
+      "meta_field": "0x18",
+      "next_function_rva": "0x04AAAF60"
+    },
+    {
+      "name": "VEHICLE::_GET_VEHICLE_MOD_FLAG",
+      "hash": "0x49332DB0E89E355E",
+      "hash_site_rva": "0x04A86C31",
+      "stub_rva": "0x04A86BE0",
+      "impl_rva": "0x04AAAE20",
+      "impl_ret_rva": "0x04AAAE72",
+      "core_rva": "0x03D45710",
+      "core_ret_rva": "0x03D457D8"
+    },
+    {
+      "name": "VEHICLE::_GET_CURRENT_MOD_ITEM_IN_SLOT",
+      "hash": "0x5F92584040AFFA8B",
+      "hash_site_rva": "0x04A827D0",
+      "stub_rva": "0x04A82780",
+      "impl_rva": "0x04AB35E0",
+      "core_rva": "0x01244DC0",
+      "core_ret_rva": "0x01244E3D",
+      "core_callers": 17
+    },
+    {
+      "name": "VEHICLE::_GET_MOD_ITEMS_ON_VEHICLE",
+      "hash": "0xA94B764BC661FD57",
+      "hash_site_rva": "0x04A84538",
+      "stub_rva": "0x04A844F0",
+      "impl_rva": "0x04AB04A0",
+      "body": "not used for the hook list"
+    },
+    {
+      "name": "VEHICLE::_IS_MOD_INSTALLED",
+      "hash": "0x2A3EF9B7C56C783A",
+      "hash_site_rva": "0x04A890C1",
+      "stub_rva": "0x04A89070",
+      "impl_rva": "0x04AA8440",
+      "core_rva": "0x03817CB0"
+    },
+    {
+      "name": "VEHICLE::_GET_SHOP_VEHICLE_PRESETS",
+      "hash": "0xF8E8A410C61F68B1",
+      "hash_site_rva": "0x04A85DA8",
+      "stub_rva": "0x04A85D60",
+      "impl_rva": "0x04AAC8C0",
+      "impl_callers": ["0x04A85D92", "0x04A85652"],
+      "entry_layout": "not reviewed"
+    }
+  ],
+  "accessors": [
+    {"name": "slot_holder", "rva": "0x0073B020", "prologue": "48 8D 41 10 C3 CC CC CC CC CC CC CC CC CC CC CC", "effect": "lea rax,[rcx+0x10]", "callers": 93},
+    {"name": "group_items", "rva": "0x009672D0", "prologue": "48 8D 41 28 C3 CC CC CC CC CC CC CC CC CC CC CC", "effect": "lea rax,[rcx+0x28]", "callers": 29},
+    {"name": "shop_type_bitset", "rva": "0x0036B6C0", "prologue": "48 8D 41 40 C3 CC CC CC CC CC CC CC CC CC CC CC", "effect": "lea rax,[rcx+0x40]"},
+    {"name": "kit_id_table", "rva": "0x04E76280", "prologue": "83 FA 03 77 07 89 D0 8B 44 81 28 C3 31 C0 C3 CC", "effect": "index<=3 returns [rcx+rdx*4+0x28], else 0", "ret_rva": "0x04E7628B"},
+    {"name": "installed_scan", "rva": "0x03D1E9B0", "prologue": "85 C9 74 27 89 C8 45 31 C9 48 8D 0C C5 F8 FF FF", "effect": "walks count pointers, compares u32 [item+0x20]"}
+  ],
+  "hook_points": [
+    {
+      "id": "shop_page_for_slot",
+      "rva": "0x04A8446E",
+      "bytes": "48 89 F9",
+      "also_rva": "0x04AB0A16",
+      "kind": "post_call_inside_lock",
+      "out": "scrArray** at arg+0x20",
+      "rule": "Append only when [arr+8] < [arr+0xC], via 0x00E5EEE0 then 0x014A2360. Never replace *out. Never call 0x00AEB590. Fresh alloc has no spare room."
+    },
+    {
+      "id": "shop_page_in_slot",
+      "rva": "0x04A844CA",
+      "also_rva": "0x04AB078B",
+      "kind": "post_call_inside_lock",
+      "rule": "Same scrArray spare rule as shop_page_for_slot."
+    },
+    {
+      "id": "slot_list",
+      "rva": "0x04A845F7",
+      "kind": "post_call_inside_lock",
+      "out": "atArray<u32>* at arg+0x10",
+      "rule": "If [arr+4] < [arr+0], store u32 at buf[count] and increment count. Do not call 0x04D9C140 or 0x04D9C130."
+    },
+    {
+      "id": "kit_items",
+      "rva": "0x04A84587",
+      "kind": "post_call_before_bool_store",
+      "bool_store_rva": "0x04A8458B",
+      "rule": "Same scrArray spare rule. Return to 0x04A84587 so the stub still stores al."
+    },
+    {
+      "id": "shop_types",
+      "rva": "0x04A85CEC",
+      "also_rva": "0x04AACE0F",
+      "miss_rva": "0x04AACE06",
+      "kind": "post_call_inside_lock",
+      "rule": "A catalog miss writes nothing. Append the type id only when spare capacity remains. Stock bits are 0..0x2B at meta+0x40."
+    },
+    {
+      "id": "apply_item",
+      "rva": "0x03D1E490",
+      "early_out_rva": "0x03D1E55C",
+      "ret_rva": "0x03D1E55F",
+      "kind": "pre_hook",
+      "rule": "Custom hash must already be a valid g_ModItemCatalog row (byte +0x19==1), or the hook handles it and does not fall into 0x03D1E55F. Do not hook 0x092E1398. Do not hook SET_VEHICLE_MOD_KIT to inject rows."
+    }
+  ],
+  "static_init": {
+    "rva": "0x03CF0880",
+    "prologue": "48 89 0D A1 0A 5F 05 48 8D 0D 42 07 00 00 48 89",
+    "hasher_rva": "0x04FC2180",
+    "truncated_at": "0x03CF0E0F",
+    "named_string": {"rva": "0x06786C34", "text": "CHASSIS", "store_rva": "0x092E1420"},
+    "unnamed_stores": [
+      {"string_rva": "0x0678636B", "store_rva": "0x092E1424"},
+      {"string_rva": "0x06786E06", "store_rva": "0x092E1428"},
+      {"string_rva": "0x067869E3", "store_rva": "0x092E142C"},
+      {"string_rva": "0x06786E17", "store_rva": "0x092E1430"},
+      {"string_rva": "0x06786CC2", "store_rva": "0x092E1434"},
+      {"string_rva": "0x067871AF", "store_rva": "0x092E1438"},
+      {"string_rva": "0x067878ED", "store_rva": "0x092E143C"}
+    ],
+    "note": "Only CHASSIS was read as text. 0x092E1424 is not labeled UTILITY. Joaat loop body past 0x04FC21C0 was not dumped."
+  },
+  "joaat_immediates_present": [
+    {"name": "CHASSIS", "joaat": "0xD418625E", "sample_rva": "0x001CD056", "plaintext_rva": "0x06786C34"},
+    {"name": "UTILITY", "joaat": "0xDAF5042E", "sample_rva": "0x05C20C42"},
+    {"name": "PROPSET_EXTERIOR", "joaat": "0x232D2B5F", "sample_rva": "0x0008FD77"},
+    {"name": "PROPSET_INTERIOR", "joaat": "0xAC89920D", "sample_rva": "0x0008FD7E"},
+    {"name": "CARGO", "joaat": "0xF225A922", "sample_rva": "0x0068E580"},
+    {"name": "ROOF", "joaat": "0xBC96A7E5", "sample_rva": "0x04E68106"},
+    {"name": "CONVERTIBLE_ROOF", "joaat": "0xA67FA144", "sample_rva": "0x04E6811F"},
+    {"name": "TRACKER", "joaat": "0x8C570222", "sample_rva": "0x01B32B43"},
+    {"name": "BASIC_TRACKER", "joaat": "0x8BC8BE8D", "sample_rva": "0x01B32B59"},
+    {"name": "ADVANCED_TRACKER", "joaat": "0xBCD8A25F", "sample_rva": "0x01B32B64"},
+    {"name": "MILITARY_TRACKER", "joaat": "0x6CFDDD3E", "sample_rva": "0x01B32B80"},
+    {"name": "PAINT1_COLOUR", "joaat": "0xFDB508CB", "sample_rva": "0x01620688"},
+    {"name": "PAINT2_COLOUR", "joaat": "0x96853611", "sample_rva": "0x01620676"},
+    {"name": "PAINT3_COLOUR", "joaat": "0x5A3D8325", "sample_rva": "0x01620681"}
+  ],
+  "joaat_absent": ["BOOST"],
+  "vise_reader": {
+    "header": "core/include/vise/vehicle_mod_shop.hpp",
+    "walks": "group array A only (+0x4C/+0x50)",
+    "misses": ["array B +0x5C/+0x60", "direct list +0x6C/+0x70"],
+    "fitted_hash_offset": "0x2E0",
+    "observe_ring_depth": 32,
+    "ceilings_are_reader_limits": {
+      "groups": 256,
+      "slots_per_group": 256,
+      "items_per_group": 1024,
+      "catalog_entries": 1048576
+    }
+  },
+  "not_verified": [
+    "Tail of 0x04AB00A0 after 0x04AB03C8",
+    "Tail of 0x03816DB0 after 0x038170CF including the direct-list store and ret",
+    "Bodies of 0x00019DA0, 0x00005970, 0x03817A10, 0x03817190, 0x03812A30",
+    "Impl of _GET_MOD_ITEMS_ON_VEHICLE and preset entry layout",
+    "Stub body at 0x04A85D10",
+    "Seven unnamed static-init strings",
+    "Runtime values of the BSS catalog qwords"
+  ]
+}

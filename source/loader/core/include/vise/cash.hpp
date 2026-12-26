@@ -32,6 +32,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
 
 namespace vise::core {
 
@@ -46,6 +47,8 @@ inline constexpr uint64_t bank_credit_native_hash = 0x56495345424B4352ull; // "V
 inline constexpr const char* bank_credit_native_name = "VISE::_BANK_CREDIT";
 inline constexpr uint64_t bank_room_native_hash = 0x56495345424B524Dull; // "VISEBKRM"
 inline constexpr const char* bank_room_native_name = "VISE::_BANK_ROOM";
+inline constexpr uint64_t bank_debit_native_hash = 0x56495345424B4442ull; // "VISEBKDB"
+inline constexpr const char* bank_debit_native_name = "VISE::_BANK_DEBIT";
 inline constexpr int64_t cash_max_balance = 999999999;
 
 inline constexpr uint32_t bank_slot_entry_size = 0x38u;
@@ -58,6 +61,23 @@ struct alignas(16) BankSlotList {
 };
 static_assert(offsetof(BankSlotList, data) == 0x08u && offsetof(BankSlotList, own) == 0x10u,
               "BankSlotList layout mismatch");
+
+// One removal from a stack, laid out as the game's own remove-items transaction
+// (1.0.2.1 +0x2EC1E50) builds it; the game copies it into a record of its own.
+struct BankRemoval {
+    const void* vtable = nullptr; // unused: the game's add sets its own
+    uint64_t zero = 0u;
+    uint32_t reason = 0u;
+    uint8_t flag = 0u;
+    uint8_t pad[3]{};
+    uint8_t instance[16]{}; // the stack's instance id (slot entry +0x10)
+    int64_t amount = 0;     // what to take from that stack (slot entry +0x20)
+    uint32_t item = 0u;
+    uint32_t pad2 = 0u;
+};
+static_assert(offsetof(BankRemoval, reason) == 0x10u && offsetof(BankRemoval, instance) == 0x18u &&
+                  offsetof(BankRemoval, amount) == 0x28u && offsetof(BankRemoval, item) == 0x30u,
+              "BankRemoval layout mismatch");
 
 // The game code the native calls. `for_each` hands every item of a
 // definition to the callback stored in `context` (`find_first` or our
@@ -106,6 +126,12 @@ struct CashGame {
     void (*bank_commit)(uint64_t query, uint32_t* tx_id, uint64_t* tx) = nullptr;
     void (*bank_free)(void* ptr) = nullptr;
     const uint8_t* bank_no_item_id = nullptr;
+    // The stacks holding an item, and how much of `amount` each one gives (slot list as
+    // bank_find_slots), and the add for one removal (BankRemoval). The add answers 0 when it
+    // took nothing (its record pool was full or the transaction refused it).
+    uint8_t (*bank_find_held)(uint64_t query, uint32_t item, int64_t amount, BankSlotList* out,
+                              const void* def, void* snapshot) = nullptr;
+    uint8_t (*bank_add_removal)(uint64_t tx, BankRemoval* removal, uint8_t flags) = nullptr;
 
     [[nodiscard]] bool has_bank_room() const noexcept
     {
@@ -117,6 +143,13 @@ struct CashGame {
     {
         return has_bank_room() && no_transaction_id && bank_no_item_id && bank_new_transaction &&
                bank_make_change && bank_add_change && bank_free_change && bank_commit;
+    }
+
+    [[nodiscard]] bool has_bank_debit() const noexcept
+    {
+        return local_inventory && item_definition && inventory_ready && no_transaction_id &&
+               bank_new_transaction && bank_find_held && bank_add_removal && bank_commit &&
+               bank_free;
     }
 };
 
@@ -133,6 +166,16 @@ struct CashNative {
     CashLog log = nullptr;
     std::atomic<uint64_t> money_field{0u}; // the display's bank field, once found
     std::atomic<bool> bank_tx_faulted{false};
+
+    // The game books a committed debit a moment later. Until BuckMe's total shows it booked
+    // (at or below debit_booked_at) or debit_hold_ms have passed, a second debit could pick
+    // the same money, so it is refused (-1, try again).
+    std::mutex debit_mx;
+    bool debit_pending = false;
+    int64_t debit_booked_at = 0;
+    int64_t debit_until_ms = 0;
+    int64_t debit_hold_ms = 2000;
+    int64_t (*clock_ms)() = nullptr; // tests set it; else the steady clock
 };
 
 vise_status_t cash_native(void* user, NativeCallContext& ctx) noexcept;
@@ -142,5 +185,8 @@ vise_status_t bank_balance_native(void* user, NativeCallContext& ctx) noexcept;
 vise_status_t bank_credit_native(void* user, NativeCallContext& ctx) noexcept;
 // () -> i64 remaining BuckMe room (0 when full, -1 when unavailable/not ready/faulted).
 vise_status_t bank_room_native(void* user, NativeCallContext& ctx) noexcept;
+// i64 amount -> i64 taken: all of it, 0 when BuckMe holds less (nothing taken), -1 when
+// unavailable/not ready/invalid/faulted, or while the previous debit is not booked yet.
+vise_status_t bank_debit_native(void* user, NativeCallContext& ctx) noexcept;
 
 } // namespace vise::core

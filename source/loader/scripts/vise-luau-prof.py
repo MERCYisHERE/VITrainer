@@ -124,6 +124,401 @@ VISE_BUILTIN_NATIVES: dict[str, dict[str, str]] = {
         "hash": "0x5649534543524F31",
         "signature": "u64,v3,b->i32",
     },
+    "VISE::_CREATE_PED_TRACKED": {
+        "name": "VISE::_CREATE_PED_TRACKED",
+        "hash": "0x5649534554525031",
+        "signature": "u64,v3,f32->u32",
+    },
+    "VISE::_CREATE_VEHICLE_TRACKED": {
+        "name": "VISE::_CREATE_VEHICLE_TRACKED",
+        "hash": "0x5649534554525631",
+        "signature": "u64,v3,f32->u32",
+    },
+    "VISE::_CREATE_OBJECT_TRACKED": {
+        "name": "VISE::_CREATE_OBJECT_TRACKED",
+        "hash": "0x5649534554524F31",
+        "signature": "u64,v3,b->u32",
+    },
+    "VISE::_CREATE_RESULT": {
+        "name": "VISE::_CREATE_RESULT",
+        "hash": "0x5649534554525231",
+        "signature": "u32->i32,h",
+    },
+    "VISE::_CREATE_RELEASE": {
+        "name": "VISE::_CREATE_RELEASE",
+        "hash": "0x5649534554525831",
+        "signature": "u32->b",
+    },
+    "VISE::_GET_VEHICLE_PART_PARAM_F32": {
+        "name": "VISE::_GET_VEHICLE_PART_PARAM_F32",
+        "hash": "0x5649534556504746",
+        "signature": "h,u32,u32->b,f32",
+    },
+    "VISE::_SET_VEHICLE_PART_PARAM_F32": {
+        "name": "VISE::_SET_VEHICLE_PART_PARAM_F32",
+        "hash": "0x5649534556505346",
+        "signature": "h,u32,u32,f32->b",
+    },
+    "VISE::_GET_VEHICLE_PART_PARAM_I32": {
+        "name": "VISE::_GET_VEHICLE_PART_PARAM_I32",
+        "hash": "0x5649534556504749",
+        "signature": "h,u32,u32->b,i32",
+    },
+    "VISE::_SET_VEHICLE_PART_PARAM_I32": {
+        "name": "VISE::_SET_VEHICLE_PART_PARAM_I32",
+        "hash": "0x5649534556505349",
+        "signature": "h,u32,u32,i32->b",
+    },
+    "VISE::_GET_VEHICLE_PART_PARAM_BOOL": {
+        "name": "VISE::_GET_VEHICLE_PART_PARAM_BOOL",
+        "hash": "0x5649534556504742",
+        "signature": "h,u32,u32->b,b",
+    },
+    "VISE::_SET_VEHICLE_PART_PARAM_BOOL": {
+        "name": "VISE::_SET_VEHICLE_PART_PARAM_BOOL",
+        "hash": "0x5649534556505342",
+        "signature": "h,u32,u32,b->b",
+    },
+    "VISE::_RESET_VEHICLE_PART_PARAM": {
+        "name": "VISE::_RESET_VEHICLE_PART_PARAM",
+        "hash": "0x5649534556505254",
+        "signature": "h,u32,u32->b",
+    },
+    "VISE::_GET_VEHICLE_PART_COUNT": {
+        "name": "VISE::_GET_VEHICLE_PART_COUNT",
+        "hash": "0x5649534556505043",
+        "signature": "h->i32",
+    },
+    "VISE::_GET_VEHICLE_PART_ID_AT": {
+        "name": "VISE::_GET_VEHICLE_PART_ID_AT",
+        "hash": "0x5649534556505049",
+        "signature": "h,i32->u32",
+    },
+    "VISE::_GET_VEHICLE_PARAM_COUNT": {
+        "name": "VISE::_GET_VEHICLE_PARAM_COUNT",
+        "hash": "0x5649534556504D43",
+        "signature": "->i32",
+    },
+    "VISE::_GET_VEHICLE_PARAM_AT": {
+        "name": "VISE::_GET_VEHICLE_PARAM_AT",
+        "hash": "0x5649534556504D49",
+        "signature": "i32->u32,i32",
+    },
+    "VISE::_PED_BONE_SET_ROTATION": {
+        "name": "VISE::_PED_BONE_SET_ROTATION",
+        "hash": "0x5649534550425352",
+        "signature": "h,i32,f32,f32,f32,f32->b",
+    },
+    "VISE::_PED_BONE_SET_OFFSET": {
+        "name": "VISE::_PED_BONE_SET_OFFSET",
+        "hash": "0x564953455042534F",
+        "signature": "h,i32,f32,f32,f32,f32->b",
+    },
+    "VISE::_PED_BONE_SET_SCALE": {
+        "name": "VISE::_PED_BONE_SET_SCALE",
+        "hash": "0x5649534550425353",
+        "signature": "h,i32,f32,f32,f32,f32->b",
+    },
+    "VISE::_PED_BONE_CLEAR": {
+        "name": "VISE::_PED_BONE_CLEAR",
+        "hash": "0x564953455042434C",
+        "signature": "h,i32->b",
+    },
+    "VISE::_PED_BONE_CLEAR_ALL": {
+        "name": "VISE::_PED_BONE_CLEAR_ALL",
+        "hash": "0x5649534550424341",
+        "signature": "h->b",
+    },
+    "VISE::_PED_BONE_OVERRIDE_COUNT": {
+        "name": "VISE::_PED_BONE_OVERRIDE_COUNT",
+        "hash": "0x5649534550424F43",
+        "signature": "h->i32",
+    },
+    "VISE::_PED_BONE_COUNT": {
+        "name": "VISE::_PED_BONE_COUNT",
+        "hash": "0x5649534550424354",
+        "signature": "h->i32",
+    },
+    "VISE::_WEAPON_INFO_COUNT": {
+        "name": "VISE::_WEAPON_INFO_COUNT",
+        "hash": "0x5649534557494354",
+        "signature": "->i32",
+    },
+    "VISE::_WEAPON_INFO_HASH_AT": {
+        "name": "VISE::_WEAPON_INFO_HASH_AT",
+        "hash": "0x5649534557494841",
+        "signature": "i32->u32",
+    },
+    "VISE::_WEAPON_INFO_GET_U32": {
+        "name": "VISE::_WEAPON_INFO_GET_U32",
+        "hash": "0x5649534557494755",
+        "signature": "u32,u32->b,u32",
+    },
+    "VISE::_WEAPON_INFO_SET_U32": {
+        "name": "VISE::_WEAPON_INFO_SET_U32",
+        "hash": "0x5649534557495355",
+        "signature": "u32,u32,u32->b",
+    },
+    "VISE::_WEAPON_INFO_RESET": {
+        "name": "VISE::_WEAPON_INFO_RESET",
+        "hash": "0x5649534557495253",
+        "signature": "u32,u32->b",
+    },
+    "VISE::_WEAPON_INFO_RESET_ALL": {
+        "name": "VISE::_WEAPON_INFO_RESET_ALL",
+        "hash": "0x5649534557495241",
+        "signature": "u32->b",
+    },
+    "VISE::_GET_VEHICLE_HANDLING_F32": {
+        "name": "VISE::_GET_VEHICLE_HANDLING_F32",
+        "hash": "0x5649534556484746",
+        "signature": "h,u32->b,f32",
+    },
+    "VISE::_SET_VEHICLE_HANDLING_F32": {
+        "name": "VISE::_SET_VEHICLE_HANDLING_F32",
+        "hash": "0x5649534556485346",
+        "signature": "h,u32,f32->b",
+    },
+    "VISE::_RESET_VEHICLE_HANDLING_FIELD": {
+        "name": "VISE::_RESET_VEHICLE_HANDLING_FIELD",
+        "hash": "0x5649534556485246",
+        "signature": "h,u32->b",
+    },
+    "VISE::_RESET_VEHICLE_HANDLING": {
+        "name": "VISE::_RESET_VEHICLE_HANDLING",
+        "hash": "0x5649534556485241",
+        "signature": "h->b",
+    },
+    "VISE::_GET_VEHICLE_HANDLING_FIELD_COUNT": {
+        "name": "VISE::_GET_VEHICLE_HANDLING_FIELD_COUNT",
+        "hash": "0x5649534556484643",
+        "signature": "->i32",
+    },
+    "VISE::_GET_VEHICLE_HANDLING_FIELD_AT": {
+        "name": "VISE::_GET_VEHICLE_HANDLING_FIELD_AT",
+        "hash": "0x5649534556484641",
+        "signature": "i32->u32",
+    },
+    "VISE::_GET_VEHICLE_HANDLING_FIELD_NAME_AT": {
+        "name": "VISE::_GET_VEHICLE_HANDLING_FIELD_NAME_AT",
+        "hash": "0x564953455648464E",
+        "signature": "i32,buf,i32->i32",
+    },
+    "VISE::_GET_VEHICLE_MOD_KIT_HASH": {
+        "name": "VISE::_GET_VEHICLE_MOD_KIT_HASH",
+        "hash": "0x56495345564D4B48",
+        "signature": "h->u32",
+    },
+    "VISE::_GET_VEHICLE_MOD_KIT_GROUP_COUNT": {
+        "name": "VISE::_GET_VEHICLE_MOD_KIT_GROUP_COUNT",
+        "hash": "0x56495345564D4743",
+        "signature": "u32->i32",
+    },
+    "VISE::_GET_VEHICLE_MOD_KIT_ITEM_COUNT": {
+        "name": "VISE::_GET_VEHICLE_MOD_KIT_ITEM_COUNT",
+        "hash": "0x56495345564D4943",
+        "signature": "u32,i32->i32",
+    },
+    "VISE::_GET_VEHICLE_MOD_KIT_ITEM_HASH": {
+        "name": "VISE::_GET_VEHICLE_MOD_KIT_ITEM_HASH",
+        "hash": "0x56495345564D4948",
+        "signature": "u32,i32,i32->u32",
+    },
+    "VISE::_SET_VEHICLE_PLATE_TEXT": {
+        "name": "VISE::_SET_VEHICLE_PLATE_TEXT",
+        "hash": "0x5649534556504C53",
+        "signature": "h,buf->b",
+    },
+    "VISE::_GET_VEHICLE_PLATE_TEXT": {
+        "name": "VISE::_GET_VEHICLE_PLATE_TEXT",
+        "hash": "0x5649534556504C47",
+        "signature": "h,buf,i32->i32",
+    },
+    "VISE::_GET_PAINT_COUNT": {
+        "name": "VISE::_GET_PAINT_COUNT",
+        "hash": "0x5649534556504E43",
+        "signature": "->i32",
+    },
+    "VISE::_GET_PAINT_INFO_AT": {
+        "name": "VISE::_GET_PAINT_INFO_AT",
+        "hash": "0x5649534556504E41",
+        "signature": "i32->u32,u32",
+    },
+    "VISE::_GET_PAINT_RGB": {
+        "name": "VISE::_GET_PAINT_RGB",
+        "hash": "0x5649534556504E52",
+        "signature": "u32->b,u32",
+    },
+    "VISE::_GET_VEHICLE_PRESET_COUNT": {
+        "name": "VISE::_GET_VEHICLE_PRESET_COUNT",
+        "hash": "0x5649534556505243",
+        "signature": "->i32",
+    },
+    "VISE::_GET_VEHICLE_PRESET_AT": {
+        "name": "VISE::_GET_VEHICLE_PRESET_AT",
+        "hash": "0x5649534556505241",
+        "signature": "i32->u32",
+    },
+    "VISE::_GET_VEHICLE_LIGHT_GROUP_COUNT": {
+        "name": "VISE::_GET_VEHICLE_LIGHT_GROUP_COUNT",
+        "hash": "0x56495345564C4743",
+        "signature": "->i32",
+    },
+    "VISE::_GET_VEHICLE_LIGHT_GROUP_AT": {
+        "name": "VISE::_GET_VEHICLE_LIGHT_GROUP_AT",
+        "hash": "0x56495345564C4741",
+        "signature": "i32->u32",
+    },
+    "VISE::_POOL_GET_CAPACITY": {
+        "name": "VISE::_POOL_GET_CAPACITY",
+        "hash": "0x56495345504C4350",
+        "signature": "i32->i32",
+    },
+    "VISE::_POOL_GET_COUNT": {
+        "name": "VISE::_POOL_GET_COUNT",
+        "hash": "0x56495345504C4354",
+        "signature": "i32->i32",
+    },
+    "VISE::_POOL_SNAPSHOT": {
+        "name": "VISE::_POOL_SNAPSHOT",
+        "hash": "0x56495345504C534E",
+        "signature": "i32->i32",
+    },
+    "VISE::_POOL_SNAPSHOT_AT": {
+        "name": "VISE::_POOL_SNAPSHOT_AT",
+        "hash": "0x56495345504C5341",
+        "signature": "i32,i32->h",
+    },
+    "VISE::_POOL_FIND_NEAREST": {
+        "name": "VISE::_POOL_FIND_NEAREST",
+        "hash": "0x56495345504C464E",
+        "signature": "i32,f32,f32,f32,f32,h->h",
+    },
+    "VISE::_POOL_COUNT_IN_RADIUS": {
+        "name": "VISE::_POOL_COUNT_IN_RADIUS",
+        "hash": "0x56495345504C4352",
+        "signature": "i32,f32,f32,f32,f32->i32",
+    },
+    "VISE::_WEATHER_TYPE_COUNT": {
+        "name": "VISE::_WEATHER_TYPE_COUNT",
+        "hash": "0x5649534557544354",
+        "signature": "->i32",
+    },
+    "VISE::_WEATHER_TYPE_AT": {
+        "name": "VISE::_WEATHER_TYPE_AT",
+        "hash": "0x5649534557544154",
+        "signature": "i32->u32",
+    },
+    "VISE::_WEATHER_GET_SNOW_OVERRIDE": {
+        "name": "VISE::_WEATHER_GET_SNOW_OVERRIDE",
+        "hash": "0x5649534557534E47",
+        "signature": "->f32",
+    },
+    "VISE::_WEATHER_SET_SNOW_OVERRIDE": {
+        "name": "VISE::_WEATHER_SET_SNOW_OVERRIDE",
+        "hash": "0x5649534557534E53",
+        "signature": "f32->b",
+    },
+    "VISE::_WEATHER_CLEAR_SNOW_OVERRIDE": {
+        "name": "VISE::_WEATHER_CLEAR_SNOW_OVERRIDE",
+        "hash": "0x5649534557534E43",
+        "signature": "->b",
+    },
+    "VISE::_WEATHER_GET_WETNESS": {
+        "name": "VISE::_WEATHER_GET_WETNESS",
+        "hash": "0x5649534557575447",
+        "signature": "->f32",
+    },
+    "VISE::_WEATHER_SET_WETNESS_OVERRIDE": {
+        "name": "VISE::_WEATHER_SET_WETNESS_OVERRIDE",
+        "hash": "0x5649534557575453",
+        "signature": "f32->b",
+    },
+    "VISE::_WEATHER_CLEAR_WETNESS_OVERRIDE": {
+        "name": "VISE::_WEATHER_CLEAR_WETNESS_OVERRIDE",
+        "hash": "0x5649534557575443",
+        "signature": "->b",
+    },
+    "VISE::_WIND_SET_DIRECTION_OVERRIDE": {
+        "name": "VISE::_WIND_SET_DIRECTION_OVERRIDE",
+        "hash": "0x56495345574E4453",
+        "signature": "f32,f32,f32->b",
+    },
+    "VISE::_WIND_CLEAR_DIRECTION_OVERRIDE": {
+        "name": "VISE::_WIND_CLEAR_DIRECTION_OVERRIDE",
+        "hash": "0x56495345574E4443",
+        "signature": "->b",
+    },
+    "VISE::_CLOCK_GET_MS_PER_MINUTE": {
+        "name": "VISE::_CLOCK_GET_MS_PER_MINUTE",
+        "hash": "0x56495345434C4D47",
+        "signature": "->i32",
+    },
+    "VISE::_CLOCK_SET_MS_PER_MINUTE": {
+        "name": "VISE::_CLOCK_SET_MS_PER_MINUTE",
+        "hash": "0x56495345434C4D53",
+        "signature": "i32->b",
+    },
+    "VISE::_LAW_GET_PED_STATE": {
+        "name": "VISE::_LAW_GET_PED_STATE",
+        "hash": "0x564953454C415753",
+        "signature": "h->b,i32,i32,i32",
+    },
+    "VISE::_LAW_GET_PED_FLAGS": {
+        "name": "VISE::_LAW_GET_PED_FLAGS",
+        "hash": "0x564953454C415746",
+        "signature": "h->b,u32",
+    },
+    "VISE::_LAW_SET_PED_FLAG": {
+        "name": "VISE::_LAW_SET_PED_FLAG",
+        "hash": "0x564953454C415742",
+        "signature": "h,i32,b->b",
+    },
+    "VISE::_LAW_GET_MAX_WANTED": {
+        "name": "VISE::_LAW_GET_MAX_WANTED",
+        "hash": "0x564953454C41574D",
+        "signature": "->i32",
+    },
+    "VISE::_LAW_GET_THREAT_STATE": {
+        "name": "VISE::_LAW_GET_THREAT_STATE",
+        "hash": "0x564953454C415754",
+        "signature": "h->i32",
+    },
+    "VISE::_LAW_GET_PED_INCIDENT_ID": {
+        "name": "VISE::_LAW_GET_PED_INCIDENT_ID",
+        "hash": "0x564953454C415749",
+        "signature": "h->i32",
+    },
+    "VISE::_DOOR_GET_COUNT": {
+        "name": "VISE::_DOOR_GET_COUNT",
+        "hash": "0x5649534544524354",
+        "signature": "->i32",
+    },
+    "VISE::_DOOR_SNAPSHOT": {
+        "name": "VISE::_DOOR_SNAPSHOT",
+        "hash": "0x564953454452534E",
+        "signature": "->i32",
+    },
+    "VISE::_DOOR_SNAPSHOT_AT": {
+        "name": "VISE::_DOOR_SNAPSHOT_AT",
+        "hash": "0x5649534544525341",
+        "signature": "i32->u64",
+    },
+    "VISE::_DOOR_GET_INFO": {
+        "name": "VISE::_DOOR_GET_INFO",
+        "hash": "0x564953454452494E",
+        "signature": "u64->b,u32,f32,f32",
+    },
+    "VISE::_DOOR_GET_POS": {
+        "name": "VISE::_DOOR_GET_POS",
+        "hash": "0x5649534544525053",
+        "signature": "u64->b,v3",
+    },
+    "VISE::_DOOR_FIND_NEAREST": {
+        "name": "VISE::_DOOR_FIND_NEAREST",
+        "hash": "0x564953454452464E",
+        "signature": "f32,f32,f32,f32->u64",
+    },
     "VISE::_GIVE_ITEM_TO_PED": {
         "name": "VISE::_GIVE_ITEM_TO_PED",
         "hash": "0x5649534547495631",
@@ -143,6 +538,11 @@ VISE_BUILTIN_NATIVES: dict[str, dict[str, str]] = {
         "name": "VISE::_START_GPS_ROUTE",
         "hash": "0x5649534547505331",
         "signature": "i32,u32,u32,v3,h->i32",
+    },
+    "VISE::_START_GPS_ROUTE_TO_BLIP": {
+        "name": "VISE::_START_GPS_ROUTE_TO_BLIP",
+        "hash": "0x5649534547505332",
+        "signature": "i32,u32,u32,i32->i32",
     },
     "VISE::_SET_ENTITY_CAN_BREAK": {
         "name": "VISE::_SET_ENTITY_CAN_BREAK",
@@ -173,6 +573,11 @@ VISE_BUILTIN_NATIVES: dict[str, dict[str, str]] = {
         "name": "VISE::_BANK_ROOM",
         "hash": "0x56495345424B524D",
         "signature": "->i64",
+    },
+    "VISE::_BANK_DEBIT": {
+        "name": "VISE::_BANK_DEBIT",
+        "hash": "0x56495345424B4442",
+        "signature": "i64->i64",
     },
     "VISE::_FLOW_RUN": {
         "name": "VISE::_FLOW_RUN",
@@ -248,6 +653,229 @@ VISE_BUILTIN_NATIVES: dict[str, dict[str, str]] = {
         "name": "VISE::_WARDROBE_ADD_ITEM",
         "hash": "0x5649534557524441",
         "signature": "h,u32,u32->b",
+    },
+    # Clothing, wardrobe, and store natives. Signatures and hashes match
+    # scripts/validate-luau-scripts.py. Behavior is documented in
+    # docs/native-wardrobe-store.md.
+    "VISE::_ITEM_INFO_FIND": {
+        "name": "VISE::_ITEM_INFO_FIND",
+        "hash": "0x564953454954464E",
+        "signature": "u64->u64",  # address of the item record, 0 when the game has none
+    },
+    "VISE::_ITEM_INFO_COUNT": {
+        "name": "VISE::_ITEM_INFO_COUNT",
+        "hash": "0x5649534549544354",
+        "signature": "->u32",  # number of item records
+    },
+    "VISE::_ITEM_INFO_HASH_AT": {
+        "name": "VISE::_ITEM_INFO_HASH_AT",
+        "hash": "0x5649534549544841",
+        "signature": "u32->u32",  # item hash at a sorted index
+    },
+    "VISE::_GAME_IMAGE_BASE": {
+        "name": "VISE::_GAME_IMAGE_BASE",
+        "hash": "0x5649534547424153",
+        "signature": "->u64",  # load address of the game executable
+    },
+    "VISE::_ITEM_INFO_ADD": {
+        "name": "VISE::_ITEM_INFO_ADD",
+        "hash": "0x5649534549494144",
+        "signature": "u64,u64->i32",  # item, template -> 1 when the cloned record is ready
+    },
+    "VISE::_WARDROBE_GRANT": {
+        "name": "VISE::_WARDROBE_GRANT",
+        "hash": "0x5649534557475254",
+        "signature": "u64,u64,u64->i32",  # item, slot, mode -> 0 added, 1 owned, negative refused
+    },
+    "VISE::_WARDROBE_GRANT_V": {
+        "name": "VISE::_WARDROBE_GRANT_V",
+        "hash": "0x5649534557475256",
+        "signature": "u64,u64,u64,u64->i32",  # item, slot, mode, variant
+    },
+    "VISE::_ITEM_INFO_PRELOAD": {
+        "name": "VISE::_ITEM_INFO_PRELOAD",
+        "hash": "0x5649534549505245",
+        "signature": "u64,u64->i32",  # item, template -> register before the next save load
+    },
+    "VISE::_ITEM_OWN_KIT": {
+        "name": "VISE::_ITEM_OWN_KIT",
+        "hash": "0x56495345494B4954",
+        "signature": "u64->i32",  # item: its own clothing kit, not the template's
+    },
+    "VISE::_WARDROBE_SLOT_OF": {
+        "name": "VISE::_WARDROBE_SLOT_OF",
+        "hash": "0x5649534557534C54",
+        "signature": "u64->u32",  # slot hash of an owned item, 0 when none
+    },
+    "VISE::_ITEM_SET_ADD_LIKE": {
+        "name": "VISE::_ITEM_SET_ADD_LIKE",
+        "hash": "0x564953455341444C",
+        "signature": "u64,u64->i32",  # item, template -> lists changed
+    },
+    "VISE::_ITEM_SET_ADD_SECTION": {
+        "name": "VISE::_ITEM_SET_ADD_SECTION",
+        "hash": "0x5649534553414453",
+        "signature": "u64,u64,u64,u64->i32",  # parent, new key, template key, item
+    },
+    "VISE::_TEXT_SET": {
+        "name": "VISE::_TEXT_SET",
+        "hash": "0x5649534554585354",
+        "signature": "u64,buf->i32",  # text hash, words
+    },
+    "VISE::_ITEM_SET_NAME": {
+        "name": "VISE::_ITEM_SET_NAME",
+        "hash": "0x56495345494E414D",
+        "signature": "u64,buf->i32",  # item, words
+    },
+    "VISE::_ITEM_COST_SET": {
+        "name": "VISE::_ITEM_COST_SET",
+        "hash": "0x5649534549435354",
+        "signature": "u64,u64,u64->i32",
+    },
+    "VISE::_ITEM_COST_CLEAR": {
+        "name": "VISE::_ITEM_COST_CLEAR",
+        "hash": "0x564953454943434C",
+        "signature": "u64->i32",
+    },
+    "VISE::_STORE_ITEM_ADD": {
+        "name": "VISE::_STORE_ITEM_ADD",
+        "hash": "0x5649534553544941",
+        "signature": "u64,u64,u64->i32",  # item, cash price, template
+    },
+    "VISE::_ITEM_SET_ADD_TO_NODE": {
+        "name": "VISE::_ITEM_SET_ADD_TO_NODE",
+        "hash": "0x564953455341544E",
+        "signature": "u64,u64->i32",  # node key, item
+    },
+    "VISE::_STORE_ITEM_INFO": {
+        "name": "VISE::_STORE_ITEM_INFO",
+        "hash": "0x5649534553544946",
+        "signature": "u64->i32",  # diagnostics for an item on sale
+    },
+    "VISE::_STORE_OPEN_SECTION": {
+        "name": "VISE::_STORE_OPEN_SECTION",
+        "hash": "0x564953454F50534E",
+        "signature": "u64,u64->i32",  # node key, seconds
+    },
+    "VISE::_STORE_KIT_LOADED": {
+        "name": "VISE::_STORE_KIT_LOADED",
+        "hash": "0x56495345534B4954",
+        "signature": "u64->i32",  # 1 when the item's clothing kit is loaded
+    },
+    "VISE::_STORE_ITEM_SHOW": {
+        "name": "VISE::_STORE_ITEM_SHOW",
+        "hash": "0x5649534553545348",
+        "signature": "u64,u64->i32",  # item, 1 show / 0 hide in the store lists
+    },
+    "VISE::_GAME_MEMORY": {
+        "name": "VISE::_GAME_MEMORY",
+        "hash": "0x564953454D454D47",
+        "signature": "->i32",  # MB of the game's main memory still free
+    },
+    "VISE::_STORE_RACKS_WATCH": {
+        "name": "VISE::_STORE_RACKS_WATCH",
+        "hash": "0x56495345524B5754",
+        "signature": "->i32",  # start recording clothing store racks
+    },
+    "VISE::_STORE_COUNTER_OPEN": {
+        "name": "VISE::_STORE_COUNTER_OPEN",
+        "hash": "0x56495345434E5452",
+        "signature": "f32,f32,f32,f32->i32",  # x, y, z, max distance
+    },
+    "VISE::_PHONE_PLAY_SOUND": {
+        "name": "VISE::_PHONE_PLAY_SOUND",
+        "hash": "0x5649534550485331",
+        "signature": "u32->b",
+    },
+    "VISE::_PHONE_NOTIFY": {
+        "name": "VISE::_PHONE_NOTIFY",
+        "hash": "0x5649534550484E31",
+        "signature": "u32,buf,buf,buf,u32->u32",  # transient phone notification
+    },
+    "VISE::_SMS_SEND": {
+        "name": "VISE::_SMS_SEND",
+        "hash": "0x56495345534D5331",
+        "signature": "u32,buf,i32,u32->u32",  # append transient sms message
+    },
+    "VISE::_SMS_SET_REPLIES": {
+        "name": "VISE::_SMS_SET_REPLIES",
+        "hash": "0x56495345534D5332",
+        "signature": "u32,buf->i32",  # set text-back reply options
+    },
+    "VISE::_SMS_POLL_REPLY": {
+        "name": "VISE::_SMS_POLL_REPLY",
+        "hash": "0x56495345534D5333",
+        "signature": "u32,i32->i32,u32",  # poll player sms reply choice
+    },
+    "VISE::_SMS_CLEAR_THREAD": {
+        "name": "VISE::_SMS_CLEAR_THREAD",
+        "hash": "0x56495345534D5330",
+        "signature": "u32->b",  # clear transient sms thread
+    },
+    "VISE::_PHONE_INCOMING_CALL": {
+        "name": "VISE::_PHONE_INCOMING_CALL",
+        "hash": "0x5649534550484331",
+        "signature": "u32,buf,buf,u32->u32",  # trigger incoming phone call
+    },
+    "VISE::_PHONE_CALL_STATE": {
+        "name": "VISE::_PHONE_CALL_STATE",
+        "hash": "0x5649534550484332",
+        "signature": "i32->u32,u32,u32",  # query/transition call phase
+    },
+    "VISE::_PHONE_END_CALL": {
+        "name": "VISE::_PHONE_END_CALL",
+        "hash": "0x5649534550484330",
+        "signature": "u32->b",  # end active or ringing phone call
+    },
+    "VISE::_SOCIAL_REGISTER_PROFILE": {
+        "name": "VISE::_SOCIAL_REGISTER_PROFILE",
+        "hash": "0x56495345534F4331",
+        "signature": "buf,buf,buf,u64,u32,u32,u32,u32,u32->u32",
+    },
+    "VISE::_SOCIAL_ADD_POST": {
+        "name": "VISE::_SOCIAL_ADD_POST",
+        "hash": "0x56495345534F4332",
+        "signature": "u32,u64,buf,buf,buf,u32,u32,buf->u32",
+    },
+    "VISE::_SOCIAL_ADD_COMMENT": {
+        "name": "VISE::_SOCIAL_ADD_COMMENT",
+        "hash": "0x56495345534F4333",
+        "signature": "u32,u32,buf,buf,buf,u32->u32",
+    },
+    "VISE::_SOCIAL_SET_LIKE": {
+        "name": "VISE::_SOCIAL_SET_LIKE",
+        "hash": "0x56495345534F4334",
+        "signature": "u32,u32,b->i32",
+    },
+    "VISE::_SOCIAL_POLL_EVENT": {
+        "name": "VISE::_SOCIAL_POLL_EVENT",
+        "hash": "0x56495345534F4335",
+        "signature": "->u32,u32,u32",
+    },
+    "VISE::_SOCIAL_CLEAR": {
+        "name": "VISE::_SOCIAL_CLEAR",
+        "hash": "0x56495345534F4336",
+        "signature": "->b",
+    },
+    "VISE::_SOCIAL_SNAPSHOT": {
+        "name": "VISE::_SOCIAL_SNAPSHOT",
+        "hash": "0x56495345534F4337",
+        "signature": "buf,i32->i32",
+    },
+    "VISE::_SOCIAL_REMOVE": {
+        "name": "VISE::_SOCIAL_REMOVE",
+        "hash": "0x56495345534F4338",
+        "signature": "u32,u32->b",
+    },
+    "VISE::_SOCIAL_SET_IMAGE": {
+        "name": "VISE::_SOCIAL_SET_IMAGE",
+        "hash": "0x56495345534F4339",
+        "signature": "u32,u64,f32,f32,f32,f32->b",
+    },
+    "VISE::_SOCIAL_SET_INTERACT": {
+        "name": "VISE::_SOCIAL_SET_INTERACT",
+        "hash": "0x56495345534F4341",
+        "signature": "u32,buf->b",
     },
 }
 VISE_BUILTIN_BY_HASH: dict[str, dict[str, str]] = {
@@ -787,7 +1415,7 @@ def _collect_local_constants(tokens: Sequence[Token]) -> dict[str, str]:
                         elif tok.kind == "NUMBER" and HEX64_RE.fullmatch(tok.value.replace("_", "")):
                             consts[var_name] = tok.value.replace("_", "")
                         elif (
-                            val_idx + 6 < n
+                            val_idx + 7 < n
                             and tokens[val_idx].value == "vise"
                             and tokens[val_idx + 1].value == "."
                             and tokens[val_idx + 2].value == "native"
@@ -795,8 +1423,11 @@ def _collect_local_constants(tokens: Sequence[Token]) -> dict[str, str]:
                             and tokens[val_idx + 4].value == "resolve"
                             and tokens[val_idx + 5].value == "("
                             and tokens[val_idx + 6].kind in ("STRING", "NUMBER")
+                            and tokens[val_idx + 7].value == ")"
                         ):
-                            consts[var_name] = tokens[val_idx + 6].value.replace("_", "")
+                            arg = tokens[val_idx + 6]
+                            # The underscores of a number are separators, those of a name belong to it.
+                            consts[var_name] = arg.value if arg.kind == "STRING" else arg.value.replace("_", "")
         i += 1
     return consts
 

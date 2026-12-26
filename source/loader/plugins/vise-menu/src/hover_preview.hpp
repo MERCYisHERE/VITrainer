@@ -106,6 +106,7 @@ public:
                   HoverPreviewTarget commit = {});
     void shutdown(const natives::Invoker& inv);
     [[nodiscard]] DebugState debug_state() const noexcept;
+    [[nodiscard]] bool has_pinned_task() const noexcept;
 
 private:
     enum class Phase { Debounce, LoadingModel, Submitting, Creating, Visible, Finished };

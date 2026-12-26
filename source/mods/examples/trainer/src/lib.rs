@@ -703,9 +703,19 @@ impl CarLook {
                 st.changed = plan.len();
                 st.asked = now;
                 ask_parts(&v, &plan);
+                for &part in &st.unknown {
+                    if !v.has_custom_item(part).unwrap_or(false) {
+                        let _ = v.add_custom_item(part);
+                    }
+                }
             } else if now.saturating_sub(st.asked) >= RESTORE_RETRY_MS {
                 st.asked = now;
                 ask_parts(&v, &plan);
+                for &part in &st.unknown {
+                    if !v.has_custom_item(part).unwrap_or(false) {
+                        let _ = v.add_custom_item(part);
+                    }
+                }
             }
             // A slot whose saved parts are all on loses the parts it didn't have when saved.
             for (slot, want) in &plan {
@@ -737,6 +747,15 @@ impl CarLook {
                     let _ = v.add_custom_item(part);
                 }
                 zrox::log!("spawn: taking parts off left the vehicle with fewer wheels; {} part(s) went back on", st.emptied.len());
+            }
+            // Also check any saved cross-kit / Garage mod items that weren't in `v.shop_items()`.
+            if !st.unknown.is_empty() {
+                for &part in &st.unknown {
+                    if !v.has_custom_item(part).unwrap_or(false) {
+                        let _ = v.add_custom_item(part);
+                    }
+                }
+                st.unknown.retain(|&part| !v.has_custom_item(part).unwrap_or(false));
             }
             if let Some((r, g_, b)) = look.tint {
                 let _ = v.set_tint(r, g_, b);
@@ -796,12 +815,18 @@ struct Restore {
     emptied: Vec<u32>,
 }
 
-/// Asks for every planned part that isn't on yet.
+/// Asks for every planned part that isn't on yet (falling back to direct AddPart for cross-kit
+/// emergency, marine, military, aircraft or motorcycle stance parts).
 fn ask_parts(v: &zrox::Vehicle<'_>, plan: &garage::Fit) {
     for (slot, want) in plan {
         for &part in want {
             if !v.has_shop_item(*slot, part).unwrap_or(true) {
                 let _ = v.add_custom_item(part);
+                if !v.has_custom_item(part).unwrap_or(false)
+                    && v.resolved_shop_parts(part).unwrap_or_default().is_empty()
+                {
+                    let _ = v.add_custom_item_direct(part);
+                }
             }
         }
     }
@@ -885,23 +910,31 @@ fn spawn_car(g: &Game<'_>, model: Model, look: Option<CarLook>) -> Result<()> {
 /// The factory's refusal, as `Game::spawn_factory_vehicle_with_placement` words it.
 const FACTORY_REFUSED: &str = "the vehicle factory refused the request";
 
-/// Spawns factory preset `variant` of `model` (a police, mission or unique version).
-///
-/// The game keeps a model's preset list in memory only while the model itself is loaded, so the
-/// preset can't be looked up from the menu before the model is in: the old check ran first,
-/// found nothing for any model not already on the street and refused, leaving only the factory
-/// version. The model is loaded first now and the preset looked up after (the exact preset, then
-/// its base). A preset the list doesn't name is still asked for by its own name, which is the id
-/// world vehicles of that preset carry.
+/// Spawns factory preset `variant` of `model` (a military, weaponized, police, mission or unique version).
 fn spawn_variant(g: &Game<'_>, model: Model, variant: vehicle_assets::Variant) -> Result<()> {
     fn go(g: &Game<'_>, model: Model, variant: vehicle_assets::Variant) -> Result<()> {
         let label = if variant.asset.is_empty() { variant.name } else { variant.asset };
-        let config = variant.config(model).unwrap_or_else(|| {
-            zrox::log!("spawn: {label} isn't in {model}'s preset list; asking for it by its id");
-            variant.id()
-        });
-        zrox::log!("spawn: {model} preset {label} ({config:08x})");
-        let result = spawn_car_with_config(g, model, None, Some((config, 0)));
+        let id = variant.id();
+        let factory_cfg = if id != 0 { variant.config(model) } else { None };
+        let result = if let Some(cfg) = factory_cfg {
+            zrox::log!("spawn: {model} preset {label} ({cfg:08x}, weapons={:?})", variant.weapon_mode);
+            spawn_car_with_options(g, model, None, Some((cfg, 0)), None, variant.weapon_mode)
+        } else if id != 0 && variant.preset_apply {
+            zrox::log!("spawn: {model} kit preset {label} ({id:08x} via apply_preset, weapons={:?})", variant.weapon_mode);
+            spawn_car_with_options(g, model, None, None, Some(id), variant.weapon_mode)
+        } else if id != 0 {
+            zrox::log!("spawn: {model} preset {label} ({id:08x}, weapons={:?})", variant.weapon_mode);
+            match spawn_car_with_options(g, model, None, Some((id, 0)), None, variant.weapon_mode) {
+                Err(Error::Refused(why)) if why == FACTORY_REFUSED => {
+                    zrox::log!("spawn: factory refused {id:08x}; falling back to apply_preset");
+                    spawn_car_with_options(g, model, None, None, Some(id), variant.weapon_mode)
+                }
+                other => other,
+            }
+        } else {
+            zrox::log!("spawn: {model} variant {label} (weapons={:?})", variant.weapon_mode);
+            spawn_car_with_options(g, model, None, None, None, variant.weapon_mode)
+        };
         // Hold the model until the factory has built the vehicle.
         g.after(15_000, move |g| {
             g.release_model(model);
@@ -925,6 +958,17 @@ fn spawn_variant(g: &Game<'_>, model: Model, variant: vehicle_assets::Variant) -
 }
 
 fn spawn_car_with_config(g: &Game<'_>, model: Model, look: Option<CarLook>, config: Option<(u32, u32)>) -> Result<()> {
+    spawn_car_with_options(g, model, look, config, None, vehicle_assets::WeaponMode::Default)
+}
+
+fn spawn_car_with_options(
+    g: &Game<'_>,
+    model: Model,
+    look: Option<CarLook>,
+    config: Option<(u32, u32)>,
+    apply_preset: Option<u32>,
+    weapon_mode: vehicle_assets::WeaponMode,
+) -> Result<()> {
     let request = spawner::Request::begin()?;
     g.spawn_factory_vehicle_with_placement(model, config, move |g| spawner::placement(g, model), move |g, vehicle| {
         let Some(handle) = vehicle else {
@@ -935,12 +979,75 @@ fn spawn_car_with_config(g: &Game<'_>, model: Model, look: Option<CarLook>, conf
         if spawner::stays_yours(g) {
             spawner::make_yours(g, handle);
         }
-        finish_vehicle_spawn(g, handle, look, request)
+        finish_vehicle_spawn(g, handle, look, apply_preset, weapon_mode, request)
     })
 }
 
+/// Applies weaponized or non-weaponized turret/weapon parts onto a freshly spawned vehicle,
+/// retrying briefly so parts stay fitted after any kit preset finishes streaming.
+fn apply_spawn_weapon_mode(g: &Game<'_>, h: zrox::ScriptHandle, mode: vehicle_assets::WeaponMode, delay_ms: u64) {
+    use vehicle_assets::WeaponMode;
+    let parts = match mode {
+        WeaponMode::Default => return,
+        WeaponMode::Weaponized(parts) | WeaponMode::Unarmed(parts) => parts,
+    };
+    let want_on = matches!(mode, WeaponMode::Weaponized(_));
+    let start = g.now_ms() + delay_ms;
+    let deadline = start + 5_000;
+    let applied_once = Cell::new(false);
+    g.every(200, move |g| {
+        let now = g.now_ms();
+        if now < start {
+            return Ok(Flow::Continue);
+        }
+        let Some(v) = g.vehicle_from_handle(h) else {
+            return Ok(Flow::Stop);
+        };
+        let installed = v.installed_custom_hashes().unwrap_or_default();
+        if want_on {
+            let mut missing = 0usize;
+            for &part in parts {
+                if !installed.contains(&part) {
+                    missing += 1;
+                    let _ = v.add_custom_item(part);
+                    if !v.has_custom_item(part).unwrap_or(false) {
+                        let _ = v.add_custom_item_direct(part);
+                    }
+                }
+            }
+            if missing == 0 && applied_once.get() {
+                return Ok(Flow::Stop);
+            }
+            applied_once.set(true);
+        } else {
+            let mut still_on = 0usize;
+            for &part in parts {
+                if installed.contains(&part) {
+                    still_on += 1;
+                    let _ = v.remove_custom_item(part);
+                }
+            }
+            if still_on == 0 && applied_once.get() {
+                return Ok(Flow::Stop);
+            }
+            applied_once.set(true);
+        }
+        if now >= deadline {
+            return Ok(Flow::Stop);
+        }
+        Ok(Flow::Continue)
+    });
+}
+
 /// Waits for physics before seating the player or retiring earlier trainer spawns.
-fn finish_vehicle_spawn(g: &Game<'_>, h: zrox::ScriptHandle, look: Option<CarLook>, request: spawner::Request) -> Result<()> {
+fn finish_vehicle_spawn(
+    g: &Game<'_>,
+    h: zrox::ScriptHandle,
+    look: Option<CarLook>,
+    apply_preset: Option<u32>,
+    weapon_mode: vehicle_assets::WeaponMode,
+    request: spawner::Request,
+) -> Result<()> {
     g.when(
         VEHICLE_READY_WAIT_MS,
         move |g| g.vehicle_from_handle(h).is_some_and(|v| g.vehicle_ready(&v)),
@@ -948,9 +1055,13 @@ fn finish_vehicle_spawn(g: &Game<'_>, h: zrox::ScriptHandle, look: Option<CarLoo
             let Some(car) = g.vehicle_from_handle(h) else { return Ok(()) };
             // The vehicle the player sits in now, if any (seating moves them out of it).
             let prior_vehicle = g.player().ok().and_then(|p| p.vehicle().ok().flatten().and_then(|v| v.handle().ok()));
+            if let Some(preset) = apply_preset {
+                let _ = car.apply_preset(preset);
+            }
             if let Some(look) = &look {
                 look.restore(g, h);
             }
+            apply_spawn_weapon_mode(g, h, weapon_mode, if apply_preset.is_some() { 350 } else { 0 });
             // Spawned vehicles never have a tracker.
             keep_tracker_off(g, h);
             if !spawner::enter_on_spawn(g) {
@@ -1175,6 +1286,13 @@ const SPAWN_CATEGORIES: [(&str, &[u8]); 26] = [
 ];
 const CAT_TRAILERS: usize = 10;
 const CAT_EMERGENCY: usize = 14;
+const CAT_MILITARY: usize = 15;
+const CAT_HELICOPTERS: usize = 16;
+const CAT_PLANES: usize = 17;
+const CAT_BOATS: usize = 18;
+const CAT_INDUSTRIAL: usize = 19;
+const CAT_UTILITY: usize = 20;
+const CAT_SERVICE: usize = 21;
 const CAT_OTHER: usize = 25;
 
 /// A vehicle's category in [`SPAWN_CATEGORIES`]: trailers by name, the rest by the game's own
@@ -1732,8 +1850,8 @@ const MAIN_VEHICLE: usize = 1;
 // Vehicle page rows, most used first (rows 5, 7-9 and 15-17 are the extras module's: Keep Vehicle
 // Clean; tools, lights & dirt, doors; autopilot, stunts, delete).
 /// Vehicle > Spawn vehicle (the spawner's categories).
-// Vehicle page rows: the three actions first, then every switch, then the pages, then the other
-// actions (the extras module puts its rows in at 5, 9-13 and 18).
+// Vehicle page rows: the actions first, then every switch, then the pages, then the other
+// actions (the extras module puts its rows in at 6, 9, 10, 12-15 and 20).
 const VEHICLE_REPAIR: usize = 0;
 const VEHICLE_SPAWN: usize = 1;
 const VEHICLE_CUSTOM: usize = 2;
@@ -1884,6 +2002,32 @@ enum GroupEntry {
     EngineSwap,
 }
 
+/// Whether a vehicle part label represents a damaged/wrecked variant rather than a clean part.
+fn is_damaged_part_name(name: &str) -> bool {
+    let low = name.to_ascii_lowercase();
+    low.contains("damaged") || low.starts_with("dmg_") || low.contains("_dmg")
+}
+
+/// Resolves a vehicle part's display name for Customization: shop-placed lists keep their exact
+/// official shop label when available; extended/non-shop slots and kit-supplemented parts fall
+/// back cleanly to live item names, reference asset names, and numbered labels.
+fn custom_part_name(g: &Game<'_>, slot: &CustomSlot, part: u32, index: usize) -> Option<String> {
+    if let Some(name) = vehicle_part_name(g, part) {
+        return (!is_damaged_part_name(&name)).then_some(name);
+    }
+    let extended = vehicle_menu::is_extended_group(slot.group) || slot.extended;
+    if !extended {
+        return None;
+    }
+    if let Some(name) = part_name(g, part).or_else(|| vehicle_assets::shop_name(part).map(String::from)) {
+        let trimmed = name.trim();
+        if !trimmed.is_empty() && !is_damaged_part_name(trimmed) {
+            return Some(String::from(trimmed));
+        }
+    }
+    Some(numbered_part_name(g, &TrainerMenu::custom_list_name(slot), part, index + 1))
+}
+
 /// One part slot of the vehicle on the Customization page.
 #[derive(Clone, Debug)]
 struct CustomSlot {
@@ -1896,6 +2040,8 @@ struct CustomSlot {
     order: usize,
     /// The parts the vehicle may fit here, in the game's order.
     items: Vec<u32>,
+    /// True when this slot contains kit/special parts outside the regular mod-shop label table.
+    extended: bool,
 }
 
 /// The group of slots the game's names don't place.
@@ -2936,6 +3082,10 @@ struct TrainerMenu {
     emergency_variants: alloc::collections::BTreeMap<Model, Vec<vehicle_assets::Variant>>,
     /// Models that are emergency vehicles themselves, whatever their class.
     emergency_models: alloc::collections::BTreeSet<Model>,
+    /// Each model's military & weaponized versions.
+    military_variants: alloc::collections::BTreeMap<Model, Vec<vehicle_assets::Variant>>,
+    /// Models that belong under Military themselves.
+    military_models: alloc::collections::BTreeSet<Model>,
     /// The emergency versions seen on the street (police, fire, EMS... configurations).
     emergency_watch: Rc<RefCell<emergency_watch::Watch>>,
     /// How many of them are in [`TrainerMenu::emergency_variants`].
@@ -3759,9 +3909,13 @@ impl TrainerMenu {
                 if variant.is_emergency() {
                     self.emergency_variants.entry(model).or_default().push(variant);
                 }
+                if variant.is_military {
+                    self.military_variants.entry(model).or_default().push(variant);
+                }
             }
         }
         self.emergency_models = vehicle_assets::EMERGENCY_MODELS.iter().filter_map(|name| Model::from_asset_name(name)).collect();
+        self.military_models = vehicle_assets::MILITARY_MODELS.iter().filter_map(|name| Model::from_asset_name(name)).collect();
         for entry in &mut self.vehicles {
             if entry.name.is_empty() {
                 if let Some(name) = self.vehicle_assets.get(&entry.model) {
@@ -3790,7 +3944,16 @@ impl TrainerMenu {
             let name = if same == 0 { base } else { alloc::format!("{base} {}", same + 1) };
             // A handful of short names for the whole session (the lists keep them).
             let name: &'static str = alloc::boxed::Box::leak(name.into_boxed_str());
-            known.push(vehicle_assets::Variant { model: "", asset: "", name, hash: s.config });
+            known.push(vehicle_assets::Variant {
+                model: "",
+                asset: "",
+                name,
+                hash: s.config,
+                is_military: false,
+                is_emg: true,
+                weapon_mode: vehicle_assets::WeaponMode::Default,
+                preset_apply: false,
+            });
         }
     }
 
@@ -3807,22 +3970,53 @@ impl TrainerMenu {
         self.vehicle_cat.get(&model.hash()).copied() == Some(CAT_EMERGENCY) || self.emergency_models.contains(&model)
     }
 
+    /// Whether `model` is listed under Military: a military vehicle itself or a model carrying
+    /// military / weaponized variants (e.g. Buzzard, Sea Sparrow, Garda, Military Patriot).
+    fn in_military(&self, model: Model) -> bool {
+        self.vehicle_cat.get(&model.hash()).copied() == Some(CAT_MILITARY)
+            || self.military_models.contains(&model)
+            || self.military_variants.contains_key(&model)
+    }
+
+    /// Whether `model` itself is a military vehicle.
+    fn military_itself(&self, model: Model) -> bool {
+        self.vehicle_cat.get(&model.hash()).copied() == Some(CAT_MILITARY) || self.military_models.contains(&model)
+    }
+
     /// The versions a model's page offers: under Emergency, an ordinary model offers only its
-    /// emergency versions; anywhere else, the factory vehicle and every version.
+    /// emergency versions; under Military, a non-military model offers its military/weaponized
+    /// versions; anywhere else, the factory vehicle (when not superseded by explicit Armed/Unarmed
+    /// choices) and every version.
     fn variant_choices(&self, model: Model) -> Vec<(String, Option<vehicle_assets::Variant>)> {
         let emergency_only = self.spawn_filter == Some(CAT_EMERGENCY) && !self.emergency_itself(model);
+        let military_only = self.spawn_filter == Some(CAT_MILITARY) && !self.military_itself(model);
         let mut out: Vec<(String, Option<vehicle_assets::Variant>)> = Vec::new();
-        if !emergency_only {
+        let has_explicit_base = self.vehicle_variants.get(&model).is_some_and(|vs| {
+            vs.iter().any(|v| {
+                v.id() == 0
+                    && (!emergency_only || v.is_emergency())
+                    && (!military_only || v.is_military)
+            })
+        });
+        if !emergency_only && !military_only && !has_explicit_base {
             out.push((String::from("Factory Vehicle"), None));
         }
-        let presets = self.vehicle_variants.get(&model).into_iter().flatten().filter(|v| !emergency_only || v.is_emergency());
-        for variant in presets.chain(self.emergency_variants.get(&model).into_iter().flatten()) {
-            if !out.iter().any(|(_, v)| v.is_some_and(|v| v.id() == variant.id())) {
+        let presets = self.vehicle_variants.get(&model).into_iter().flatten().filter(|v| {
+            (!emergency_only || v.is_emergency()) && (!military_only || v.is_military)
+        });
+        let seen_emg = self.emergency_variants.get(&model).into_iter().flatten().filter(|v| {
+            (!emergency_only || v.is_emergency()) && (!military_only || v.is_military)
+        });
+        for variant in presets.chain(seen_emg) {
+            let dup = out.iter().any(|(_, existing)| {
+                existing.is_some_and(|e| e.id() == variant.id() && e.weapon_mode == variant.weapon_mode)
+            });
+            if !dup {
                 out.push((String::from(variant.name), Some(*variant)));
             }
         }
-        // The factory vehicle first, then its versions A-Z.
-        let first = usize::from(!emergency_only);
+        // Keep Factory Vehicle (if present) first, then variants A-Z.
+        let first = usize::from(out.first().is_some_and(|(_, v)| v.is_none()));
         out[first..].sort_by(|a, b| vehicle_order(&a.0, &b.0));
         out
     }
@@ -3835,14 +4029,15 @@ impl TrainerMenu {
 
     fn vehicle_showcase(&self, model: Model, variant: Option<vehicle_assets::Variant>, emergency: bool) -> showroom::Picture {
         if let Some(variant) = variant {
-            let exact = Model::from_asset_name(variant.asset).map(|asset| asset.hash());
-            return if emergency || variant.is_emergency() {
-                exact.map_or_else(|| showroom::Picture::configuration(variant.id(), None), showroom::Picture::vehicle_key)
-            } else if let Some(exact) = exact {
-                showroom::Picture::vehicle_variant(Model::from_hash(exact), model)
-            } else {
-                showroom::Picture::configuration(variant.id(), Some(model))
-            };
+            if !variant.asset.is_empty() {
+                if let Some(exact) = Model::from_asset_name(variant.asset) {
+                    return showroom::Picture::vehicle_variant(exact, model);
+                }
+            }
+            if variant.id() != 0 {
+                return showroom::Picture::configuration(variant.id(), Some(model));
+            }
+            return showroom::Picture::vehicle(model);
         }
         if emergency {
             if let Some(variant) = self.emergency_variants.get(&model)
@@ -3868,6 +4063,7 @@ impl TrainerMenu {
     fn list(&mut self, query: &str) -> Vec<Row> {
         let pool: Vec<VehicleModel> = match self.spawn_filter {
             Some(CAT_EMERGENCY) => self.vehicles.iter().filter(|v| self.in_emergency(v.model)).cloned().collect(),
+            Some(CAT_MILITARY) => self.vehicles.iter().filter(|v| self.in_military(v.model)).cloned().collect(),
             Some(c) => self.vehicles.iter().filter(|v| self.vehicle_cat.get(&v.model.hash()).copied().unwrap_or(CAT_OTHER) == c).cloned().collect(),
             None => self.vehicles.clone(),
         };
@@ -4483,7 +4679,7 @@ impl TrainerMenu {
         extras::with_rows(Page::new(
             VEHICLE,
             "Vehicle",
-            // In row order (the extras module puts its rows in at 6, 9, 10, 12–15 and 20).
+            // In row order (the extras module puts its rows in at 6, 9, 10, 12-15 and 20).
             alloc::vec![
                 Row::action("Repair & clean").description("Fixes the vehicle you're in."),
                 Row::submenu("Spawn vehicle").description("Your saved vehicles, and every vehicle by type: super, sports, muscle, SUVs, pickups, trucks, trailers, motorcycles, military, helicopters, planes, boats and more."),
@@ -4533,13 +4729,17 @@ impl TrainerMenu {
             .filter(|it| usable(it.hash) && !self.session_bad.contains(&(model, it.hash))).collect();
         self.custom_model = model;
         self.custom_model_name = self.vehicle_name(g, Model::from_hash(model));
-        let bike = vehicle_menu::is_bike(items.iter().map(|it| it.slot));
+        let bike = vehicle_menu::is_bike(items.iter().map(|it| it.slot))
+            || v.wheel_count().ok() == Some(2);
         let mut slots: Vec<CustomSlot> = Vec::new();
         let mut restore = Vec::new();
-        let add = |slots: &mut Vec<CustomSlot>, slot: u32, part: u32, name: &str, group: u8, section: &'static str, order: usize| {
+        let add = |slots: &mut Vec<CustomSlot>, slot: u32, part: u32, name: &str, group: u8, section: &'static str, order: usize, extended: bool| {
             match slots.iter_mut().find(|entry| entry.slot == slot) {
-                Some(entry) => if !entry.items.contains(&part) { entry.items.push(part) },
-                None => slots.push(CustomSlot { slot, name: String::from(name), group, section, order, items: alloc::vec![part] }),
+                Some(entry) => {
+                    entry.extended |= extended;
+                    if !entry.items.contains(&part) { entry.items.push(part); }
+                }
+                None => slots.push(CustomSlot { slot, name: String::from(name), group, section, order, items: alloc::vec![part], extended }),
             }
         };
         for item in &items {
@@ -4553,26 +4753,119 @@ impl TrainerMenu {
                 paint::LIVERY_COLOR
             } else { item.slot };
             let Some((group, section, title, order)) = vehicle_menu::place(slot, bike) else { continue };
-            // Only the options the game names: the rest are pieces that come with them.
-            if vehicle_part_name(g, item.hash).is_none() {
+            let is_ext = vehicle_menu::is_extended_group(group);
+            // Regular mod-shop slots keep only the options the shop itself names; extended groups
+            // (Emergency, Weapons, Special) accept reference/live names as well.
+            if !is_ext && vehicle_part_name(g, item.hash).is_none() {
                 continue;
+            }
+            if is_ext {
+                if let Some(nm) = part_name(g, item.hash).or_else(|| vehicle_assets::shop_name(item.hash).map(String::from)) {
+                    if is_damaged_part_name(&nm) {
+                        continue;
+                    }
+                }
             }
             // A rim color is fitted as its six pieces: one without them can't be.
             if item.slot == paint::RIM_COLOR && !paint::has_recipe(paint::RIM_COLOR, item.hash) {
                 continue;
             }
-            add(&mut slots, slot, item.hash, title, group, section, order);
+            add(&mut slots, slot, item.hash, title, group, section, order, is_ext);
+        }
+        // Supplement non-shop / special vehicles (EMS, Police, Fire, Military, Boats, Planes,
+        // Helicopters, commercial/utility) and extended equipment slots (sirens, lightbars,
+        // turrets, weapons, boat towers, liveries, doors, cargo) from the model's full kit catalog
+        // without disturbing ordinary mod-shop vehicles.
+        self.index_vehicle_variants();
+        if self.vehicle_cat.is_empty() {
+            for (m, _, class) in g.vehicle_kinds() {
+                let name = self.vehicle_name(g, m);
+                self.vehicle_cat.insert(m.hash(), spawn_category(class, &name));
+            }
+        }
+        let shop_regular_lists = slots.iter().filter(|s| !vehicle_menu::is_extended_group(s.group)).count();
+        let is_special_vehicle = shop_regular_lists < 3
+            || self.in_emergency(Model::from_hash(model))
+            || self.in_military(Model::from_hash(model))
+            || matches!(
+                self.vehicle_cat.get(&model).copied(),
+                Some(CAT_EMERGENCY | CAT_MILITARY | CAT_BOATS | CAT_HELICOPTERS | CAT_PLANES | CAT_INDUSTRIAL | CAT_UTILITY | CAT_SERVICE)
+            );
+        let mut kit_has_paint = false;
+        for part in vehicle_assets::model_kit_parts(model) {
+            if !usable(part) || self.session_bad.contains(&(model, part)) {
+                continue;
+            }
+            let Some(raw_slot) = vehicle_assets::live_slot(part) else { continue };
+            if raw_slot == paint::PAINT_SLOTS[0] {
+                kit_has_paint = true;
+            }
+            if vehicle_menu::RESTORE_SLOTS.contains(&raw_slot)
+                || paint::PAINT_SLOTS.contains(&raw_slot)
+                || raw_slot == 0x975a_c445
+            {
+                continue;
+            }
+            let slot = if raw_slot == paint::LIVERY && paint::is_custom_livery_color(part) {
+                paint::LIVERY_COLOR
+            } else {
+                raw_slot
+            };
+            let Some((group, section, title, order)) = vehicle_menu::place(slot, bike) else { continue };
+            let is_ext = vehicle_menu::is_extended_group(group);
+            let is_livery = slot == 0x805d_8f10;
+            if !is_ext && !is_special_vehicle && !is_livery {
+                continue;
+            }
+            if raw_slot == paint::RIM_COLOR && !paint::has_recipe(paint::RIM_COLOR, part) {
+                continue;
+            }
+            let known_name = vehicle_part_name(g, part)
+                .or_else(|| part_name(g, part))
+                .or_else(|| vehicle_assets::shop_name(part).map(String::from));
+            if let Some(ref nm) = known_name {
+                if is_damaged_part_name(nm) {
+                    continue;
+                }
+            } else if !is_ext && !is_livery {
+                continue;
+            }
+            // Skip duplicate if already present from v.shop_items().
+            if slots.iter().any(|s| s.slot == slot && s.items.contains(&part)) {
+                continue;
+            }
+            add(&mut slots, slot, part, title, group, section, order, true);
         }
         // Stance: the shop's suspension and wheel fitment parts, set with sliders.
         for (n, &(slot, name)) in stance::SLOTS.iter().enumerate() {
             if let Ok(parts) = v.shop_options(slot) {
                 for part in parts.into_iter().filter(|&part| usable(part) && !self.session_bad.contains(&(model, part))) {
-                    add(&mut slots, slot, part, name, stance::GROUP, "", n);
+                    add(&mut slots, slot, part, name, stance::GROUP, "", n, false);
+                }
+            }
+        }
+        // Universal Suspension / Front & Rear Ride Height in Stance for every motorcycle (even
+        // ones whose mod kit only offered a single lowered part like Alvino V1) and any non-shop
+        // wheeled vehicle whose mod kit does not list suspension parts.
+        let wheel_count = v.wheel_count().unwrap_or(0);
+        if bike || wheel_count >= 2 {
+            for &susp_slot in &stance::SUSPENSION_SLOTS {
+                if !bike && slots.iter().any(|s| s.slot == susp_slot && !s.items.is_empty()) {
+                    continue;
+                }
+                let Some((n, &(_, name))) = stance::SLOTS.iter().enumerate().find(|(_, &(s, _))| s == susp_slot) else {
+                    continue;
+                };
+                for part in stance::universal_parts(susp_slot)
+                    .into_iter()
+                    .filter(|&part| usable(part) && !self.session_bad.contains(&(model, part)))
+                {
+                    add(&mut slots, susp_slot, part, name, stance::GROUP, "", n, true);
                 }
             }
         }
         // Respray: the shop's colors and finishes, wherever the vehicle takes paint pieces.
-        if items.iter().any(|it| it.slot == paint::PAINT_SLOTS[0]) {
+        if items.iter().any(|it| it.slot == paint::PAINT_SLOTS[0]) || kit_has_paint || (is_special_vehicle && v.body_paint().is_ok()) {
             for (list, title, order) in [(paint::RESPRAY, "Color", 0usize), (paint::FINISH, "Finish", 1)] {
                 let mut names: Vec<String> = Vec::new();
                 for recipe in paint::recipes(list) {
@@ -4580,7 +4873,7 @@ impl TrainerMenu {
                     // One row per color: the game keeps the same color under more than one ID.
                     if names.contains(&name) { continue; }
                     names.push(name);
-                    add(&mut slots, list, recipe.item, title, vehicle_menu::COSMETICS, "Respray", order);
+                    add(&mut slots, list, recipe.item, title, vehicle_menu::COSMETICS, "Respray", order, false);
                 }
             }
         }
@@ -4770,7 +5063,13 @@ impl TrainerMenu {
             Ok(fitted_custom(v, &installed, slot.slot, &slot.items))
         });
         match fitted {
-            Ok(parts) => parts.first().and_then(|&part| vehicle_part_name(g, part)).unwrap_or_else(|| String::from("Stock")),
+            Ok(parts) => parts
+                .first()
+                .and_then(|&part| {
+                    let idx = slot.items.iter().position(|&p| p == part).unwrap_or(0);
+                    custom_part_name(g, slot, part, idx)
+                })
+                .unwrap_or_else(|| String::from("Stock")),
             Err(_) => "Unavailable".into(),
         }
     }
@@ -4950,9 +5249,9 @@ impl TrainerMenu {
         let slot = self.custom_slots[index].clone();
         // Options the game gives one name (the same part made for different models) share a row:
         // D-pad Left / Right picks between them.
-        for &part in &slot.items {
+        for (idx, &part) in slot.items.iter().enumerate() {
             if self.custom_color_group.is_some_and(|group| paint_groups::group(part) != group) { continue; }
-            let Some(label) = vehicle_part_name(g, part) else { continue };
+            let Some(label) = custom_part_name(g, &slot, part, idx) else { continue };
             if let Some(row) = self.custom_options.iter_mut().find(|row| row.name == label) {
                 row.parts.push((part, label));
             } else {
@@ -6611,16 +6910,27 @@ impl TrainerMenu {
                         let name = alloc::format!("{} {}", v.name, v.label());
                         self.vehicle_cat.insert(v.model.hash(), spawn_category(class, &name));
                     }
+                } else if self.vehicles.iter().any(|v| !self.vehicle_cat.contains_key(&v.model.hash())) {
+                    let classes: alloc::collections::BTreeMap<u64, u8> = g.vehicle_kinds().into_iter().map(|(m, _, class)| (m.hash(), class)).collect();
+                    for v in &self.vehicles {
+                        let class = classes.get(&v.model.hash()).copied().unwrap_or(255);
+                        let name = alloc::format!("{} {}", v.name, v.label());
+                        self.vehicle_cat.entry(v.model.hash()).or_insert_with(|| spawn_category(class, &name));
+                    }
                 }
                 let mut counts = [0usize; SPAWN_CATEGORIES.len()];
                 for v in &self.vehicles {
                     let cat = self.vehicle_cat.get(&v.model.hash()).copied().unwrap_or(CAT_OTHER);
-                    if cat != CAT_EMERGENCY {
+                    if cat != CAT_EMERGENCY && cat != CAT_MILITARY {
                         counts[cat] += 1;
                     }
                     // Emergency lists every emergency vehicle and every model with emergency versions.
                     if self.in_emergency(v.model) {
                         counts[CAT_EMERGENCY] += 1;
+                    }
+                    // Military lists every military vehicle and every model with military / weaponized versions.
+                    if self.in_military(v.model) {
+                        counts[CAT_MILITARY] += 1;
                     }
                 }
                 self.spawn_cats = (0..SPAWN_CATEGORIES.len()).filter(|&c| counts[c] > 0).collect();

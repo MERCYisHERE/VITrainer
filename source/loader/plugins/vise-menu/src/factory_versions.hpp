@@ -3672,4 +3672,19 @@ inline const Version* find_version(std::string_view model, std::uint32_t key) {
     }
     return nullptr;
 }
+inline bool find_version_by_preset(std::uint32_t key, const Model*& out_model, const Version*& out_version) {
+    out_model = nullptr;
+    out_version = nullptr;
+    if (!key) return false;
+    for (const auto& m : models) {
+        for (std::size_t i = m.first; i < m.first + m.count; ++i) {
+            if (versions[i].preset == key) {
+                out_model = &m;
+                out_version = &versions[i];
+                return true;
+            }
+        }
+    }
+    return false;
+}
 } // namespace vise_menu::factory

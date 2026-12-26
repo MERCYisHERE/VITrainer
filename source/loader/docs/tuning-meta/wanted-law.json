@@ -1,0 +1,827 @@
+{
+  "schema": "vise.tuning_meta.v1",
+  "domain": "wanted-law",
+  "title": "Wanted and law",
+  "description": "Shared parEnum tables from the 1.0.2.1 law audit: eWantedLevel, DispatchType, and the incident lifecycle table. These are executable enum tables, not .meta files. CPedECS_C4A and CIncident stay on the ECS and world-systems pages.",
+  "files": [
+    {
+      "id": "wanted-level",
+      "entry_kind": "enum",
+      "vfs_path": "",
+      "format": "par_enum",
+      "status": "verified",
+      "summary": "eWantedLevel has 7 entries. Star range is 0..6. The clamp compares against 6 and saturates. Shared enum table (JOAAT32 + value) from the executable.",
+      "source_notes": "docs/re-deep/law-peds-world-1.0.2.1.json wanted_and_law_system.max_wanted_level_proof and par_enum_data.eWantedLevel.",
+      "structs": [
+        {
+          "name": "eWantedLevel",
+          "vi_hash": "0xA39BE1FE",
+          "vi_type": "parEnum",
+          "xpath_root": "",
+          "summary": "parEnum name hash is vi_hash. Values WANTED_CLEAN through WANTED_LEVEL6.",
+          "fields": [
+            {
+              "name": "WANTED_CLEAN",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "0",
+              "description": "Value 0. JOAAT32 0xF9A85C87.",
+              "verified": true
+            },
+            {
+              "name": "WANTED_LEVEL1",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "1",
+              "description": "Value 1. JOAAT32 0xFDD3F37C.",
+              "verified": true
+            },
+            {
+              "name": "WANTED_LEVEL2",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "2",
+              "description": "Value 2. JOAAT32 0x8E8194D9.",
+              "verified": true
+            },
+            {
+              "name": "WANTED_LEVEL3",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "3",
+              "description": "Value 3. JOAAT32 0xA0CAB96B.",
+              "verified": true
+            },
+            {
+              "name": "WANTED_LEVEL4",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "4",
+              "description": "Value 4. JOAAT32 0xB30C5DEE.",
+              "verified": true
+            },
+            {
+              "name": "WANTED_LEVEL5",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "5",
+              "description": "Value 5. JOAAT32 0x9CCF3178.",
+              "verified": true
+            },
+            {
+              "name": "WANTED_LEVEL6",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "6",
+              "description": "Value 6. JOAAT32 0xAE91D4FD.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dispatch-type",
+      "entry_kind": "enum",
+      "vfs_path": "",
+      "format": "par_enum",
+      "status": "partial",
+      "summary": "DispatchType has 14 entries, values 0..13. Value 12 has a hash and a null name. DT_OnFoot, DT_PoliceDogs, and DT_PolicePlane are in the table. Shared enum table (JOAAT32 + value).",
+      "source_notes": "docs/re-deep/law-peds-world-1.0.2.1.json par_enum_data.DispatchType.",
+      "structs": [
+        {
+          "name": "DispatchType",
+          "vi_hash": "0xC1FB74DB",
+          "vi_type": "parEnum",
+          "xpath_root": "",
+          "summary": "14-entry dispatch parEnum. Unresolved value stays verified false.",
+          "fields": [
+            {
+              "name": "DT_Invalid",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "0",
+              "description": "Value 0. JOAAT32 0x01FB4DED.",
+              "verified": true
+            },
+            {
+              "name": "DT_PoliceAutomobile",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "1",
+              "description": "Value 1. JOAAT32 0x93DB01C6.",
+              "verified": true
+            },
+            {
+              "name": "DT_PoliceHelicopter",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "2",
+              "description": "Value 2. JOAAT32 0x65501A0A.",
+              "verified": true
+            },
+            {
+              "name": "DT_FireDepartment",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "3",
+              "description": "Value 3. JOAAT32 0x62E5CC7D.",
+              "verified": true
+            },
+            {
+              "name": "DT_SwatAutomobile",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "4",
+              "description": "Value 4. JOAAT32 0x69356A01.",
+              "verified": true
+            },
+            {
+              "name": "DT_AmbulanceDepartment",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "5",
+              "description": "Value 5. JOAAT32 0x5A4E7016.",
+              "verified": true
+            },
+            {
+              "name": "DT_PoliceRiders",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "6",
+              "description": "Value 6. JOAAT32 0xDCE96974.",
+              "verified": true
+            },
+            {
+              "name": "DT_PoliceRoadBlock",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "7",
+              "description": "Value 7. JOAAT32 0x2A767B8B.",
+              "verified": true
+            },
+            {
+              "name": "DT_SwatHelicopter",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "8",
+              "description": "Value 8. JOAAT32 0x95F3252A.",
+              "verified": true
+            },
+            {
+              "name": "DT_PoliceBoat",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "9",
+              "description": "Value 9. JOAAT32 0x3A1591F6.",
+              "verified": true
+            },
+            {
+              "name": "DT_OnFoot",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "10",
+              "description": "Value 10. JOAAT32 0x2D5733F9.",
+              "verified": true
+            },
+            {
+              "name": "DT_PoliceDogs",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "11",
+              "description": "Value 11. JOAAT32 0x771B7149.",
+              "verified": true
+            },
+            {
+              "name": "UNRESOLVED_12",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "12",
+              "description": "Value 12. JOAAT32 0x9B56F32E. Name string is absent in the source table.",
+              "verified": false
+            },
+            {
+              "name": "DT_PolicePlane",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "13",
+              "description": "Value 13. JOAAT32 0xB479043D.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "incident-lifecycle",
+      "entry_kind": "enum",
+      "vfs_path": "",
+      "format": "par_enum",
+      "status": "partial",
+      "summary": "Nameless parEnum. The audit role string is Wanted / Incident Lifecycle State. Value 6 has a hash and a null name.",
+      "source_notes": "docs/re-deep/law-peds-world-1.0.2.1.json par_enum_data entry with role Wanted / Incident Lifecycle State.",
+      "structs": [
+        {
+          "name": "IncidentLifecycleState",
+          "vi_hash": "0x6C452BD1",
+          "vi_type": "parEnum",
+          "xpath_root": "",
+          "summary": "Dataset label only. The parEnum name string is null. vi_hash is the name hash from the audit.",
+          "fields": [
+            {
+              "name": "INACTIVE",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "0",
+              "description": "Value 0. JOAAT32 0x181AE0C8.",
+              "verified": true
+            },
+            {
+              "name": "ACTIVE",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "1",
+              "description": "Value 1. JOAAT32 0xA7336F9A.",
+              "verified": true
+            },
+            {
+              "name": "REPORTED",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "2",
+              "description": "Value 2. JOAAT32 0x04F06EB3.",
+              "verified": true
+            },
+            {
+              "name": "WANTED",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "3",
+              "description": "Value 3. JOAAT32 0x67FE2B02.",
+              "verified": true
+            },
+            {
+              "name": "ESCAPING",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "4",
+              "description": "Value 4. JOAAT32 0xA65DE537.",
+              "verified": true
+            },
+            {
+              "name": "ESCAPED",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "5",
+              "description": "Value 5. JOAAT32 0x8C10F99F.",
+              "verified": true
+            },
+            {
+              "name": "UNRESOLVED_6",
+              "type": "enum",
+              "attr": "",
+              "default_hint": "6",
+              "description": "Value 6. JOAAT32 0xB61A9737. Name string is absent in the source table.",
+              "verified": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cdispatch-data",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "meta",
+      "status": "verified",
+      "summary": "Decoded data.rpf PSIN struct CDispatchData (0x17A69589, 424 bytes). Members from D:\\Temp\\gta6-decoded-xmls\\data_rpf_all_schemas.json struct 0x17A69589. Cross-checked with docs/re-deep/wanted-witness-psin-1.0.2.1.json. No confirmed vfs_path, so Copy Hash is used instead of a VISE patch.",
+      "source_notes": "archive: data.rpf (PSIN/LSCH). Members from D:\\Temp\\gta6-decoded-xmls\\data_rpf_all_schemas.json struct 0x17A69589. Cross-checked with docs/re-deep/wanted-witness-psin-1.0.2.1.json.",
+      "structs": [
+        {
+          "name": "CDispatchData",
+          "vi_hash": "0x17A69589",
+          "vi_type": "PSIN",
+          "xpath_root": "",
+          "summary": "PSIN struct 0x17A69589, size 424 bytes.",
+          "fields": [
+            {
+              "name": "0xA7B7798E",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0xA7B7798E. data.rpf PSIN member at +0, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x7D3A8696",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0x7D3A8696. data.rpf PSIN member at +4, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x3F98BD8A",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0x3F98BD8A. data.rpf PSIN member at +8, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xD708036F",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0xD708036F. data.rpf PSIN member at +12, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xC710BC23",
+              "type": "int",
+              "attr": "",
+              "description": "Hash 0xC710BC23. data.rpf PSIN member at +16, type i32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xA2886E75",
+              "type": "int",
+              "attr": "",
+              "description": "Hash 0xA2886E75. data.rpf PSIN member at +20, type u32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xF4A423A6",
+              "type": "struct",
+              "attr": "",
+              "description": "Hash 0xF4A423A6. data.rpf PSIN member at +24, type struct. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x4969913F",
+              "type": "struct",
+              "attr": "",
+              "description": "Hash 0x4969913F. data.rpf PSIN member at +64, type struct. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x68DDC7D7",
+              "type": "array",
+              "attr": "",
+              "description": "Hash 0x68DDC7D7. data.rpf PSIN member at +104, type map. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x115F830C",
+              "type": "array",
+              "attr": "",
+              "description": "Hash 0x115F830C. data.rpf PSIN member at +128, type map. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xF5B2AF89",
+              "type": "array",
+              "attr": "",
+              "description": "Hash 0xF5B2AF89. data.rpf PSIN member at +152, type map. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x8E5650A8",
+              "type": "array",
+              "attr": "",
+              "description": "Hash 0x8E5650A8. data.rpf PSIN member at +176, type map. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "WantedResponse",
+              "type": "string",
+              "attr": "",
+              "description": "Hash 0x8382E628. data.rpf PSIN member at +200, type hash.",
+              "verified": true
+            },
+            {
+              "name": "0x61B976DE",
+              "type": "string",
+              "attr": "",
+              "description": "Hash 0x61B976DE. data.rpf PSIN member at +204, type hash. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x090F6737",
+              "type": "string",
+              "attr": "",
+              "description": "Hash 0x090F6737. data.rpf PSIN member at +208, type hash. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x46435128",
+              "type": "array",
+              "attr": "",
+              "description": "Hash 0x46435128. data.rpf PSIN member at +216, type array. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xCEFB038C",
+              "type": "array",
+              "attr": "",
+              "description": "Hash 0xCEFB038C. data.rpf PSIN member at +232, type map. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x6BB6E749",
+              "type": "string",
+              "attr": "",
+              "description": "Hash 0x6BB6E749. data.rpf PSIN member at +256, type hash. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cdispatch-response",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "meta",
+      "status": "verified",
+      "summary": "Decoded data.rpf PSIN struct CDispatchResponse (0x9FFC3E87, 136 bytes). Members from D:\\Temp\\gta6-decoded-xmls\\data_rpf_all_schemas.json struct 0x9FFC3E87. Cross-checked with docs/re-deep/wanted-witness-psin-1.0.2.1.json. No confirmed vfs_path, so Copy Hash is used instead of a VISE patch.",
+      "source_notes": "archive: data.rpf (PSIN/LSCH). Members from D:\\Temp\\gta6-decoded-xmls\\data_rpf_all_schemas.json struct 0x9FFC3E87. Cross-checked with docs/re-deep/wanted-witness-psin-1.0.2.1.json.",
+      "structs": [
+        {
+          "name": "CDispatchResponse",
+          "vi_hash": "0x9FFC3E87",
+          "vi_type": "PSIN",
+          "xpath_root": "",
+          "summary": "PSIN struct 0x9FFC3E87, size 136 bytes.",
+          "fields": [
+            {
+              "name": "0x9147229B",
+              "type": "array",
+              "attr": "",
+              "description": "Hash 0x9147229B. data.rpf PSIN member at +0, type array. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xAE5AD0A4",
+              "type": "string",
+              "attr": "",
+              "description": "Hash 0xAE5AD0A4. data.rpf PSIN member at +16, type hash. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x5B71A03A",
+              "type": "struct",
+              "attr": "",
+              "description": "Hash 0x5B71A03A. data.rpf PSIN member at +24, type struct. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x8D85F281",
+              "type": "array",
+              "attr": "",
+              "description": "Hash 0x8D85F281. data.rpf PSIN member at +40, type array. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "Name",
+              "type": "string",
+              "attr": "",
+              "description": "Hash 0xACEC22BE. data.rpf PSIN member at +56, type hash.",
+              "verified": true
+            },
+            {
+              "name": "0x2AF4B353",
+              "type": "string",
+              "attr": "",
+              "description": "Hash 0x2AF4B353. data.rpf PSIN member at +60, type hash. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xA0709360",
+              "type": "string",
+              "attr": "",
+              "description": "Hash 0xA0709360. data.rpf PSIN member at +64, type hash. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x99851A34",
+              "type": "string",
+              "attr": "",
+              "description": "Hash 0x99851A34. data.rpf PSIN member at +68, type hash. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xF2281D5C",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0xF2281D5C. data.rpf PSIN member at +72, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x34DFE462",
+              "type": "float",
+              "attr": "",
+              "description": "Hash 0x34DFE462. data.rpf PSIN member at +76, type f32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xC71CE56C",
+              "type": "array",
+              "attr": "",
+              "description": "Hash 0xC71CE56C. data.rpf PSIN member at +80, type array. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x56FA52DF",
+              "type": "int",
+              "attr": "",
+              "description": "Hash 0x56FA52DF. data.rpf PSIN member at +96, type i32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0xA759BB7D",
+              "type": "int",
+              "attr": "",
+              "description": "Hash 0xA759BB7D. data.rpf PSIN member at +100, type i32. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "MinWantedLevel",
+              "type": "int",
+              "attr": "",
+              "description": "Hash 0x1C03C588. data.rpf PSIN member at +105, type i8.",
+              "verified": true
+            },
+            {
+              "name": "MaxWantedLevel",
+              "type": "int",
+              "attr": "",
+              "description": "Hash 0xFE1BF588. data.rpf PSIN member at +106, type i8.",
+              "verified": true
+            },
+            {
+              "name": "Flags",
+              "type": "bitset",
+              "attr": "",
+              "description": "Hash 0x4B621302. data.rpf PSIN member at +132, type bitset.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "witness-information-28",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "meta",
+      "status": "verified",
+      "summary": "Decoded WitnessInformation PSIN struct 0x7220F025 (28 bytes). Flags uses 8-bit set 0xABAF2708 at +0. NumWitnesses is at +24.",
+      "source_notes": "archive: data.rpf (PSIN/LSCH). docs/re-deep/wanted-witness-psin-1.0.2.1.json struct 0x7220F025.",
+      "structs": [
+        {
+          "name": "WitnessInformation",
+          "vi_hash": "0x7220F025",
+          "vi_type": "PSIN",
+          "xpath_root": "",
+          "summary": "WitnessInformation target 0x7220F025, 28 bytes.",
+          "fields": [
+            {
+              "name": "Flags",
+              "type": "bitset",
+              "attr": "",
+              "description": "Hash 0x4B621302. WitnessInformation 0x7220F025 +0 type bitset, extra 0xABAF2708. 8-bit set 0xABAF2708.",
+              "verified": true,
+              "bits": [
+                {
+                  "bit": 0,
+                  "mask": "0x1",
+                  "name": "0xDCD52244",
+                  "description": "8-value set 0xABAF2708 value 0, hash 0xDCD52244. Name unresolved."
+                },
+                {
+                  "bit": 1,
+                  "mask": "0x2",
+                  "name": "0xDC069DAD",
+                  "description": "8-value set 0xABAF2708 value 1, hash 0xDC069DAD. Name unresolved."
+                },
+                {
+                  "bit": 2,
+                  "mask": "0x4",
+                  "name": "0x596A858D",
+                  "description": "8-value set 0xABAF2708 value 2, hash 0x596A858D. Name unresolved."
+                },
+                {
+                  "bit": 3,
+                  "mask": "0x8",
+                  "name": "0x1F112A50",
+                  "description": "8-value set 0xABAF2708 value 3, hash 0x1F112A50. Name unresolved."
+                },
+                {
+                  "bit": 4,
+                  "mask": "0x10",
+                  "name": "0xA022630A",
+                  "description": "8-value set 0xABAF2708 value 4, hash 0xA022630A. Name unresolved."
+                },
+                {
+                  "bit": 5,
+                  "mask": "0x20",
+                  "name": "0xD1A27236",
+                  "description": "8-value set 0xABAF2708 value 5, hash 0xD1A27236. Name unresolved."
+                },
+                {
+                  "bit": 6,
+                  "mask": "0x40",
+                  "name": "0x46D555E8",
+                  "description": "8-value set 0xABAF2708 value 6, hash 0x46D555E8. Name unresolved."
+                },
+                {
+                  "bit": 7,
+                  "mask": "0x80",
+                  "name": "0xB539B42E",
+                  "description": "8-value set 0xABAF2708 value 7, hash 0xB539B42E. Name unresolved."
+                }
+              ]
+            },
+            {
+              "name": "0xD409003F",
+              "type": "string",
+              "attr": "",
+              "description": "Hash 0xD409003F. WitnessInformation 0x7220F025 +4 type hash.",
+              "verified": true
+            },
+            {
+              "name": "0xBE0E8CAB",
+              "type": "bitset",
+              "attr": "",
+              "description": "Hash 0xBE0E8CAB. WitnessInformation 0x7220F025 +8 type bitset, extra 0xCB4C5CEA.",
+              "verified": true
+            },
+            {
+              "name": "0x06E121B6",
+              "type": "bitset",
+              "attr": "",
+              "description": "Hash 0x06E121B6. WitnessInformation 0x7220F025 +12 type bitset, extra 0x3E99095C.",
+              "verified": true
+            },
+            {
+              "name": "0xE5D76982",
+              "type": "int",
+              "attr": "",
+              "description": "Hash 0xE5D76982. WitnessInformation 0x7220F025 +16 type i32.",
+              "verified": true
+            },
+            {
+              "name": "0xBD88529D",
+              "type": "int",
+              "attr": "",
+              "description": "Hash 0xBD88529D. WitnessInformation 0x7220F025 +20 type i32.",
+              "verified": true
+            },
+            {
+              "name": "NumWitnesses",
+              "type": "int",
+              "attr": "",
+              "description": "Hash 0xDC24C000. WitnessInformation 0x7220F025 +24 type i32. NumWitnesses at +24.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "witness-information-40",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "meta",
+      "status": "verified",
+      "summary": "Decoded WitnessInformation PSIN struct 0x63AC9197 (40 bytes). Flags uses 8-bit set 0xABAF2708 at +0. NumWitnesses is at +36.",
+      "source_notes": "archive: data.rpf (PSIN/LSCH). docs/re-deep/wanted-witness-psin-1.0.2.1.json struct 0x63AC9197.",
+      "structs": [
+        {
+          "name": "WitnessInformation",
+          "vi_hash": "0x63AC9197",
+          "vi_type": "PSIN",
+          "xpath_root": "",
+          "summary": "WitnessInformation target 0x63AC9197, 40 bytes.",
+          "fields": [
+            {
+              "name": "Flags",
+              "type": "bitset",
+              "attr": "",
+              "description": "Hash 0x9FA87A89. WitnessInformation 0x63AC9197 +0 type bitset, extra 0xABAF2708. 8-bit set 0xABAF2708.",
+              "verified": true
+            },
+            {
+              "name": "0x9C2807D8",
+              "type": "bitset",
+              "attr": "",
+              "description": "Hash 0x9C2807D8. WitnessInformation 0x63AC9197 +4 type bitset, extra 0xABAF2708.",
+              "verified": true
+            },
+            {
+              "name": "0xD409003F",
+              "type": "string",
+              "attr": "",
+              "description": "Hash 0xD409003F. WitnessInformation 0x63AC9197 +8 type hash.",
+              "verified": true
+            },
+            {
+              "name": "0x33F9267D",
+              "type": "bitset",
+              "attr": "",
+              "description": "Hash 0x33F9267D. WitnessInformation 0x63AC9197 +12 type bitset, extra 0xCB4C5CEA.",
+              "verified": true
+            },
+            {
+              "name": "0x63F72A7A",
+              "type": "bitset",
+              "attr": "",
+              "description": "Hash 0x63F72A7A. WitnessInformation 0x63AC9197 +16 type bitset, extra 0xCB4C5CEA.",
+              "verified": true
+            },
+            {
+              "name": "0xB92BC0AB",
+              "type": "bitset",
+              "attr": "",
+              "description": "Hash 0xB92BC0AB. WitnessInformation 0x63AC9197 +20 type bitset, extra 0x3E99095C.",
+              "verified": true
+            },
+            {
+              "name": "0x6BF2A53A",
+              "type": "bitset",
+              "attr": "",
+              "description": "Hash 0x6BF2A53A. WitnessInformation 0x63AC9197 +24 type bitset, extra 0x3E99095C.",
+              "verified": true
+            },
+            {
+              "name": "0xE5D76982",
+              "type": "int",
+              "attr": "",
+              "description": "Hash 0xE5D76982. WitnessInformation 0x63AC9197 +28 type i32.",
+              "verified": true
+            },
+            {
+              "name": "0xBD88529D",
+              "type": "int",
+              "attr": "",
+              "description": "Hash 0xBD88529D. WitnessInformation 0x63AC9197 +32 type i32.",
+              "verified": true
+            },
+            {
+              "name": "NumWitnesses",
+              "type": "int",
+              "attr": "",
+              "description": "Hash 0xDC24C000. WitnessInformation 0x63AC9197 +36 type i32. NumWitnesses at +36.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "witness-type",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "meta",
+      "status": "verified",
+      "summary": "Decoded WitnessType bitset 0x3226F2E5 on PSIN record 0x581EB5F4. Named values include Entity and World.",
+      "source_notes": "archive: data.rpf (PSIN/LSCH). docs/re-deep/wanted-witness-psin-1.0.2.1.json field 0x3226F2E5, enum 0x03AD59CC.",
+      "structs": [
+        {
+          "name": "WitnessType",
+          "vi_hash": "0x3226F2E5",
+          "vi_type": "PSIN",
+          "xpath_root": "",
+          "summary": "WitnessType bitset 0x3226F2E5 on record 0x581EB5F4 at +0.",
+          "fields": [
+            {
+              "name": "WitnessType",
+              "type": "bitset",
+              "attr": "",
+              "description": "Hash 0x3226F2E5. WitnessType record 0x581EB5F4 +0 type bitset, extra 0x03AD59CC.",
+              "verified": true,
+              "bits": [
+                {
+                  "bit": 1,
+                  "mask": "0x2",
+                  "name": "Entity",
+                  "description": "WitnessType value 1, hash 0x38A936E6."
+                },
+                {
+                  "bit": 4,
+                  "mask": "0x10",
+                  "name": "World",
+                  "description": "WitnessType value 4, hash 0x3D06CB4B."
+                }
+              ]
+            },
+            {
+              "name": "MinWantedLevel",
+              "type": "enum",
+              "attr": "",
+              "description": "Hash 0x1C03C588. WitnessType record 0x581EB5F4 +24 type enum, extra 0xA39BE1FE.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

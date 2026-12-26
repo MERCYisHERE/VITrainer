@@ -1926,6 +1926,7 @@ std::optional<PeIdentity> inspect_pe_header(std::span<const std::byte> image_byt
     constexpr std::size_t optional_magic_offset = 0u;
     constexpr std::size_t optional_image_size_offset = 56u;
     constexpr std::size_t min_optional_header_size = 60u;
+    constexpr uint16_t amd64_machine = 0x8664u;
     constexpr uint16_t pe32_magic = 0x010Bu;
     constexpr uint16_t pe32_plus_magic = 0x020Bu;
 
@@ -1968,6 +1969,8 @@ std::optional<PeIdentity> inspect_pe_header(std::span<const std::byte> image_byt
     const uint16_t optional_magic =
         read_le16(image_bytes, optional_offset + optional_magic_offset);
     if (optional_magic != pe32_plus_magic && optional_magic != pe32_magic)
+        return std::nullopt;
+    if (machine == amd64_machine && optional_magic != pe32_plus_magic)
         return std::nullopt;
 
     const uint32_t image_size =

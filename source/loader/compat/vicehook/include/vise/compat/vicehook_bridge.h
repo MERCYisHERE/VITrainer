@@ -49,6 +49,17 @@ typedef void (VISE_CALL *vise_vh_native_post_fn)(
     uint32_t argc,
     uint64_t ret);
 
+struct VhPhoneReminder;
+
+/* The title can relocate a pinned object. Resolve the opaque lease before
+ * each call. Only release may run outside the script thread. */
+typedef struct vise_vh_scene_v1 {
+    uintptr_t lease;
+    uintptr_t program;
+    uintptr_t methods;
+    uint32_t method_count;
+} vise_vh_scene_v1;
+
 typedef struct vise_vh_compat_services_v1 {
     uint32_t size;
     uint32_t live_game;
@@ -96,6 +107,26 @@ typedef struct vise_vh_compat_services_v1 {
     /* Optional pose FK override bridge (vise_anim_pose_api_v1 from <vise.h>).
      * Appended for binary compatibility; callers with older sizes omit it. */
     const vise_anim_pose_api_v1* (VISE_CALL *get_anim_pose_api)(void* ctx);
+    int (VISE_CALL *phone_reminders)(void* ctx, struct VhPhoneReminder* out, int cap);
+    int (VISE_CALL *scene_pin)(void* ctx, uintptr_t object, vise_vh_scene_v1* out);
+    uintptr_t (VISE_CALL *scene_target)(void* ctx, uintptr_t lease);
+    void (VISE_CALL *scene_release)(void* ctx, uintptr_t lease);
+    /* Optional v0.29.2 compat hooks appended for binary compatibility. */
+    int (VISE_CALL *pause_row_state)(void* ctx, uint64_t handle,
+                                     int* out_ready, int* out_in_list, int* out_focused);
+    uint32_t (VISE_CALL *radio_station_key)(void* ctx, uint32_t station_id);
+    int (VISE_CALL *item_info_add)(void* ctx, uint32_t new_key, uint32_t clone_key);
+    int (VISE_CALL *item_info_remove)(void* ctx, uint32_t key);
+    int (VISE_CALL *item_info_has)(void* ctx, uint32_t key);
+    int (VISE_CALL *item_price_add)(void* ctx, uint32_t item, uint32_t like);
+    int (VISE_CALL *item_price_remove)(void* ctx, uint32_t item);
+    int (VISE_CALL *item_price_has)(void* ctx, uint32_t item);
+    int (VISE_CALL *wardrobe_items)(void* ctx, uint32_t* out, int cap);
+    /* Optional v0.34.0 frame capture provider (BGRA8 top-down pixels for captureScreen).
+     * When out_bgra is NULL, fills out_width/out_height with required dimensions.
+     * Returns nonzero on success. */
+    int (VISE_CALL *capture_frame)(void* ctx, uint32_t* out_width, uint32_t* out_height,
+                                   uint8_t* out_bgra, uint32_t bgra_capacity);
 } vise_vh_compat_services_v1;
 
 typedef void (VISE_CALL *vise_vh_on_load_fn)(void);

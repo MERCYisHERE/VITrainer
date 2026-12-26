@@ -10,7 +10,6 @@
 #  define NOMINMAX
 #endif
 #include <windows.h>
-#include <tlhelp32.h>
 
 #include <array>
 #include <atomic>
@@ -347,87 +346,27 @@ void patch_module(HMODULE module, bool from_exe) noexcept
     patch_delay(base, nt, from_exe);
 }
 
-bool ordinal_has(const wchar_t* text, const wchar_t* needle) noexcept
-{
-    if (text == nullptr || needle == nullptr)
-        return false;
-    const size_t n = wcslen(text);
-    const size_t m = wcslen(needle);
-    if (m == 0u || m > n || m > 0x7fffffffu)
-        return false;
-    for (size_t i = 0; i + m <= n; ++i) {
-        if (CompareStringOrdinal(text + i, static_cast<int>(m), needle, static_cast<int>(m), TRUE) == CSTR_EQUAL)
-            return true;
-    }
-    return false;
-}
-
-bool starts_with(const wchar_t* text, const wchar_t* prefix) noexcept
-{
-    if (text == nullptr || prefix == nullptr)
-        return false;
-    const size_t n = wcslen(text);
-    const size_t m = wcslen(prefix);
-    if (m == 0u || m > n || m > 0x7fffffffu)
-        return false;
-    return CompareStringOrdinal(text, static_cast<int>(m), prefix, static_cast<int>(m), TRUE) == CSTR_EQUAL;
-}
-
-bool ends_with(const wchar_t* text, const wchar_t* suffix) noexcept
-{
-    if (text == nullptr || suffix == nullptr)
-        return false;
-    const size_t n = wcslen(text);
-    const size_t m = wcslen(suffix);
-    if (m == 0u || m > n || m > 0x7fffffffu)
-        return false;
-    return CompareStringOrdinal(text + (n - m), static_cast<int>(m), suffix, static_cast<int>(m), TRUE) == CSTR_EQUAL;
-}
-
-bool runner_module(const MODULEENTRY32W& mod) noexcept
-{
-    if (mod.hModule == nullptr || mod.hModule == g_self)
-        return false;
-    if (mod.hModule == GetModuleHandleW(nullptr))
-        return true;
-    if (ends_with(mod.szModule, L".asi"))
-        return false;
-    if (starts_with(mod.szModule, L"vise") || starts_with(mod.szModule, L"vicehook"))
-        return false;
-    if (ordinal_has(mod.szExePath, L"\\windows\\system32\\") ||
-        ordinal_has(mod.szExePath, L"\\windows\\syswow64\\") ||
-        ordinal_has(mod.szExePath, L"\\windows\\winsxs\\"))
-        return false;
-    return true;
-}
-
 void scan_runners() noexcept
 {
-    // The host exe is the one VODKA / VictoryBogdy / Tequila poll from. Patch it
-    // before other modules so a full slot table cannot crowd it out, and so the
-    // saved original prefers the exe (that chains through VISE Menu).
+    // Only the host executable polls keyboard input for the title (VODKA's
+    // larp-hle GameInput/MnK paths, and the equivalents in the other runners).
+    // Every other loaded non-system DLL can be a native mod (VODKA loads
+    // mods/ .dll files with LoadLibrary beside mods/ .asi files), an input proxy, or a
+    // graphics wrapper; patching their imports would replace their own key
+    // reads and can chain their "hide from the game" hooks back into the mod
+    // itself. Leave all other modules on user32.dll.
     const HMODULE main = GetModuleHandleW(nullptr);
     if (main != nullptr && main != g_self)
         patch_module(main, true);
-
-    const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
-    if (snap == INVALID_HANDLE_VALUE)
-        return;
-    MODULEENTRY32W mod{};
-    mod.dwSize = sizeof(mod);
-    for (BOOL more = Module32FirstW(snap, &mod); more != FALSE; more = Module32NextW(snap, &mod)) {
-        if (mod.hModule == main || !runner_module(mod))
-            continue;
-        patch_module(mod.hModule, false);
-    }
-    CloseHandle(snap);
 }
 
 void scan_if_due() noexcept
 {
     if (g_hide.load(std::memory_order_acquire) == nullptr)
         return;
-    if (g_async_hooked && g_passes >= 2)
+    // A runner may have no async-key import. Never rescan its entire import
+    // table on every blockGameKey call in that case.
+    if (g_passes >= 2)
         return;
     scan_runners();
     if (g_passes < 2)

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -17,6 +18,7 @@
 #include <functional>
 #include <mutex>
 #include <new>
+#include <shared_mutex>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -30,7 +32,7 @@ extern "C" {
 #endif
 
 #define VISE_MENU_EXT_ABI_MAJOR 1
-#define VISE_MENU_EXT_ABI_MINOR 2
+#define VISE_MENU_EXT_ABI_MINOR 3
 
 typedef uint64_t vise_menu_ext_handle_t;
 
@@ -161,6 +163,25 @@ typedef struct vise_menu_ext_v1 {
     /* visible 0 hides the row and any other value shows it. A hidden row keeps
        its value and handle and still counts towards the item limit. */
     vise_status_t (VISE_CALL *set_visible)(vise_menu_ext_handle_t handle, int32_t visible);
+
+    /* --- Appended in menu extension ABI 1.3 ---
+     * Check ext->size covers a field before calling it on an older vise-menu. */
+
+    /* Queues a stable row id (e.g. "self/god_mode") to run on the overlay/menu
+     * tick through the exact same path as a key binding. Safe to call from any
+     * thread. Returns VISE_OK when accepted, VISE_ERR_INVALID_ARG on an invalid
+     * row_id, VISE_ERR_OUT_OF_MEMORY if the queue is full, or
+     * VISE_ERR_UNAVAILABLE when the menu runtime is not active. */
+    vise_status_t (VISE_CALL *run_row)(const char* row_id);
+
+    /* Reads the current boolean state of a Toggle row by stable row_id without
+     * duplicating trainer internals. Writes 0 or 1 to *out_enabled. Returns
+     * VISE_OK on success, VISE_ERR_INVALID_ARG on bad arguments,
+     * VISE_ERR_NOT_FOUND if no toggle row with that id exists, or
+     * VISE_ERR_UNAVAILABLE when the menu runtime is not active. */
+    vise_status_t (VISE_CALL *get_row_toggle_state)(
+        const char* row_id,
+        int32_t* out_enabled);
 } vise_menu_ext_v1;
 
 static inline int vise_menu_ext_compatible(const vise_menu_ext_v1* ext)
@@ -1026,13 +1047,55 @@ public:
         return menu_open_.load(std::memory_order_acquire);
     }
 
+    using RunRowHook = std::function<vise_status_t(std::string_view row_id)>;
+    using GetRowToggleStateHook = std::function<vise_status_t(std::string_view row_id, bool& out_enabled)>;
+
+    void set_row_control_hooks(RunRowHook run_hook, GetRowToggleStateHook toggle_hook) {
+        std::unique_lock<std::shared_mutex> lk(row_control_mutex_);
+        run_row_hook_ = std::move(run_hook);
+        get_row_toggle_state_hook_ = std::move(toggle_hook);
+    }
+
+    void clear_row_control_hooks() {
+        std::unique_lock<std::shared_mutex> lk(row_control_mutex_);
+        run_row_hook_ = {};
+        get_row_toggle_state_hook_ = {};
+    }
+
+    [[nodiscard]] vise_status_t run_row(std::string_view row_id) const {
+        if (!is_valid_row_id(row_id)) {
+            return VISE_ERR_INVALID_ARG;
+        }
+        // Hold shared_lock across invocation so clear_row_control_hooks() during
+        // plugin shutdown strictly waits for every in-flight call to complete.
+        std::shared_lock<std::shared_mutex> lk(row_control_mutex_);
+        if (!run_row_hook_) {
+            return VISE_ERR_UNAVAILABLE;
+        }
+        return run_row_hook_(row_id);
+    }
+
+    [[nodiscard]] vise_status_t get_row_toggle_state(std::string_view row_id, bool& out_enabled) const {
+        if (!is_valid_row_id(row_id)) {
+            return VISE_ERR_INVALID_ARG;
+        }
+        std::shared_lock<std::shared_mutex> lk(row_control_mutex_);
+        if (!get_row_toggle_state_hook_) {
+            return VISE_ERR_UNAVAILABLE;
+        }
+        return get_row_toggle_state_hook_(row_id, out_enabled);
+    }
+
     void clear() {
-        std::lock_guard<std::mutex> lk(mutex_);
-        submenus_.clear();
-        items_.clear();
-        has_json_fingerprint_ = false;
-        last_json_mtime_ = {};
-        last_json_size_ = 0u;
+        {
+            std::lock_guard<std::mutex> lk(mutex_);
+            submenus_.clear();
+            items_.clear();
+            has_json_fingerprint_ = false;
+            last_json_mtime_ = {};
+            last_json_size_ = 0u;
+        }
+        clear_row_control_hooks();
     }
 
     // Polls `%LOCALAPPDATA%\VISE\custom_menu.json` (or configured test path) and
@@ -1413,7 +1476,10 @@ private:
     }
 
     mutable std::mutex mutex_;
+    mutable std::shared_mutex row_control_mutex_;
     std::atomic<bool> menu_open_{false};
+    RunRowHook run_row_hook_{};
+    GetRowToggleStateHook get_row_toggle_state_hook_{};
     vise_menu_ext_handle_t next_handle_ = 1u;
     std::vector<SubmenuEntry> submenus_;
     std::vector<ItemEntry> items_;
@@ -1677,6 +1743,29 @@ inline vise_status_t VISE_CALL ext_set_visible(vise_menu_ext_handle_t handle, in
     return guarded([&] { return global_plugin_menu_registry().set_visible(handle, visible != 0); });
 }
 
+inline vise_status_t VISE_CALL ext_run_row(const char* row_id) {
+    if (!row_id || row_id[0] == '\0') {
+        return VISE_ERR_INVALID_ARG;
+    }
+    return guarded([&] { return global_plugin_menu_registry().run_row(std::string_view(row_id)); });
+}
+
+inline vise_status_t VISE_CALL ext_get_row_toggle_state(const char* row_id, int32_t* out_enabled) {
+    if (!row_id || row_id[0] == '\0' || !out_enabled) {
+        return VISE_ERR_INVALID_ARG;
+    }
+    *out_enabled = 0;
+    return guarded([&] {
+        bool enabled = false;
+        const vise_status_t st =
+            global_plugin_menu_registry().get_row_toggle_state(std::string_view(row_id), enabled);
+        if (st == VISE_OK) {
+            *out_enabled = enabled ? 1 : 0;
+        }
+        return st;
+    });
+}
+
 } // namespace plugin_menu_abi_trampolines
 
 [[nodiscard]] inline const vise_menu_ext_v1* global_plugin_menu_ext_v1() noexcept {
@@ -1703,8 +1792,105 @@ inline vise_status_t VISE_CALL ext_set_visible(vise_menu_ext_handle_t handle, in
         &plugin_menu_abi_trampolines::ext_set_label,
         &plugin_menu_abi_trampolines::ext_set_description,
         &plugin_menu_abi_trampolines::ext_set_visible,
+        &plugin_menu_abi_trampolines::ext_run_row,
+        &plugin_menu_abi_trampolines::ext_get_row_toggle_state,
     };
     return &kTable;
+}
+
+// Lock-free bridge publishing foreground state and requested virtual-key states
+// from the overlay thread so Trainer::on_script_tick() never invokes User32
+// (GetForegroundWindow / GetAsyncKeyState) on the game script thread.
+// When no overlay publisher is active (e.g. headless unit tests), callers fall
+// back to direct queries.
+class OverlayInputState {
+public:
+    void set_interest_mask(std::uint64_t w0, std::uint64_t w1,
+                           std::uint64_t w2, std::uint64_t w3) noexcept {
+        interest_[0].store(w0, std::memory_order_relaxed);
+        interest_[1].store(w1, std::memory_order_relaxed);
+        interest_[2].store(w2, std::memory_order_relaxed);
+        interest_[3].store(w3, std::memory_order_relaxed);
+    }
+
+    static void add_vk_to_mask(std::uint64_t (&mask)[4], int vk) noexcept {
+        if (vk > 0 && vk < 256) {
+            const auto u = static_cast<unsigned>(vk);
+            mask[u >> 6u] |= (std::uint64_t{1} << (u & 63u));
+        }
+    }
+
+    template <typename KeyDownFn>
+    void publish_from_overlay(bool foreground, KeyDownFn&& key_down_fn) noexcept {
+        foreground_.store(foreground, std::memory_order_release);
+        if (!foreground) {
+            for (int i = 0; i < 4; ++i) {
+                keys_down_[i].store(0u, std::memory_order_relaxed);
+            }
+        } else {
+            for (int word = 0; word < 4; ++word) {
+                std::uint64_t wanted = interest_[word].load(std::memory_order_relaxed);
+                std::uint64_t down = 0u;
+                while (wanted != 0u) {
+                    const unsigned bit = static_cast<unsigned>(std::countr_zero(wanted));
+                    const int vk = (word << 6) | static_cast<int>(bit);
+                    if (key_down_fn(vk)) {
+                        down |= (std::uint64_t{1} << bit);
+                    }
+                    wanted &= (wanted - 1u);
+                }
+                keys_down_[word].store(down, std::memory_order_relaxed);
+            }
+        }
+        publisher_active_.store(true, std::memory_order_release);
+    }
+
+    void clear_publisher() noexcept {
+        publisher_active_.store(false, std::memory_order_release);
+        foreground_.store(false, std::memory_order_release);
+        for (int i = 0; i < 4; ++i) {
+            keys_down_[i].store(0u, std::memory_order_relaxed);
+        }
+    }
+
+    [[nodiscard]] bool publisher_active() const noexcept {
+        return publisher_active_.load(std::memory_order_acquire);
+    }
+
+    [[nodiscard]] bool foreground() const noexcept {
+        return foreground_.load(std::memory_order_acquire);
+    }
+
+    [[nodiscard]] bool key_down(int vk) const noexcept {
+        if (vk <= 0 || vk >= 256) {
+            return false;
+        }
+        const auto u = static_cast<unsigned>(vk);
+        return ((keys_down_[u >> 6u].load(std::memory_order_relaxed) >> (u & 63u)) & 1u) != 0u;
+    }
+
+    // Signals the D3D11 overlay loop that immediate hud_provider_() polling
+    // is needed (pending toasts/settings, active row bindings, or control pipe),
+    // allowing idle closed-menu frames to throttle hud_provider_() deep copies.
+    void set_fast_hud_poll(bool needed) noexcept {
+        fast_hud_poll_.store(needed, std::memory_order_release);
+    }
+
+    [[nodiscard]] bool fast_hud_poll() const noexcept {
+        return fast_hud_poll_.load(std::memory_order_acquire);
+    }
+
+private:
+    std::atomic<bool> publisher_active_{false};
+    std::atomic<bool> foreground_{false};
+    std::atomic<bool> fast_hud_poll_{false};
+    std::atomic<std::uint64_t> interest_[4]{};
+    std::atomic<std::uint64_t> keys_down_[4]{};
+};
+
+[[nodiscard]] inline OverlayInputState& global_overlay_input_state() noexcept {
+    static OverlayInputState instance;
+    return instance;
 }
 
 } // namespace vise_menu

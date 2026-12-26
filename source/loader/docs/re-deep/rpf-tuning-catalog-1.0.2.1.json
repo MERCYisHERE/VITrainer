@@ -1,0 +1,871 @@
+{
+  "schema": "vise.rpf_tuning_catalog.v1",
+  "binary": "game_scarlett_master.exe",
+  "build": "1.0.2.1",
+  "image": {
+    "file": "game_scarlett_master.exe",
+    "image_base": "0x140000000",
+    "size_of_image": "0x0B06D000",
+    "time_date_stamp": "0x6AF783D4",
+    "file_size_bytes": 120181760
+  },
+  "method": "Read-only ASCII C-string scan of game_scarlett_master.exe (120,181,760 bytes) and a 64-byte header read of the root RPF archives that were opened. common.rpf and data.rpf were scanned for plaintext .meta, .xml, .ymt, .dat, .pso, common:/ and platform:/ (zero hits). Archive bodies were not decoded. No game file contents were copied. Extensionless common:/ and platform:/ data stems are listed because the image stores the stem and appends a suffix through format strings. A stem is not labeled .meta or .ymt unless the stored string already ends that way.",
+  "classification": {
+    "first_match_wins": true,
+    "order": [
+      "weapons_combat",
+      "wanted_law",
+      "vehicles_handling",
+      "peds_ai",
+      "world_weather",
+      "ui_phone_shops",
+      "other_meta"
+    ],
+    "rules": {
+      "weapons_combat": "substring weapon, loadout, explosion, combat, damage",
+      "wanted_law": "substring witness, dispatch, crime, police, wanted; whole token law or laws",
+      "vehicles_handling": "substring handling, vehicle, carvariation, carcol, carmod, vehmod, modkit; whole token mods, garage or garages",
+      "peds_ai": "substring relationship, population, scenario; path segment /ai/; token ped or a token that starts with ped",
+      "world_weather": "substring weather, timecycle, popcycle, heightmap; whole token water, zone, zones, grass or fence",
+      "ui_phone_shops": "substring phone, shop, wardrobe, pause, minimap, blip, commerce, gps, prompt; whole token hud, ui, map, feed or feeds. The token map does not match the single token heightmap.",
+      "other_meta": "everything else kept by this catalog"
+    }
+  },
+  "format_strings_observed": [
+    {
+      "text": "%sdata/tune/%s.meta",
+      "file_offset": "0x06784A89",
+      "role": "Tune files are opened by filling both %s slots. The stored string already ends in .meta."
+    },
+    {
+      "text": "%sdata/tune/%s.%s",
+      "file_offset": "0x0677BC27",
+      "role": "Same tune directory with a caller-supplied suffix."
+    },
+    {
+      "text": "platform:/%s.%s",
+      "file_offset": "0x0677BC39",
+      "role": "Platform mount plus a caller-supplied name and suffix."
+    },
+    {
+      "text": "common:/data/levels/%s/dlclist.xml",
+      "file_offset": "0x0677EB6C",
+      "role": "Per-level pack list. The literal region americas appears in common:/data/levels/americas/fallback_heightmap.dat, which fills this pattern as common:/data/levels/americas/dlclist.xml."
+    }
+  ],
+  "suffix_tokens_observed": [
+    {
+      "token": ".XML",
+      "file_offset": "0x06786348",
+      "note": "Standalone suffix token in .rdata. Not a file path."
+    },
+    {
+      "token": ".PSO.META",
+      "file_offset": "0x067870C8",
+      "note": "Standalone compound suffix token in .rdata. Not a file path."
+    }
+  ],
+  "binary_container_magics": [
+    {
+      "name": "RSC8",
+      "on_disk_bytes": "52 53 43 38",
+      "u32_le": "0x38435352",
+      "proof": "Immediate bytes at .text RVA 0x01621B95 inside cmp r13d, 0x38435352 (instruction at RVA 0x01621B92). Same constant as vise_vfs::kRsc8Magic in plugins/vise-vfs/src/stream_index.hpp."
+    },
+    {
+      "name": "RBF0",
+      "on_disk_bytes": "52 42 46 30",
+      "u32_le": "0x30464252",
+      "proof": ".text RVA 0x0135A290 is cmp ecx, 0x30464252 (81 F9 52 42 46 30) followed by setz. A separate .rdata token RBF0 is at file offset 0x006788440."
+    },
+    {
+      "name": "PSIN",
+      "on_disk_bytes": "50 53 49 4E",
+      "u32_le": "0x4E495350",
+      "proof": "Immediate bytes at .text RVA 0x009DF92F (cmp dword ptr [r8], 0x4E495350), RVA 0x04065972 (cmp ecx, 0x4E495350), and RVA 0x0408346A (mov dword ptr [rdi], 0x4E495350). The byte-swapped dword 0x5053494E is compared at RVA 0x01621B9B, immediately after the RSC8 check."
+    }
+  ],
+  "literal_ymt_count": 0,
+  "literal_pso_count": 0,
+  "excluded_nearby_strings": [
+    {
+      "path": "common:/data/version.txt",
+      "file_offset": "0x067786AC",
+      "reason": "Not a .meta, .xml, .ymt, .dat or .pso path."
+    },
+    {
+      "path": "platform:/levels/%s/navmeshes/navmeshes_swaps.zmt",
+      "file_offset": "0x0677932C",
+      "reason": "Streaming navmesh swap table (.zmt), not a tuning suffix."
+    },
+    {
+      "path": "common:/data",
+      "file_offset": "0x06784B5A",
+      "reason": "Directory root, not a file."
+    },
+    {
+      "path": "common:/%s",
+      "file_offset": "0x0677BBB1",
+      "reason": "Mount format only."
+    }
+  ],
+  "loose_data": {
+    "directory": "data/",
+    "tuning_files": [],
+    "extension_counts": {
+      ".ttpf": 46
+    },
+    "note": "The loose data directory contains 46 .ttpf files and no .meta, .xml, .ymt, .dat or .pso files."
+  },
+  "rpf_plaintext_name_scan": {
+    "files": ["common.rpf", "data.rpf"],
+    "needles": [".meta", ".xml", ".ymt", ".dat", ".pso", "common:/", "platform:/", "handling"],
+    "hits": 0,
+    "note": "Names are not stored as ASCII. Bodies were not decrypted and were not copied."
+  },
+  "root_rpf_headers": [
+    {
+      "file": "common.rpf",
+      "size_bytes": 6642192,
+      "magic_on_disk_ascii": "9FPR",
+      "magic_u32_le": "0x52504639",
+      "magic_fourcc": "RPF9",
+      "format": "RPF9",
+      "header_u32_le": [
+        "0x52504639",
+        "0x00009580",
+        "0x00008520",
+        "0x00003A10",
+        "0x0D68945C",
+        "0x4913EBCD",
+        "0x00047A00",
+        "0x00000150",
+        "0x00010006",
+        "0x000001A2",
+        "0xDA72573E",
+        "0x00090F02",
+        "0x00000010",
+        "0x00000000",
+        "0x00000000",
+        "0x00000000"
+      ],
+      "header_hex_64": "394650528095000020850000103a00005c94680dcdeb1349007a04005001000006000100a20100003e5772da020f090010000000000000000000000000000000",
+      "plaintext_names": false,
+      "note": "The classic 16-byte RPF7 layout (magic, entry count, names length, OPEN=0x4E45504F) does not match. The fourth dword is 0x00003A10, not OPEN. Do not treat 0x9580 as an entry count."
+    },
+    {
+      "file": "data.rpf",
+      "size_bytes": 481544304,
+      "magic_on_disk_ascii": "9FPR",
+      "magic_u32_le": "0x52504639",
+      "magic_fourcc": "RPF9",
+      "format": "RPF9",
+      "header_u32_le": [
+        "0x52504639",
+        "0x00011060",
+        "0x0000F510",
+        "0x00005870",
+        "0xFE559378",
+        "0xC54A08A9",
+        "0x00047A00",
+        "0x00000150",
+        "0x00010007",
+        "0x000002BB",
+        "0xD5C19F6B",
+        "0x00090F02",
+        "0x00000010",
+        "0x00000000",
+        "0x00000000",
+        "0x00000000"
+      ],
+      "header_hex_64": "394650526010010010f5000070580000789355fea9084ac5007a04005001000007000100bb0200006b9fc1d5020f090010000000000000000000000000000000",
+      "plaintext_names": false,
+      "note": "Same RPF9 fourcc and the same 0x00047A00 / 0x00000150 / 0x00090F02 marker dwords as common.rpf. Name table is not plaintext."
+    },
+    {
+      "file": "anim.rpf",
+      "size_bytes": 4407626384,
+      "magic_on_disk_ascii": "9FPR",
+      "magic_u32_le": "0x52504639",
+      "magic_fourcc": "RPF9",
+      "format": "RPF9",
+      "header_checked_bytes": 64
+    },
+    {
+      "file": "levels.rpf",
+      "size_bytes": 76155065056,
+      "magic_on_disk_ascii": "9FPR",
+      "magic_u32_le": "0x52504639",
+      "magic_fourcc": "RPF9",
+      "format": "RPF9",
+      "header_checked_bytes": 64
+    },
+    {
+      "file": "packs.rpf",
+      "size_bytes": 4798213264,
+      "magic_on_disk_ascii": "9FPR",
+      "magic_u32_le": "0x52504639",
+      "magic_fourcc": "RPF9",
+      "format": "RPF9",
+      "header_checked_bytes": 64
+    },
+    {
+      "file": "script.rpf",
+      "size_bytes": 4358960,
+      "magic_on_disk_ascii": "9FPR",
+      "magic_u32_le": "0x52504639",
+      "magic_fourcc": "RPF9",
+      "format": "RPF9",
+      "header_checked_bytes": 64
+    }
+  ],
+  "counts": {
+    "entries": 60,
+    "literal_meta": 5,
+    "literal_xml": 3,
+    "literal_ymt": 0,
+    "literal_dat": 3,
+    "literal_pso": 0,
+    "format_meta": 1,
+    "format_xml": 2,
+    "format_dat": 3,
+    "extensionless_stems": 43,
+    "literal_meta_xml_ymt_total": 8,
+    "literal_meta_xml_ymt_by_domain": {
+      "wanted_law": 0,
+      "vehicles_handling": 0,
+      "weapons_combat": 0,
+      "peds_ai": 0,
+      "world_weather": 0,
+      "ui_phone_shops": 2,
+      "other_meta": 6
+    },
+    "all_entries_by_domain": {
+      "wanted_law": 0,
+      "vehicles_handling": 4,
+      "weapons_combat": 1,
+      "peds_ai": 13,
+      "world_weather": 4,
+      "ui_phone_shops": 11,
+      "other_meta": 27
+    }
+  },
+  "domains": {
+    "wanted_law": [],
+    "vehicles_handling": [
+      "common:/data/ai/DefaultVehicleAiHandlingEntry",
+      "common:/data/ai/VehicleDrivingStyles",
+      "common:/data/ai/vehicleAI/ParkingSplineData",
+      "common:/data/garages"
+    ],
+    "weapons_combat": [
+      "common:/data/ai/weapons/fullbodyweaponanimcontrollerdata"
+    ],
+    "peds_ai": [
+      "common:/data/ai/animalattackbehaviours",
+      "common:/data/ai/animalcontextualanimations",
+      "common:/data/ai/baitinfo",
+      "common:/data/ai/buddymindsetprofiles",
+      "common:/data/ai/conversationlist",
+      "common:/data/ai/conversations",
+      "common:/data/ai/hazardnodes",
+      "common:/data/ai/Ladders",
+      "common:/data/ai/PedMotionData",
+      "common:/data/ai/searchpointsofinterest",
+      "common:/data/ai/trainConfigs",
+      "common:/data/pedbreathingsettings",
+      "platform:/data/ai/conditionalanims"
+    ],
+    "world_weather": [
+      "common:/data/levels/americas/fallback_heightmap.dat",
+      "platform:/data/fencePosingValues",
+      "platform:/data/grassPivotPositionTables",
+      "platform:/data/heightmapStreaming"
+    ],
+    "ui_phone_shops": [
+      "commercedata.xml",
+      "common:/data/control/prompts.meta",
+      "platform:/data/ui/loose/feeds/uiFeedConditions",
+      "platform:/data/ui/loose/helpDataset_core",
+      "platform:/data/ui/loose/main_colortable",
+      "platform:/data/ui/loose/map/data/fog_data",
+      "platform:/data/ui/loose/map/data/fwuiAreaBlipStyle",
+      "platform:/data/ui/loose/map/data/gps",
+      "platform:/data/ui/loose/map/data/map_buildings",
+      "platform:/data/ui/loose/map/data/map_interiors_attr",
+      "platform:/data/ui/loose/uiConditionStore"
+    ],
+    "other_meta": [
+      "%s%016I64x.dat",
+      "%s%saudioconfig.dat",
+      "%s%s/config/%s.dat",
+      "%sdata/tune/%s.meta",
+      "_common.dat",
+      "common:/data/InteriorGroups",
+      "common:/data/ModelTagMappings.meta",
+      "common:/data/ModelTags.meta",
+      "common:/data/TVPlaylists",
+      "common:/data/audio/speechevents.meta",
+      "common:/data/levels/%s/dlclist.xml",
+      "common:/data/localmovement",
+      "common:/data/materials",
+      "common:/data/movieVariations",
+      "common:/data/pathingstyles",
+      "common:/data/personaabilities",
+      "common:/data/tacticalpointdistribution",
+      "common:/data/tacticalpointvalidationdata",
+      "common:/data/walkandtalk",
+      "commoncrc:/data/visualsettings",
+      "config/waveslots2.xml",
+      "legal/%s/%s_%s.xml",
+      "platform:/data/events",
+      "platform:/data/gameconfig",
+      "pso.meta",
+      "setup2.xml",
+      "telemetrycache.dat"
+    ]
+  },
+  "entries": [
+    {
+      "path": "common:/data/ai/DefaultVehicleAiHandlingEntry",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "vehicles_handling",
+      "mount": "common",
+      "file_offset": "0x067773ED",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ai/VehicleDrivingStyles",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "vehicles_handling",
+      "mount": "common",
+      "file_offset": "0x0677B09B",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ai/vehicleAI/ParkingSplineData",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "vehicles_handling",
+      "mount": "common",
+      "file_offset": "0x06784C28",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/garages",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "vehicles_handling",
+      "mount": "common",
+      "file_offset": "0x0677B33A",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ai/weapons/fullbodyweaponanimcontrollerdata",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "weapons_combat",
+      "mount": "common",
+      "file_offset": "0x06784AAC",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ai/animalattackbehaviours",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "peds_ai",
+      "mount": "common",
+      "file_offset": "0x0677A48A",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ai/animalcontextualanimations",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "peds_ai",
+      "mount": "common",
+      "file_offset": "0x0677A919",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ai/baitinfo",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "peds_ai",
+      "mount": "common",
+      "file_offset": "0x0677D866",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ai/buddymindsetprofiles",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "peds_ai",
+      "mount": "common",
+      "file_offset": "0x0677B0CD",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ai/conversationlist",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "peds_ai",
+      "mount": "common",
+      "file_offset": "0x067789B8",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ai/conversations",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "peds_ai",
+      "mount": "common",
+      "file_offset": "0x0677A8D9",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ai/hazardnodes",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "peds_ai",
+      "mount": "common",
+      "file_offset": "0x0677B370",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ai/Ladders",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "peds_ai",
+      "mount": "common",
+      "file_offset": "0x0677A609",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ai/PedMotionData",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "peds_ai",
+      "mount": "common",
+      "file_offset": "0x06784BF7",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ai/searchpointsofinterest",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "peds_ai",
+      "mount": "common",
+      "file_offset": "0x06778A19",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ai/trainConfigs",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "peds_ai",
+      "mount": "common",
+      "file_offset": "0x0677ADD7",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/pedbreathingsettings",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "peds_ai",
+      "mount": "common",
+      "file_offset": "0x0677ACDD",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "platform:/data/ai/conditionalanims",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "peds_ai",
+      "mount": "platform",
+      "file_offset": "0x0677A9DD",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/levels/americas/fallback_heightmap.dat",
+      "extension": "dat",
+      "kind": "literal",
+      "domain": "world_weather",
+      "mount": "common",
+      "file_offset": "0x06779D56",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "platform:/data/fencePosingValues",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "world_weather",
+      "mount": "platform",
+      "file_offset": "0x0677AE95",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "platform:/data/grassPivotPositionTables",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "world_weather",
+      "mount": "platform",
+      "file_offset": "0x0677B1E7",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "platform:/data/heightmapStreaming",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "world_weather",
+      "mount": "platform",
+      "file_offset": "0x0677FF22",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "commercedata.xml",
+      "extension": "xml",
+      "kind": "literal",
+      "domain": "ui_phone_shops",
+      "mount": null,
+      "file_offset": "0x0677EBA2",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/control/prompts.meta",
+      "extension": "meta",
+      "kind": "literal",
+      "domain": "ui_phone_shops",
+      "mount": "common",
+      "file_offset": "0x06784A03",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "platform:/data/ui/loose/feeds/uiFeedConditions",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "ui_phone_shops",
+      "mount": "platform",
+      "file_offset": "0x0677A857",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "platform:/data/ui/loose/helpDataset_core",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "ui_phone_shops",
+      "mount": "platform",
+      "file_offset": "0x0678112A",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "platform:/data/ui/loose/main_colortable",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "ui_phone_shops",
+      "mount": "platform",
+      "file_offset": "0x06781E16",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "platform:/data/ui/loose/map/data/fog_data",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "ui_phone_shops",
+      "mount": "platform",
+      "file_offset": "0x06784B30",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "platform:/data/ui/loose/map/data/fwuiAreaBlipStyle",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "ui_phone_shops",
+      "mount": "platform",
+      "file_offset": "0x06781A6E",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "platform:/data/ui/loose/map/data/gps",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "ui_phone_shops",
+      "mount": "platform",
+      "file_offset": "0x0677A726",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "platform:/data/ui/loose/map/data/map_buildings",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "ui_phone_shops",
+      "mount": "platform",
+      "file_offset": "0x0677AD53",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "platform:/data/ui/loose/map/data/map_interiors_attr",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "ui_phone_shops",
+      "mount": "platform",
+      "file_offset": "0x0677BEC4",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "platform:/data/ui/loose/uiConditionStore",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "ui_phone_shops",
+      "mount": "platform",
+      "file_offset": "0x06780FD6",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "%s%016I64x.dat",
+      "extension": "dat",
+      "kind": "format",
+      "domain": "other_meta",
+      "mount": null,
+      "file_offset": "0x06779D34",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "%s%saudioconfig.dat",
+      "extension": "dat",
+      "kind": "format",
+      "domain": "other_meta",
+      "mount": null,
+      "file_offset": "0x06779D96",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "%s%s/config/%s.dat",
+      "extension": "dat",
+      "kind": "format",
+      "domain": "other_meta",
+      "mount": null,
+      "file_offset": "0x06779D43",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "%sdata/tune/%s.meta",
+      "extension": "meta",
+      "kind": "format",
+      "domain": "other_meta",
+      "mount": null,
+      "file_offset": "0x06784A89",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "_common.dat",
+      "extension": "dat",
+      "kind": "literal",
+      "domain": "other_meta",
+      "mount": null,
+      "file_offset": "0x06779D8A",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/InteriorGroups",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "other_meta",
+      "mount": "common",
+      "file_offset": "0x0677A6D4",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ModelTagMappings.meta",
+      "extension": "meta",
+      "kind": "literal",
+      "domain": "other_meta",
+      "mount": "common",
+      "file_offset": "0x06784A4A",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/ModelTags.meta",
+      "extension": "meta",
+      "kind": "literal",
+      "domain": "other_meta",
+      "mount": "common",
+      "file_offset": "0x06784A6D",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/TVPlaylists",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "other_meta",
+      "mount": "common",
+      "file_offset": "0x06779F92",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/audio/speechevents.meta",
+      "extension": "meta",
+      "kind": "literal",
+      "domain": "other_meta",
+      "mount": "common",
+      "file_offset": "0x06784A25",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/levels/%s/dlclist.xml",
+      "extension": "xml",
+      "kind": "format",
+      "domain": "other_meta",
+      "mount": "common",
+      "file_offset": "0x0677EB6C",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/localmovement",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "other_meta",
+      "mount": "common",
+      "file_offset": "0x06779210",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/materials",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "other_meta",
+      "mount": "common",
+      "file_offset": "0x0677ABA8",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/movieVariations",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "other_meta",
+      "mount": "common",
+      "file_offset": "0x0677A944",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/pathingstyles",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "other_meta",
+      "mount": "common",
+      "file_offset": "0x0677B080",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/personaabilities",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "other_meta",
+      "mount": "common",
+      "file_offset": "0x0677B25A",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/tacticalpointdistribution",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "other_meta",
+      "mount": "common",
+      "file_offset": "0x0677DBD3",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/tacticalpointvalidationdata",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "other_meta",
+      "mount": "common",
+      "file_offset": "0x06784AE5",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "common:/data/walkandtalk",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "other_meta",
+      "mount": "common",
+      "file_offset": "0x0677F499",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "commoncrc:/data/visualsettings",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "other_meta",
+      "mount": "commoncrc",
+      "file_offset": null,
+      "source": "game_scarlett_master.exe cstring",
+      "note": "Sibling mount of common:/. Present in the same .rdata C-string pool. The exact file offset was not retained."
+    },
+    {
+      "path": "config/waveslots2.xml",
+      "extension": "xml",
+      "kind": "literal",
+      "domain": "other_meta",
+      "mount": null,
+      "file_offset": "0x0677EBB3",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "legal/%s/%s_%s.xml",
+      "extension": "xml",
+      "kind": "format",
+      "domain": "other_meta",
+      "mount": null,
+      "file_offset": "0x0677EB8F",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "platform:/data/events",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "other_meta",
+      "mount": "platform",
+      "file_offset": "0x0677A053",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "platform:/data/gameconfig",
+      "extension": "unspecified",
+      "kind": "stem",
+      "domain": "other_meta",
+      "mount": "platform",
+      "file_offset": "0x06780165",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "pso.meta",
+      "extension": "meta",
+      "kind": "literal",
+      "domain": "other_meta",
+      "mount": null,
+      "file_offset": "0x06784A9D",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "setup2.xml",
+      "extension": "xml",
+      "kind": "literal",
+      "domain": "other_meta",
+      "mount": null,
+      "file_offset": "0x0677EBC9",
+      "source": "game_scarlett_master.exe cstring"
+    },
+    {
+      "path": "telemetrycache.dat",
+      "extension": "dat",
+      "kind": "literal",
+      "domain": "other_meta",
+      "mount": null,
+      "file_offset": "0x06779DAA",
+      "source": "game_scarlett_master.exe cstring"
+    }
+  ]
+}

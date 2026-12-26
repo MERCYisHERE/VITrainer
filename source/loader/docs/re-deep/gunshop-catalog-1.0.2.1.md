@@ -55,12 +55,12 @@ Both sub-tables use sorted `u32` item-hash keys with record stride `40` (`0x28` 
 
 ---
 
-## 2. Live Collection Pool (`0x093F7460`, Verified)
+## 2. Live Collection Pool (`0x098F7460`, Verified)
 
 Shop menus filter catalog pages through `_ITEMDATABASE_CREATE_ITEM_COLLECTION` (handler `0x03E8C990` -> impl `0x03E9F360`):
 
 1. Allocates a free slot index `0..4` via `0x03E9F430` (scanning `[slot + 0x78] == -1`).
-2. Computes `slot = pool_base + slot_index * 0xA8` where `pool_base` is at RVA `0x093F7460`.
+2. Computes `slot = pool_base + slot_index * 0xA8` where `pool_base` is at RVA `0x098F7460`.
 3. Writes `dword [slot + 0x78] = slot_index` and `byte [slot + 0x7C] = active_flag`.
 4. Copies a 48-byte filter block (`vmovups ymm`) and a 9-byte flag tail, then invokes fill helper `0x03E9F480`, which packs the 9 flag bytes into a bitmask (`+1`, `+2`, `+4`, `+8`, `+0x10`, `+0x20`, `+0x40`, `+0x80`, `+0x100`).
 5. Calls `0x03339C40` to populate the slot's `atArray<u32>` hash vector, then writes `u16 [slot + 0x08]` into the caller's `out_size` pointer (`mov dword ptr [rsi], eax` at `0x03E9F41B`).

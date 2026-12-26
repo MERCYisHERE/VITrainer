@@ -99,6 +99,7 @@ export type Options = {
     place_key: string?,     -- where the place is kept (default "body_prop_place:" .. the first model name;
                             -- two wearers of one model at different places need their own keys)
     start_wait: number?,    -- seconds objects wait at game start while their model is not loaded (default 0)
+    target_fn: ((body: any, ped: string) -> ({ number }?, { { number } }?))?, -- optional dynamic target frame (origin, 3x3 basis)
 }
 
 type V = { number }
@@ -308,6 +309,7 @@ function BodyProp.new(opts: Options)
     self.looks_want = math.clamp(math.floor(number_or(opts.looks, 6)), 1, 30)
     self.place_key = opts.place_key or ("body_prop_place:" .. opts.models[1])
     self.start_wait = math.max(number_or(opts.start_wait, 0), 0)
+    self.target_fn = opts.target_fn
     self.sig = string.format("%.4f|%.4f|%.4f|%.2f|%.2f|%.2f|%.4f", self.side, self.forward, self.height,
         math.deg(self.pitch), math.deg(self.roll), math.deg(self.yaw), self.lift)
     self.warned = {}
@@ -383,7 +385,13 @@ function Prop:frame(e: string): Frame?
 end
 
 -- Where the object should be: its origin and axes in the world.
-function Prop:target(body: Frame): (V, M)
+function Prop:target(body: Frame, who: string?): (V, M)
+    if self.target_fn ~= nil and who ~= nil then
+        local ok_t, o, m = pcall(self.target_fn, body, who)
+        if ok_t and o ~= nil and m ~= nil then
+            return add(o, col(m, 3), -self.lift), m
+        end
+    end
     local m = mul(body.m, mul(turn_about(3, self.yaw), mul(turn_about(2, self.roll), turn_about(1, -self.pitch))))
     local middle = add(add(add(body.o, col(body.m, 1), self.side), col(body.m, 2), self.forward), col(body.m, 3), self.height)
     return add(middle, col(m, 3), -self.lift), m
@@ -536,8 +544,8 @@ end
 
 -- Where the object should be, in the frame of a bone at `b`, as the body at
 -- `body` stands now: (offset, axes).
-function Prop:look_from(b: Frame, body: Frame): (V, M)
-    local where, axes = self:target(body)
+function Prop:look_from(b: Frame, body: Frame, who: string?): (V, M)
+    local where, axes = self:target(body, who)
     local inv = tr(b.m)
     return apply(inv, sub(where, b.o)), mul(inv, axes)
 end
@@ -574,7 +582,7 @@ function Prop:look_again(dt: number, who: string)
     end
     local bm = mul(now.m, tr(loc))
     local b = { o = sub(now.o, apply(bm, off)), m = bm }
-    local l_off, l_loc = self:look_from(b, body)
+    local l_off, l_loc = self:look_from(b, body, who)
     table.insert(self.looks, { off = l_off, loc = l_loc })
     if #self.looks < self.looks_want then
         return
@@ -937,7 +945,7 @@ function Prop:update(dt: number, want: boolean, ped: string?)
                 self.bone = pick
             end
         end
-        local where = self:target(body)
+        local where = self:target(body, who)
         -- one an earlier load of the script left on this ped
         local old = self:find(where, FIND_RADIUS)
         if old ~= nil and self:attached(old, who) then
@@ -1033,7 +1041,7 @@ function Prop:update(dt: number, want: boolean, ped: string?)
             end
         end
         if fit ~= nil then
-            local off, loc = self:look_from(b, body)
+            local off, loc = self:look_from(b, body, who)
             self.looks, self.look_s, self.kept = { { off = off, loc = loc } }, 0, false
             if self:pin_at(off, loc) then
                 if self.looks_want <= 1 then

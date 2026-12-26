@@ -64,7 +64,11 @@ bool OtherThreadsSuspended::suspend() noexcept
                 const auto known = std::find_if(threads_.begin(), end, [&](const SuspendedThread& thread) {
                     return thread.id == entry.th32ThreadID;
                 });
-                if (known == end &&
+                const auto skip_end =
+                    skipped_ids_.begin() + static_cast<std::ptrdiff_t>(skipped_count_);
+                const bool skipped =
+                    std::find(skipped_ids_.begin(), skip_end, entry.th32ThreadID) != skip_end;
+                if (known == end && !skipped &&
                     (count_ == threads_.size() || !suspend_one(pid, entry.th32ThreadID))) {
                     listed = false;
                     break;
@@ -116,6 +120,7 @@ void OtherThreadsSuspended::resume() noexcept
         (void)CloseHandle(threads_[i].handle);
     }
     count_ = 0;
+    skipped_count_ = 0;
     if (lock_ != nullptr) {
         (void)ReleaseMutex(lock_);
         (void)CloseHandle(lock_);
@@ -131,8 +136,19 @@ bool OtherThreadsSuspended::suspend_one(DWORD pid, DWORD id) noexcept
     HANDLE thread = OpenThread(SYNCHRONIZE | THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT |
                                    THREAD_QUERY_LIMITED_INFORMATION,
                                FALSE, id);
-    if (thread == nullptr)
-        return GetLastError() == ERROR_INVALID_PARAMETER; // no thread has this id now
+    if (thread == nullptr) {
+        const DWORD err = GetLastError();
+        if (err == ERROR_INVALID_PARAMETER)
+            return true; // no thread has this id now
+        if (err == ERROR_ACCESS_DENIED) {
+            // Elevated/SYSTEM-injected helper threads (e.g. Windhawk) reject
+            // OpenThread from a standard user process; skip them like MinHook.
+            if (skipped_count_ < skipped_ids_.size())
+                skipped_ids_[skipped_count_++] = id;
+            return true;
+        }
+        return false;
+    }
     const DWORD owner = GetProcessIdOfThread(thread);
     if (owner != pid) {
         // Another process's thread reusing the id means ours has exited;

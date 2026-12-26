@@ -376,7 +376,8 @@ std::optional<vise::core::MappedImageMatch> find_mapped_pe_in_maps(
         if (!pe.has_value())
             continue;
 
-        if (pe->image_size != profile.pe_image_size ||
+        constexpr uint16_t amd64_machine = 0x8664u;
+        if (pe->machine != amd64_machine || pe->image_size != profile.pe_image_size ||
             pe->coff_timestamp != profile.coff_timestamp) {
             continue;
         }

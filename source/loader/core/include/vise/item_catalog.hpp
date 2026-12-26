@@ -136,7 +136,7 @@ inline constexpr uint16_t kWheelRecordsStride = 0x68u;
 inline constexpr uint16_t kWheelLooksStride = 0x30u;
 
 inline constexpr uint32_t kWheelDefaultTemplate = 0xA6023444u; // weaponspec_tool_camera_default
-inline constexpr uint16_t kWheelMaxRows = 4096u;
+inline constexpr uint16_t kWheelMaxRows = 65535u;
 inline constexpr uint32_t kWheelMaxCustom = 64u;
 inline constexpr uint16_t kWheelMaxNestElements = 128u;
 inline constexpr std::size_t kWheelMaxNestBytes = static_cast<std::size_t>(kWheelMaxNestElements) * 0x30u;

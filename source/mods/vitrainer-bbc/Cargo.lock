@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "bbc-mods"
-version = "0.7.72"
+version = "0.7.86"
 dependencies = [
  "tracing",
  "windows-sys",
@@ -44,7 +44,7 @@ dependencies = [
 
 [[package]]
 name = "intimacy"
-version = "0.1.32"
+version = "0.1.41"
 dependencies = [
  "bbc-mods",
  "tracing",
@@ -66,7 +66,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "lucia-emotes"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "bbc-mods",
  "serde",
@@ -242,7 +242,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "vi-body"
-version = "1.5.2"
+version = "1.5.5"
 dependencies = [
  "bbc-mods",
  "body-core",
@@ -254,7 +254,7 @@ dependencies = [
 
 [[package]]
 name = "vitrainer-bbc"
-version = "1.0.1"
+version = "1.0.3"
 dependencies = [
  "bbc-mods",
  "chainsaw",

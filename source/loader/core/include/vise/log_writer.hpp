@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 namespace vise::core {
 
@@ -34,6 +35,11 @@ public:
 
     // Truncates the file and starts the writer. Closes an earlier file first.
     bool open(const std::filesystem::path& path);
+    // Tries each candidate path in order (creating parent directories for
+    // fallback entries after index 0) until one opens. Returns false if none
+    // could be opened; the writer stays closed and drops file writes safely.
+    bool open_with_fallbacks(const std::vector<std::filesystem::path>& candidates,
+                             std::filesystem::path* opened_path = nullptr);
     // Writes every queued line, then stops the writer and closes the file.
     // Lines given after close starts are dropped, as before open.
     void close() noexcept;

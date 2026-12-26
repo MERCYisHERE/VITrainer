@@ -557,6 +557,49 @@ bool apply_vehicle_kit(uint32_t preset, Installed installed, Apply apply, Restor
     return nullptr;
 }
 
+[[nodiscard]] inline const VehicleVariant* find_vehicle_variant_by_preset(uint32_t preset_hash) noexcept {
+    if (preset_hash == 0u) {
+        return nullptr;
+    }
+    for (const auto& variant : kVehicleVariants) {
+        if (variant.preset_hash == preset_hash) {
+            return &variant;
+        }
+    }
+    return nullptr;
+}
+
+[[nodiscard]] inline bool parse_preset_hash32(std::string_view raw, uint32_t& out) noexcept {
+    out = 0u;
+    const std::string_view s = trim_ascii_view(raw);
+    if (s.size() < 3u || s[0] != '0' || (s[1] != 'x' && s[1] != 'X')) {
+        return false;
+    }
+    const std::string_view hex = s.substr(2u);
+    if (hex.empty() || hex.size() > 8u) {
+        return false;
+    }
+    uint32_t val = 0u;
+    for (char ch : hex) {
+        uint32_t digit = 0u;
+        if (ch >= '0' && ch <= '9') {
+            digit = static_cast<uint32_t>(ch - '0');
+        } else if (ch >= 'a' && ch <= 'f') {
+            digit = static_cast<uint32_t>(10 + (ch - 'a'));
+        } else if (ch >= 'A' && ch <= 'F') {
+            digit = static_cast<uint32_t>(10 + (ch - 'A'));
+        } else {
+            return false;
+        }
+        val = (val << 4u) | digit;
+    }
+    if (val == 0u) {
+        return false;
+    }
+    out = val;
+    return true;
+}
+
 [[nodiscard]] inline const VehicleCategoryInfo* find_vehicle_category(std::string_view category_id) noexcept {
     for (const auto& cat : kVehicleCategories) {
         if (category_id == cat.id) {
@@ -592,28 +635,64 @@ struct VehicleSpawnInput {
     uint64_t hash = 0u;
     std::string model;
     std::string display;
+    uint32_t factory_preset = 0u;
 };
 
-// Resolves the Vehicle Spawner's free-text "Spawn by Name / 0xHash" input. A catalog match (by
-// MM3-64 name or by hash) yields the catalog model and display name; otherwise the lowercase name
-// or the formatted 0x hash64 is used for both. Returns false for input the parser rejects.
+// Resolves the Vehicle Spawner's free-text "Spawn by Name / 0xHash" input.
+// Accepts "<model|0xHash64>" or "<model|0xHash64>:<0xPreset32>" (or whitespace-separated
+// "<model|0xHash64> <0xPreset32>") to spawn any base model with a specific 32-bit vehicle
+// preset hash from g_VehiclePresetCatalog. Returns false for rejected input.
 [[nodiscard]] inline bool resolve_vehicle_spawn_input(std::string_view raw, VehicleSpawnInput& out) {
     out = {};
+    const std::string_view trimmed = trim_ascii_view(raw);
+    if (trimmed.empty()) {
+        return false;
+    }
+
+    std::string_view model_part = trimmed;
+    std::string_view preset_part{};
+    if (const size_t colon = trimmed.find(':'); colon != std::string_view::npos) {
+        model_part = trim_ascii_view(trimmed.substr(0u, colon));
+        preset_part = trim_ascii_view(trimmed.substr(colon + 1u));
+        if (model_part.empty() || preset_part.empty()) {
+            return false;
+        }
+    } else if (const size_t space = trimmed.find_first_of(" \t"); space != std::string_view::npos) {
+        model_part = trim_ascii_view(trimmed.substr(0u, space));
+        preset_part = trim_ascii_view(trimmed.substr(space + 1u));
+        if (model_part.empty() || preset_part.empty()) {
+            return false;
+        }
+    }
+
+    uint32_t preset_hash = 0u;
+    if (!preset_part.empty() && !parse_preset_hash32(preset_part, preset_hash)) {
+        return false;
+    }
+
     std::string label;
     uint64_t hash = 0u;
-    if (!parse_model_name_or_hash64(raw, hash, label)) {
+    if (!parse_model_name_or_hash64(model_part, hash, label)) {
         return false;
     }
     out.hash = hash;
+    out.factory_preset = preset_hash;
     if (const auto* entry = find_catalog_vehicle_by_hash(hash)) {
         out.model = entry->model;
         out.display = entry->display;
-        return true;
+    } else {
+        const bool is_hex = model_part.size() >= 2u && model_part[0] == '0' &&
+                            (model_part[1] == 'x' || model_part[1] == 'X');
+        out.model = is_hex ? format_hash64(hash) : detail::to_lower_trimmed(model_part);
+        out.display = out.model;
     }
-    const std::string_view trimmed = trim_ascii_view(raw);
-    const bool is_hex = trimmed.size() >= 2u && trimmed[0] == '0' && (trimmed[1] == 'x' || trimmed[1] == 'X');
-    out.model = is_hex ? format_hash64(hash) : detail::to_lower_trimmed(trimmed);
-    out.display = out.model;
+    if (preset_hash != 0u) {
+        if (const auto* variant = find_vehicle_variant(out.model, preset_hash)) {
+            out.display = variant->display;
+        } else {
+            out.display += " [" + format_hash32(preset_hash) + "]";
+        }
+    }
     return true;
 }
 

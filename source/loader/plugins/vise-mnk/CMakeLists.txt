@@ -13,6 +13,7 @@ if(WIN32)
         OUTPUT_NAME "vise-mnk"
         SUFFIX ".asi"
     )
+    vise_attach_win32_version(vise_mnk_asi DESCRIPTION "VISE mouse and keyboard plugin")
 
     target_compile_definitions(vise_mnk_asi PRIVATE
         UNICODE

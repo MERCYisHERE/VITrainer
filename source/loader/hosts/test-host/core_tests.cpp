@@ -2366,13 +2366,13 @@ bool abi_15_pause_menu()
         CHECK(state.icon_kind == VISE_PAUSE_ICON_DEFAULT && state.icon_index == 5u);
         CHECK(api.unregister_pause_entry(handle) == VISE_OK);
         desc.icon_kind = VISE_PAUSE_ICON_STOCK;
-        for (uint32_t index = 0u; index <= 5u; ++index) {
+        for (uint32_t index = 0u; index <= 6u; ++index) {
             desc.icon_index = index;
             CHECK(api.register_pause_entry(&desc, &handle) == VISE_OK);
             CHECK(state.icon_kind == VISE_PAUSE_ICON_STOCK && state.icon_index == index);
             CHECK(api.unregister_pause_entry(handle) == VISE_OK);
         }
-        desc.icon_index = 6u;
+        desc.icon_index = 7u;
         CHECK(api.register_pause_entry(&desc, &handle) == VISE_ERR_INVALID_ARG);
         desc.icon_kind = 4u;
         CHECK(api.register_pause_entry(&desc, &handle) == VISE_ERR_INVALID_ARG);
@@ -2440,7 +2440,7 @@ bool abi_15_pause_menu()
         vise_pause_entry_desc_v1 bad{};
         CHECK(api.register_pause_entry(&bad, &h) == VISE_ERR_INVALID_ARG);
         bad.size = sizeof(bad);
-        bad.flags = 1u;
+        bad.flags = 1u << 1u;
         bad.label = vise::view("Radio");
         bad.on_select = pause_test_select;
         CHECK(api.register_pause_entry(&bad, &h) == VISE_ERR_INVALID_ARG);
@@ -2591,6 +2591,305 @@ bool abi_15_pause_menu()
         CHECK(!state.shutdown_seen_in_callback);
         CHECK(state.shutdown_ran.load() && stopped.load());
         CHECK(core.pause_entry_count() == 0u);
+    }
+
+    // 6. VISE Plugins list bundling, top-level override, 20+ bundled entries,
+    //    return-to-list on bundled page close, and shared-row cleanup.
+    {
+        struct PageBackendState {
+            MockPauseBackendState base{};
+            bool pause_open = true;
+            std::vector<std::string> added_labels;
+        } state{};
+        const Core::PauseMenuBackend backend{
+            &state,
+            [](void* user, std::string_view label, uint32_t* out_id) noexcept {
+                auto& s = *static_cast<PageBackendState*>(user);
+                s.added_labels.emplace_back(label);
+                return mock_pause_add(&s.base, label, out_id);
+            },
+            [](void* user, uint32_t row_id) noexcept {
+                auto& s = *static_cast<PageBackendState*>(user);
+                return mock_pause_remove(&s.base, row_id);
+            },
+            [](void* user, uint32_t row_id, bool active, bool restore_focus) noexcept {
+                auto& s = *static_cast<PageBackendState*>(user);
+                return mock_pause_set_active(&s.base, row_id, active, restore_focus);
+            },
+            nullptr,
+            [](void* user) noexcept {
+                return static_cast<PageBackendState*>(user)->pause_open;
+            },
+            []() noexcept { return true; },
+        };
+        Core core;
+        core.set_pause_menu_backend(&backend);
+        Core::Plugin plugin(core);
+        CHECK(plugin.start(init_first) == VISE_OK);
+        const vise::Host api(first_api);
+        PauseTestContext ctx{api};
+
+        // Default (flags == 0) entries share one "VISE Plugins" native row,
+        // supporting 20+ plugins well beyond the old 4-row sidebar cap.
+        std::vector<vise_handle_t> bundled;
+        for (int i = 0; i < 20; ++i) {
+            const std::string name = "Plugin " + std::to_string(i);
+            vise_handle_t h{};
+            CHECK(api.register_pause_entry(name, pause_test_select, pause_test_command, &ctx,
+                                           &h) == VISE_OK);
+            bundled.push_back(h);
+        }
+        CHECK(state.base.add_calls == 1);
+        CHECK(state.added_labels.size() == 1u &&
+              state.added_labels[0] == "VISE Plugins");
+
+        // Explicit TOP_LEVEL flag gets its own native sidebar row.
+        vise_pause_entry_desc_v1 top_desc{};
+        top_desc.size = sizeof(top_desc);
+        top_desc.flags = VISE_PAUSE_ENTRY_FLAG_TOP_LEVEL;
+        top_desc.label = vise::view("Quit Game");
+        top_desc.on_select = pause_test_select;
+        top_desc.on_command = pause_test_command;
+        top_desc.user = &ctx;
+        vise_handle_t top_handle{};
+        CHECK(api.register_pause_entry(&top_desc, &top_handle) == VISE_OK);
+        CHECK(state.base.add_calls == 2);
+        CHECK(state.added_labels[1] == "Quit Game");
+
+        // Selecting the shared "VISE Plugins" row opens the list and consumes commands.
+        CHECK(!core.pause_plugins_open());
+        CHECK(core.dispatch_pause_select_row(100u));
+        CHECK(core.pause_plugins_open());
+        CHECK(state.base.active_row == 100u);
+        vise_pause_command_v1 cmd{};
+        cmd.size = sizeof(cmd);
+        cmd.kind = VISE_PAUSE_CMD_UNKNOWN;
+        CHECK(core.dispatch_pause_command_row(100u, cmd));
+
+        using Input = Core::PauseInput;
+        struct Frame {
+            float width = 0, height = 0;
+            bool covered = false, inside = true;
+            int header = 0;
+            std::string counter;
+        } frame;
+        vise_draw_api_v1 draw{};
+        draw.size = sizeof(draw);
+        draw.ctx = &frame;
+        draw.draw_rect = [](void*, float, float, float, float, float, float, float, float, float) {};
+        draw.draw_rect_gradient = [](void* user, float x, float y, float w, float h,
+                                     float, float, float, float a, float, float, float, float b,
+                                     int32_t) {
+            auto& f = *static_cast<Frame*>(user);
+            if (x == 0 && y == 0 && a == 1 && b == 1) {
+                f.covered = true;
+                f.width = w;
+                f.height = h;
+            }
+        };
+        draw.draw_text_px = [](void* user, float x, float y, vise_str_view_t label, float size,
+                               int32_t, float, float, float, float, int32_t) {
+            auto& f = *static_cast<Frame*>(user);
+            const std::string_view text(label.data, label.len);
+            f.inside &= x >= 0 && x <= f.width && y >= 0 && y + size <= f.height;
+            if (text == "VISE PLUGINS") ++f.header;
+            if (text.ends_with(" / 20")) f.counter = text;
+        };
+        const auto render = [&](uint64_t time, Input input = {}) {
+            frame = {};
+            core.render_pause_plugins(draw, input, time);
+        };
+        draw.viewport_width = 1920;
+        draw.viewport_height = 1080;
+        render(0, {Input::accept});
+        CHECK(frame.covered && ctx.select_calls == 0);
+        for (const auto& [width, height] : {std::pair{1920, 1080}, {2560, 1440},
+                                             {3840, 2160}, {3440, 1440}}) {
+            draw.viewport_width = static_cast<float>(width);
+            draw.viewport_height = static_cast<float>(height);
+            render(200);
+            const float expected_sidebar = static_cast<float>(height) * (516.f / 1024.f);
+            CHECK(frame.covered && frame.inside &&
+                  frame.width > expected_sidebar - 1.f && frame.width < expected_sidebar + 1.f &&
+                  frame.width < draw.viewport_width &&
+                  frame.height == draw.viewport_height);
+            CHECK(frame.header == 1 && frame.counter == "1 / 20");
+        }
+        CHECK(core.capture_pause_input(0x25, true));
+        CHECK(core.capture_pause_input('A', true));
+        render(400);
+        CHECK(core.pause_plugins_open());
+        CHECK(core.capture_pause_input(0, false, -12 * 120));
+        render(450);
+        CHECK(frame.counter == "13 / 20");
+        render(500, {0, Input::down});
+        render(850, {0, Input::down});
+        CHECK(frame.counter == "15 / 20");
+        render(900, {0, Input::accept});
+        CHECK(ctx.select_calls == 1 && !core.pause_plugins_open());
+        CHECK(state.base.active_row == 100u && state.base.restore_focus_calls == 0);
+        CHECK(api.set_pause_page_active(bundled[0], true) == VISE_ERR_ALREADY_REGISTERED);
+        ctx.return_on_back_rva = true;
+        cmd.event_rva = ctx.back_rva;
+        CHECK(core.dispatch_pause_command_row(100u, cmd));
+        CHECK(ctx.command_calls == 1 && core.pause_plugins_open());
+        render(950, {0, Input::back});
+        render(1200, {0, Input::back});
+        CHECK(frame.counter == "15 / 20");
+        render(1300);
+        render(1350, {0, Input::back});
+        render(1600, {0, Input::back});
+        CHECK(core.pause_plugins_open() && core.dispatch_pause_command_row(100u, cmd));
+        render(1700);
+        CHECK(core.pause_plugins_open() && frame.covered);
+        render(1800);
+        CHECK(!core.pause_plugins_open() && state.base.restore_focus_calls == 1);
+        CHECK(state.base.last_restored_row == 100u && state.base.active_row == 0u);
+        CHECK(!core.capture_pause_input(0x1B, true));
+
+        // Hover, a short click between frames, and clicking outside the left sidebar to close.
+        // At 1920x1080, list.y = 217.27, row_h = 63.81; with state.first = 4 (visible_rows = 11),
+        // visible row 0 (y=250) selects index 4 (5 / 20) and row 1 (y=315) clicks bundled[5].
+        draw.viewport_width = 1920;
+        draw.viewport_height = 1080;
+        CHECK(core.dispatch_pause_select_row(100u));
+        render(1900);
+        render(2100, {0, 0, 180, 250});
+        CHECK(frame.counter == "5 / 20");
+        CHECK(core.capture_pause_input(1, true));
+        render(2110, {0, 0, 180, 315});
+        CHECK(ctx.select_calls == 2 && !core.pause_plugins_open());
+        CHECK(api.return_to_pause_entry(bundled[5]) == VISE_OK);
+        render(2200);
+        render(2400, {Input::click, 0, 900, 500});
+        render(2600);
+        CHECK(!core.pause_plugins_open() && state.base.restore_focus_calls == 2);
+        for (uint32_t vk : {0x1Bu, 0x08u, 0x02u}) {
+            CHECK(core.dispatch_pause_select_row(100u));
+            render(3000);
+            CHECK(core.capture_pause_input(vk, true));
+            render(3200);
+            CHECK(core.dispatch_pause_command_row(100u, cmd));
+            render(3400);
+            CHECK(!core.pause_plugins_open());
+        }
+        CHECK(state.base.restore_focus_calls == 5);
+
+        // Returning when Pause is closed cannot resurrect the list.
+        state.pause_open = false;
+        CHECK(api.return_to_pause_entry(bundled[14]) == VISE_OK);
+        CHECK(!core.pause_plugins_open());
+        state.pause_open = true;
+        CHECK(core.dispatch_pause_select_row(100u));
+        core.notify_pause_menu_rebuilt();
+        CHECK(!core.pause_plugins_open());
+        CHECK(api.set_pause_page_active(bundled[0], true) == VISE_OK);
+        CHECK(api.set_pause_page_active(bundled[0], false) == VISE_OK);
+        CHECK(api.return_to_pause_entry(bundled[0]) == VISE_OK);
+        CHECK(core.pause_plugins_open());
+        CHECK(state.base.active_row == 100u);
+
+        // Removing all but one bundled entry keeps the shared row; removing the last removes it.
+        for (std::size_t i = 0; i + 1u < bundled.size(); ++i)
+            CHECK(api.unregister_pause_entry(bundled[i]) == VISE_OK);
+        CHECK(state.base.remove_calls == 0);
+        CHECK(api.unregister_pause_entry(bundled.back()) == VISE_OK);
+        CHECK(state.base.remove_calls == 1);
+        CHECK(!core.pause_plugins_open());
+
+        CHECK(api.unregister_pause_entry(top_handle) == VISE_OK);
+        CHECK(state.base.remove_calls == 2);
+
+        // Legacy NativeQuit plugin stays top-level even without VISE_PAUSE_ENTRY_FLAG_TOP_LEVEL.
+        static const vise_host_api_v1* quit_api = nullptr;
+        Core::Plugin quit_plugin(core);
+        CHECK(quit_plugin.start([](const vise_host_api_v1* h, vise_plugin_info_v1* info) noexcept {
+            quit_api = h;
+            info->size = sizeof(*info);
+            info->abi_major = VISE_ABI_MAJOR;
+            info->abi_minor = VISE_ABI_MINOR;
+            info->name = vise::view("NativeQuit");
+            info->version = vise::view("0.4.0");
+            return VISE_OK;
+        }) == VISE_OK);
+        const vise::Host qapi(quit_api);
+        vise_handle_t quit_handle{};
+        CHECK(qapi.register_pause_entry("Quitter le jeu", pause_test_select, nullptr, &ctx,
+                                        &quit_handle) == VISE_OK);
+        CHECK(state.added_labels.back() == "Quitter le jeu");
+        CHECK(qapi.unregister_pause_entry(quit_handle) == VISE_OK);
+        quit_plugin.stop();
+
+        plugin.stop();
+    }
+
+    // 7. pause_plugins_submenu = false: the first default entries get a native row,
+    //    the rest share VISE Plugins, also when the game menu has no free row.
+    {
+        struct DirectState {
+            std::vector<std::pair<uint32_t, std::string>> rows;
+            std::size_t capacity = 4;
+            uint32_t next_id = 1;
+            uint32_t last_icon = 0;
+        } state{};
+        Core::PauseMenuBackend backend{};
+        backend.user = &state;
+        backend.add_row_ex = [](void* user, std::string_view label, uint32_t, uint32_t icon,
+                                uint64_t, uint32_t* out_id) noexcept -> vise_status_t {
+            auto& s = *static_cast<DirectState*>(user);
+            if (s.rows.size() >= s.capacity)
+                return VISE_ERR_OUT_OF_MEMORY;
+            s.last_icon = icon;
+            *out_id = s.next_id++;
+            s.rows.emplace_back(*out_id, label);
+            return VISE_OK;
+        };
+        backend.remove_row = [](void* user, uint32_t id) noexcept -> vise_status_t {
+            auto& s = *static_cast<DirectState*>(user);
+            return std::erase_if(s.rows, [id](const auto& row) { return row.first == id; })
+                       ? VISE_OK : VISE_ERR_NOT_FOUND;
+        };
+        backend.plugins_ready = []() noexcept { return true; };
+        backend.direct_rows = 2;
+        Core core;
+        core.set_pause_menu_backend(&backend);
+        Core::Plugin plugin(core);
+        CHECK(plugin.start(init_first) == VISE_OK);
+        const vise::Host api(first_api);
+        PauseTestContext ctx{api};
+        ctx.open_page_on_select = false;
+        const auto add = [&](const char* name, vise_handle_t& handle) {
+            vise_pause_entry_desc_v1 desc{};
+            desc.size = sizeof(desc);
+            desc.label = vise::view(name);
+            desc.on_select = pause_test_select;
+            desc.user = &ctx;
+            desc.icon_kind = VISE_PAUSE_ICON_STOCK;
+            desc.icon_index = 1u;
+            return api.register_pause_entry(&desc, &handle);
+        };
+        vise_handle_t a{}, b{}, c{}, d{}, e{};
+        CHECK(add("A", a) == VISE_OK && state.last_icon == 1u);
+        CHECK(add("B", b) == VISE_OK && add("C", c) == VISE_OK && add("D", d) == VISE_OK);
+        CHECK(state.rows.size() == 3u && state.rows[0].second == "A" &&
+              state.rows[1].second == "B" && state.rows[2].second == "VISE Plugins");
+
+        // A direct row runs its callback instead of opening the list.
+        (void)core.dispatch_pause_select_row(state.rows[0].first);
+        CHECK(ctx.select_calls == 1 && !core.pause_plugins_open());
+        (void)core.dispatch_pause_select_row(state.rows[2].first);
+        CHECK(ctx.select_calls == 1 && core.pause_plugins_open());
+
+        // Removing a direct entry frees its place for the next one.
+        CHECK(api.unregister_pause_entry(a) == VISE_OK && state.rows.size() == 2u);
+        CHECK(add("E", e) == VISE_OK && state.rows.back().second == "E");
+
+        // No free native row: the entry is listed, not refused.
+        CHECK(api.unregister_pause_entry(e) == VISE_OK);
+        state.capacity = state.rows.size();
+        CHECK(add("F", e) == VISE_OK && state.rows.size() == 2u);
+        plugin.stop();
+        CHECK(state.rows.empty() && core.pause_entry_count() == 0u);
     }
 
     return true;
@@ -2790,13 +3089,88 @@ bool abi_16_log_read()
     }
     return true;
 }
+
+bool callback_capacity_limits()
+{
+    static_assert(Core::tick_capacity == 64);
+    static_assert(Core::ui_capacity == 64);
+    static_assert(Core::hud_capacity == 64);
+    static_assert(Core::key_capacity == 64);
+
+    struct WarnLog {
+        std::vector<std::string> warnings;
+    };
+    WarnLog captured{};
+    const auto sink = [](void* ctx, vise_log_level_t level, vise_str_view_t msg) noexcept {
+        if (level == VISE_LOG_WARN && ctx != nullptr && msg.data != nullptr) {
+            try {
+                static_cast<WarnLog*>(ctx)->warnings.emplace_back(msg.data, msg.len);
+            } catch (...) {
+            }
+        }
+    };
+    const auto has_warning = [&captured](std::string_view needle) {
+        for (const auto& line : captured.warnings) {
+            if (line.find(needle) != std::string::npos)
+                return true;
+        }
+        return false;
+    };
+
+    Core core(+sink, &captured, true);
+    Core::Plugin first(core);
+    CHECK(first.start(init_first) == VISE_OK);
+    const vise::Host api(first_api);
+
+    // Register > 16 (all 64) tick callbacks cleanly, dispatch all, then hit limit warning on 65th.
+    std::array<int, Core::tick_capacity> tick_calls{};
+    std::array<vise_handle_t, Core::tick_capacity> tick_handles{};
+    for (std::size_t i = 0; i < Core::tick_capacity; ++i)
+        CHECK(api.register_tick(count_tick, &tick_calls[i], &tick_handles[i]) == VISE_OK);
+    CHECK(core.dispatch(0.1) == VISE_OK);
+    for (std::size_t i = 0; i < Core::tick_capacity; ++i)
+        CHECK(tick_calls[i] == 1);
+    vise_handle_t overflow{};
+    CHECK(api.register_tick(count_tick, nullptr, &overflow) == VISE_ERR_OUT_OF_MEMORY);
+    CHECK(has_warning("tick callback limit reached (64)"));
+
+    // UI callback limit (64) + warning.
+    const auto noop_ui = [](void*) {};
+    std::array<int, Core::ui_capacity> ui_tags{};
+    std::array<vise_handle_t, Core::ui_capacity> ui_handles{};
+    for (std::size_t i = 0; i < Core::ui_capacity; ++i)
+        CHECK(api.register_ui("Tab", +noop_ui, &ui_tags[i], &ui_handles[i]) == VISE_OK);
+    CHECK(api.register_ui("Overflow", +noop_ui, nullptr, &overflow) == VISE_ERR_OUT_OF_MEMORY);
+    CHECK(has_warning("ui callback limit reached (64)"));
+
+    // HUD callback limit (64) + warning.
+    const auto noop_hud = [](void*, const vise_draw_api_v1*) {};
+    std::array<int, Core::hud_capacity> hud_tags{};
+    std::array<vise_handle_t, Core::hud_capacity> hud_handles{};
+    for (std::size_t i = 0; i < Core::hud_capacity; ++i)
+        CHECK(api.register_hud(+noop_hud, &hud_tags[i], &hud_handles[i]) == VISE_OK);
+    CHECK(api.register_hud(+noop_hud, nullptr, &overflow) == VISE_ERR_OUT_OF_MEMORY);
+    CHECK(has_warning("hud callback limit reached (64)"));
+
+    // Key callback limit (64) + warning.
+    const auto noop_key = [](void*, uint32_t, int32_t, uint32_t) {};
+    std::array<int, Core::key_capacity> key_tags{};
+    std::array<vise_handle_t, Core::key_capacity> key_handles{};
+    for (std::size_t i = 0; i < Core::key_capacity; ++i)
+        CHECK(api.register_key(+noop_key, &key_tags[i], &key_handles[i]) == VISE_OK);
+    CHECK(api.register_key(+noop_key, nullptr, &overflow) == VISE_ERR_OUT_OF_MEMORY);
+    CHECK(has_warning("key callback limit reached (64)"));
+
+    first.stop();
+    return true;
+}
 } // namespace
 
 int main(int argc, char** argv)
 {
     const std::string_view scenario = argc == 2 ? argv[1] : "";
     if (scenario == "registration")
-        return registration() ? 0 : 1;
+        return (registration() && callback_capacity_limits()) ? 0 : 1;
     if (scenario == "dispatch")
         return (dispatch() && natives_abi()) ? 0 : 1;
     if (scenario == "lifecycle")

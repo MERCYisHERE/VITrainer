@@ -1,11 +1,13 @@
 #pragma once
 
 #include <vise/offline_plugin_manager.hpp>
+#include <vise/script_hook_watchdog.hpp>
 
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <functional>
 
 namespace vise::offline {
 
@@ -18,13 +20,15 @@ struct PluginWorkerWait {
 };
 
 // Both runtime hosts use the same worker for commands, directory scans, and
-// fallback ticks. With a script hook and watching disabled, it sleeps until
-// shutdown or an explicit reload request.
+// fallback ticks. Once a live script hook is observed, with watching disabled
+// it sleeps until shutdown or an explicit reload request.
 template <typename Tick, typename PublishCounts, typename CompatReload = void (*)()>
 uint64_t run_plugin_worker(PluginManager& manager, PluginWorkerWait wait,
                            bool watch, bool fallback_ticks,
                            PluginManager::Clock::duration tick_interval,
-                           Tick tick, PublishCounts publish_counts, CompatReload compat_reload = nullptr)
+                           Tick tick, PublishCounts publish_counts, CompatReload compat_reload = nullptr,
+                           core::ScriptHookWatchdog* watchdog = nullptr,
+                           const std::function<void()>& on_watchdog_fallback = {})
 {
     using Clock = PluginManager::Clock;
     using namespace std::chrono_literals;
@@ -45,7 +49,8 @@ uint64_t run_plugin_worker(PluginManager& manager, PluginWorkerWait wait,
                     (wait.compat_reload_requested &&
                      wait.compat_reload_requested->load(std::memory_order_relaxed));
             };
-            const auto deadline = std::min(next_poll, next_tick);
+            const auto next_watchdog = watchdog ? watchdog->next_check() : never;
+            const auto deadline = std::min({next_poll, next_tick, next_watchdog});
             if (deadline == never)
                 wait.cv.wait(lock, ready);
             else
@@ -75,6 +80,24 @@ uint64_t run_plugin_worker(PluginManager& manager, PluginWorkerWait wait,
         requests.clear();
 
         const auto tick_time = Clock::now();
+        if (watchdog) {
+            using Decision = core::ScriptHookWatchdog::Decision;
+            switch (watchdog->poll(tick_time)) {
+            case Decision::start_fallback:
+                if (on_watchdog_fallback)
+                    on_watchdog_fallback();
+                last_tick = tick_time;
+                next_tick = tick_time + tick_interval;
+                break;
+            case Decision::retired:
+                watchdog = nullptr;
+                next_tick = never;
+                break;
+            case Decision::waiting:
+            case Decision::fallback_running:
+                break;
+            }
+        }
         if (tick_time >= next_tick) {
             const double dt = std::chrono::duration<double>(tick_time - last_tick).count();
             last_tick = tick_time;

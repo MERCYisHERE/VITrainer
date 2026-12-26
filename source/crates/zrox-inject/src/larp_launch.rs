@@ -18,6 +18,10 @@ const GAME_EXE: &str = "game_scarlett_master.exe";
 /// VODKA's executable and its launcher, side by side in its folder.
 pub const VODKA_EXE: &str = "vodka.exe";
 const VODKA_LAUNCHER: &str = "vodka-launcher.exe";
+/// TEQUILA's executables and GUI launcher, side by side in its folder (plus `native\tequila.exe`).
+pub const TEQUILA_EXE: &str = "tequila.exe";
+pub const TEQUILA_NATIVE_EXE: &str = "tequila-native.exe";
+const TEQUILA_LAUNCHER: &str = "tequila-launcher.exe";
 
 pub fn data_dir() -> PathBuf {
     std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
@@ -30,8 +34,10 @@ pub fn profile_path() -> PathBuf {
 
 pub struct Plan {
     root: PathBuf,
-    /// A VODKA installation (else Larp).
+    /// A VODKA installation (else Larp/TEQUILA).
     pub vodka: bool,
+    /// A TEQUILA installation (classic or native).
+    pub tequila: bool,
     pub title: PathBuf,
     launcher: PathBuf,
     controller_share: bool,
@@ -69,10 +75,22 @@ impl Plan {
             let launcher = [VODKA_LAUNCHER, VODKA_EXE].iter().map(|name| root.join(name)).find(|p| p.is_file())
                 .ok_or("The selected VODKA folder has no vodka-launcher.exe or vodka.exe")?;
             return Ok(Self {
-                root, vodka: true, title, launcher, env: BTreeMap::new(), series_s: false, intro: false, stream: None,
+                root, vodka: true, tequila: false, title, launcher, env: BTreeMap::new(), series_s: false, intro: false, stream: None,
                 hardware: Hardware::detect(), omissions: Vec::new(), controller_share: false, dilih: false,
                 edition: Some(String::from("VODKA")),
                 // VODKA sets its own thread priorities and core placement.
+                governor: crate::governor::Mode::Off,
+            });
+        }
+        if is_tequila(&root) {
+            // TEQUILA's launcher holds its own settings, engine choice (classic / native), saves and caches.
+            let _ = (console, intro);
+            let launcher = [TEQUILA_LAUNCHER, TEQUILA_EXE].iter().map(|name| root.join(name)).find(|p| p.is_file())
+                .ok_or("The selected TEQUILA folder has no tequila-launcher.exe or tequila.exe")?;
+            return Ok(Self {
+                root, vodka: false, tequila: true, title, launcher, env: BTreeMap::new(), series_s: false, intro: false, stream: None,
+                hardware: Hardware::detect(), omissions: Vec::new(), controller_share: false, dilih: false,
+                edition: Some(String::from("TEQUILA")),
                 governor: crate::governor::Mode::Off,
             });
         }
@@ -119,7 +137,7 @@ impl Plan {
             value => value.parse().ok(),
         };
         Ok(Self {
-            root, vodka: false, title, launcher, env, series_s, intro, stream, hardware, omissions,
+            root, vodka: false, tequila: false, title, launcher, env, series_s, intro, stream, hardware, omissions,
             controller_share, dilih, edition,
             governor: crate::governor::Mode::parse(profile.get("governor")),
         })
@@ -131,6 +149,12 @@ impl Plan {
             println!("VODKA: {}", self.root.display());
             println!("Game: {}", self.title.display());
             println!("VODKA's own launcher keeps its settings, runtimes, saves and caches; VITrainer changes none of them.");
+            return;
+        }
+        if self.tequila {
+            println!("TEQUILA: {}", self.root.display());
+            println!("Game: {}", self.title.display());
+            println!("TEQUILA's own launcher keeps its settings, engine choice, saves and caches; VITrainer changes none of them.");
             return;
         }
         match &self.edition {
@@ -169,12 +193,12 @@ impl Plan {
 
     pub fn start(&self) -> Result<Child, String> {
         self.save_location()?;
-        if self.vodka {
+        if self.vodka || self.tequila {
             // Its launcher, as you would open it (its working folder is its own); with no
-            // launcher, vodka.exe on the game with its defaults.
+            // launcher, vodka.exe/tequila.exe on the game with its defaults.
             let mut command = Command::new(&self.launcher);
             command.current_dir(&self.root);
-            if self.launcher.file_name().is_some_and(|n| n.eq_ignore_ascii_case(VODKA_EXE)) {
+            if self.launcher.file_name().is_some_and(|n| n.eq_ignore_ascii_case(VODKA_EXE) || n.eq_ignore_ascii_case(TEQUILA_EXE)) {
                 command.arg("run").arg(&self.title).arg("--execute");
             }
             return command.spawn().map_err(|e| format!("Could not start {}: {e}", self.launcher.display()));
@@ -233,11 +257,13 @@ impl Locations {
             name.eq_ignore_ascii_case("larp.exe") || name.eq_ignore_ascii_case("larp-launcher.exe")
                 || name.eq_ignore_ascii_case("LarpNeo.exe")
                 || name.eq_ignore_ascii_case(VODKA_EXE) || name.eq_ignore_ascii_case(VODKA_LAUNCHER)
+                || name.eq_ignore_ascii_case(TEQUILA_EXE) || name.eq_ignore_ascii_case(TEQUILA_NATIVE_EXE)
+                || name.eq_ignore_ascii_case(TEQUILA_LAUNCHER)
         });
         if launcher || (path.is_dir() && larp_root(&path).is_some()) {
-            let root = larp_root(&path).ok_or_else(|| format!("{} is outside a Larp or VODKA installation", path.display()))?;
+            let root = larp_root(&path).ok_or_else(|| format!("{} is outside a Larp, VODKA or TEQUILA installation", path.display()))?;
             if self.root.replace(root).is_some() {
-                return Err("Choose one Larp or VODKA installation".into());
+                return Err("Choose one Larp, VODKA or TEQUILA installation".into());
             }
         } else {
             let title = if path.is_dir() { path.join(GAME_EXE) } else { path };
@@ -277,12 +303,19 @@ fn read_path(path: &Path) -> Option<PathBuf> {
     (!line.is_empty()).then(|| PathBuf::from(line))
 }
 
-/// The Larp installation (its folder holds `bin\larp.exe`) or VODKA folder (`vodka.exe`) a path
-/// is in.
+/// The Larp installation (its folder holds `bin\larp.exe`), VODKA (`vodka.exe`), or TEQUILA
+/// (`tequila.exe` / `tequila-launcher.exe`) folder a path is in.
 pub fn larp_root(path: &Path) -> Option<PathBuf> {
     let directory = if path.is_dir() { path } else { path.parent()? };
-    if is_vodka(directory) {
+    if is_vodka(directory) || is_tequila(directory) {
         return Some(directory.to_path_buf());
+    }
+    if directory.file_name().is_some_and(|name| name.eq_ignore_ascii_case("native")) {
+        if let Some(parent) = directory.parent() {
+            if is_tequila(parent) {
+                return Some(parent.to_path_buf());
+            }
+        }
     }
     let root = if directory.file_name().is_some_and(|name| name.eq_ignore_ascii_case("bin")) {
         directory.parent()?
@@ -297,6 +330,41 @@ pub fn is_vodka(root: &Path) -> bool {
     root.join(VODKA_EXE).is_file() && !root.join("bin/larp.exe").is_file()
 }
 
+/// Whether `root` is a TEQUILA folder (`tequila.exe` or `tequila-launcher.exe` in it, and no Larp `bin\larp.exe`).
+pub fn is_tequila(root: &Path) -> bool {
+    (root.join(TEQUILA_EXE).is_file() || root.join(TEQUILA_LAUNCHER).is_file())
+        && !root.join("bin/larp.exe").is_file()
+}
+
+fn tequila_configured_game() -> Option<PathBuf> {
+    let appdata = std::env::var_os("APPDATA")?;
+    let cfg_path = PathBuf::from(appdata).join("app.tequila.launcher").join("launcher-config.json");
+    let text = fs::read_to_string(cfg_path).ok()?;
+    let key = "\"gameDir\"";
+    let idx = text.find(key)?;
+    let rest = &text[idx + key.len()..];
+    let colon = rest.find(':')?;
+    let after = rest[colon + 1..].trim_start();
+    if !after.starts_with('"') {
+        return None;
+    }
+    let mut raw = String::new();
+    let mut chars = after[1..].chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => break,
+            '\\' => {
+                if let Some(esc) = chars.next() {
+                    raw.push(esc);
+                }
+            }
+            _ => raw.push(c),
+        }
+    }
+    let title = PathBuf::from(raw).join(GAME_EXE);
+    title.is_file().then_some(title)
+}
+
 fn configured_game(root: &Path) -> Option<PathBuf> {
     read_path(&root.join("game-dir.txt"))
         .map(|dir| root.join(dir).join(GAME_EXE))
@@ -305,6 +373,7 @@ fn configured_game(root: &Path) -> Option<PathBuf> {
             let title = root.join(GAME_EXE);
             title.is_file().then_some(title)
         })
+        .or_else(|| is_tequila(root).then(tequila_configured_game).flatten())
 }
 
 fn pick_larp() -> Result<PathBuf, String> {

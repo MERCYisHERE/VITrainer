@@ -13,7 +13,8 @@ use zrox::{Error, Flow, Game, Model, Result, ScriptHandle};
 
 use crate::{openvi_assets, say, ward_item_key, wardrobe};
 
-const MODEL_WARDROBE_WAIT_MS: u64 = 6_000;
+const MODEL_WARDROBE_WAIT_MS: u64 = 2_500;
+const DONOR_SETTLE_MS: u64 = 150;
 
 /// Keeps donor population wardrobes streamed in for the currently applied outfit/item so
 /// NPC-sourced clothes (holsters, swimwear, heels, etc.) stay registered in GTA VI's item registry.
@@ -24,19 +25,35 @@ pub fn clear_donor_holds() {
     DONOR_HOLDS.lock().clear();
 }
 
+pub fn hold_donor_model(g: &Game<'_>, src: Model) -> bool {
+    hold_donor_outfit(g, src)
+}
+
+pub fn donor_model_ready(src: Model) -> bool {
+    donor_hold_is_ready(src.hash())
+}
+
 fn hold_donor_outfit(g: &Game<'_>, src: Model) -> bool {
     let mut guard = DONOR_HOLDS.lock();
     if guard.iter().any(|(h, _)| *h == src.hash()) {
         return true;
     }
     if let Some(req) = g.hold_population_outfit(src) {
-        if guard.len() >= 16 {
+        if guard.len() >= 32 {
             guard.remove(0);
         }
         guard.push((src.hash(), req));
         return true;
     }
     false
+}
+
+fn donor_hold_is_ready(hash: u64) -> bool {
+    let guard = DONOR_HOLDS.lock();
+    guard
+        .iter()
+        .find(|(m, _)| *m == hash)
+        .is_none_or(|(_, req)| req.ready())
 }
 
 fn donor_holds_ready(hashes: &[u64]) -> bool {
@@ -304,20 +321,33 @@ pub fn wear_over(
         .filter(|&m| me.model().ok() != Some(m) && !g.item_wardrobe_info(item.hash).exists);
     if let Some(source) = source {
         if hold_donor_outfit(g, source) {
-            say(g, "Loading the wardrobe item…");
             let src_hash = source.hash();
-            g.when(
-                MODEL_WARDROBE_WAIT_MS,
-                move |g| {
-                    !active(g, target)
-                        || (donor_holds_ready(&[src_hash]) && g.item_wardrobe_info(item.hash).exists)
-                },
-                move |g, _| {
-                    apply_wear(g, target, entry, replace, dye, base, state, None);
-                    Ok(())
-                },
-            );
-            return Ok(());
+            if !donor_hold_is_ready(src_hash) {
+                say(g, "Loading the wardrobe item…");
+                let ready_since: Cell<Option<u64>> = Cell::new(None);
+                g.when(
+                    MODEL_WARDROBE_WAIT_MS,
+                    move |g| {
+                        if !active(g, target) || g.item_wardrobe_info(item.hash).exists {
+                            return true;
+                        }
+                        if donor_hold_is_ready(src_hash) {
+                            let now = g.now_ms();
+                            let since = ready_since.get().unwrap_or_else(|| {
+                                ready_since.set(Some(now));
+                                now
+                            });
+                            return now.saturating_sub(since) >= DONOR_SETTLE_MS;
+                        }
+                        false
+                    },
+                    move |g, _| {
+                        apply_wear(g, target, entry, replace, dye, base, state, None);
+                        Ok(())
+                    },
+                );
+                return Ok(());
+            }
         }
     }
     apply_wear(g, target, entry, replace, dye, base, state, None);
@@ -655,38 +685,77 @@ fn strip_and_check(g: &Game<'_>, target: ScriptHandle, items: Vec<Item>, state: 
 }
 
 pub fn restore(g: &Game<'_>, items: Vec<Item>, state: EditState) -> Result<()> {
+    restore_with_donors(g, items, Vec::new(), state)
+}
+
+pub fn restore_with_donors(
+    g: &Game<'_>,
+    items: Vec<Item>,
+    extra_donors: Vec<Model>,
+    state: EditState,
+) -> Result<()> {
     zrox::bbc_mods::clear_naked_guard();
     let me = g.player()?;
     let target = me.handle()?;
     let actor_model = me.model().ok();
     begin(&state)?;
     // Preload donor population wardrobes (NOT plain `request_model`, which omits the NPC's
-    // wardrobe archive!) for any saved items whose definitions aren't registered in memory yet.
+    // wardrobe archive!) in parallel for any anatomy owners or saved items whose definitions
+    // aren't registered in memory yet. Only wait for donors that are actually still streaming;
+    // already-ready donors never stall for native-only items that won't enter `item_wardrobe_info`.
     let mut missing_items: Vec<u32> = Vec::new();
-    let mut donor_hashes: Vec<u64> = Vec::new();
+    let mut pending_donors: Vec<u64> = Vec::new();
+    for src in extra_donors {
+        if actor_model != Some(src) && hold_donor_outfit(g, src) && !donor_hold_is_ready(src.hash()) {
+            if !pending_donors.contains(&src.hash()) {
+                pending_donors.push(src.hash());
+            }
+        }
+    }
     for &item in &items {
         if !g.item_wardrobe_info(item.hash).exists {
             if let Some(src) = donor_source_of(item) {
-                if actor_model != Some(src) {
-                    if !donor_hashes.contains(&src.hash()) && hold_donor_outfit(g, src) {
-                        donor_hashes.push(src.hash());
-                    }
-                    if donor_hashes.contains(&src.hash()) {
-                        missing_items.push(item.hash);
+                if actor_model != Some(src) && hold_donor_outfit(g, src) {
+                    if !donor_hold_is_ready(src.hash()) {
+                        if !pending_donors.contains(&src.hash()) {
+                            pending_donors.push(src.hash());
+                        }
+                        if !missing_items.contains(&item.hash) {
+                            missing_items.push(item.hash);
+                        }
                     }
                 }
             }
         }
     }
-    if !donor_hashes.is_empty() {
+    if !pending_donors.is_empty() {
         let wait_items = missing_items;
-        let wait_donors = donor_hashes;
+        let wait_donors = pending_donors;
+        let ready_since: Cell<Option<u64>> = Cell::new(None);
         g.when(
             MODEL_WARDROBE_WAIT_MS,
             move |g| {
-                !active(g, target)
-                    || (donor_holds_ready(&wait_donors)
-                        && wait_items.iter().all(|&h| g.item_wardrobe_info(h).exists))
+                if !active(g, target) {
+                    return true;
+                }
+                if !wait_items.is_empty()
+                    && wait_items.iter().all(|&h| g.item_wardrobe_info(h).exists)
+                    && donor_holds_ready(&wait_donors)
+                {
+                    return true;
+                }
+                if donor_holds_ready(&wait_donors) {
+                    if wait_items.is_empty() {
+                        return true;
+                    }
+                    let now = g.now_ms();
+                    let since = ready_since.get().unwrap_or_else(|| {
+                        ready_since.set(Some(now));
+                        now
+                    });
+                    return now.saturating_sub(since) >= DONOR_SETTLE_MS;
+                }
+                false
             },
             move |g, _| {
                 apply_restore(g, target, items, state);
@@ -707,38 +776,57 @@ fn apply_restore(g: &Game<'_>, target: ScriptHandle, items: Vec<Item>, state: Ed
         }
         let me = g.player()?;
         let body_tags = [crate::npc_body::FEMALE_TAG, crate::npc_body::MALE_TAG];
-        let outfit = zrox::appearance::with_outfit_tags(g, &body_tags, || {
-            if let Some(current) = g.time("wardrobe.outfit-delta", || edit_current(g, &me, &items)) {
-                Ok(current)
-            } else {
-                let fresh = Outfit::new(g)?;
-                let all_added = items.iter().all(|&i| add_item(g, fresh, i));
-                if all_added && includes(&fresh.items(g), &items) {
-                    Ok(fresh)
-                } else {
-                    // Some pieces won't go into a new outfit (a model's own body/head pieces or
-                    // native/layered pieces among them): edit what the character wears instead.
-                    fresh.release(g);
-                    let current = Outfit::of(g, &me)?;
-                    for have in current.items(g) {
-                        if !items.iter().any(|&piece| same(piece, have)) {
-                            let _ = current.remove(g, have.hash);
-                        }
-                    }
-                    for &piece in &items {
-                        if !current.items(g).iter().any(|&have| same(have, piece)) {
+        // Edit the ped's current outfit in place in a single pass (only removing/adding the diff)
+        // so we preserve model-bound body/head items and avoid O(N^2) rebuilds and double adds.
+        let (outfit, expected) = zrox::appearance::with_outfit_tags(g, &body_tags, || {
+            let current = Outfit::of(g, &me)?;
+            let current_items = current.items(g);
+            let mut removed_all = true;
+            for have in &current_items {
+                if !items.iter().any(|want| want.hash == have.hash)
+                    && current.remove(g, have.hash).is_err()
+                {
+                    removed_all = false;
+                }
+            }
+            for &piece in &items {
+                match current_items.iter().find(|have| have.hash == piece.hash) {
+                    Some(&have) if same(have, piece) => {}
+                    Some(_) => {
+                        if current.set_variant(g, prepare(g, piece)).is_err() {
                             let _ = add_item(g, current, piece);
                         }
                     }
-                    if current.items(g).is_empty() {
-                        current.release(g);
-                        return Err(Error::Refused("the look's pieces are no longer loaded"));
+                    None => {
+                        let _ = add_item(g, current, piece);
                     }
-                    Ok(current)
                 }
             }
+            let after = current.items(g);
+            if !after.is_empty() && (removed_all || includes(&after, &items)) {
+                return Ok((current, after));
+            }
+            // Rare fallback: an unremovable item on the current outfit blocked the swap, or the
+            // resulting outfit was empty — build a clean outfit from scratch and keep the better one.
+            let fresh = Outfit::new(g)?;
+            for &piece in &items {
+                let _ = add_item(g, fresh, piece);
+            }
+            let fresh_items = fresh.items(g);
+            let current_hits = items.iter().filter(|&&want| after.iter().any(|&h| same(h, want))).count();
+            let fresh_hits = items.iter().filter(|&&want| fresh_items.iter().any(|&h| same(h, want))).count();
+            if fresh_hits > current_hits || after.is_empty() {
+                current.release(g);
+                if fresh_items.is_empty() {
+                    fresh.release(g);
+                    return Err(Error::Refused("the look's pieces are no longer loaded"));
+                }
+                Ok((fresh, fresh_items))
+            } else {
+                fresh.release(g);
+                Ok((current, after))
+            }
         })?;
-        let expected = outfit.items(g);
         let verify_expected: Vec<Item> = expected
             .iter()
             .copied()

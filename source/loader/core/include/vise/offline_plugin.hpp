@@ -19,6 +19,7 @@ enum class PluginLoadError {
     incompatible_abi,
     invalid_metadata,
     init_failed,
+    already_resident,
 };
 
 struct PluginLoadDiagnostic {

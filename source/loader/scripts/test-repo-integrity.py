@@ -133,8 +133,15 @@ def _write_valid_fixture_repo(root: pathlib.Path) -> None:
     (root / "plugins" / "luau" / "src" / "input_keys.cpp").write_text(
         MINIMAL_CPP_KEYS, encoding="utf-8"
     )
+    (root / "plugins" / "vise-console" / "src").mkdir(parents=True, exist_ok=True)
+    (root / "plugins" / "vise-console" / "src" / "console_engine.cpp").write_text(
+        '// minimal console builtins fixture\n', encoding="utf-8"
+    )
     (root / "scripts" / "validate-luau-scripts.py").write_text(
         MINIMAL_PY_VALIDATOR, encoding="utf-8"
+    )
+    (root / "scripts" / "vise-luau-prof.py").write_text(
+        "# minimal profiler fixture\n", encoding="utf-8"
     )
     (root / "scripts" / "examples" / "demo.luau").write_text(
         "-- ok\nreturn true\n", encoding="utf-8"
@@ -728,8 +735,8 @@ class CliAndRealRepoTests(unittest.TestCase):
             self.assertEqual(rc, 0)
             payload = json.loads(buf.getvalue())
             self.assertTrue(payload["passed"])
-            self.assertEqual(payload["checks_total"], 11)
-            self.assertEqual(payload["checks_passed"], 11)
+            self.assertEqual(payload["checks_total"], 12)
+            self.assertEqual(payload["checks_passed"], 12)
             self.assertEqual(payload["error_count"], 0)
 
             # Introduce an oversized script and verify non-zero exit + JSON error_count.

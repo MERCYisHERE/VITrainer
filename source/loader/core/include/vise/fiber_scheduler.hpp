@@ -28,7 +28,7 @@ using FiberEntry = void (*)(void* user);
 //   On other platforms, fiber operations return VISE_ERR_NOT_SUPPORTED.
 class FiberScheduler {
 public:
-    static constexpr std::size_t max_fibers = 16;
+    static constexpr std::size_t max_fibers = 128;
     static constexpr double max_wait_ms = 60000.0;
     using FiberEntry = vise::core::FiberEntry;
 

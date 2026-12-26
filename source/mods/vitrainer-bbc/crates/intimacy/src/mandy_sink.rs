@@ -107,7 +107,7 @@ static SECMO_COLLIDER_LOG_BUDGET: AtomicU64 = AtomicU64::new(6);
 
 /// Live `CPed*` pointers whose `aiTaskTree::UpdateTask` is frozen (`FSM_Continue`) while the
 /// Pipework choice modal is open or an intimacy scene is running (never deletes/aborts tasks).
-static FROZEN_TASK_PEDS: [AtomicUsize; 2] = [AtomicUsize::new(0), AtomicUsize::new(0)];
+static FROZEN_TASK_PEDS: [AtomicUsize; 3] = [const { AtomicUsize::new(0) }; 3];
 
 static TRIGGER_ENABLED: AtomicBool = AtomicBool::new(true);
 /// Epoch ms of the last time we automatically opened the kitchen modal dialog.
@@ -164,10 +164,11 @@ fn is_engine_paused() -> bool {
     MISSION_PAUSED.load(Ordering::Acquire) || WAS_PAUSED.load(Ordering::Acquire)
 }
 
-/// Freezes `aiTaskTree::UpdateTask` (`0x14044BE70`) for the 2 active scene/modal actors (`0` = none).
-pub fn set_frozen_task_peds(a0: usize, a1: usize) {
+/// Freezes `aiTaskTree::UpdateTask` (`0x14044BE70`) for active scene/modal actors (`0` = none).
+pub fn set_frozen_task_peds(a0: usize, a1: usize, a2: usize) {
     FROZEN_TASK_PEDS[0].store(a0, Ordering::Release);
     FROZEN_TASK_PEDS[1].store(a1, Ordering::Release);
+    FROZEN_TASK_PEDS[2].store(a2, Ordering::Release);
     if a0 != 0 || a1 != 0 {
         SECMO_COLLIDERS_CLEARED.store(0, Ordering::Relaxed);
         SECMO_COLLIDER_LOG_BUDGET.store(6, Ordering::Relaxed);
@@ -179,14 +180,12 @@ pub fn clear_frozen_task_ped(ped: usize) {
     if ped == 0 {
         return;
     }
-    let _ = FROZEN_TASK_PEDS[0].compare_exchange(ped, 0, Ordering::AcqRel, Ordering::Acquire);
-    let _ = FROZEN_TASK_PEDS[1].compare_exchange(ped, 0, Ordering::AcqRel, Ordering::Acquire);
+    for slot in &FROZEN_TASK_PEDS { let _ = slot.compare_exchange(ped, 0, Ordering::AcqRel, Ordering::Acquire); }
 }
 
 /// Clears all frozen task peds immediately.
 pub fn clear_all_frozen_task_peds() {
-    FROZEN_TASK_PEDS[0].store(0, Ordering::Release);
-    FROZEN_TASK_PEDS[1].store(0, Ordering::Release);
+    for slot in &FROZEN_TASK_PEDS { slot.store(0, Ordering::Release); }
 }
 
 /// Returns `(events_stage, entity_stage, ai_tasks, anim_dir_motion)` skip counts since last pause start.
@@ -226,13 +225,27 @@ unsafe fn adjust_script_timer_native(ctx: usize, orig_addr: usize, offset: u64) 
     }
     let orig: extern "win64" fn(usize) = unsafe { std::mem::transmute(orig_addr) };
     orig(ctx);
-    if offset == 0 || !is_valid_ptr(ctx) {
+    if !is_valid_ptr(ctx) {
         return;
     }
     let arg_count = unsafe { rd::<i32>(ctx + 0x10) }.unwrap_or(-1);
     if arg_count < 0 {
         return;
     }
+    // Registration and synthetic probes cannot drive gameplay. The caller's script
+    // context stays active until the timer wrapper returns. Guard recursive timer calls.
+    let b = base();
+    if b != 0 && arg_count == 0 {
+        let frame = unsafe { rd::<u32>(b + RVA_GAME_CLOCK_MAIN + 4) }.unwrap_or(0);
+        if bbc_mods::frame::pending(frame) {
+            crate::undress::with_frame_lock(|| {
+                if unsafe { crate::rva::has_current_script_handler_locked() } {
+                    bbc_mods::frame::dispatch(frame);
+                }
+            });
+        }
+    }
+    if offset == 0 { return; }
     if let Some(ret_ptr) = unsafe { rd::<usize>(ctx + 8) }.filter(|&p| is_valid_ptr(p)) {
         if let Some(val) = unsafe { rd::<i64>(ret_ptr) } {
             let adjusted = (val as u64).saturating_sub(offset) as i64;
@@ -433,6 +446,7 @@ pub extern "win64" fn hook_audio_unpause() {
 fn freeze_mandy_block_entities() -> (usize, usize) {
     let p0 = FROZEN_TASK_PEDS[0].load(Ordering::Acquire);
     let p1 = FROZEN_TASK_PEDS[1].load(Ordering::Acquire);
+    let p2 = FROZEN_TASK_PEDS[2].load(Ordering::Acquire);
     let mut vehs = Vec::new();
     let mut peds = Vec::new();
     for_each_live_vehicle(|veh, pos| {
@@ -441,7 +455,7 @@ fn freeze_mandy_block_entities() -> (usize, usize) {
         }
     });
     for_each_live_ped(0, |ped, pos, _| {
-        if ped != p0 && ped != p1 && is_in_mandy_block(pos) {
+        if ped != p0 && ped != p1 && ped != p2 && is_in_mandy_block(pos) {
             peds.push(ped);
         }
     });
@@ -476,6 +490,7 @@ fn unfreeze_mandy_block_entities() -> (usize, usize) {
     }
     let p0 = FROZEN_TASK_PEDS[0].load(Ordering::Acquire);
     let p1 = FROZEN_TASK_PEDS[1].load(Ordering::Acquire);
+    let p2 = FROZEN_TASK_PEDS[2].load(Ordering::Acquire);
     let mut nv = 0usize;
     let mut np = 0usize;
     crate::undress::with_natives_lock(|| {
@@ -486,7 +501,7 @@ fn unfreeze_mandy_block_entities() -> (usize, usize) {
             }
         }
         for p in peds {
-            if p != p0 && p != p1 && is_ped_live(p) {
+            if p != p0 && p != p1 && p != p2 && is_ped_live(p) {
                 unsafe { freeze_entity_locked(p, false) };
                 np += 1;
             }
@@ -665,8 +680,9 @@ pub extern "win64" fn hook_ai_task_update(tree: usize, task: usize, dt: f32) -> 
         if ent != 0 {
             let p0 = FROZEN_TASK_PEDS[0].load(Ordering::Acquire);
             let p1 = FROZEN_TASK_PEDS[1].load(Ordering::Acquire);
+            let p2 = FROZEN_TASK_PEDS[2].load(Ordering::Acquire);
             let should_freeze = ent == p0
-                || ent == p1
+                || ent == p1 || ent == p2
                 || (is_engine_paused()
                     && is_valid_ptr(ent)
                     && entity_world_pos(ent).is_some_and(is_in_mandy_block));
@@ -749,7 +765,8 @@ pub extern "win64" fn hook_anim_dir_update_motion(anim_dir: usize, dt: f32, arg2
         if ent != 0 {
             let p0 = FROZEN_TASK_PEDS[0].load(Ordering::Acquire);
             let p1 = FROZEN_TASK_PEDS[1].load(Ordering::Acquire);
-            let is_scene_actor = ent == p0 || ent == p1;
+            let p2 = FROZEN_TASK_PEDS[2].load(Ordering::Acquire);
+            let is_scene_actor = ent == p0 || ent == p1 || ent == p2;
             let should_freeze = is_scene_actor
                 || (is_engine_paused()
                     && is_valid_ptr(ent)
@@ -792,9 +809,7 @@ pub static ORIG_CONTROL_UPDATE: AtomicUsize = AtomicUsize::new(0);
 /// `CControl::Update()` + VODKA/LARP `native_actions` finish, BEFORE Weapon Wheel, Cellphone,
 /// HUD, Camera, Movement, or `scrThread` read any control input).
 pub extern "win64" fn hook_control_update() {
-    // Photo Mode (Unlocked Photomode's live free camera) keeps every input while it's open.
-    if bbc_mods::photo_mode_active() {
-    } else if crate::is_scene_active() {
+    if crate::is_scene_active() {
         unsafe { crate::rva::lock_gameplay_controls_for_frame(crate::rva::ControlLockMode::FullScene) };
     } else if crate::bootycall::crib_prompts_visible() {
         let kb = crate::keybinds::current();
@@ -873,7 +888,7 @@ pub extern "system" fn hook_scr_update_all(ins_count: u32) {
                 "intimacy: paused full mission engine (sm_Threads active={active}, active_convs={active_convs}, froze block vehs={frozen_vehs} npcs={frozen_npcs})"
             );
         }
-        crate::undress::pump_under_natives_lock();
+        crate::script_update::pump();
         crate::audio::tick_on_main_thread(crate::now_ms());
         return;
     }
@@ -918,7 +933,7 @@ pub extern "system" fn hook_scr_update_all(ins_count: u32) {
         //    CConversationDirector, audio, or scrThread tick again!
         let (unfroze_vehs, unfroze_npcs) = unfreeze_mandy_block_entities();
         crate::audio::tick_on_main_thread(crate::now_ms());
-        crate::undress::pump_under_natives_lock();
+        crate::script_update::pump();
         clear_all_frozen_task_peds();
         crate::undress::clear_all_locked_pos_peds();
         WAS_PAUSED.store(false, Ordering::Release);
@@ -935,11 +950,7 @@ pub extern "system" fn hook_scr_update_all(ins_count: u32) {
         orig(ins_count);
     }
 
-    // Always drain pending clothing restoration, toasts, and safe `tid == 0` dance task/transform
-    // operations at the main-thread `scrThread::UpdateAll` barrier (zero parallel ped-task workers).
-    if crate::undress::has_work() || crate::escort::has_tid0_work() {
-        crate::undress::pump_under_natives_lock();
-    }
+    crate::script_update::pump();
     if crate::audio::has_work() {
         crate::audio::tick_on_main_thread(crate::now_ms());
     }
@@ -997,7 +1008,7 @@ pub fn poll_pending_modal() {
                     LAST_AUTO_MODAL_MS.store(now, Ordering::Release);
                     crate::undress::request_freeze_for_modal(player, mandy);
                     set_mission_paused(true);
-                    crate::native_ui::open_kitchen_choice_modal(true);
+                    crate::native_ui::open_kitchen_choice_modal(crate::rva::entity_handle(mandy).unwrap_or(0));
                     tracing::info!("intimacy: COM_KBOS_NEIGHB cigar-box open beat reached -> paused all mission scripts, froze actors & opened native in-game choice modal");
                 }
             }
@@ -1158,7 +1169,7 @@ pub extern "system" fn hook_speech_line_play(line: usize, params: usize) -> u8 {
                                     LAST_AUTO_MODAL_MS.store(now, Ordering::Release);
                                     crate::undress::request_freeze_for_modal(player, mandy);
                                     set_mission_paused(true);
-                                    crate::native_ui::open_kitchen_choice_modal(true);
+                                    crate::native_ui::open_kitchen_choice_modal(crate::rva::entity_handle(mandy).unwrap_or(0));
                                     tracing::info!(
                                         "intimacy: COM_KBOS_NEIGHB kitchen/box cue ({s0} / {s1}) -> paused all mission scripts, froze actors & opened native in-game choice modal"
                                     );

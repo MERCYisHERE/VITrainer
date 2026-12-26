@@ -161,7 +161,7 @@ This report catalogs GTA VI `1.0.2.1` (`game_scarlett_master.exe`) native handle
 
 | Name | Hash | RVA | VISE Sig | Evidence |
 | :--- | :--- | :--- | :--- | :--- |
-| `ENTITY::DELETE_ENTITY` | `0x42E65B68B32C7387` | `0x03C06FF0` | `u64->` | Embedded hash 0x42E65B68B32C7387 at 0x143C0702A; loads qword [rax] (pointer-to-handle) -> calls impl 0x143C353C0, void. |
+| `ENTITY::DELETE_ENTITY` | `0x42E65B68B32C7387` | `0x03C06FF0` | `buf->` | 16-byte buffer: the native loads a pointer to the handle and zeroes 16 bytes. Embedded hash 0x42E65B68B32C7387 at 0x143C0702A; loads qword [rax] (pointer-to-handle) -> calls impl 0x143C353C0, void. |
 | `ENTITY::SET_ENTITY_AS_NO_LONGER_NEEDED` | `0xE9D4698BB68E2D07` | `0x03C13010` | `u64->` | Embedded hash 0xE9D4698BB68E2D07 at 0x143C1304A; loads qword [rax] (pointer-to-handle) -> calls shared impl 0x141556AA0, void. |
 | `ENTITY::SET_OBJECT_AS_NO_LONGER_NEEDED` | `0xA45A5C19C51DD214` | `0x03C12FC0` | `u64->` | Embedded hash 0xA45A5C19C51DD214 at 0x143C12FFA; loads qword [rax] (pointer-to-handle) -> calls shared impl 0x141556AA0, void. |
 | `ENTITY::SET_VEHICLE_AS_NO_LONGER_NEEDED` | `0xBE729DC69D64058B` | `0x03C13060` | `u64->` | Embedded hash 0xBE729DC69D64058B at 0x143C1309A; loads qword [rax] (pointer-to-handle) -> calls shared impl 0x141556AA0, void. |
@@ -270,7 +270,7 @@ This report catalogs GTA VI `1.0.2.1` (`game_scarlett_master.exe`) native handle
 | `PED::CLEAR_PED_BLOOD_DAMAGE` | `0x5A5BA7E8701DD98A` | `0x04BC7CA0` | `h->` | Embedded hash 0x5A5BA7E8701DD98A at 0x144BC7CFD; resolves CPed* via 0x14526E340 -> calls 0x145E8F500, void. |
 | `PED::CLONE_PED` | `0xF6BF758C39719D5A` | `0x04BC89C0` | `h,b,b,i32,b,u64,i32->u64` | Embedded hash 0xF6BF758C39719D5A at 0x144BC8A34; unpacks vmovups ped handle [rax] + bool [rax+10h] + bool [rax+18h] + unused [rax+20h] + bool [rax+28h] + qword [rax+30h] + i32 [rax+38h] -> calls 0x144BEDF60, stores 1-slot qword result at [rsi+8]. |
 | `PED::CREATE_PED` | `0xC3A8018F37C83A00` | `0x04BC8DC0` | `u64,v3,f32,b,b,i32,v3,b,h,i32->u64` | Embedded hash 0xC3A8018F37C83A00 at 0x144BC8E64; unpacks qword [rax] + v3 [rax+8] + f32 [rax+18h] + bool [rax+20h] + bool [rax+28h] + unused [rax+30h] + 12-byte vec3 [rax+38h..+40h] + bool [rax+48h] + 16-byte handle [rax+50h] + i32 [rax+60h] -> calls 0x142145CF0, stores 1-slot qword result at [rsi+8]. |
-| `PED::DELETE_PED` | `0x066C9A3A33F10EBF` | `0x04BC9280` | `u64->` | Embedded hash 0x066C9A3A33F10EBF at 0x144BC92BA; unpacks qword pedHandlePtr [rax] -> calls 0x141A232E0, void. |
+| `PED::DELETE_PED` | `0x066C9A3A33F10EBF` | `0x04BC9280` | `buf->` | 16-byte buffer: the native loads a pointer to the handle and zeroes 16 bytes. Embedded hash 0x066C9A3A33F10EBF at 0x144BC92BA; unpacks qword pedHandlePtr [rax] -> calls 0x141A232E0, void. |
 | `PED::EXPLODE_PED_HEAD` | `0x5C72F0C5D2FA312C` | `0x04BCF150` | `h,u32->` | Embedded hash 0x5C72F0C5D2FA312C at 0x144BCF1B2; resolves CPed* via 0x14526E340 + u32 weaponHash [rax+10h] -> calls 0x144BE85F0, void. |
 | `PED::GET_PED_CONFIG_FLAG` | `0x376D4AEC811ACEE7` | `0x04BCC150` | `h,i32->b` | Embedded hash 0x376D4AEC811ACEE7 at 0x144BCC1A1; unpacks vmovups ped handle [rax] + i32 flagId [rax+10h] -> calls 0x142145910, returns bool at [rsi+8]. |
 | `PED::GET_PED_MAX_HEALTH` | `0x17CDB10CB8FF5BE9` | `0x04BCD2C0` | `h->i32` | Embedded hash 0x17CDB10CB8FF5BE9 at 0x144BCD326 (real GET_PED_MAX_HEALTH; existing profile mislabeled 0x49EC11AA34BD501D which returns f32 max stamina); resolves CPed* via 0x14526E340 -> calls 0x145E8F380, returns i32 (cdqe) at [rsi+8]. |

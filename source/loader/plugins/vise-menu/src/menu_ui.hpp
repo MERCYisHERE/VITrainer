@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dev_action_queue.hpp"
 #include "hover_preview_target.hpp"
 #include "save_protection.hpp"
 #include "preview.hpp"
@@ -168,6 +169,9 @@ struct MenuSettings {
     // Adds a "Quit Game" row (with a confirm press) to the game's pause menu. Off by
     // default so it never doubles up with another mod that already adds one.
     bool pause_quit_row = false;
+    // Opt-in local Windows Named Pipe (\\.\pipe\VISE-Menu-Control) for Stream Deck / macro pads.
+    // Strictly disabled by default; local current-user DACL only, zero network/TCP sockets.
+    bool control_pipe_enabled = false;
     // Story-save banner only. Does not turn save protection on or off.
     SaveWarningMode save_warning_mode = SaveWarningMode::Temporary;
     std::string language = "en";     // UI locale code ("en", "zh-CN", or plugins/locales/<lang>.json)
@@ -214,6 +218,10 @@ struct MenuRow {
     // empty: MenuUi derives it from the English label before translating (see
     // row_key_bindings.hpp). Set it explicitly when a label changes with state.
     std::string id;
+    // Optional target row id for management rows (e.g. Settings -> Key Bindings)
+    // so pressing Ctrl+K rebinds the underlying row while keeping `id` unique on the page.
+    std::string bind_target_row_id;
+    std::string bind_target_label;
     std::string label;
     std::string description;
     std::string target_menu;
@@ -341,6 +349,7 @@ struct HudState {
     std::string zone_name;        // Live Leonida region / area name (e.g. "Vice City", "Leonida Keys")
     uint32_t street_hash = 0u;    // Live PATH::GET_STREET_NAME_AT_COORD JOAAT32 hash
     bool on_road = false;         // Live PATH::IS_POINT_ON_ROAD readout
+    std::string animal_hint;      // Empty unless animal controls are engaged
 };
 
 struct MenuPanelBounds {
@@ -424,6 +433,57 @@ public:
             set_open(true);
         }
     }
+    // Enqueues a remote/DevBridge action from any thread (Issue #219).
+    vise::menu::DevActionEnqueueResult enqueue_dev_action(std::string_view kind_name,
+                                              std::string_view key = {}) noexcept {
+        return dev_actions_.enqueue_named(kind_name, key);
+    }
+    // Drains queued remote/DevBridge actions on the overlay thread before
+    // publishing input-capture state. Drops queued actions when not foreground
+    // or while capturing a row key binding.
+    std::size_t apply_dev_actions(bool foreground) {
+        if (!foreground || key_capture_active_) {
+            dev_actions_.clear();
+            return 0u;
+        }
+        return dev_actions_.drain([this](const vise::menu::DevAction& action) {
+            switch (action.kind) {
+            case vise::menu::DevActionKind::Open:
+                set_open(true);
+                break;
+            case vise::menu::DevActionKind::Close:
+                set_open(false);
+                break;
+            case vise::menu::DevActionKind::Toggle:
+                toggle_open();
+                break;
+            case vise::menu::DevActionKind::Up:
+                if (open_) nav_up();
+                break;
+            case vise::menu::DevActionKind::Down:
+                if (open_) nav_down();
+                break;
+            case vise::menu::DevActionKind::Left:
+                if (open_) nav_left();
+                break;
+            case vise::menu::DevActionKind::Right:
+                if (open_) nav_right();
+                break;
+            case vise::menu::DevActionKind::Select:
+                if (open_) nav_select();
+                break;
+            case vise::menu::DevActionKind::Back:
+                if (open_) nav_back();
+                break;
+            case vise::menu::DevActionKind::RunAction:
+                (void)run_row_by_id(action.key_view());
+                break;
+            case vise::menu::DevActionKind::None:
+            default:
+                break;
+            }
+        });
+    }
     [[nodiscard]] bool has_visible_content(const HudState& hud) const noexcept;
     [[nodiscard]] MenuPanelBounds menu_panel_bounds(float screen_w, float screen_h) const noexcept;
 
@@ -506,6 +566,11 @@ public:
     // Builds the row's page fresh (English, ids assigned) and returns that row.
     // OVERLAY THREAD ONLY (same as run_row_by_id).
     [[nodiscard]] std::optional<MenuRow> find_row_by_id(std::string_view row_id);
+    // Builds a single untranslated page snapshot with stable row ids assigned.
+    // Returns std::nullopt when no builder is installed or `page_id` falls back
+    // to another page (e.g. unknown page falling back to "main").
+    // OVERLAY THREAD ONLY.
+    [[nodiscard]] std::optional<MenuPage> build_page_snapshot(std::string_view page_id) const;
     // Runs a row by id exactly like Enter would, without opening the menu.
     // OVERLAY THREAD ONLY: it calls the page builder and touches MenuUi state
     // (page_builder_, action_observer_, page_dirty_ consumers) without a lock,
@@ -513,6 +578,12 @@ public:
     // menu-ext call from another plugin) must queue the row id and let the
     // overlay thread call this, never call it directly.
     RowRunOutcome run_row_by_id(std::string_view row_id);
+    // Flips or idempotently sets a Toggle row by stable row_id without opening the menu.
+    // Returns NotBindable if the row exists but is not a bindable Toggle.
+    // OVERLAY THREAD ONLY.
+    RowRunOutcome set_toggle_row_by_id(std::string_view row_id,
+                                       std::optional<bool> desired_state = std::nullopt,
+                                       bool* out_changed = nullptr);
 
     // Rebuilds the current page rows from the trainer builder before drawing.
     void set_action_observer(std::function<void()> observer) { action_observer_ = std::move(observer); }
@@ -543,6 +614,7 @@ private:
     MenuSettings settings_{};
     bool open_ = false;
     std::atomic<bool> open_requested_{false};
+    vise::menu::MenuDevActionQueue dev_actions_{};
     std::string current_menu_id_ = "main";
     std::vector<std::string> nav_stack_;
     std::vector<std::string> nav_titles_;

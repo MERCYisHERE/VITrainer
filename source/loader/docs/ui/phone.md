@@ -23,7 +23,7 @@ recreation; hook/runtime reset restores the default. No other home-field offsets
 
 Repeated peeks of an Accept record queue one pending app launch. Queue drain, another live
 event, a changed input index, or a fully polled app permits a later launch even when the script
-reuses its event buffer. Pager repeats are consumed without advancing again.
+reuses its event buffer.
 
 | Surface | State | Missing piece |
 |---|---|---|
@@ -36,10 +36,11 @@ reuses its event buffer. Pager repeats are consumed without advancing again.
 | `phone.app_poll` | implemented | Consumes pending launches for a registered home tile. |
 | `phone.app_add(..., stock_id)` | implemented | Clone tile: opens a stock app, named with the mod's label. |
 | `phone.app_lock` | implemented | The game's "not available" line in the pill. |
+| `phone.app_dot` | implemented | Shows or clears the red notification dot on a registered home tile. |
 | `phone.label_watch` / `label_show` / `label_rows` | implemented | Other words in a stock screen's data-bound texts, rows a save lacks on the Settings screen. |
 | `phone.reminder_add` | NOT_SUPPORTED | reminder item `0x3233D6B0` in the home object's list `+0x30` |
 | `phone.message_send` | NOT_SUPPORTED | WhatUp `0xCBA665B2` conversation `0xE6AAEE78` and its message list |
-| `phone.feed_post` | NOT_SUPPORTED | social app `0x09D28E26` / post `0x94B462FC` list |
+| `phone.feed_post` | NOT_SUPPORTED | social app `0x09D28E26` / post `0x94B462FC` list. Luau mods draw a shared feed instead: [Social feed](social-feed.md). |
 | `phone.wallpaper_set` | implemented | Home object `+0x50` write and field notify; repeated at each open. |
 | `phone.picture_set` | NOT_SUPPORTED | the same app-object picture fields |
 | `phone.is_open` / `screen_rect` / `set_screen_rect` | implemented | Lock-free phone open state and normalized (`0..1`) phone screen rect calibration for custom apps and live canvases. |
@@ -64,8 +65,9 @@ local function focused_name()
 end
 ```
 
-- `home_apps()` returns the populated slots in grid order, including locked
-  tiles and the pager when present. `unlocked_apps()` filters out locked rows.
+- `home_apps()` returns the populated slots of the page shown in grid order,
+  including locked tiles. On a later page every slot is an app of ours
+  (`custom`). `unlocked_apps()` filters out locked rows.
   Both return dense Luau arrays. Each row has `id`, `tile_id`, `label_hash`,
   zero-based `slot`, `custom`, `locked` and optional `display_name`. A clone's
   registration ID distinguishes it from the stock tile with the same `tile_id`.
@@ -76,13 +78,15 @@ end
   it. Before the first focus event, after focus loss or Back, or while inputs
   are disabled, the result is `false, "not_found"` on a readable grid.
 - `home_status()` reports `free_slots` before custom tiles, zero-based
-  `page_index`, `page_count` and `overflow_mode` (`"none"`, `"cycle"` or `"pager"`).
+  `page_index`, `page_count` and `overflow_mode`: `"pager"` when the apps take
+  more than one page, else `"none"`. `"cycle"` (the one-free-slot cycling
+  before full pages) is no longer reported.
 - `open_app(id_or_name)` accepts a numeric registration ID or the string key
   passed to `app_add`. With home inputs active it queues one launch for an
   unlocked ordinary custom app, including one on another page. The registering
   script consumes it with `app_poll` or `GameUI.update()`. The caller gains no
   ownership. An unknown key returns `not_found`. A locked app returns `unavailable`.
-  Stock tiles, the pager and clones return `not_supported` by ID. Manual clone
+  Stock tiles and clones return `not_supported` by ID. Manual clone
   launches still work. The verified event reader at RVA `0x044D1130` copies a
   record via `0x04035E90`. The select producer at `0x02325920` uses hash
   `0x26D96F23`. The home launch delegate expects `0xE15DE0A1` and reads the
@@ -194,7 +198,7 @@ the phone's own fill window**.
   would make the collector scan it as a wrapper. Every address is re-read from the home object after
   each `new` because the heap may move; the live wrapper and item are read back from
   `storage[count]`. The template's 0x20 field bytes are copied, then the id (`+0x0`), label hash
-  (`+0x4`), icon key (`+0x8`) and dot byte (`+0x10`, 0 for ours) are written. The wrapper's `+0x8`
+  (`+0x4`), icon key (`+0x8`) and saved dot byte (`+0x10`, initially 0) are written. The wrapper's `+0x8`
   item and `+0x10` word (0 in the grid) are set, then the item is verified in the array by id before
   the count is committed.
 - **Tell the UI.** Notifies in the script's order: item `+0x0`, `+0x8`, `+0x10`, `+0x4`, then count
@@ -205,28 +209,70 @@ the phone's own fill window**.
   template scan is bounded by count (at most 64). `new_array` `0x140AEB590` is byte-checked but not
   called. `_REGISTER_TYPE` is not called (the script registers the type and fields at each open), and
   no GC handle is made (the notify makes its own). At most 32 custom apps of ours are tracked.
-- **One free slot.** One eligible app gets a normal tile. With two or more,
-  move focus off the tile and back to see the next app. The focus label shows
-  the position when it fits, for example `Courier (2/3)`. Accept opens that
-  app as usual. The same wrapper cycles through registration order and wraps
-  to the first app. Removing apps down to one restores the ordinary tile.
-  With zero free slots the bridge leaves the stock grid intact.
-- **Automatic multipage pagination.** When total eligible custom apps fit in the home grid's free
-  slots (`room - stock_count`), VISE places every app directly in deterministic registration order
-  with no extra tiles or UI chrome. When more custom apps are registered than fit in a single page
-  (and at least 2 free slots exist), VISE reserves the first custom slot for a native
-  `Next Page (2/N)` switcher tile (reusing a valid stock icon key) and pages the remaining
-  `free_slots - 1` slots per page across up to 32 custom apps. All `free_slots` VM tile wrappers are
-  allocated once inside the fill window (unused slots on a partial page stay parked in the GC-scanned
-  array storage), so clicking the pager tile cycles `1 -> 2 -> ... -> N -> 1` in place with zero VM
-  allocations outside the fill window, preserving app icons, labels, lock state, notification dots,
-  and launch callbacks. Dynamically removing apps clamps the active page index and collapses back to
-  single-page mode (removing the pager tile) once the count fits on one page again.
+- **Pages.** When the eligible custom apps fit in the home grid's free slots (`room - stock_count`),
+  VISE places every app directly in deterministic registration order with no extra tiles. With more,
+  the apps go on pages. Page 1 is the stock tiles and as many apps as fit after them. Every later
+  page shows up to `room` (16) apps of ours from slot 0, less one for each stock app the game shows
+  faded (unavailable; 14 with two of them), written over the stock tiles while it is up:
+  only the six fields VISE writes (id, label, icon, dot, enabled, pulse). The stock fields are kept
+  and written back on page 1. On a borrowed stock item, VISE tracks the last dot it wrote
+  so a game script's changes can be restored separately from the custom app's dot.
+- **Turning a page.** Down while the focus is on the grid's bottom row shows the next page, and Up on
+  its top row the one before (Down from a tile with nothing below it, above a short last row, moves
+  the focus to the page's last tile: the view does that itself). The keys are the arrow keys
+  (`GetAsyncKeyState`, while the game window is in front) and a controller's D-pad or its left stick
+  past half way and more up or down than sideways (XInput, through the XInput module the title
+  loaded, read only while the open home has more than one page). The press arms the turn, and the
+  page turns five ticks after the key comes up unless the focus moved meanwhile, so the view takes
+  the press on the old page first. Nothing turns while an overlay holds the phone, while home inputs
+  are off, or after a launch (from a tile or `open_app`) until the next focus. An app that draws its
+  own screen over the home sends no focus event when it closes: it should claim the phone with
+  `overlay_set` while its screen is up and release it when it closes, which ends that hold at once.
+  An app that shows no screen of its own ends it when it is done with a release under its own app
+  id as the token, `overlay_set(id, false)`, even with nothing claimed. While nothing is claimed,
+  a release under another token leaves the hold, so another app cannot end it that way while this
+  one is open; releasing a claimed overlay (under its token, or token 0) ends a hold that a launch
+  made before the claim, whichever app claimed it, and a hold that a launch made while it was
+  claimed stays. Otherwise the pages wait for the next focus; on a page with a single tile, where
+  the focus cannot move, that is until the phone is put away. A fill always shows page 1, and
+  removing apps clamps the page and returns to one page once they fit.
+- **Page turn writes.** A turn empties the grid list (count 0, changes +1, then the
+  `_EVENTS_UI_NOTIFY_ARRAY_CLEARED` implementation `0x145A74BB0` itself, not the native `0x1444CC860`
+  VISE hooks, so no fill window opens) and appends the page's tiles again, one append notify per
+  tile. The view then builds its tiles anew and sends real focus events; a list shrunk in place lost
+  the view's focus. All wrappers of a paged home are allocated inside the fill window (unused ones
+  stay parked in the GC-scanned array storage), so turns never allocate.
+  An unavailable stock app's faded look stays with its wrapper, whatever its item says, so on a later
+  page a faded wrapper in sight trades places with a parked unfaded one (the page holds one tile
+  fewer for each, so there is always one) through the array store `0x143DFDBB0` (it card-marks),
+  and page 1 puts the fill's order back. Page turns leave the home's fill and clear generations
+  alone (`screen_state()` sees no new fill).
+- **The column on a turn.** Down lands on the new page's top row and Up on the lowest tile of the
+  column (the bottom row, or the row above a short one), in the column the turn came from (on the
+  page's last tile when it has fewer tiles than that). After the refill, the view's focus reset
+  (the call at `0x1457CEFB6`) asks the focus pick `0x14232F000` for the panel's first tile. A detour
+  on the pick, for that caller only, changes the result to the tile in the turn's column, once per
+  turn and within a second. The pick's result is 24 bytes: the tile widget, its child index, -1, the
+  position and -1; on the phone grid's panel class (vtable `0x14631B7F0`, children count `+0x16C`,
+  array `+0x170`, a tile's parent at `+0x70`) the position is the child index. The reset then focuses
+  the tile and stores the position at the navigator's `+0x19C/+0x1A0`, which the arrow keys move
+  from. The hook goes in only when the reset's pick and focus calls (49 bytes at `0x1457CEFA7`) match
+  1.0.2.1; without it a turn lands on the first tile. When no focus event follows a turn within 30
+  ticks, VISE takes the tile the reset focused as focused.
 - **API.** `phone.app_add(name, label, icon_key)` returns a stable synthetic ID. Pass a
   nonzero key from `picture_load` or a known title asset. The C bridge returns
   `UNAVAILABLE` with the assigned ID if the home is closed. The Lua bridge returns
   that ID so the script can remove a queued tile. `phone.app_remove(id)` removes the
   tile, restores its focused label if needed, and clears pending launches.
+- **Unread dot.** Call `phone.app_dot(id, true)` to show the red dot and
+  `phone.app_dot(id, false)` to clear it. Use the ID returned by `app_add`, including for
+  clones. The call returns `true` on success or `false, reason` on failure. An unknown,
+  removed or unowned ID returns `not_found`. Invalid arguments return `invalid_arg`.
+  A visible tile updates immediately. A closed phone or another page keeps the value
+  for the next fill or page turn. Registering the same name again preserves the dot.
+  The home tile binds `PRE_Notification_Badge.Visible` to `_notificationVisible`.
+  A live update writes and notifies only that byte at item field offset `+0x10`
+  (object offset `+0x18`).
 - **Clone tiles.** `phone.app_add(name, label, icon, stock_id)` (C `phone_app_add_clone`) makes the
   tile carry a stock app's id, so the phone script opens that app from it: a mod borrows a stock
   screen. The clone stays queued until its stock app is in the grid during a fill. VISE uses the
@@ -240,6 +286,12 @@ the phone's own fill window**.
   gets what the phone script writes for a stock app it locks: `+0x44` `0x29A913F4` (the lock line,
   "not available"), `+0x48` `0xFF4552BE`, `+0x98` 0. Taken at the next focus. Launches are still
   reported; refusing them is the caller's.
+- **Select.** `+0x98` is the home's Select (the script writes 0 for a stock app it locks or shows
+  unavailable, and then the A button does nothing). The focus of one of ours, clones aside, never
+  reaches the script, so VISE writes 1 there while an unlocked app of ours has the focus (0 while a
+  locked one does), keeps what the script writes meanwhile, and puts the script's value back when the
+  focus leaves. Before that, a turn from an unavailable stock app (the flower app on page 1's bottom
+  row in the late game) left Select greyed out on every later page until the phone was put away.
 - **Live words on a stock screen.** A screen reads its words once, when it builds. `phone.label_watch(hash)`
   records the field the script writes that label hash to (at the notified field or 2/4 bytes after it);
   `phone.label_show(hash, other)` writes another label hash there and notifies, so the UI looks the text up
@@ -318,7 +370,7 @@ rectangle. Native live drawing on the phone glass remains unavailable.
 - **Phone geometry & open state (`vise.gameui.phone`):**
   - `vise.gameui.phone.is_open()` returns `true` while the phone home object is registered (lock-free, safe from both `vise.on_tick` and `vise.ui.on_hud`).
   - `vise.gameui.phone.screen_state()` returns a thread-safe lifecycle snapshot (`{ home_active, home_fill_active, native_overlay_busy, focused_app_id, focused_app_kind, focused_tile_id, focused_slot, home_fill_generation, home_clear_generation, home_change_generation, overlay_token, overlay_label }`), safe from both `vise.on_tick` and `vise.ui.on_hud`. Folder/shell mods can observe `home_active`, `home_clear_generation`, `home_fill_generation`, `home_change_generation`, `focused_app_kind` (`"none"`, `"vise_app"`, `"native_overlay"`, `"stock_app"`), and `native_overlay_busy` to detect phone closes and home-grid re-entries without relying on every native overlay to signal release.
-  - `vise.gameui.phone.overlay_set(token, active, label?)` lets a Luau or native C++ phone app optionally claim (`active = true`, non-zero `token`, optional UTF-8 `label` up to 63 bytes) or release (`active = false`) overlay ownership over the phone home screen. Active overlay state automatically clears on phone close/unregister, new home registration, home-grid clear/fill, core restart, and Luau script unload/reload.
+  - `vise.gameui.phone.overlay_set(token, active, label?)` lets a Luau or native C++ phone app optionally claim (`active = true`, non-zero `token`, optional UTF-8 `label` up to 63 bytes) or release (`active = false`) overlay ownership over the phone home screen. Active overlay state automatically clears on phone close/unregister, new home registration, home-grid clear/fill, core restart, and Luau script unload/reload. While it is claimed the home's pages don't turn, and releasing it lets them turn again at once (after a launch they otherwise wait for the next focus, and a launch made while it is claimed waits past its release; an app that shows no screen of its own ends that wait with a release under its own app id, even with nothing claimed).
   - `vise.gameui.phone.screen_rect()` returns the normalized `(x, y, w, h)` phone screen rectangle in `0..1` coordinates (defaults to `0.775, 0.445, 0.175, 0.485` for 16:9).
   - `vise.gameui.phone.set_screen_rect(x, y, w, h)` recalibrates the phone rect for ultrawide or custom aspect ratios.
 - **Overlay primitives & live streaming textures (`vise.ui` and `vise_core_get_ui_bridge`):**
@@ -334,3 +386,4 @@ rectangle. Native live drawing on the phone glass remains unavailable.
   - `local PhoneApp = require("phone_app")` (`scripts/lib/phone_app.luau`) provides `PhoneApp.screen_pixels()`, `PhoneApp.create_app(...)` (status bar, header, scrollable action/toggle/choice/uninstall rows, keyboard & gamepad navigation), and `PhoneApp.create_canvas(w, h)`.
   - `canvas:clear` and `canvas:fill_rect` work at any canvas size. A loop of your own that writes every pixel does not: each callback has an [execution budget](../modding-guide.md) of 20,000 loop steps, so draw in blocks and copy rows with `buffer.copy`, as the example does.
   - See `scripts/examples/phone_app_arcade.luau` for a complete showcase combining a native-styled phone app launcher, in-app uninstall toggle, and a live 128x192 RGBA8 canvas mini-game clipped to the phone screen.
+  - For a person rather than a tile — a Contacts row, a thread the player can answer, a call, and a notification — see [Phone contacts, texts, and calls](phone-comms.md) (`scripts/lib/phone_comms.luau`).

@@ -1,9 +1,67 @@
 #include "native_probe_1021.hpp"
+#include "../../scarlett_image.hpp"
 #include <windows.h>
+#include <algorithm>
 #include <cstring>
+#include <limits>
 
 namespace vise_vfs {
 namespace {
+#if defined(_MSC_VER)
+__declspec(noinline) bool seh_copy_bytes(void* dst, const void* src, std::size_t count) noexcept {
+    __try {
+        std::memcpy(dst, src, count);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+#else
+bool seh_copy_bytes(void* dst, const void* src, std::size_t count) noexcept {
+    std::memcpy(dst, src, count);
+    return true;
+}
+#endif
+
+// Guarded in-process read using VirtualQuery + SEH instead of ReadProcessMemory
+// so vise-vfs.asi avoids cross-process memory API imports (#480).
+bool read_process_local(std::uintptr_t address, void* dst, std::size_t size) noexcept {
+    constexpr std::uintptr_t kMinUserAddr = 0x10000u;
+    constexpr std::uintptr_t kMaxUserAddr = 0x00007FFFFFFEFFFFull;
+    constexpr DWORD kReadable = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
+                                PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE |
+                                PAGE_EXECUTE_WRITECOPY;
+    if (!dst || size == 0u || address < kMinUserAddr ||
+        address > std::numeric_limits<std::uintptr_t>::max() - size ||
+        (address + size) > (kMaxUserAddr + 1u)) {
+        return false;
+    }
+    std::uintptr_t cursor = address;
+    auto* out = static_cast<unsigned char*>(dst);
+    std::size_t remaining = size;
+    while (remaining > 0u) {
+        MEMORY_BASIC_INFORMATION mbi{};
+        if (VirtualQuery(reinterpret_cast<const void*>(cursor), &mbi, sizeof(mbi)) == 0u)
+            return false;
+        if (mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)) != 0u ||
+            (mbi.Protect & kReadable) == 0u) {
+            return false;
+        }
+        const std::uintptr_t region_end =
+            reinterpret_cast<std::uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+        if (region_end <= cursor)
+            return false;
+        const std::size_t chunk =
+            std::min(remaining, static_cast<std::size_t>(region_end - cursor));
+        if (chunk == 0u || !seh_copy_bytes(out, reinterpret_cast<const void*>(cursor), chunk))
+            return false;
+        cursor += chunk;
+        out += chunk;
+        remaining -= chunk;
+    }
+    return true;
+}
+
 std::uintptr_t word(const void* ptr, size_t offset = 0) noexcept {
     std::uintptr_t value = 0;
     std::memcpy(&value, static_cast<const char*>(ptr) + offset, sizeof value);
@@ -33,14 +91,13 @@ void* NativeProbe1021::select(const char* path) const noexcept {
         reinterpret_cast<std::uintptr_t>(title) != image_) return nullptr;
     IMAGE_DOS_HEADER dos{};
     IMAGE_NT_HEADERS64 nt{};
-    if (!ReadProcessMemory(GetCurrentProcess(), title, &dos, sizeof dos, nullptr) ||
+    if (!read_process_local(reinterpret_cast<std::uintptr_t>(title), &dos, sizeof dos) ||
         dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew < 0 ||
-        static_cast<unsigned>(dos.e_lfanew) > 0xb06d000u - sizeof nt ||
-        !ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(image_ + dos.e_lfanew),
-                           &nt, sizeof nt, nullptr) ||
+        dos.e_lfanew > 0x4000 ||
+        !read_process_local(image_ + static_cast<std::uintptr_t>(dos.e_lfanew), &nt, sizeof nt) ||
         nt.Signature != IMAGE_NT_SIGNATURE || nt.FileHeader.Machine != IMAGE_FILE_MACHINE_AMD64 ||
         nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
-        nt.FileHeader.TimeDateStamp != 0x6af783d4 || nt.OptionalHeader.SizeOfImage != 0xb06d000)
+        !vise::scarlett::checked_image(image_, nt.OptionalHeader.SizeOfImage, nt.FileHeader.TimeDateStamp).base)
         return nullptr;
     if (!std::strcmp(path, Phase2Probe<NativeProbe1021>::control_path) &&
         (reinterpret_cast<std::uintptr_t>(device_) != image_ + 0x74533e0 ||
@@ -70,9 +127,10 @@ const char* NativeProbe1021::publish_control(bool shared) noexcept {
         !code(0x4d9dab0,"\x48\x8b\x01\xff\x49\x10\x75\x2a") ||
         !code(0x57f6c30,"\x48\x8d\x05\xd9\x5b\xb0\x00\x48")) return "profile mismatch";
 
-    // Match the static relative devices, using zeroed process storage
+    // Match the static relative devices, using zeroed process heap storage
     // independent of plugin unloading. No VISE callbacks in the object.
-    auto* storage = static_cast<char*>(VirtualAlloc(nullptr,0x118,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+    HANDLE heap = GetProcessHeap();
+    auto* storage = heap ? static_cast<char*>(HeapAlloc(heap, HEAP_ZERO_MEMORY, 0x118)) : nullptr;
     if (!storage) return "allocation failed";
     using DeviceOp = void (*)(void*);
     using Configure = void (*)(void*,const char*,bool,void*);
@@ -80,7 +138,7 @@ const char* NativeProbe1021::publish_control(bool shared) noexcept {
     reinterpret_cast<DeviceOp>(image_ + 0x165fa50)(storage);
     auto discard = [&] {
         reinterpret_cast<DeviceOp>(image_ + 0x57f6c30)(storage);
-        VirtualFree(storage,0,MEM_RELEASE);
+        HeapFree(heap, 0, storage);
     };
     const bool packages = GetEnvironmentVariableW(L"VISE_STARTUP_RESOURCES",nullptr,0)!=0;
     const char* root = shared ? (packages ? "Z:/settings/vise_addons" : "Z:/settings/vise_example") : "Z:/settings/visetest";
@@ -125,8 +183,7 @@ bool NativeProbe1021::slot_available_locked(bool shared) const noexcept {
     // by GetCurrentThreadId. Decline hosts with a different owner identity.
     if (!image_) return false;
     auto read = [](std::uintptr_t address, void* dst, size_t size) noexcept {
-        return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(address),
-                                 dst, size, nullptr) != FALSE;
+        return read_process_local(address, dst, size);
     };
     const auto lock = image_ + 0x78f5ed0;
     std::uint64_t state{};

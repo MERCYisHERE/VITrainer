@@ -7,16 +7,12 @@
 
 #include <windows.h>
 
-#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#include <filesystem>
-#include <fstream>
 #include <string>
-#include <vector>
 
 #include "orig_chain.hpp"
 #include "pad_merge.hpp"
@@ -53,9 +49,9 @@ static_assert(sizeof(CoreStatusInfo) == 24, "CoreStatusInfo must match vise_core
 
 constexpr std::int32_t kCoreStateStopped = 0;
 
-using VISECoreBootstrapFn = int(__cdecl*)(const wchar_t* root_dir);
-using VISECoreShutdownFn = void(__cdecl*)(void);
-using VISECoreGetStatusFn = int(__cdecl*)(CoreStatusInfo* out_status);
+using ViseCoreBootstrapFn = int(__cdecl*)(const wchar_t* root_dir);
+using ViseCoreShutdownFn = void(__cdecl*)(void);
+using ViseCoreGetStatusFn = int(__cdecl*)(CoreStatusInfo* out_status);
 
 struct XInputGamepadRaw {
     std::uint16_t wButtons;
@@ -124,8 +120,8 @@ std::atomic<std::uint32_t> g_suppress_epoch{0u};
 std::atomic<bool> g_xinput_enabled{true};
 std::atomic<std::uint32_t> g_enable_epoch{0u};
 std::atomic<HMODULE> g_core_module{nullptr};
-std::atomic<VISECoreShutdownFn> g_core_shutdown{nullptr};
-std::atomic<VISECoreGetStatusFn> g_core_get_status{nullptr};
+std::atomic<ViseCoreShutdownFn> g_core_shutdown{nullptr};
+std::atomic<ViseCoreGetStatusFn> g_core_get_status{nullptr};
 
 constexpr std::uint32_t kMaxXInputSlots = 4u;
 constexpr DWORD kXUserIndexAny = 0x000000FFu;
@@ -738,9 +734,9 @@ void bootstrap_core()
         return;
     }
 
-    const auto bootstrap_fn = resolve_proc<VISECoreBootstrapFn>(core_mod, "vise_core_bootstrap");
-    const auto shutdown_fn = resolve_proc<VISECoreShutdownFn>(core_mod, "vise_core_shutdown");
-    const auto get_status_fn = resolve_proc<VISECoreGetStatusFn>(core_mod, "vise_core_get_status");
+    const auto bootstrap_fn = resolve_proc<ViseCoreBootstrapFn>(core_mod, "vise_core_bootstrap");
+    const auto shutdown_fn = resolve_proc<ViseCoreShutdownFn>(core_mod, "vise_core_shutdown");
+    const auto get_status_fn = resolve_proc<ViseCoreGetStatusFn>(core_mod, "vise_core_get_status");
 
     g_core_shutdown.store(shutdown_fn, std::memory_order_release);
     g_core_get_status.store(get_status_fn, std::memory_order_release);
@@ -892,334 +888,6 @@ DWORD query_xinput_state_impl(
     return res;
 }
 
-// ---------------------------------------------------------------------------------------------
-// BBC Mods compatibility loader: when VISE's xinput1_4.dll is the active proxy alongside
-// bbc_mods.dll / mods/*.dll (LARP, VODKA, Whiskey, VIctory, etc.), mirror the BBC universal
-// loader's LoadLibraryExW IAT -> mainCRTStartup one-shot trampoline so every BBC mod initializes
-// before GTA 6's first instruction while skipping vise-bootstrap.dll to avoid double-boot.
-
-constexpr std::uintptr_t kTitleEntryRva = 0x056A1EC8u;
-constexpr std::uint8_t kTitleEntryBytes[14] = {
-    0x48u, 0x83u, 0xECu, 0x28u,
-    0xE8u, 0x0Bu, 0x00u, 0x00u, 0x00u,
-    0x48u, 0x83u, 0xC4u, 0x28u,
-    0xE9u,
-};
-constexpr std::uintptr_t kBbcTextLookupRva = 0x0375D280u;
-constexpr std::uint32_t kMinTitleImageSize = 0x0A000000u;
-
-using LoadLibraryExWFn = HMODULE(WINAPI*)(LPCWSTR, HANDLE, DWORD);
-
-std::atomic<void**> g_host_ll_slot{nullptr};
-std::atomic<std::uintptr_t> g_orig_load_library_ex_w{0u};
-std::atomic<std::uintptr_t> g_title_base{0u};
-std::atomic<std::uint32_t> g_title_tls_index{0xFFFFFFFFu};
-std::atomic<bool> g_entry_installed{false};
-std::atomic<bool> g_bbc_mods_loaded{false};
-
-std::filesystem::path get_runner_root(const std::filesystem::path& self_dir)
-{
-    if (_wcsicmp(self_dir.filename().c_str(), L"bin") == 0 && self_dir.has_parent_path()) {
-        return self_dir.parent_path();
-    }
-    return self_dir;
-}
-
-void log_bbc_loader(const std::filesystem::path& root, const std::string& msg)
-{
-    try {
-        const auto logs = root / L"logs";
-        std::error_code ec;
-        std::filesystem::create_directories(logs, ec);
-        std::ofstream out(logs / L"bbc-loader.log", std::ios::app);
-        if (out) {
-            out << "[bbc-loader/vise] " << msg << "\n";
-        }
-    } catch (...) {
-    }
-}
-
-bool is_gui_launcher_host() noexcept
-{
-    wchar_t buf[1024] = {};
-    const DWORD n = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(sizeof(buf) / sizeof(buf[0])));
-    if (n == 0u || n >= (sizeof(buf) / sizeof(buf[0]))) {
-        return false;
-    }
-    const wchar_t* name = buf;
-    for (DWORD i = 0; i < n; ++i) {
-        if (buf[i] == L'\\' || buf[i] == L'/') {
-            name = buf + i + 1u;
-        }
-    }
-    return _wcsicmp(name, L"vodka-launcher.exe") == 0 ||
-           _wcsicmp(name, L"bbc-mod-manager.exe") == 0 ||
-           _wcsicmp(name, L"whiskey-launcher.exe") == 0;
-}
-
-bool is_vise_owned_mod_dll(const std::wstring& lower_name) noexcept
-{
-    return lower_name == L"vitrainer-bootstrap.dll" || lower_name == L"vise-bootstrap.dll" ||
-           lower_name == L"vise_core.dll" ||
-           lower_name == L"xinput1_4.dll";
-}
-
-void load_and_init_bbc_mod_dlls(std::uintptr_t base, std::uint32_t tls_idx)
-{
-    try {
-        const std::wstring self_dir_w = get_module_directory(g_self_module);
-        if (self_dir_w.empty()) {
-            return;
-        }
-        const std::filesystem::path self_dir(self_dir_w);
-        const std::filesystem::path root = get_runner_root(self_dir);
-
-        std::vector<std::filesystem::path> candidates;
-        std::vector<std::wstring> seen_names;
-
-        std::error_code ec;
-        const auto primary = self_dir / L"bbc_mods.dll";
-        if (std::filesystem::is_regular_file(primary, ec) && !ec) {
-            candidates.push_back(primary);
-            seen_names.push_back(L"bbc_mods.dll");
-        }
-
-        std::vector<std::filesystem::path> plugin_dirs;
-        plugin_dirs.push_back(root / L"mods");
-        const auto bin_mods = self_dir / L"mods";
-        if (bin_mods != plugin_dirs.front()) {
-            plugin_dirs.push_back(bin_mods);
-        }
-
-        for (const auto& mods_dir : plugin_dirs) {
-            ec.clear();
-            if (!std::filesystem::is_directory(mods_dir, ec) || ec) {
-                continue;
-            }
-            std::vector<std::filesystem::path> extra;
-            for (const auto& entry : std::filesystem::directory_iterator(mods_dir, ec)) {
-                if (ec) {
-                    break;
-                }
-                std::error_code file_ec;
-                if (!entry.is_regular_file(file_ec) || file_ec) {
-                    continue;
-                }
-                const auto p = entry.path();
-                if (_wcsicmp(p.extension().c_str(), L".dll") == 0) {
-                    extra.push_back(p);
-                }
-            }
-            std::sort(extra.begin(), extra.end());
-            for (const auto& p : extra) {
-                std::wstring key = p.filename().wstring();
-                for (auto& ch : key) {
-                    ch = to_ascii_lower(ch);
-                }
-                if (key.empty() || is_vise_owned_mod_dll(key)) {
-                    continue;
-                }
-                if (std::find(seen_names.begin(), seen_names.end(), key) == seen_names.end()) {
-                    seen_names.push_back(std::move(key));
-                    candidates.push_back(p);
-                }
-            }
-        }
-
-        if (candidates.empty()) {
-            return;
-        }
-
-        using BbcInitFn = void(__cdecl*)(std::uintptr_t, std::uint32_t);
-        for (const auto& dll_path : candidates) {
-            HMODULE h = LoadLibraryW(dll_path.c_str());
-            if (!h) {
-                log_bbc_loader(root, "failed to load " + dll_path.string());
-                continue;
-            }
-            const auto init = reinterpret_cast<BbcInitFn>(GetProcAddress(h, "bbc_mod_init"));
-            if (init) {
-                log_bbc_loader(root, "initializing " + dll_path.string());
-                init(base, tls_idx);
-            } else {
-                log_bbc_loader(root, "loaded " + dll_path.string() + " (no bbc_mod_init export)");
-            }
-        }
-    } catch (...) {
-    }
-}
-
-DWORD WINAPI bbc_title_entry_trampoline(void* param)
-{
-    const std::uintptr_t base = g_title_base.load(std::memory_order_acquire);
-    const std::uint32_t tls_idx = g_title_tls_index.load(std::memory_order_acquire);
-    const std::uintptr_t entry_addr = base + kTitleEntryRva;
-
-    auto* target = reinterpret_cast<std::uint8_t*>(entry_addr);
-    DWORD old_protect = 0u;
-    if (VirtualProtect(target, sizeof(kTitleEntryBytes), PAGE_EXECUTE_READWRITE, &old_protect)) {
-        std::memcpy(target, kTitleEntryBytes, sizeof(kTitleEntryBytes));
-        DWORD ignored = 0u;
-        VirtualProtect(target, sizeof(kTitleEntryBytes), old_protect, &ignored);
-        FlushInstructionCache(GetCurrentProcess(), target, sizeof(kTitleEntryBytes));
-    }
-
-    if (!g_bbc_mods_loaded.exchange(true, std::memory_order_acq_rel)) {
-        const volatile auto* text_b0 = reinterpret_cast<const volatile std::uint8_t*>(base + kBbcTextLookupRva);
-        if (*text_b0 != 0xE9u) {
-            load_and_init_bbc_mod_dlls(base, tls_idx);
-        }
-    }
-
-    using EntryFn = DWORD(WINAPI*)(void*);
-    return reinterpret_cast<EntryFn>(entry_addr)(param);
-}
-
-bool inspect_title_image(std::uintptr_t base, std::uint32_t& out_tls_idx) noexcept
-{
-    if (base < 0x10000u) {
-        return false;
-    }
-    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE) {
-        return false;
-    }
-    const auto pe_off = static_cast<std::size_t>(dos->e_lfanew);
-    if (pe_off > 0x1000u) {
-        return false;
-    }
-    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + pe_off);
-    if (nt->Signature != IMAGE_NT_SIGNATURE || nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC) {
-        return false;
-    }
-    const std::uint32_t size_of_image = nt->OptionalHeader.SizeOfImage;
-    if (size_of_image < kMinTitleImageSize || (kTitleEntryRva + sizeof(kTitleEntryBytes)) > size_of_image) {
-        return false;
-    }
-    if (std::memcmp(reinterpret_cast<const void*>(base + kTitleEntryRva), kTitleEntryBytes, sizeof(kTitleEntryBytes)) != 0) {
-        return false;
-    }
-
-    std::uint32_t tls_index = 0xFFFFFFFFu;
-    const auto& tls_dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_TLS];
-    if (tls_dir.VirtualAddress != 0u &&
-        static_cast<std::size_t>(tls_dir.VirtualAddress) + 24u <= size_of_image) {
-        std::uintptr_t index_ptr = 0u;
-        std::memcpy(&index_ptr, reinterpret_cast<const void*>(base + tls_dir.VirtualAddress + 16u), sizeof(index_ptr));
-        if (index_ptr >= base && index_ptr + 4u <= base + size_of_image) {
-            std::memcpy(&tls_index, reinterpret_cast<const void*>(index_ptr), sizeof(tls_index));
-        }
-    }
-    out_tls_idx = tls_index;
-    return true;
-}
-
-bool arm_bbc_one_shot_entry_hook(std::uintptr_t base) noexcept
-{
-    auto* target = reinterpret_cast<std::uint8_t*>(base + kTitleEntryRva);
-    DWORD old_protect = 0u;
-    if (!VirtualProtect(target, 14u, PAGE_EXECUTE_READWRITE, &old_protect)) {
-        return false;
-    }
-    std::uint8_t stub[14] = {0xFFu, 0x25u, 0x00u, 0x00u, 0x00u, 0x00u};
-    const auto dest = reinterpret_cast<std::uint64_t>(&bbc_title_entry_trampoline);
-    std::memcpy(stub + 6u, &dest, sizeof(dest));
-    std::memcpy(target, stub, sizeof(stub));
-    DWORD ignored = 0u;
-    VirtualProtect(target, 14u, old_protect, &ignored);
-    FlushInstructionCache(GetCurrentProcess(), target, 14u);
-    return true;
-}
-
-HMODULE WINAPI hook_load_library_ex_w(LPCWSTR lib_name, HANDLE file, DWORD flags)
-{
-    const auto orig = reinterpret_cast<LoadLibraryExWFn>(g_orig_load_library_ex_w.load(std::memory_order_acquire));
-    if (!orig) {
-        return nullptr;
-    }
-    HMODULE h = orig(lib_name, file, flags);
-    if (h != nullptr && !g_entry_installed.load(std::memory_order_acquire) && !g_detaching.load(std::memory_order_acquire)) {
-        const auto base = reinterpret_cast<std::uintptr_t>(h);
-        std::uint32_t tls_idx = 0xFFFFFFFFu;
-        if (inspect_title_image(base, tls_idx)) {
-            g_title_base.store(base, std::memory_order_release);
-            g_title_tls_index.store(tls_idx, std::memory_order_release);
-            if (arm_bbc_one_shot_entry_hook(base)) {
-                g_entry_installed.store(true, std::memory_order_release);
-            }
-        }
-    }
-    return h;
-}
-
-bool patch_host_iat_load_library_ex_w() noexcept
-{
-    HMODULE host = GetModuleHandleW(nullptr);
-    if (!host) {
-        return false;
-    }
-    const auto base = reinterpret_cast<std::uintptr_t>(host);
-    const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-    if (dos->e_magic != IMAGE_DOS_SIGNATURE) {
-        return false;
-    }
-    const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + static_cast<std::size_t>(dos->e_lfanew));
-    if (nt->Signature != IMAGE_NT_SIGNATURE || nt->OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC) {
-        return false;
-    }
-    const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
-    if (dir.VirtualAddress == 0u || dir.Size == 0u) {
-        return false;
-    }
-
-    const auto* desc = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress);
-    for (; desc->Name != 0u && desc->FirstThunk != 0u; ++desc) {
-        if (desc->OriginalFirstThunk == 0u) {
-            continue;
-        }
-        const auto* oft = reinterpret_cast<const IMAGE_THUNK_DATA64*>(base + desc->OriginalFirstThunk);
-        auto* iat = reinterpret_cast<IMAGE_THUNK_DATA64*>(base + desc->FirstThunk);
-        for (; oft->u1.AddressOfData != 0u; ++oft, ++iat) {
-            if (IMAGE_SNAP_BY_ORDINAL64(oft->u1.Ordinal)) {
-                continue;
-            }
-            const auto* ibn = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(
-                base + static_cast<std::size_t>(oft->u1.AddressOfData));
-            if (std::strcmp(reinterpret_cast<const char*>(ibn->Name), "LoadLibraryExW") == 0) {
-                void** slot = reinterpret_cast<void**>(&iat->u1.Function);
-                void* orig = *slot;
-                void* replacement = reinterpret_cast<void*>(&hook_load_library_ex_w);
-                if (orig != nullptr && orig != replacement) {
-                    DWORD old_protect = 0u;
-                    if (VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old_protect)) {
-                        g_orig_load_library_ex_w.store(reinterpret_cast<std::uintptr_t>(orig), std::memory_order_release);
-                        *slot = replacement;
-                        g_host_ll_slot.store(slot, std::memory_order_release);
-                        DWORD ignored = 0u;
-                        VirtualProtect(slot, sizeof(void*), old_protect, &ignored);
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-    return false;
-}
-
-void restore_host_iat_load_library_ex_w() noexcept
-{
-    void** slot = g_host_ll_slot.exchange(nullptr, std::memory_order_acq_rel);
-    const std::uintptr_t orig = g_orig_load_library_ex_w.load(std::memory_order_acquire);
-    if (slot && orig != 0u && *slot == reinterpret_cast<void*>(&hook_load_library_ex_w)) {
-        DWORD old_protect = 0u;
-        if (VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old_protect)) {
-            *slot = reinterpret_cast<void*>(orig);
-            DWORD ignored = 0u;
-            VirtualProtect(slot, sizeof(void*), old_protect, &ignored);
-        }
-    }
-}
-
 } // namespace
 
 extern "C" {
@@ -1290,6 +958,11 @@ void WINAPI vise_proxy_set_compat_suppress_mask(std::uint16_t mask)
     const auto previous = g_compat_suppress_button_mask.exchange(mask, std::memory_order_acq_rel);
     if (previous != mask)
         g_suppress_epoch.fetch_add(1u, std::memory_order_release);
+}
+
+std::uint32_t __cdecl vise_proxy_get_compat_suppress_mask(void)
+{
+    return static_cast<std::uint32_t>(g_compat_suppress_button_mask.load(std::memory_order_acquire));
 }
 
 DWORD WINAPI vise_proxy_get_compat_state(DWORD index, void* state)
@@ -1618,20 +1291,12 @@ DWORD WINAPI vise_proxy_XInputGetAudioDeviceIds(
     return ERROR_DEVICE_NOT_CONNECTED;
 }
 
-std::uint32_t __cdecl vise_proxy_bbc_loader_active(void)
-{
-    return 1u;
-}
-
 BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID lpv_reserved)
 {
     if (reason == DLL_PROCESS_ATTACH) {
         g_self_module = hinst;
         DisableThreadLibraryCalls(hinst);
-        if (!should_skip_core_bootstrap_env() &&
-            !should_skip_core_bootstrap(GetCommandLineW()) &&
-            !is_gui_launcher_host()) {
-            (void)patch_host_iat_load_library_ex_w();
+        if (!should_skip_core_bootstrap_env() && !should_skip_core_bootstrap(GetCommandLineW())) {
             HMODULE thread_ref = nullptr;
             if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
                                    reinterpret_cast<LPCWSTR>(&bootstrap_thread_proc), &thread_ref)) {
@@ -1652,7 +1317,6 @@ BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID lpv_reserved)
         }
 
         g_detaching.store(true, std::memory_order_release);
-        restore_host_iat_load_library_ex_w();
         g_virtual_pad_enabled.store(false, std::memory_order_release);
         g_suppress_button_mask.store(0u, std::memory_order_release);
         g_compat_suppress_button_mask.store(0u, std::memory_order_release);

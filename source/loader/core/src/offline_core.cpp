@@ -262,7 +262,12 @@ Core::Core(LogSink sink, void* log_context, bool enable_overlay) noexcept
 
 bool Core::overlay_enabled() const noexcept
 {
-    return overlay_enabled_;
+    return overlay_enabled_.load(std::memory_order_acquire);
+}
+
+void Core::set_overlay_enabled(bool enabled) noexcept
+{
+    overlay_enabled_.store(enabled, std::memory_order_release);
 }
 
 std::size_t Core::ui_count() const noexcept
@@ -316,6 +321,15 @@ bool Core::hooks_enabled() const noexcept
            vise::core::EntryHook::supported();
 }
 
+void Core::set_vise_settings_backend(const ViseSettingsBackend* backend) noexcept
+{
+    std::scoped_lock lock(pause_mutex_);
+    if (backend)
+        vise_settings_backend_ = *backend;
+    else
+        vise_settings_backend_ = {};
+}
+
 void Core::set_pause_menu_backend(const PauseMenuBackend* backend) noexcept
 {
     std::scoped_lock lock(pause_mutex_);
@@ -323,6 +337,7 @@ void Core::set_pause_menu_backend(const PauseMenuBackend* backend) noexcept
         pause_backend_ = *backend;
         pause_menu_enabled_ = true;
     } else {
+        plugins_open_ = false;
         pause_backend_ = {};
         pause_menu_enabled_ = false;
     }
@@ -332,8 +347,10 @@ void Core::set_pause_menu_enabled(bool enabled) noexcept
 {
     std::scoped_lock lock(pause_mutex_);
     pause_menu_enabled_ = enabled;
-    if (!enabled)
+    if (!enabled) {
+        plugins_open_ = false;
         pause_backend_ = {};
+    }
 }
 
 bool Core::pause_menu_enabled() const noexcept
@@ -591,8 +608,10 @@ vise_status_t Core::add_script(Plugin& owner, vise_script_fn callback, void* use
         if (!available && !slot.owner && slot.generation < std::numeric_limits<uint32_t>::max())
             available = &slot;
     }
-    if (!available)
+    if (!available) {
+        note_script_pool_exhausted();
         return VISE_ERR_OUT_OF_MEMORY;
+    }
 
     const auto index = static_cast<std::size_t>(available - script_slots_.data());
     const auto id = static_cast<uint32_t>(tick_capacity + ui_capacity + event_capacity + 1 + index);
@@ -611,13 +630,40 @@ vise_status_t Core::add_script(Plugin& owner, vise_script_fn callback, void* use
     if (status != VISE_OK) {
         *available = ScriptSlot{};
         available->generation = generation;
+        if (status == VISE_ERR_OUT_OF_MEMORY)
+            note_script_pool_exhausted();
         return status;
     }
 
     available->fiber_handle = fiber_handle;
     ++script_count_;
+    script_pool_warned_ = false;
     handle = {id, generation};
     return VISE_OK;
+}
+
+void Core::note_script_pool_exhausted() noexcept
+{
+    if (script_pool_warned_)
+        return;
+    script_pool_warned_ = true;
+    char message[160];
+    const int wrote = std::snprintf(
+        message, sizeof(message),
+        "script fiber pool exhausted: %llu active, max_fibers %llu",
+        static_cast<unsigned long long>(fiber_scheduler_.active_count()),
+        static_cast<unsigned long long>(vise::core::FiberScheduler::max_fibers));
+    if (wrote > 0)
+        log(VISE_LOG_WARN, message);
+}
+
+void Core::log_callback_limit(const char* kind, std::size_t capacity) const noexcept
+{
+    char message[128];
+    const int wrote = std::snprintf(message, sizeof(message),
+                                    "%s callback limit reached (%zu)", kind, capacity);
+    if (wrote > 0)
+        log(VISE_LOG_WARN, message);
 }
 
 Core::HudSlot* Core::find_hud_locked(vise_handle_t handle) noexcept
@@ -653,25 +699,28 @@ void Core::erase_hud_locked(HudSlot& slot) noexcept
 vise_status_t Core::add_hud(Plugin& owner, vise_hud_fn callback, void* user,
                             vise_handle_t& handle) noexcept
 {
-    std::scoped_lock lock(hud_mutex_);
-    HudSlot* available = nullptr;
-    for (auto& slot : hud_slots_) {
-        if (slot.owner == &owner && slot.callback == callback && slot.user == user)
-            return VISE_ERR_ALREADY_REGISTERED;
-        if (!available && !slot.owner && slot.generation < std::numeric_limits<uint32_t>::max())
-            available = &slot;
+    {
+        std::scoped_lock lock(hud_mutex_);
+        HudSlot* available = nullptr;
+        for (auto& slot : hud_slots_) {
+            if (slot.owner == &owner && slot.callback == callback && slot.user == user)
+                return VISE_ERR_ALREADY_REGISTERED;
+            if (!available && !slot.owner && slot.generation < std::numeric_limits<uint32_t>::max())
+                available = &slot;
+        }
+        if (available) {
+            const auto index = static_cast<std::size_t>(available - hud_slots_.data());
+            const auto id = static_cast<uint32_t>(
+                tick_capacity + ui_capacity + event_capacity + script_capacity + 1 + index);
+            const auto generation = available->generation + 1u;
+            *available = HudSlot{&owner, callback, user, generation};
+            handle = {id, generation};
+            hud_order_[hud_count_++] = handle;
+            return VISE_OK;
+        }
     }
-    if (!available)
-        return VISE_ERR_OUT_OF_MEMORY;
-
-    const auto index = static_cast<std::size_t>(available - hud_slots_.data());
-    const auto id = static_cast<uint32_t>(
-        tick_capacity + ui_capacity + event_capacity + script_capacity + 1 + index);
-    const auto generation = available->generation + 1u;
-    *available = HudSlot{&owner, callback, user, generation};
-    handle = {id, generation};
-    hud_order_[hud_count_++] = handle;
-    return VISE_OK;
+    log_callback_limit("hud", hud_capacity);
+    return VISE_ERR_OUT_OF_MEMORY;
 }
 
 Core::KeySlot* Core::find_key_locked(vise_handle_t handle) noexcept
@@ -708,25 +757,28 @@ void Core::erase_key_locked(KeySlot& slot) noexcept
 vise_status_t Core::add_key(Plugin& owner, vise_key_fn callback, void* user,
                             vise_handle_t& handle) noexcept
 {
-    std::scoped_lock lock(key_mutex_);
-    KeySlot* available = nullptr;
-    for (auto& slot : key_slots_) {
-        if (slot.owner == &owner && slot.callback == callback && slot.user == user)
-            return VISE_ERR_ALREADY_REGISTERED;
-        if (!available && !slot.owner && slot.generation < std::numeric_limits<uint32_t>::max())
-            available = &slot;
+    {
+        std::scoped_lock lock(key_mutex_);
+        KeySlot* available = nullptr;
+        for (auto& slot : key_slots_) {
+            if (slot.owner == &owner && slot.callback == callback && slot.user == user)
+                return VISE_ERR_ALREADY_REGISTERED;
+            if (!available && !slot.owner && slot.generation < std::numeric_limits<uint32_t>::max())
+                available = &slot;
+        }
+        if (available) {
+            const auto index = static_cast<std::size_t>(available - key_slots_.data());
+            const auto id = static_cast<uint32_t>(
+                tick_capacity + ui_capacity + event_capacity + script_capacity + hud_capacity + 1 + index);
+            const auto generation = available->generation + 1u;
+            *available = KeySlot{&owner, callback, user, generation};
+            handle = {id, generation};
+            key_order_[key_count_++] = handle;
+            return VISE_OK;
+        }
     }
-    if (!available)
-        return VISE_ERR_OUT_OF_MEMORY;
-
-    const auto index = static_cast<std::size_t>(available - key_slots_.data());
-    const auto id = static_cast<uint32_t>(
-        tick_capacity + ui_capacity + event_capacity + script_capacity + hud_capacity + 1 + index);
-    const auto generation = available->generation + 1u;
-    *available = KeySlot{&owner, callback, user, generation};
-    handle = {id, generation};
-    key_order_[key_count_++] = handle;
-    return VISE_OK;
+    log_callback_limit("key", key_capacity);
+    return VISE_ERR_OUT_OF_MEMORY;
 }
 
 Core::PauseSlot* Core::find_pause_locked(vise_handle_t handle) noexcept
@@ -770,10 +822,24 @@ uint32_t Core::erase_pause_locked(PauseSlot& slot) noexcept
 {
     const uint32_t generation = slot.generation;
     const uint32_t row_id = slot.backend_row_id;
+    const bool active = slot.page_active;
     if (slot.owner && pause_count_ > 0u)
         --pause_count_;
     slot = PauseSlot{};
     slot.generation = generation;
+    if (row_id != 0u && row_id == plugins_row_) {
+        if (find_pause_by_row_locked(row_id)) {
+            // The shared native row survives a plugin stop or callback fault.
+            if (active && pause_backend_.set_page_active)
+                (void)pause_backend_.set_page_active(pause_backend_.user, row_id, false, true);
+            sync_plugins_child_active_locked();
+            return 0u;
+        }
+        plugins_open_ = false;
+        plugins_row_ = 0u;
+        plugins_ = {};
+    }
+    sync_plugins_child_active_locked();
     return row_id;
 }
 
@@ -799,7 +865,7 @@ vise_status_t Core::add_pause_entry(Plugin& owner, const vise_pause_entry_desc_v
                                     vise_handle_t& handle) noexcept
 {
     const std::string_view label(desc.label.data, desc.label.len);
-    std::scoped_lock lock(pause_mutex_);
+    std::unique_lock lock(pause_mutex_);
     if (!pause_menu_enabled_)
         return VISE_ERR_NOT_SUPPORTED;
 
@@ -812,29 +878,71 @@ vise_status_t Core::add_pause_entry(Plugin& owner, const vise_pause_entry_desc_v
             available = &slot;
         }
     }
-    if (!available)
+    if (!available) {
+        lock.unlock();
+        log_callback_limit("pause", pause_capacity);
         return VISE_ERR_OUT_OF_MEMORY;
+    }
 
     const bool has_icon = desc.size >= VISE_PAUSE_ENTRY_DESC_ICON_SIZE;
     const uint32_t icon_kind = has_icon ? desc.icon_kind :
         static_cast<uint32_t>(VISE_PAUSE_ICON_DEFAULT);
     const uint32_t icon_index = icon_kind == VISE_PAUSE_ICON_STOCK ? desc.icon_index : 5u;
+    const auto is_legacy_top_level_plugin = [](const Plugin& plugin) noexcept {
+        const auto& info = plugin.info_;
+        if (!info.name.data || info.name.len == 0u)
+            return false;
+        constexpr std::string_view native_quit = "nativequit";
+        if (info.name.len != native_quit.size())
+            return false;
+        for (std::size_t i = 0; i < native_quit.size(); ++i) {
+            unsigned char c = static_cast<unsigned char>(info.name.data[i]);
+            if (c >= 'A' && c <= 'Z')
+                c = static_cast<unsigned char>(c - 'A' + 'a');
+            if (static_cast<char>(c) != native_quit[i])
+                return false;
+        }
+        return true;
+    };
+    const bool bundled = pause_backend_.plugins_ready &&
+                         (desc.flags & VISE_PAUSE_ENTRY_FLAG_TOP_LEVEL) == 0u &&
+                         !is_legacy_top_level_plugin(owner);
     uint32_t row_id = 0u;
-    if (pause_backend_.add_row_ex || pause_backend_.add_row) {
-        if (!pause_backend_.add_row_ex && icon_kind == VISE_PAUSE_ICON_STOCK && icon_index != 5u)
-            return VISE_ERR_NOT_SUPPORTED;
-        const vise_status_t status = pause_backend_.add_row_ex
-            ? pause_backend_.add_row_ex(pause_backend_.user, label, icon_kind, icon_index,
-                                        has_icon ? desc.icon_key : 0u, &row_id)
-            : pause_backend_.add_row(pause_backend_.user, label, &row_id);
-        if (status != VISE_OK)
-            return status;
-        if (row_id == 0u)
-            return VISE_ERR_INTERNAL;
-    } else {
-        row_id = next_synthetic_pause_row_id_++;
-        if (row_id == 0u)
+    bool direct = false;
+    if (bundled) {
+        const auto direct_count = static_cast<std::size_t>(
+            std::count_if(pause_slots_.begin(), pause_slots_.end(),
+                          [](const PauseSlot& slot) { return slot.owner && slot.direct; }));
+        if (direct_count < pause_backend_.direct_rows && pause_backend_.add_row_ex) {
+            // No free native row is not an error here: the entry goes to the list.
+            direct = pause_backend_.add_row_ex(pause_backend_.user, label, icon_kind, icon_index,
+                         has_icon ? desc.icon_key : 0u, &row_id) == VISE_OK && row_id != 0u;
+        }
+        if (!direct)
+            row_id = plugins_row_;
+    }
+    if (!row_id) {
+        if (pause_backend_.add_row_ex || pause_backend_.add_row) {
+            if (!bundled && !pause_backend_.add_row_ex &&
+                icon_kind == VISE_PAUSE_ICON_STOCK && icon_index != 5u)
+                return VISE_ERR_NOT_SUPPORTED;
+            const std::string_view title = bundled ? "VISE Plugins" : label;
+            const auto status = pause_backend_.add_row_ex
+                ? pause_backend_.add_row_ex(pause_backend_.user, title,
+                      bundled ? static_cast<uint32_t>(VISE_PAUSE_ICON_DEFAULT) : icon_kind,
+                      bundled ? 5u : icon_index, !bundled && has_icon ? desc.icon_key : 0u, &row_id)
+                : pause_backend_.add_row(pause_backend_.user, title, &row_id);
+            if (status != VISE_OK)
+                return status;
+            if (!row_id)
+                return VISE_ERR_INTERNAL;
+        } else {
             row_id = next_synthetic_pause_row_id_++;
+            if (!row_id)
+                row_id = next_synthetic_pause_row_id_++;
+        }
+        if (bundled)
+            plugins_row_ = row_id;
     }
 
     const uint32_t generation = available->generation + 1u;
@@ -847,6 +955,7 @@ vise_status_t Core::add_pause_entry(Plugin& owner, const vise_pause_entry_desc_v
     available->backend_row_id = row_id;
     available->icon_kind = icon_kind;
     available->icon_index = icon_index;
+    available->direct = direct;
     available->page_active = false;
     std::memcpy(available->label.data(), label.data(), label.size());
     available->label_len = label.size();
@@ -893,6 +1002,7 @@ vise_status_t Core::add_hook(Plugin& owner, const vise_hook_desc_v1& desc,
 
     EntryHookResult result = EntryHookResult::ok;
     const char* reason = nullptr;
+    bool hook_limit_hit = false;
     {
         std::scoped_lock lock(hook_mutex_);
         // The plugin's own stop takes this lock after it leaves the running state.
@@ -911,19 +1021,24 @@ vise_status_t Core::add_hook(Plugin& owner, const vise_hook_desc_v1& desc,
                 slot.generation < std::numeric_limits<uint32_t>::max())
                 available = &slot;
         }
-        if (!available)
-            return VISE_ERR_OUT_OF_MEMORY;
-
-        result = available->hook.install(target, desc.detour, {desc.expected, desc.expected_len},
-                                         desc.original, &reason);
-        if (result == EntryHookResult::ok) {
-            ++available->generation;
-            available->owner = &owner;
-            available->rva = desc.target_rva;
-            ++hook_count_;
-            handle = hook_handle_for_slot(*available);
-            owner.used_hooks_.store(true, std::memory_order_release);
+        if (!available) {
+            hook_limit_hit = true;
+        } else {
+            result = available->hook.install(target, desc.detour, {desc.expected, desc.expected_len},
+                                             desc.original, &reason);
+            if (result == EntryHookResult::ok) {
+                ++available->generation;
+                available->owner = &owner;
+                available->rva = desc.target_rva;
+                ++hook_count_;
+                handle = hook_handle_for_slot(*available);
+                owner.used_hooks_.store(true, std::memory_order_release);
+            }
         }
+    }
+    if (hook_limit_hit) {
+        log_callback_limit("hook", hook_capacity);
+        return VISE_ERR_OUT_OF_MEMORY;
     }
 
     if (reason != nullptr) {
@@ -1013,11 +1128,28 @@ vise_status_t Core::update_pause_page_state(Plugin& owner, vise_handle_t handle,
     auto* slot = find_pause_locked(handle);
     if (!slot || slot->owner != &owner)
         return VISE_ERR_NOT_FOUND;
-    if (active) {
-        for (const auto& other : pause_slots_) {
-            if (other.owner && &other != slot && other.page_active)
-                return VISE_ERR_ALREADY_REGISTERED;
+    const bool bundled = slot->backend_row_id == plugins_row_;
+    if (plugins_open_) {
+        if (active)
+            return VISE_ERR_ALREADY_REGISTERED;
+        if (bundled)
+            return VISE_OK;
+    }
+    for (const auto& other : pause_slots_) {
+        if (other.owner && &other != slot && other.page_active &&
+            (active || (bundled && other.backend_row_id == plugins_row_)))
+            return VISE_ERR_ALREADY_REGISTERED;
+    }
+    if (bundled && !active && restore_focus && pause_backend_.plugins_ready &&
+        pause_backend_.plugins_ready() &&
+        (!pause_backend_.is_pause_open || pause_backend_.is_pause_open(pause_backend_.user))) {
+        const auto status = open_plugins_locked(true);
+        if (status == VISE_OK) {
+            slot->page_active = false;
+            plugins_.selection = handle;
+            sync_plugins_child_active_locked();
         }
+        return status;
     }
     if (pause_backend_.set_page_active) {
         const vise_status_t status = pause_backend_.set_page_active(
@@ -1026,13 +1158,16 @@ vise_status_t Core::update_pause_page_state(Plugin& owner, vise_handle_t handle,
             return status;
     }
     slot->page_active = active;
+    sync_plugins_child_active_locked();
     return VISE_OK;
 }
 
 bool Core::invoke_pause_select(Plugin* owner, vise_handle_t handle, vise_pause_select_fn callback,
-                               void* user) noexcept
+                               void* user, bool* out_faulted) noexcept
 {
     bool handled = false;
+    if (out_faulted)
+        *out_faulted = false;
     {
         const AsyncFrameGuard frame(owner);
         PauseSelectInvokeContext invoke_ctx{callback, user, handle, 0, false};
@@ -1056,6 +1191,8 @@ bool Core::invoke_pause_select(Plugin* owner, vise_handle_t handle, vise_pause_s
             }
             remove_backend_rows(removed, removed_count);
             record_async_fault(owner, "plugin pause select faulted: ", report);
+            if (out_faulted)
+                *out_faulted = true;
         } else {
             handled = invoke_ctx.handled != 0;
         }
@@ -1120,6 +1257,53 @@ bool Core::dispatch_pause_select(vise_handle_t handle) noexcept
     return invoke_pause_select(owner, handle, callback, user);
 }
 
+void Core::sync_plugins_child_active_locked() noexcept
+{
+    bool any = false;
+    if (plugins_row_ != 0u) {
+        for (const auto& entry : pause_slots_) {
+            if (entry.owner && entry.page_active && entry.backend_row_id == plugins_row_) {
+                any = true;
+                break;
+            }
+        }
+    }
+    plugins_child_active_.store(any, std::memory_order_release);
+}
+
+vise_status_t Core::open_plugins_locked(bool from_child) noexcept
+{
+    if (pause_backend_.set_page_active) {
+        const auto status = pause_backend_.set_page_active(
+            pause_backend_.user, plugins_row_, true, false);
+        if (status != VISE_OK)
+            return status;
+    }
+    const auto selection = plugins_.selection;
+    const auto first = plugins_.first;
+    const bool gamepad = plugins_.gamepad;
+    plugins_ = {};
+    plugins_.selection = selection;
+    plugins_.first = first;
+    plugins_.gamepad = gamepad;
+    plugins_.from_child = from_child;
+    plugins_open_ = true;
+    return VISE_OK;
+}
+
+uint32_t Core::pause_entry_backend_row_id(vise_handle_t handle) const noexcept
+{
+    if (!vise_handle_valid(handle))
+        return 0u;
+    std::scoped_lock lock(pause_mutex_);
+    for (const auto& slot : pause_slots_) {
+        const vise_handle_t slot_h = pause_handle_for_slot(slot);
+        if (slot.owner && slot_h.id == handle.id && slot_h.generation == handle.generation)
+            return slot.backend_row_id;
+    }
+    return 0u;
+}
+
 bool Core::dispatch_pause_select_row(uint32_t backend_row_id) noexcept
 {
     Plugin* owner = nullptr;
@@ -1128,18 +1312,31 @@ bool Core::dispatch_pause_select_row(uint32_t backend_row_id) noexcept
     void* user = nullptr;
     {
         std::scoped_lock lock(pause_mutex_);
+        if (plugins_open_)
+            return true;
+        if (plugins_row_ && backend_row_id == plugins_row_) {
+            for (const auto& entry : pause_slots_) {
+                if (entry.page_active)
+                    return true;
+            }
+            if (pause_backend_.plugins_ready && pause_backend_.plugins_ready())
+                (void)open_plugins_locked();
+            return true;
+        }
         const auto* slot = find_pause_by_row_locked(backend_row_id);
         if (!slot || !slot->owner || !slot->on_select)
-            return false;
+            return true;
         if (slot->owner->state_.load(std::memory_order_acquire) != Plugin::State::running)
-            return false;
+            return true;
         owner = slot->owner;
         handle = pause_handle_for_slot(*slot);
         callback = slot->on_select;
         user = slot->user;
         begin_async_callback(*owner);
     }
-    return invoke_pause_select(owner, handle, callback, user);
+    bool faulted = false;
+    const bool handled = invoke_pause_select(owner, handle, callback, user, &faulted);
+    return faulted || handled;
 }
 
 bool Core::dispatch_pause_command(const vise_pause_command_v1& command) noexcept
@@ -1150,6 +1347,8 @@ bool Core::dispatch_pause_command(const vise_pause_command_v1& command) noexcept
     void* user = nullptr;
     {
         std::scoped_lock lock(pause_mutex_);
+        if (plugins_open_)
+            return true;
         for (const auto& slot : pause_slots_) {
             if (!slot.owner || !slot.page_active || !slot.on_command)
                 continue;
@@ -1177,8 +1376,13 @@ bool Core::dispatch_pause_command_row(uint32_t backend_row_id,
     void* user = nullptr;
     {
         std::scoped_lock lock(pause_mutex_);
-        const auto* slot = find_pause_by_row_locked(backend_row_id);
-        if (!slot || !slot->owner || !slot->page_active || !slot->on_command)
+        if (plugins_open_ && backend_row_id == plugins_row_)
+            return true;
+        const auto slot = std::find_if(pause_slots_.begin(), pause_slots_.end(),
+            [backend_row_id](const PauseSlot& entry) {
+                return entry.page_active && entry.backend_row_id == backend_row_id;
+            });
+        if (slot == pause_slots_.end() || !slot->owner || !slot->on_command)
             return false;
         if (slot->owner->state_.load(std::memory_order_acquire) != Plugin::State::running)
             return false;
@@ -1194,6 +1398,8 @@ bool Core::dispatch_pause_command_row(uint32_t backend_row_id,
 void Core::notify_pause_menu_rebuilt() noexcept
 {
     std::scoped_lock lock(pause_mutex_);
+    plugins_open_ = false;
+    plugins_child_active_.store(false, std::memory_order_release);
     for (auto& slot : pause_slots_)
         slot.page_active = false;
 }
@@ -1271,37 +1477,40 @@ vise_status_t Core::add_event(Plugin& owner, vise_str_view_t name, vise_event_fn
     const std::string_view name_sv(name.data, name.len);
     const bool wildcard = (name_sv == "*");
 
-    std::scoped_lock lock(event_mutex_);
-    EventSlot* available = nullptr;
-    for (auto& slot : event_slots_) {
-        if (slot.owner == &owner && slot.callback == callback && slot.user == user &&
-            slot.name_len == name.len &&
-            std::memcmp(slot.name.data(), name.data, name.len) == 0) {
-            return VISE_ERR_ALREADY_REGISTERED;
+    {
+        std::scoped_lock lock(event_mutex_);
+        EventSlot* available = nullptr;
+        for (auto& slot : event_slots_) {
+            if (slot.owner == &owner && slot.callback == callback && slot.user == user &&
+                slot.name_len == name.len &&
+                std::memcmp(slot.name.data(), name.data, name.len) == 0) {
+                return VISE_ERR_ALREADY_REGISTERED;
+            }
+
+            // Retire an exhausted slot instead of making an old handle valid again.
+            if (!available && !slot.owner && slot.generation < std::numeric_limits<uint32_t>::max())
+                available = &slot;
         }
 
-        // Retire an exhausted slot instead of making an old handle valid again.
-        if (!available && !slot.owner && slot.generation < std::numeric_limits<uint32_t>::max())
-            available = &slot;
+        if (available) {
+            const auto index = static_cast<std::size_t>(available - event_slots_.data());
+            const auto id = static_cast<uint32_t>(tick_capacity + ui_capacity + 1 + index);
+            const auto generation = available->generation + 1;
+            *available = EventSlot{};
+            available->owner = &owner;
+            available->callback = callback;
+            available->user = user;
+            available->generation = generation;
+            std::copy_n(name.data, name.len, available->name.data());
+            available->name_len = name.len;
+            available->wildcard = wildcard;
+            handle = {id, generation};
+            event_order_[event_count_++] = handle;
+            return VISE_OK;
+        }
     }
-
-    if (!available)
-        return VISE_ERR_OUT_OF_MEMORY;
-
-    const auto index = static_cast<std::size_t>(available - event_slots_.data());
-    const auto id = static_cast<uint32_t>(tick_capacity + ui_capacity + 1 + index);
-    const auto generation = available->generation + 1;
-    *available = EventSlot{};
-    available->owner = &owner;
-    available->callback = callback;
-    available->user = user;
-    available->generation = generation;
-    std::copy_n(name.data, name.len, available->name.data());
-    available->name_len = name.len;
-    available->wildcard = wildcard;
-    handle = {id, generation};
-    event_order_[event_count_++] = handle;
-    return VISE_OK;
+    log_callback_limit("event", event_capacity);
+    return VISE_ERR_OUT_OF_MEMORY;
 }
 
 vise_status_t Core::emit_event_impl(Plugin* sender, vise_str_view_t name,
@@ -1491,8 +1700,10 @@ vise_status_t Core::add(Plugin& owner, vise_tick_fn callback, void* user,
             available = &slot;
     }
 
-    if (!available)
+    if (!available) {
+        log_callback_limit("tick", tick_capacity);
         return VISE_ERR_OUT_OF_MEMORY;
+    }
 
     const auto id = static_cast<uint32_t>(available - slots_.data() + 1);
     const auto generation = available->generation + 1;
@@ -1519,8 +1730,10 @@ vise_status_t Core::add_ui(Plugin& owner, vise_str_view_t tab_name, vise_ui_fn c
             available = &slot;
     }
 
-    if (!available)
+    if (!available) {
+        log_callback_limit("ui", ui_capacity);
         return VISE_ERR_OUT_OF_MEMORY;
+    }
 
     const auto index = static_cast<std::size_t>(available - ui_slots_.data());
     const auto id = static_cast<uint32_t>(tick_capacity + 1 + index);
@@ -1714,7 +1927,7 @@ void Core::reset_plugin_tick_perf() noexcept
 
 vise_status_t Core::dispatch_ui(UiTabObserver observer, void* observer_context) noexcept
 {
-    if (!overlay_enabled_)
+    if (!overlay_enabled())
         return VISE_ERR_NOT_SUPPORTED;
     if (lifecycle_active_ || dispatching_)
         return VISE_ERR_UNAVAILABLE;
@@ -1750,7 +1963,7 @@ vise_status_t Core::dispatch_ui(UiTabObserver observer, void* observer_context) 
 vise_status_t Core::dispatch_hud(const vise_draw_api_v1* draw,
                                   const HudCallbackScope* scope) noexcept
 {
-    if (!overlay_enabled_)
+    if (!overlay_enabled())
         return VISE_ERR_NOT_SUPPORTED;
     if (!draw || draw->size < sizeof(vise_draw_api_v1))
         return VISE_ERR_INVALID_ARG;
@@ -2165,7 +2378,7 @@ vise_status_t VISE_CALL Core::Plugin::query(void* ctx, vise_str_view_t name, int
                       capability == "events" ||
                       capability == "keyboard" ||
                       (fibers_supported && capability == "fibers") ||
-                      (plugin.core_.overlay_enabled_ &&
+                      (plugin.core_.overlay_enabled() &&
                        (capability == "overlay" || capability == "overlay_draw")) ||
                       (plugin.core_.native_registry_ != nullptr && capability == "natives") ||
                       (plugin.core_.has_target_image() && capability == "target_image") ||
@@ -2207,7 +2420,7 @@ vise_status_t VISE_CALL Core::Plugin::register_ui(void* ctx, vise_str_view_t tab
     auto& plugin = *static_cast<Plugin*>(ctx);
     if (plugin.state_ == State::stopped)
         return VISE_ERR_UNAVAILABLE;
-    if (!plugin.core_.overlay_enabled_)
+    if (!plugin.core_.overlay_enabled())
         return VISE_ERR_NOT_SUPPORTED;
     if (!out || !callback || !tab_name.data || tab_name.len == 0 ||
         tab_name.len > max_ui_tab_name)
@@ -2224,12 +2437,9 @@ vise_status_t VISE_CALL Core::Plugin::unregister_ui(void* ctx, vise_handle_t han
     auto& plugin = *static_cast<Plugin*>(ctx);
     if (plugin.state_ == State::stopped)
         return VISE_ERR_NOT_FOUND;
-    if (!plugin.core_.overlay_enabled_)
-        return VISE_ERR_NOT_SUPPORTED;
-
     auto* slot = plugin.core_.find_ui(handle);
     if (!slot || slot->owner != &plugin)
-        return VISE_ERR_NOT_FOUND;
+        return plugin.core_.overlay_enabled() ? VISE_ERR_NOT_FOUND : VISE_ERR_NOT_SUPPORTED;
 
     plugin.core_.erase_ui(*slot);
     return VISE_OK;
@@ -2479,7 +2689,7 @@ vise_status_t VISE_CALL Core::Plugin::register_hud(void* ctx, vise_hud_fn callba
     const auto st = plugin.state_.load(std::memory_order_acquire);
     if (st == State::stopped)
         return VISE_ERR_UNAVAILABLE;
-    if (!plugin.core_.overlay_enabled_)
+    if (!plugin.core_.overlay_enabled())
         return VISE_ERR_NOT_SUPPORTED;
     if (!out || !callback)
         return VISE_ERR_INVALID_ARG;
@@ -2495,13 +2705,10 @@ vise_status_t VISE_CALL Core::Plugin::unregister_hud(void* ctx, vise_handle_t ha
     auto& plugin = *static_cast<Plugin*>(ctx);
     if (plugin.state_.load(std::memory_order_acquire) == State::stopped)
         return VISE_ERR_NOT_FOUND;
-    if (!plugin.core_.overlay_enabled_)
-        return VISE_ERR_NOT_SUPPORTED;
-
     std::scoped_lock lock(plugin.core_.hud_mutex_);
     auto* slot = plugin.core_.find_hud_locked(handle);
     if (!slot || slot->owner != &plugin)
-        return VISE_ERR_NOT_FOUND;
+        return plugin.core_.overlay_enabled() ? VISE_ERR_NOT_FOUND : VISE_ERR_NOT_SUPPORTED;
 
     plugin.core_.erase_hud_locked(*slot);
     return VISE_OK;
@@ -2547,12 +2754,13 @@ vise_status_t VISE_CALL Core::Plugin::register_pause_entry(
         *out = {};
     if (!ctx || !desc || !out)
         return VISE_ERR_INVALID_ARG;
-    if (desc->size < VISE_PAUSE_ENTRY_DESC_V15_SIZE || desc->flags != 0u ||
+    if (desc->size < VISE_PAUSE_ENTRY_DESC_V15_SIZE ||
+        (desc->flags & ~static_cast<uint32_t>(VISE_PAUSE_ENTRY_FLAG_TOP_LEVEL)) != 0u ||
         !desc->on_select || !valid_pause_label(desc->label))
         return VISE_ERR_INVALID_ARG;
     if (desc->size >= VISE_PAUSE_ENTRY_DESC_ICON_SIZE) {
         if (desc->icon_kind > VISE_PAUSE_ICON_KEY ||
-            (desc->icon_kind == VISE_PAUSE_ICON_STOCK && desc->icon_index > 5u))
+            (desc->icon_kind == VISE_PAUSE_ICON_STOCK && desc->icon_index > 6u))
             return VISE_ERR_INVALID_ARG;
         if (desc->icon_kind == VISE_PAUSE_ICON_NONE || desc->icon_kind == VISE_PAUSE_ICON_KEY)
             return VISE_ERR_NOT_SUPPORTED;

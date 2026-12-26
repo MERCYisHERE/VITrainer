@@ -54,6 +54,7 @@ enum class PadBackendKind : std::uint8_t {
     Sdl3,
     XInput,
     Evdev,
+    GameInput,
 };
 
 namespace sdl3 {
@@ -192,13 +193,27 @@ PadState make_sdl3_pad_state(std::uint32_t buttons, std::int16_t left_trigger,
 void set_sdl3_test_api(const Sdl3GamepadApi* api) noexcept;
 
 // Turns pad polling on (the first call also polls at once). Until a script asks about the
-// pad, poll_pad_backend() does nothing.
+// pad, poll_pad_backend() does nothing. If no script asks while disconnected, polling
+// disarms automatically after a brief grace window until requested again.
 void request_pad_polling() noexcept;
+[[nodiscard]] bool pad_polling_requested() noexcept;
 
 // Reads the active gamepad once per tick from dynamically loaded SDL3 (preferring PlayStation /
-// Nintendo controllers or whenever XInput slot 0 is empty) and/or an already-loaded XInput module
-// on Windows. Never statically imports SDL3 or XInput.
+// Nintendo controllers or whenever XInput slot 0 is empty), an already-loaded XInput module,
+// or the title's GameInput device snapshot (which also covers controllers the runner owns
+// outside XInput/SDL) on Windows. Never statically imports SDL3, XInput or GameInput.
 void poll_pad_backend() noexcept;
+
+// The matched title image base, so the GameInput fallback can find GameInputCreate in the
+// title's bound import table. 0 disables the fallback (offline hosts and tests).
+void set_pad_game_image_base(std::uint64_t image_base) noexcept;
+
+// Converts one title GameInput gamepad reading (GameInputGamepadButtons bits, triggers 0..1,
+// sticks -1..1 up/right positive) into a VISE PadState (backend "gameinput", generic type),
+// removing the stick dead zones as the XInput and SDL3 readers do.
+PadState make_game_input_pad_state(std::uint32_t buttons, float left_trigger, float right_trigger,
+                                   float left_x, float left_y, float right_x,
+                                   float right_y) noexcept;
 
 // The state and metadata the last poll read.
 const PadState& current_pad_state() noexcept;

@@ -290,7 +290,8 @@ typedef struct vise_pause_command_v1 {
 /* Invoked when the player selects (Accept / A) this custom pause menu entry.
  * Return non-zero if the plugin handled the selection (suppressing VISE's
  * default page and the game's cloned Settings action), or 0 to pass through
- * to VISE and the game as usual. */
+ * to VISE and the game for a top-level row. Bundled selections have no
+ * underlying game action. */
 typedef int32_t (VISE_CALL *vise_pause_select_fn)(
     void *user,
     vise_handle_t entry);
@@ -311,13 +312,18 @@ typedef int32_t (VISE_CALL *vise_pause_command_fn)(
 typedef enum vise_pause_icon_kind {
     VISE_PAUSE_ICON_DEFAULT = 0, /* Clone Settings (stock child 5). */
     VISE_PAUSE_ICON_NONE = 1,    /* NOT_SUPPORTED: no verified hide operation. */
-    VISE_PAUSE_ICON_STOCK = 2,   /* Clone stock child icon_index (0..5). */
+    VISE_PAUSE_ICON_STOCK = 2,   /* Clone stock child icon_index (0..5), or 6 for stock Quit icon. */
     VISE_PAUSE_ICON_KEY = 3      /* NOT_SUPPORTED: reserved texture key. */
 } vise_pause_icon_kind_t;
 
+typedef enum vise_pause_entry_flags {
+    VISE_PAUSE_ENTRY_FLAG_NONE = 0u,      /* Default: listed in VISE Plugins */
+    VISE_PAUSE_ENTRY_FLAG_TOP_LEVEL = 1u << 0u /* Place directly at top level of Pause Menu */
+} vise_pause_entry_flags_t;
+
 typedef struct vise_pause_entry_desc_v1 {
     uint32_t size;                    /* sizeof, or the ABI 1.5 prefix size */
-    uint32_t flags;                   /* Reserved; must be 0 in ABI 1.5 */
+    uint32_t flags;                   /* vise_pause_entry_flags_t (0 = default/bundled) */
     vise_str_view_t label;            /* 1..255 UTF-8 bytes, no control characters */
     vise_pause_select_fn on_select;   /* Required: selection callback */
     vise_pause_command_fn on_command; /* Optional: command handler while page active */
@@ -558,7 +564,7 @@ typedef struct vise_host_api_v1 {
         int32_t active);
 
     /* Close this entry's custom settings page and return focus to this same
-     * pause menu entry without unpausing the game. Safe to call from
+     * entry in VISE Plugins or its top-level row without unpausing. Call from
      * on_command (return non-zero to consume Back/B) or from a script tick. */
     vise_status_t (VISE_CALL *return_to_pause_entry)(
         void *ctx,
@@ -696,6 +702,13 @@ typedef vise_status_t (VISE_CALL *vise_plugin_entry_fn)(
  * after init has returned VISE_OK, before the session or module is destroyed. */
 typedef void (VISE_CALL *vise_plugin_shutdown_fn)(const vise_host_api_v1 *host);
 
+/* Optional vise_plugin_start_early export, for hooks that must be in place
+ * before the game reads its startup files. Called once, as soon as VISE has
+ * found the game in memory and seconds before vise_plugin_init. There is no
+ * host table yet: only the image is known. Keep it short; the game does not
+ * wait for it. *image and its build view are valid during the call only. */
+typedef void (VISE_CALL *vise_plugin_start_early_fn)(const vise_target_image_info_v1 *image);
+
 #ifdef __cplusplus
 #define VISE_PLUGIN_ENTRY_LINKAGE extern "C"
 #else
@@ -707,6 +720,9 @@ typedef void (VISE_CALL *vise_plugin_shutdown_fn)(const vise_host_api_v1 *host);
 
 #define VISE_PLUGIN_SHUTDOWN \
     VISE_PLUGIN_ENTRY_LINKAGE VISE_PLUGIN_EXPORT void VISE_CALL vise_plugin_shutdown
+
+#define VISE_PLUGIN_START_EARLY \
+    VISE_PLUGIN_ENTRY_LINKAGE VISE_PLUGIN_EXPORT void VISE_CALL vise_plugin_start_early
 
 static inline int vise_handle_valid(vise_handle_t handle)
 {

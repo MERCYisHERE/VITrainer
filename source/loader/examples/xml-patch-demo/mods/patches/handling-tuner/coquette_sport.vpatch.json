@@ -1,0 +1,30 @@
+{
+  "schema": "vise.xml_patch.v1",
+  "mod": "handling-tuner",
+  "priority": 200,
+  "target": "common:/data/handling.meta",
+  "ops": [
+    {
+      "op": "scale_attr",
+      "path": "CHandlingDataMgr/HandlingData/Item[handlingName=COQUETTE]/fInitialDriveForce",
+      "attr": "value",
+      "factor": 1.5,
+      "min": 0.05,
+      "max": 2.0
+    },
+    {
+      "op": "set_attr",
+      "path": "CHandlingDataMgr/HandlingData/Item[handlingName=COQUETTE]/fInitialDriveMaxFlatVel",
+      "attr": "value",
+      "value": "168.0"
+    },
+    {
+      "op": "add_attr",
+      "path": "CHandlingDataMgr/HandlingData/Item[handlingName=COQUETTE]/fTractionCurveMax",
+      "attr": "value",
+      "delta": 0.25,
+      "min": 0.5,
+      "max": 3.5
+    }
+  ]
+}

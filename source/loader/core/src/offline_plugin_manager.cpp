@@ -142,7 +142,7 @@ PluginManager::PluginManager(Core& core)
 PluginManager::PluginManager(Core& core, Options options)
     : core_(core), shadow_copy_(options.shadow_copy || options.watch), watch_(options.watch),
       extension_(options.extension), dispatch_mutex_(options.dispatch_mutex),
-      prepare_load_(std::move(options.prepare_load)),
+      prepare_vicehook_(std::move(options.prepare_vicehook)),
       record_load_(std::move(options.record_load)),
       vicehook_on_load_(std::move(options.vicehook_on_load)),
       vicehook_before_unload_(std::move(options.vicehook_before_unload))
@@ -192,7 +192,8 @@ void PluginManager::warn_symlink(const std::filesystem::path& path) const
               "'. Place a regular file copy instead of a symlink.");
 }
 
-std::vector<std::filesystem::path> PluginManager::scan(const std::filesystem::path& directory)
+std::vector<std::filesystem::path> PluginManager::scan(const std::filesystem::path& directory,
+                                                       bool include_dlls)
 {
     std::vector<std::filesystem::path> links;
     std::vector<std::filesystem::path> paths;
@@ -202,7 +203,10 @@ std::vector<std::filesystem::path> PluginManager::scan(const std::filesystem::pa
     for (std::filesystem::directory_iterator it(directory, ec), end; !ec && it != end;
          it.increment(ec)) {
         std::error_code status_ec;
-        if (ascii_lower(it->path().extension().u8string()) != extension_)
+        const auto ext = ascii_lower(it->path().extension().u8string());
+        const bool dll = include_dlls && extension_ == u8".asi" && ext == u8".dll" &&
+                         !matches_filename(it->path(), "ViceHook.dll");
+        if (ext != extension_ && !dll)
             continue;
         const auto status = it->symlink_status(status_ec);
         if (std::filesystem::is_symlink(status)) {
@@ -211,7 +215,9 @@ std::vector<std::filesystem::path> PluginManager::scan(const std::filesystem::pa
                 warn_symlink(it->path());
             links.push_back(it->path());
         } else if (std::filesystem::is_regular_file(status)) {
-            paths.push_back(it->path());
+            // Only direct ViceHook importers qualify as flat DLL plugins.
+            if (!dll || detail::directly_imports_vicehook(it->path()))
+                paths.push_back(it->path());
         }
     }
     skipped_links_ = std::move(links);
@@ -324,13 +330,32 @@ PluginLoadDiagnostic PluginManager::load(LoadedPlugin& plugin, bool use_shadow, 
         }
     }
 
-    if (prepare_load_ && !prepare_load_(target, source)) {
+    const bool imports_hook = (prepare_vicehook_ || vicehook_before_unload_) &&
+                              detail::imports_vicehook(target, source);
+    const auto provider = imports_hook && prepare_vicehook_
+        ? prepare_vicehook_() : ViceHookProvider::bridge;
+    const bool delegated = provider == ViceHookProvider::upstream;
+    std::string import_error;
+#ifdef _WIN32
+    // Upstream may have loaded a copy from mods/ or its reload directory.
+    const bool resident = delegated && GetModuleHandleW(source.filename().c_str());
+    if (delegated && !resident && !detail::imports_vicehook(target, source, &import_error))
+        import_error = "could not verify ViceHook imports";
+#else
+    constexpr bool resident = false;
+#endif
+    if (resident || !import_error.empty() || provider == ViceHookProvider::unavailable) {
         if (shadow) {
             std::error_code ignored;
             std::filesystem::remove(target, ignored);
         }
-        return error(source, module_load_failed, VISE_ERR_UNAVAILABLE,
-                     "required ViceHook compatibility bridge is unavailable");
+        if (resident) {
+            return error(source, already_resident, VISE_ERR_ALREADY_REGISTERED,
+                         "already resident while upstream ViceHook.dll is active");
+        }
+        if (import_error.empty())
+            import_error = "no compatible ViceHook.dll available for the required imports";
+        return error(source, module_load_failed, VISE_ERR_UNAVAILABLE, std::move(import_error));
     }
 
     auto dependency_dirs = plugin.dependency_dirs;
@@ -359,10 +384,11 @@ PluginLoadDiagnostic PluginManager::load(LoadedPlugin& plugin, bool use_shadow, 
                                 : nullptr;
     const auto shvi_shutdown =
         shvi_entry ? module->own_symbol<shvi_plugin_unload_fn>("shvi_plugin_unload") : nullptr;
-    const auto on_load = !entry && !shvi_entry && vicehook_on_load_
+    auto on_load = !entry && !shvi_entry && (delegated || vicehook_on_load_)
         ? module->own_symbol<void (*)()>("ViceHookOnLoad") : nullptr;
-    plugin.vicehook = !entry && !shvi_entry &&
-        (on_load || (vicehook_before_unload_ && detail::imports_vicehook(target, source)));
+    // Only the bridge owns VISE overlay, reload and unload callbacks.
+    plugin.vicehook = !delegated && !entry && !shvi_entry &&
+        (on_load || (vicehook_before_unload_ && imports_hook));
     auto candidate = std::make_unique<Generation>(core_, std::move(module));
     if (shvi_entry) {
         candidate->shvi_bridge = std::make_unique<vise::compat::ShviPluginBridge>(
@@ -389,8 +415,16 @@ PluginLoadDiagnostic PluginManager::load(LoadedPlugin& plugin, bool use_shadow, 
         return make_start_error(*generation.module, generation.session.start_diagnostic(), source);
     if (shvi_entry && generation.shvi_bridge->start(generation.session) != VISE_OK)
         return make_start_error(*generation.module, generation.session.start_diagnostic(), source);
-    if (on_load)
+    if (on_load && delegated) {
+        // Upstream did not perform this load, so it cannot issue the notification.
+        const auto fault = vise::core::invoke_guarded([](void* p) {
+            (*static_cast<decltype(on_load)*>(p))();
+        }, &on_load);
+        if (fault.faulted)
+            core_.log(VISE_LOG_ERROR, "ViceHookOnLoad faulted in '" + plugin.display_name + "'");
+    } else if (on_load) {
         vicehook_on_load_(on_load);
+    }
     result.start = generation.session.start_diagnostic();
     return result;
 }
@@ -410,6 +444,7 @@ PluginLoadDiagnostic PluginManager::load_plugin(
     }
     const auto normalized = normalized_path(path);
     auto* plugin = find_path(normalized);
+    const bool added = !plugin;
     if (!plugin) {
         for (const auto& existing : plugins_) {
             if (std::filesystem::equivalent(existing.path, normalized, ec))
@@ -430,6 +465,10 @@ PluginLoadDiagnostic PluginManager::load_plugin(
         plugin->restart_only = true;
     const auto stamp = shadow ? file_stamp(normalized) : std::nullopt;
     auto result = load(*plugin, shadow, true, stamp);
+    if (added && result.error == PluginLoadError::already_resident) {
+        plugins_.pop_back();
+        return result;
+    }
     if (watch_ && stamp && !result.plain) {
         observations_.insert_or_assign(normalized, Observation{
             *stamp, Clock::now(), result.error != PluginLoadError::source_busy});
@@ -449,9 +488,28 @@ DirectoryLoadReport PluginManager::load_directory(
         watch_exclusions_ = exclusions;
     }
 
+    return load_flat_files(root, exclusions, false);
+}
+
+DirectoryLoadReport PluginManager::load_runner_mods(
+    const std::filesystem::path& directory,
+    const std::vector<ExcludedPlugin>& exclusions)
+{
+    return load_flat_files(normalized_path(directory), exclusions, true);
+}
+
+DirectoryLoadReport PluginManager::load_flat_files(
+    const std::filesystem::path& root,
+    const std::vector<ExcludedPlugin>& exclusions,
+    bool secondary)
+{
     DirectoryLoadReport report{};
-    for (const auto& path : scan(root)) {
+    for (const auto& path : scan(root, !secondary && static_cast<bool>(prepare_vicehook_))) {
         const auto filename = plugin_display_name(path);
+        if (secondary && std::any_of(plugins_.begin(), plugins_.end(), [&](const auto& plugin) {
+                return mod_package::same_plugin_filename(plugin_display_name(plugin.path), filename);
+            }))
+            continue;
         const auto excluded = std::find_if(
             exclusions.begin(), exclusions.end(), [&filename](const ExcludedPlugin& item) {
                 return mod_package::same_plugin_filename(filename, item.filename);
@@ -461,6 +519,12 @@ DirectoryLoadReport PluginManager::load_directory(
             continue;
         }
         auto result = load_plugin(path);
+        if (result.error == PluginLoadError::already_resident) {
+            report.excluded.push_back({filename, "already resident while upstream ViceHook.dll is active"});
+            if (watch_ && !secondary)
+                watch_exclusions_.push_back(report.excluded.back());
+            continue;
+        }
         if (record_load_)
             record_load_(result);
         if (result.plain)
@@ -542,7 +606,9 @@ PackageLoadReport PluginManager::load_package_plugins(
         // `packages/<id>/plugins/.vise-hot`. Loading in place keeps the
         // package untouched and makes package natives restart-scoped.
         auto result = load_plugin(ref.path, dependency_dirs, false);
-        if (result.plain) {
+        if (result.error == PluginLoadError::already_resident) {
+            core_.log(VISE_LOG_INFO, result.message);
+        } else if (result.plain) {
             report.plain.push_back(ref.package_id + "/" + ref.relative_path);
         } else if (result.status == VISE_OK) {
             ++report.loaded;
@@ -648,7 +714,7 @@ void PluginManager::poll(Clock::time_point now)
     if (!watch_ || watch_directory_.empty())
         return;
 
-    auto paths = scan(watch_directory_);
+    auto paths = scan(watch_directory_, false);
     std::erase_if(observations_, [&](const auto& observation) {
         return !std::binary_search(paths.begin(), paths.end(), observation.first);
     });

@@ -13,8 +13,8 @@
 
 namespace vise_menu {
 
-inline constexpr std::uintmax_t kMaxLocaleFileBytes = 512u * 1024u;
-inline constexpr std::size_t    kMaxLocaleEntries   = 8192u;
+inline constexpr std::uintmax_t kMaxLocaleFileBytes = 4u * 1024u * 1024u;
+inline constexpr std::size_t    kMaxLocaleEntries   = 32768u;
 inline constexpr std::string_view kDefaultLanguageCode = "en";
 inline constexpr std::string_view kZhCnLanguageCode    = "zh-CN";
 
@@ -83,6 +83,9 @@ struct LocaleDescriptor {
 [[nodiscard]] bool string_contains_cjk(std::string_view text) noexcept;
 void append_utf8_codepoint(std::string& out, std::uint32_t cp);
 
+// Upper case for headings: Latin letters with their accents. Other scripts stay as they are.
+[[nodiscard]] std::string to_upper_latin(std::string_view text);
+
 // Resolves default `<vise-menu.asi dir>/locales` directory.
 [[nodiscard]] std::filesystem::path resolve_default_locales_dir();
 
@@ -106,6 +109,8 @@ public:
 
     // Creates `locales_dir` if missing, then scans it for safe `.json` overrides.
     void refresh_locales();
+    // Includes the initial scan, which can run before the host logger is attached.
+    [[nodiscard]] std::vector<std::string> take_load_warnings();
 
     // Sets active language code (normalized via sanitize_language_code).
     // Returns true if the language is built-in or discovered in `locales_dir`;
@@ -160,6 +165,7 @@ private:
     std::filesystem::path locales_dir_;
     std::string active_language_{"en"};
     std::unordered_map<std::string, LoadedOverride> overrides_;
+    std::vector<std::string> load_warnings_;
     std::uint64_t revision_ = 1u;
 };
 

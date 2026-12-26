@@ -33,6 +33,17 @@
 #define NOMINMAX
 #endif
 #include <Windows.h>
+#else
+#include <unistd.h>
+
+struct ViseMenuDlInfo {
+    const char* dli_fname;
+    void* dli_fbase;
+    const char* dli_sname;
+    void* dli_saddr;
+};
+
+extern "C" __attribute__((weak)) int dladdr(const void* addr, ViseMenuDlInfo* info);
 #endif
 
 namespace vise_menu {
@@ -249,6 +260,11 @@ struct TrainerPreferences {
     int waypoint_tp_hotkey_vk = 0; // 0 = Off (opt-in)
     int heal_hotkey_vk = 0;        // 0 = Off (opt-in)
     int firstperson_hotkey_vk = 0; // 0 = Off (opt-in)
+    bool criminal_profile_lock = false;
+    std::uint32_t criminal_profile_lock_key = 0u;
+    float criminal_profile_lock_value = 0.0f;
+    int criminal_profile_lock_condition = 0;
+    int criminal_profile_character = 0;
 
     [[nodiscard]] int speedometer_mode() const noexcept {
         if (!speedometer_enabled) {
@@ -315,6 +331,13 @@ struct MenuProfileData {
     p.waypoint_tp_hotkey_vk = sanitize_quick_hotkey_vk(p.waypoint_tp_hotkey_vk);
     p.heal_hotkey_vk = sanitize_quick_hotkey_vk(p.heal_hotkey_vk);
     p.firstperson_hotkey_vk = sanitize_quick_hotkey_vk(p.firstperson_hotkey_vk);
+    p.criminal_profile_character = std::clamp(p.criminal_profile_character, 0, 2);
+    if (!std::isfinite(p.criminal_profile_lock_value)) {
+        p.criminal_profile_lock_value = 0.0f;
+    } else {
+        p.criminal_profile_lock_value = std::clamp(p.criminal_profile_lock_value, -100.0f, 10.0f);
+    }
+    p.criminal_profile_lock_condition = std::clamp(p.criminal_profile_lock_condition, 0, 3);
     return p;
 }
 
@@ -632,9 +655,9 @@ namespace menu_settings_detail {
     return false;
 }
 
-#ifdef _WIN32
 inline void module_anchor_symbol() noexcept {}
 
+#ifdef _WIN32
 [[nodiscard]] inline std::filesystem::path query_module_file_path(HMODULE mod) {
     std::wstring buf(512u, L'\0');
     for (;;) {
@@ -703,11 +726,13 @@ namespace menu_settings_detail {
     std::error_code ec;
     if (path.has_parent_path()) {
         const auto parent = path.parent_path();
-        const auto pst = std::filesystem::symlink_status(parent, ec);
-        if (!ec && pst.type() != std::filesystem::file_type::not_found) {
-            if (std::filesystem::is_symlink(pst) || !std::filesystem::is_directory(pst)) {
-                return false;
-            }
+        // status() follows links. A symlink (or Wine reparse) parent that
+        // resolves to a real directory is a valid settings location. The
+        // settings file itself is still rejected when it is a link.
+        const auto pst = std::filesystem::status(parent, ec);
+        if (!ec && pst.type() != std::filesystem::file_type::not_found &&
+            !std::filesystem::is_directory(pst)) {
+            return false;
         }
     }
     ec.clear();
@@ -735,8 +760,8 @@ namespace menu_settings_detail {
         if (ec) {
             return false;
         }
-        const auto pst = std::filesystem::symlink_status(parent, ec);
-        if (ec || std::filesystem::is_symlink(pst) || !std::filesystem::is_directory(pst)) {
+        const auto pst = std::filesystem::status(parent, ec);
+        if (ec || !std::filesystem::is_directory(pst)) {
             return false;
         }
     }
@@ -770,20 +795,36 @@ namespace menu_settings_detail {
     }
 
 #ifdef _WIN32
-    // Retry briefly if a concurrent reader momentarily holds the target open
-    // without FILE_SHARE_DELETE (e.g. Luau polling custom_menu_cmd.json).
+    // MOVEFILE_WRITE_THROUGH is rejected by Wine (ERROR_INVALID_PARAMETER /
+    // ERROR_NOT_SUPPORTED). Fall back to replace, then ReplaceFile, then copy.
+    auto try_move = [&](DWORD flags) noexcept -> bool {
+        return ::MoveFileExW(tmp.c_str(), target.c_str(), flags) != 0;
+    };
     bool moved = false;
     for (int attempt = 0; attempt < 64; ++attempt) {
-        if (::MoveFileExW(tmp.c_str(), target.c_str(),
-                          MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0) {
+        if (try_move(MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
             moved = true;
             break;
         }
         const DWORD err = ::GetLastError();
+        if (err == ERROR_INVALID_PARAMETER || err == ERROR_NOT_SUPPORTED ||
+            err == ERROR_CALL_NOT_IMPLEMENTED) {
+            moved = try_move(MOVEFILE_REPLACE_EXISTING);
+            break;
+        }
         if (err != ERROR_SHARING_VIOLATION && err != ERROR_ACCESS_DENIED) {
             break;
         }
         ::Sleep(attempt < 8 ? 0u : 1u);
+    }
+    if (!moved &&
+        ::ReplaceFileW(target.c_str(), tmp.c_str(), nullptr, REPLACEFILE_IGNORE_MERGE_ERRORS,
+                       nullptr, nullptr) != 0) {
+        moved = true;
+    }
+    if (!moved && ::CopyFileW(tmp.c_str(), target.c_str(), FALSE) != 0) {
+        ::DeleteFileW(tmp.c_str());
+        moved = true;
     }
     if (!moved) {
         std::filesystem::remove(tmp, ec);
@@ -793,11 +834,138 @@ namespace menu_settings_detail {
 #else
     std::filesystem::rename(tmp, target, ec);
     if (ec) {
+        std::error_code target_ec;
+        const auto target_status = std::filesystem::symlink_status(target, target_ec);
+        if (!target_ec && std::filesystem::is_regular_file(target_status) &&
+            !std::filesystem::is_symlink(target_status)) {
+            std::filesystem::remove(target, ec);
+            ec.clear();
+            std::filesystem::rename(tmp, target, ec);
+        }
+    }
+    if (ec) {
         std::filesystem::remove(tmp, ec);
         return false;
     }
     return true;
 #endif
+}
+
+[[nodiscard]] inline bool settings_filename_ieq(const std::filesystem::path& left,
+                                                const std::filesystem::path& right) {
+    const std::wstring a = left.wstring();
+    const std::wstring b = right.wstring();
+    if (a.size() != b.size()) {
+        return false;
+    }
+    for (std::size_t i = 0u; i < a.size(); ++i) {
+        wchar_t ca = a[i];
+        wchar_t cb = b[i];
+        if (ca >= L'A' && ca <= L'Z') {
+            ca = static_cast<wchar_t>(ca - L'A' + L'a');
+        }
+        if (cb >= L'A' && cb <= L'Z') {
+            cb = static_cast<wchar_t>(cb - L'A' + L'a');
+        }
+        if (ca != cb) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Exact path missing: adopt a same-directory file whose name matches ignoring case.
+inline void retarget_settings_filename_case(std::filesystem::path& file_path) {
+    std::error_code ec;
+    if (file_path.empty() || (std::filesystem::exists(file_path, ec) && !ec)) {
+        return;
+    }
+    const auto parent = file_path.parent_path();
+    if (parent.empty()) {
+        return;
+    }
+    const auto want = file_path.filename();
+    ec.clear();
+    for (std::filesystem::directory_iterator it(parent, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code file_ec;
+        if (!it->is_regular_file(file_ec) || file_ec) {
+            continue;
+        }
+        if (settings_filename_ieq(it->path().filename(), want)) {
+            file_path = it->path();
+            return;
+        }
+    }
+}
+
+// Keep every complete top-level member of a cut-off object and close the root.
+// Returns false when the text already closes, or when nothing complete can be kept.
+[[nodiscard]] inline bool repair_truncated_json_object(std::string_view raw, std::string& repaired) {
+    std::size_t start = 0u;
+    while (start < raw.size() && std::isspace(static_cast<unsigned char>(raw[start]))) {
+        ++start;
+    }
+    if (start >= raw.size() || raw[start] != '{') {
+        return false;
+    }
+    bool in_string = false;
+    bool escape = false;
+    int depth = 0;
+    bool saw_complete = false;
+    std::size_t last_complete = start + 1u;
+    for (std::size_t i = start; i < raw.size(); ++i) {
+        const char c = raw[i];
+        if (in_string) {
+            if (escape) {
+                escape = false;
+                continue;
+            }
+            if (c == '\\') {
+                escape = true;
+                continue;
+            }
+            if (c == '"') {
+                in_string = false;
+            }
+            continue;
+        }
+        if (c == '"') {
+            in_string = true;
+            continue;
+        }
+        if (c == '{' || c == '[') {
+            ++depth;
+            continue;
+        }
+        if (c != '}' && c != ']') {
+            continue;
+        }
+        if (depth <= 0) {
+            return false;
+        }
+        --depth;
+        if (depth == 0 && c == '}') {
+            return false;
+        }
+        if (depth == 1) {
+            saw_complete = true;
+            last_complete = i + 1u;
+        }
+    }
+    if (!saw_complete) {
+        return false;
+    }
+    std::size_t end = last_complete;
+    while (end > start + 1u) {
+        const char tail = raw[end - 1u];
+        if (tail != ' ' && tail != '\t' && tail != '\n' && tail != '\r' && tail != ',') {
+            break;
+        }
+        --end;
+    }
+    repaired.assign(raw.data() + start, end - start);
+    repaired.push_back('}');
+    return true;
 }
 
 } // namespace menu_settings_detail
@@ -843,9 +1011,30 @@ namespace menu_settings_detail {
     }
     return resolve_settings_path_from_paths(module_path, fallback_dir);
 #else
+    std::filesystem::path module_dir;
+    if (dladdr != nullptr) {
+        ViseMenuDlInfo info{};
+        if (dladdr(reinterpret_cast<const void*>(&menu_settings_detail::module_anchor_symbol),
+                   &info) != 0 &&
+            info.dli_fname != nullptr && info.dli_fname[0] != '\0') {
+            module_dir = std::filesystem::path(info.dli_fname).parent_path();
+        }
+    }
     std::error_code ec;
-    fallback_dir = std::filesystem::current_path(ec);
-    return resolve_settings_path_from_paths({}, fallback_dir);
+    const auto module_status = std::filesystem::status(module_dir, ec);
+    if (!module_dir.empty() && !ec && std::filesystem::is_directory(module_status) &&
+        ::access(module_dir.c_str(), W_OK) == 0) {
+        return module_dir / kSettingsFileName;
+    }
+    const char* xdg = std::getenv("XDG_CONFIG_HOME");
+    if (xdg != nullptr && xdg[0] != '\0') {
+        fallback_dir = std::filesystem::path(xdg) / "VISE";
+    } else if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0') {
+        fallback_dir = std::filesystem::path(home) / ".config" / "VISE";
+    } else {
+        fallback_dir = std::filesystem::temp_directory_path(ec) / "VISE";
+    }
+    return fallback_dir / kSettingsFileName;
 #endif
 }
 
@@ -1083,6 +1272,7 @@ public:
                       "    \"sound_haptics\": %s,\n"
                       "    \"live_hover_previews\": %s,\n"
                       "    \"pause_quit_row\": %s,\n"
+                      "    \"control_pipe_enabled\": %s,\n"
                       "    \"save_warning_mode\": \"%s\",\n"
                       "    \"language\": \"%s\"\n"
                       "  },\n",
@@ -1102,10 +1292,11 @@ public:
                       ui.sound_haptics ? "true" : "false",
                       ui.live_hover_previews ? "true" : "false",
                       ui.pause_quit_row ? "true" : "false",
+                      ui.control_pipe_enabled ? "true" : "false",
                       warning_mode,
                       esc_lang.c_str());
 
-        char tuning_buf[1024]{};
+        char tuning_buf[1792]{};
         std::snprintf(tuning_buf, sizeof(tuning_buf),
                       "  \"tuning\": {\n"
                       "    \"speedometer_enabled\": %s,\n"
@@ -1128,7 +1319,12 @@ public:
                       "    \"freecam_hotkey_vk\": %d,\n"
                       "    \"waypoint_tp_hotkey_vk\": %d,\n"
                       "    \"heal_hotkey_vk\": %d,\n"
-                      "    \"firstperson_hotkey_vk\": %d\n"
+                      "    \"firstperson_hotkey_vk\": %d,\n"
+                      "    \"criminal_profile_lock\": %s,\n"
+                      "    \"criminal_profile_lock_key\": %u,\n"
+                      "    \"criminal_profile_lock_value\": %.2f,\n"
+                      "    \"criminal_profile_lock_condition\": %d,\n"
+                      "    \"criminal_profile_character\": %d\n"
                       "  },\n",
                       pr.speedometer_enabled ? "true" : "false",
                       pr.speed_use_mph ? "true" : "false",
@@ -1150,7 +1346,12 @@ public:
                       pr.freecam_hotkey_vk,
                       pr.waypoint_tp_hotkey_vk,
                       pr.heal_hotkey_vk,
-                      pr.firstperson_hotkey_vk);
+                      pr.firstperson_hotkey_vk,
+                      pr.criminal_profile_lock ? "true" : "false",
+                      pr.criminal_profile_lock_key,
+                      static_cast<double>(pr.criminal_profile_lock_value),
+                      pr.criminal_profile_lock_condition,
+                      pr.criminal_profile_character);
 
         std::ostringstream os;
         os << "{\n"
@@ -1187,6 +1388,10 @@ public:
     }
 
     [[nodiscard]] static bool parse_json(std::string_view raw, MenuProfileData& out) {
+        std::string repaired;
+        if (menu_settings_detail::repair_truncated_json_object(raw, repaired)) {
+            raw = repaired;
+        }
         std::size_t start = 0u;
         while (start < raw.size() && std::isspace(static_cast<unsigned char>(raw[start]))) {
             ++start;
@@ -1273,6 +1478,10 @@ public:
             }
             if (menu_settings_detail::find_json_bool(obj, "pause_quit_row", bval)) {
                 parsed.ui.pause_quit_row = bval;
+                recognized = true;
+            }
+            if (menu_settings_detail::find_json_bool(obj, "control_pipe_enabled", bval)) {
+                parsed.ui.control_pipe_enabled = bval;
                 recognized = true;
             }
             std::string sval;
@@ -1370,6 +1579,21 @@ public:
             if (menu_settings_detail::find_json_number(tuning_obj, "firstperson_hotkey_vk", num)) {
                 (void)menu_settings_detail::try_double_to_int(num, parsed.prefs.firstperson_hotkey_vk);
             }
+            if (menu_settings_detail::find_json_bool(tuning_obj, "criminal_profile_lock", bval)) {
+                parsed.prefs.criminal_profile_lock = bval;
+            }
+            if (menu_settings_detail::find_json_number(tuning_obj, "criminal_profile_lock_key", num)) {
+                (void)menu_settings_detail::try_double_to_u32(num, parsed.prefs.criminal_profile_lock_key);
+            }
+            if (menu_settings_detail::find_json_number(tuning_obj, "criminal_profile_lock_value", num)) {
+                (void)menu_settings_detail::try_double_to_float(num, parsed.prefs.criminal_profile_lock_value);
+            }
+            if (menu_settings_detail::find_json_number(tuning_obj, "criminal_profile_lock_condition", num)) {
+                (void)menu_settings_detail::try_double_to_int(num, parsed.prefs.criminal_profile_lock_condition);
+            }
+            if (menu_settings_detail::find_json_number(tuning_obj, "criminal_profile_character", num)) {
+                (void)menu_settings_detail::try_double_to_int(num, parsed.prefs.criminal_profile_character);
+            }
         }
 
         std::string_view bm_arr;
@@ -1387,7 +1611,7 @@ public:
                 const std::size_t obj_close =
                     menu_settings_detail::find_matching_delim(bm_arr, pos, '{', '}');
                 if (obj_close == std::string_view::npos || obj_close >= arr_end) {
-                    return false;
+                    break;
                 }
                 const std::string_view bm_obj = bm_arr.substr(pos, obj_close - pos + 1u);
                 pos = obj_close + 1u;
@@ -1442,6 +1666,7 @@ public:
     // Loads profile from `file_path_`. On missing, corrupt, truncated, oversized, or unsafe file,
     // gracefully falls back to clean defaults and returns false.
     bool load() {
+        menu_settings_detail::retarget_settings_filename_case(file_path_);
         if (!menu_settings_detail::is_safe_settings_path(file_path_)) {
             data_ = MenuProfileData{};
             return false;

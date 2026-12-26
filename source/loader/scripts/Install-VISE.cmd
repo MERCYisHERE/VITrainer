@@ -48,8 +48,18 @@ $FLUXER_URL               = 'https://fluxer.gg/qVj9nZUv'
 $NATIVE_DB_URL            = 'https://letilav0.github.io/VISE/'
 $BUNDLED_KEROSENE_REL     = 'optional/kerosene.zip'
 
+# Nativ64 uses LD_PRELOAD on Linux.
+# For picker-based runners, install beside the game process exe after the picker runs.
 $RUNNER_PATTERNS = @(
     'larp*.exe',
+    'cointosser*.exe',
+    'larpsandwich*.exe',
+    'lmb*.exe',
+    'larpmorebetter*.exe',
+    'coroq*.exe',
+    'cnf*.exe',
+    'inevitable*.exe',
+    'fidelity-hustler*.exe',
     'cnf-larp*.exe',
     'aura*.exe',
     'scarlett*.exe',
@@ -94,18 +104,38 @@ $RUNNER_PATTERNS = @(
     'ditto.exe',
     'xmem.exe',
     'xmem-win.exe',
-    'vice.exe'
+    'hustler*.exe',
+    'vice.exe',
+    'vibox.exe',
+    'vibox-*.exe',
+    'yotikz.exe',
+    'yotikz-*.exe',
+    'dagorhir*.exe',
+    'off-record.exe',
+    'ghostx-engine.exe',
+    'shadder-v10-engine.exe',
+    'vcrr*.exe',
+    'jhx.exe',
+    'legend-fac.exe',
+    'legend*.exe',
+    'larp-viking*.exe',
+    'viking-engine.exe',
+    'sludgemu.exe',
+    'jbox.exe',
+    'leonida larp city.exe'
 )
 $RUNNER_FOLDER_PATTERNS = @('cnf*', 'app.skuza.vodka', 'cgbj*', 'sandbar*', 'slaktarnvi*', 'whiplash*',
     'smoothlarp*', 'darlinglucia*', 'delusion*', 'project*kovak*', 'project*revive*', 'revive*', 'mandy*',
-    'hitman-v7*', 'longroad*', 'kilo-nvidia*', 'cool_fox*', 'oldwolf*', 'razda4a*') +
+    'hitman-v7*', 'longroad*', 'kilo-nvidia*', 'cool_fox*', 'oldwolf*', 'razda4a*', 'fidelity*') +
     @($RUNNER_PATTERNS | ForEach-Object { $_.Substring(0, $_.Length - 4).TrimEnd('*') + '*' })
 $LAUNCHER_FOLDERS = @('AmericasLauncher', 'Ignition', 'XSEmu', 'VILauncher', 'ViceLauncher', 'LarpLauncher', 'Larp-Launcher', 'VIctoryBogdy')
 $RUST_OUTPUT_FOLDERS = @('release', 'diag', 'dist', 'fast')
 $NOT_RUNNER_PATTERNS = @(
     '*setup*', '*install*', 'unins*', '*crash*', '*updat*', '*launcher*', '*helper*',
     'vc_redist*', 'build-script-*', 'game_*', 'gta6', 'gtavi', 'ignition', 'xsemu',
-    'revive', 'larpgpufixer', 'dxc', 'cargo', 'rustc'
+    'revive', 'larpgpufixer', 'shadermaker*', 'packtool*', 'dxc', 'cargo', 'rustc',
+    '*trainer*', 'probe', 'larp-pack', 'sixm-server*', 'buildengine*',
+    'play-series-*', 'play-ps5-*', 'quicksilver*'
 )
 
 function Test-MatchesPattern {
@@ -159,9 +189,13 @@ $DEFAULT_VISE_INI = @(
     'log_level = info'
     'enable_luau_watch = true'
     'enable_overlay = true'
+    '# Optional QoL: set any to true to enable.'
+    'hide_cursor = false'
+    'auto_skip_intro = false'
+    'skip_intro_videos = false'
     ''
     '[luau]'
-    'max_scripts = 32'
+    'max_scripts = 64'
 ) -join "`n"
 $DEFAULT_VISE_INI += "`n"
 
@@ -299,11 +333,53 @@ function Normalize-DirPath {
     }
 }
 
+# PowerShell typed catches can unwrap MethodInvocationException, so keep the
+# destination on every level of the exception chain.
+function Set-InstallErrorPath {
+    param([System.Exception]$Exception, [string]$Path)
+    while ($null -ne $Exception) {
+        $Exception.Data['VISEPath'] = $Path
+        $Exception = $Exception.InnerException
+    }
+}
+
 function Ensure-Directory {
     param([Parameter(Mandatory = $true)][string]$DirPath)
     if (-not [System.IO.Directory]::Exists($DirPath)) {
-        [void][System.IO.Directory]::CreateDirectory($DirPath)
+        try {
+            [void][System.IO.Directory]::CreateDirectory($DirPath)
+        } catch {
+            Set-InstallErrorPath -Exception $_.Exception -Path $DirPath
+            throw
+        }
     }
+}
+
+function Move-InstallPath {
+    param([string]$Source, [string]$Destination, [switch]$Directory)
+    try {
+        if ($Directory) {
+            [System.IO.Directory]::Move($Source, $Destination)
+        } else {
+            [System.IO.File]::Move($Source, $Destination)
+        }
+    } catch {
+        Set-InstallErrorPath -Exception $_.Exception -Path "$Source -> $Destination"
+        throw
+    }
+}
+
+# Only change attributes on files the current install is replacing or staging.
+function Clear-InstallReadOnly {
+    param([string]$LiteralPath, [switch]$PassThru)
+    $attributes = [System.IO.File]::GetAttributes($LiteralPath)
+    if ($attributes -band [System.IO.FileAttributes]::ReadOnly) {
+        if ($attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            throw [System.UnauthorizedAccessException]::new("Refusing to clear Read-only on a reparse point: $LiteralPath")
+        }
+        [System.IO.File]::SetAttributes($LiteralPath, ($attributes -band (-bnot [System.IO.FileAttributes]::ReadOnly)))
+    }
+    if ($PassThru) { return $attributes }
 }
 
 # Stage each file beside its destination. Replace keeps the original in
@@ -316,27 +392,45 @@ function Write-InstallFile {
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][System.Collections.Stack]$Journal
     )
     $parent = [System.IO.Path]::GetDirectoryName($Destination)
-    Ensure-Directory -DirPath $parent
-    if ([System.IO.Directory]::Exists($Destination)) {
-        throw [System.UnauthorizedAccessException]::new("Destination is a directory: $Destination")
-    }
     $temp = Join-Path $parent ('.vise-new-' + [System.IO.Path]::GetRandomFileName())
     $backup = $null
+    $originalAttributes = $null
+    $replaced = $false
     try {
+        Ensure-Directory -DirPath $parent
+        if ([System.IO.Directory]::Exists($Destination)) {
+            throw [System.UnauthorizedAccessException]::new("Destination is a directory: $Destination")
+        }
         if ($PSCmdlet.ParameterSetName -eq 'File') {
             [System.IO.File]::Copy($Source, $temp, $false)
+            Clear-InstallReadOnly -LiteralPath $temp
         } else {
             [System.IO.File]::WriteAllText($temp, $Text, $UTF8_NO_BOM)
         }
         if ([System.IO.File]::Exists($Destination)) {
+            $originalAttributes = Clear-InstallReadOnly -LiteralPath $Destination -PassThru
             $backup = Join-Path $parent ('.vise-old-' + [System.IO.Path]::GetRandomFileName())
             [System.IO.File]::Replace($temp, $Destination, $backup)
         } else {
             [System.IO.File]::Move($temp, $Destination)
         }
-        $Journal.Push(@{ Path = $Destination; Backup = $backup })
+        $Journal.Push(@{ Path = $Destination; Backup = $backup; OriginalAttributes = $originalAttributes })
+        $replaced = $true
+    } catch {
+        Set-InstallErrorPath -Exception $_.Exception -Path $Destination
+        throw
     } finally {
-        if ([System.IO.File]::Exists($temp)) { [System.IO.File]::Delete($temp) }
+        if (-not $replaced -and $null -ne $originalAttributes -and [System.IO.File]::Exists($Destination)) {
+            try { [System.IO.File]::SetAttributes($Destination, $originalAttributes) } catch {
+                Write-Warn "Could not restore attributes for '$Destination': $($_.Exception.Message)"
+            }
+        }
+        if ([System.IO.File]::Exists($temp)) {
+            try {
+                Clear-InstallReadOnly -LiteralPath $temp
+                [System.IO.File]::Delete($temp)
+            } catch { Write-Warn "Could not remove staging file '$temp': $($_.Exception.Message)" }
+        }
     }
 }
 
@@ -350,7 +444,10 @@ function Complete-InstallJournal {
         $entry = $Journal.Pop()
         try {
             if ($Committed) {
-                if ($entry.Backup) { [System.IO.File]::Delete($entry.Backup) }
+                if ($entry.Backup) {
+                    Clear-InstallReadOnly -LiteralPath $entry.Backup
+                    [System.IO.File]::Delete($entry.Backup)
+                }
             } elseif ($entry.ContainsKey('MovedTo') -and $entry.MovedTo) {
                 $restoreDir = $entry.ContainsKey('MovedDir') -and $entry.MovedDir
                 if ($restoreDir) {
@@ -366,6 +463,9 @@ function Complete-InstallJournal {
                 [System.IO.File]::Replace($entry.Backup, $entry.Path, [NullString]::Value)
             } else {
                 [System.IO.File]::Move($entry.Backup, $entry.Path)
+            }
+            if (-not $Committed -and $entry.ContainsKey('OriginalAttributes') -and $null -ne $entry.OriginalAttributes) {
+                [System.IO.File]::SetAttributes($entry.Path, $entry.OriginalAttributes)
             }
         } catch {
             Write-Warn "Could not finish recovery for $($entry.Path): $($_.Exception.Message)"
@@ -417,6 +517,25 @@ function Show-MissingPayloadMessage {
     Write-Host '  folder, and run Install-VISE.cmd from there.' -ForegroundColor Yellow
 }
 
+function Test-IsNativeRunnerDir {
+    param([string]$Dir)
+    if ([string]::IsNullOrWhiteSpace($Dir) -or -not [IO.Directory]::Exists($Dir)) { return $false }
+    if ([IO.File]::Exists((Join-Path $Dir 'hustler_game.dll')) -or
+        [IO.File]::Exists((Join-Path $Dir 'darner_native.dll')) -or
+        [IO.File]::Exists((Join-Path $Dir 'render.pack'))) {
+        return $true
+    }
+    if ((Split-Path -Leaf $Dir) -ieq 'bin') {
+        $parent = Split-Path -Parent $Dir
+        if (-not [string]::IsNullOrWhiteSpace($parent) -and -not (Test-HasRawGameFiles $parent)) {
+            foreach ($script in @('PLAY.cmd', 'START.cmd', 'MAKE.cmd')) {
+                if ([IO.File]::Exists((Join-Path $parent $script))) { return $true }
+            }
+        }
+    }
+    return $false
+}
+
 function Get-RunnerExesInDir {
     param([Parameter(Mandatory = $true)][string]$Dir)
     if (-not [System.IO.Directory]::Exists($Dir)) { return }
@@ -428,6 +547,7 @@ function Get-RunnerExesInDir {
 
     # A renamed runner needs a runner layout and one eligible executable.
     if ($exes.Count -ne 1 -or (Test-HasRawGameFiles $Dir)) { return }
+    if (Test-IsNativeRunnerDir $Dir) { return $exes }
     if (Test-IsAmericasBuildDir $Dir) { return $exes }
     if ((Split-Path -Leaf $Dir) -ieq 'bin') {
         $parent = Split-Path -Parent $Dir
@@ -439,7 +559,7 @@ function Get-RunnerExesInDir {
 
 function Test-HasRunnerMarkers {
     param([string]$Dir)
-    foreach ($name in @('config.toml', 'victory.toml', 'larp.toml', 'pengvin.toml', '.larp-root')) {
+    foreach ($name in @('config.toml', 'victory.toml', 'larp.toml', 'pengvin.toml', '.larp-root', 'game-dir.txt', 'PLAY.cmd', 'START.cmd', 'MAKE.cmd', 'render.pack', 'made.txt')) {
         if ([System.IO.File]::Exists((Join-Path $Dir $name))) { return $true }
     }
     $assetCount = 0
@@ -447,7 +567,7 @@ function Test-HasRunnerMarkers {
         if ([System.IO.Directory]::Exists((Join-Path $Dir $name))) { $assetCount++ }
     }
     return ($assetCount -ge 2 -or @(Get-ChildItem -LiteralPath $Dir -Filter '*.dll' -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -match '^(xinput|d3d12|xenon|scarlett|xmem).*\.dll$' } |
+        Where-Object { $_.Name -match '^(xinput|d3d12|xenon|scarlett|xmem|hustler_game|darner_native).*\.dll$' } |
         Select-Object -First 1).Count -gt 0)
 }
 
@@ -497,18 +617,30 @@ function Test-HasVodkaLauncherOrSetup {
 }
 
 function Get-ConfiguredVodkaExe {
-    if ([string]::IsNullOrWhiteSpace($env:APPDATA)) { return }
-    try {
-        $cfgPath = Join-Path $env:APPDATA 'app.skuza.vodka\launcher-config.json'
-        $cfg = [System.IO.File]::ReadAllText($cfgPath) | ConvertFrom-Json
-        $path = $cfg.paths.larpExe
-        if ($path -isnot [string] -or $path -notmatch '^(?:[a-z]:[\\/]|[\\/]{2})') { return }
-        if ([System.IO.Path]::GetExtension($path) -ieq '.exe') {
-            return [System.IO.Path]::GetFullPath($path)
+    $configs = @(
+        if ($env:APPDATA) { Join-Path $env:APPDATA 'app.skuza.vodka\launcher-config.json' }
+        if ($env:LOCALAPPDATA) {
+            Join-Path $env:LOCALAPPDATA 'VODKA\launcher-config.json'
+            Join-Path $env:LOCALAPPDATA 'app.skuza.vodka\launcher-config.json'
         }
-    } catch {
-        # Absent or malformed launcher settings do not prevent normal discovery.
+    )
+    $stale = $null
+    foreach ($cfgPath in $configs) {
+        try {
+            $cfg = [IO.File]::ReadAllText($cfgPath) | ConvertFrom-Json
+            $path = $cfg.paths.larpExe
+            if (-not $path) { $path = $cfg.paths.larp_exe }
+            if ($path -isnot [string] -or $path -notmatch '^(?:[a-z]:[\\/]|[\\/]{2})') { continue }
+            if ([IO.Path]::GetExtension($path) -ieq '.exe') {
+                $fullPath = [IO.Path]::GetFullPath($path)
+                if ([IO.File]::Exists($fullPath)) { return $fullPath }
+                if (-not $stale) { $stale = $fullPath }
+            }
+        } catch {
+            # Try the next config when this one is missing or invalid.
+        }
     }
+    return $stale
 }
 
 function Get-ConfiguredVodkaRunner {
@@ -923,11 +1055,7 @@ function Invoke-DisableBundledBogdyPayload {
         if (-not (Test-PathContainedIn -BaseDir $TargetDir -Candidate $dest)) {
             throw "Refusing to move '$($item.Src)' outside '$TargetDir'."
         }
-        if ($item.IsDir) {
-            [System.IO.Directory]::Move($item.Src, $dest)
-        } else {
-            [System.IO.File]::Move($item.Src, $dest)
-        }
+        Move-InstallPath -Source $item.Src -Destination $dest -Directory:([bool]$item.IsDir)
         $Journal.Push(@{ Path = $item.Src; Backup = $null; MovedTo = $dest; MovedDir = [bool]$item.IsDir })
         Write-Ok "Moved mods\$($item.Name) to mods_disabled_external\$(Split-Path -Leaf $dest)"
     }
@@ -1003,11 +1131,7 @@ function Move-InstallerPathTracked {
     }
     if (Test-Path -LiteralPath $Destination) { throw "Refusing to overwrite '$Destination'." }
     Ensure-Directory -DirPath (Split-Path -Parent $Destination)
-    if ($IsDirectory) {
-        [System.IO.Directory]::Move($Source, $Destination)
-    } else {
-        [System.IO.File]::Move($Source, $Destination)
-    }
+    Move-InstallPath -Source $Source -Destination $Destination -Directory:$IsDirectory
     $Journal.Push(@{ Path = $Source; Backup = $null; MovedTo = $Destination; MovedDir = $IsDirectory })
 }
 
@@ -1132,7 +1256,7 @@ function Write-GameDataTargetError {
 
 function Set-BundleIniDefaults {
     param([string]$Text)
-    $defaults = @{ '[vise]' = 'enable_overlay = true'; '[luau]' = 'max_scripts = 32' }
+    $defaults = @{ '[vise]' = 'enable_overlay = true'; '[luau]' = 'max_scripts = 64' }
     $lines = @(foreach ($line in ($Text.TrimEnd([char[]]"`r`n") -split '\r?\n')) {
         if ($line -match '^\s*(enable_overlay|max_scripts)\s*=') { continue }
         $line
@@ -1172,6 +1296,9 @@ function Get-FileSha256Lower {
         } finally {
             $fs.Dispose()
         }
+    } catch {
+        Set-InstallErrorPath -Exception $_.Exception -Path $LiteralPath
+        throw
     } finally {
         $sha.Dispose()
     }
@@ -1246,10 +1373,26 @@ function Read-BundleChecksums {
     return $expected
 }
 
+# $null means this bundle has no SHA256SUMS.txt, so every bundled payload may be copied.
+# A hashtable is the set of paths whose bytes already matched the list.
+function Test-VerifiedBundleFile {
+    param(
+        [AllowNull()][hashtable]$VerifiedFiles,
+        [Parameter(Mandatory = $true)][string]$Rel
+    )
+    if ($null -eq $VerifiedFiles) { return $true }
+    return [bool]$VerifiedFiles.ContainsKey(($Rel -replace '\\', '/'))
+}
+
 function Assert-BundleChecksums {
-    if (-not [System.IO.File]::Exists((Join-Path $BundleDir 'SHA256SUMS.txt'))) { return }
+    if (-not [System.IO.File]::Exists((Join-Path $BundleDir 'SHA256SUMS.txt'))) { return $null }
     $expected = Read-BundleChecksums
+    # Keep the full list. $expected is emptied as each on-disk file is checked,
+    # and what remains is a listed file the bundle does not contain.
+    $verified = @{}
+    foreach ($key in @($expected.Keys)) { $verified[$key] = $expected[$key] }
     $unlisted = [System.Collections.Generic.List[string]]::new()
+    $requiredMissing = [System.Collections.Generic.List[string]]::new()
     foreach ($file in Get-ChildItem -LiteralPath $BundleDir -File -Recurse -Force -ErrorAction Stop) {
         $rel = $file.FullName.Substring($BundleDir.Length).TrimStart('\', '/') -replace '\\', '/'
         if ($rel -ieq 'SHA256SUMS.txt') { continue }
@@ -1259,19 +1402,28 @@ function Assert-BundleChecksums {
             }
             $expected.Remove($rel)
         } elseif ($rel -match '^(xinput1_4\.dll$|vise_core\.dll$|ViceHook\.dll$|vise\.ini$|vise-bundle\.json$|(profiles|plugins|scripts|mods|tools)/)') {
-            $unlisted.Add($rel)
+            # Required runtime files without a checksum are not user mods.
+            if ($rel -ieq 'xinput1_4.dll' -or $rel -ieq 'vise_core.dll') {
+                $requiredMissing.Add($rel)
+            } else {
+                $unlisted.Add($rel)
+            }
         }
     }
-    if ($unlisted.Count) {
-        # The bundle folder holds files VISE did not ship (another mod's .asi, personal scripts).
-        # Installing them unverified is unsafe, so stop and say exactly how to proceed.
-        $shown = @($unlisted | Select-Object -First 5) -join ', '
-        $more = if ($unlisted.Count -gt 5) { " (+$($unlisted.Count - 5) more)" } else { '' }
-        $hint = "Bundle folder '$BundleDir' contains files that are not part of the VISE release. Extract the VISE ZIP into its own empty folder (not the game's mods folder) and run Install-VISE.cmd from there; your own .asi mods belong in the runner's plugins\ folder afterwards."
-        throw "SHA256SUMS.txt has no checksum for $shown$more. $hint"
+    if ($requiredMissing.Count) {
+        throw "SHA256SUMS.txt has no checksum for required VISE file $($requiredMissing -join ', ')"
     }
     if ($expected.Count) { throw "Missing files from SHA256SUMS.txt: $($expected.Keys -join ', ')" }
+    if ($unlisted.Count) {
+        # Another mod's .asi or a personal script dropped into the extracted bundle.
+        # Do not install it. The copy loops below only read $verified.
+        $sorted = @($unlisted | Sort-Object)
+        $shown = @($sorted | Select-Object -First 5) -join ', '
+        $more = if ($sorted.Count -gt 5) { " (+$($sorted.Count - 5) more)" } else { '' }
+        Write-Warn "Skipping extra non-VISE file(s) in bundle folder: $shown$more. Install your own mods directly into the runner's plugins\ or scripts\ folder after VISE finishes."
+    }
     Write-Ok 'Verified bundle SHA-256 checksums'
+    return ,$verified
 }
 
 # Where a file lives now: a plugin or script the user moved into .disabled/ stays there.
@@ -1305,7 +1457,13 @@ function Backup-PreVise {
         $candidate = "$base-$n"
         $n++
     }
-    [System.IO.File]::Copy($LiteralPath, $candidate, $false)
+    try {
+        [System.IO.File]::Copy($LiteralPath, $candidate, $false)
+        Clear-InstallReadOnly -LiteralPath $candidate
+    } catch {
+        Set-InstallErrorPath -Exception $_.Exception -Path "$LiteralPath -> $candidate"
+        throw
+    }
     if ((Get-FileSha256Lower -LiteralPath $candidate) -cne $hash -or
         (Get-FileSha256Lower -LiteralPath $LiteralPath) -cne $hash) {
         throw "File changed while backing up $LiteralPath"
@@ -1424,6 +1582,27 @@ function Get-RunnerPackages {
     }
 }
 
+function Test-IsGuiWrapperExeName {
+    param([string]$Name)
+    $leaf = [System.IO.Path]::GetFileName($Name).ToLowerInvariant()
+    $wrappers = @(
+        'bandaid.exe', 'ryuki.exe', 'dilih-stable.exe', 'gimzzylarp.exe', 'gimmzylarp.exe',
+        'goldenhour.exe', 'darp.exe', 'delusion.exe', 'classy.exe', 'kxr.exe', 'nerr.exe',
+        'unvitect.exe', 'yotikz.exe', 'cnf - inevitable build.exe'
+    )
+    return ($wrappers -contains $leaf)
+}
+
+function Test-IsWrapperOnlyLocation {
+    param($Location)
+    $names = @($Location.RunnerExes)
+    if ($names.Count -eq 0) { return $false }
+    foreach ($exe in $names) {
+        if (-not (Test-IsGuiWrapperExeName $exe)) { return $false }
+    }
+    return $true
+}
+
 function Get-RunnerLocations {
     param([string]$Dir)
     if (-not [System.IO.Directory]::Exists($Dir)) { return }
@@ -1436,7 +1615,7 @@ function Get-RunnerLocations {
         }
         foreach ($nested in $packages) {
             $folders = @($nested)
-            foreach ($sub in @('bin', 'engine', 'runtime') + $RUST_OUTPUT_FOLDERS) {
+            foreach ($sub in @('bin', 'Larp\bin', 'runtime\bin', 'native', 'amd', 'engine', 'runtime') + $RUST_OUTPUT_FOLDERS) {
                 $folders += [System.IO.Path]::Combine($nested, $sub)
             }
             foreach ($target in @('target', 'target\x86_64-pc-windows-msvc', 'runtime\target')) {
@@ -1448,7 +1627,7 @@ function Get-RunnerLocations {
             }
             foreach ($folder in $folders) {
                 $exes = @(Get-RunnerExesInDir $folder)
-                if ($exes.Count -gt 0) {
+                if ($exes.Count -gt 0 -or (Test-IsNativeRunnerDir $folder)) {
                     [PSCustomObject]@{ DirPath = $folder; RunnerExes = $exes }
                 }
             }
@@ -1460,13 +1639,23 @@ function Resolve-SubfolderRedirect {
     param([string]$Dir, [string]$Mode)
 
     $launcher = Get-LauncherKind $Dir
-    $matches = @(if ($launcher) {
-        Get-RunnerLocations $Dir | Sort-Object DirPath -Unique
+    $matches = @(Get-RunnerLocations $Dir)
+    $runtimeMatches = @($matches | Where-Object { -not (Test-IsWrapperOnlyLocation $_) })
+    if ($runtimeMatches.Count -gt 0) { $matches = $runtimeMatches }
+    if ($launcher) {
+        $matches = @($matches | Sort-Object DirPath -Unique)
     } else {
-        Get-RunnerLocations $Dir | Select-Object -First 1
-    })
+        $matches = @($matches | Select-Object -First 1)
+    }
     $here = @($matches | Where-Object DirPath -IEQ $Dir)
-    if ($here.Count -gt 0) { return $here[0] }
+    if ($here.Count -gt 0) {
+        $nativeSub = Join-Path $Dir 'native'
+        if ($Mode -eq 'install' -and
+            (Test-IsNativeRunnerDir $nativeSub)) {
+            Write-Info "Native-mode runtime also found in '$nativeSub'. If you launch in Native mode, install VISE into '$nativeSub' as well."
+        }
+        return $here[0]
+    }
     if ($matches.Count -gt 1) {
         $bogdyRoot = Resolve-BogdyLauncherRoot -Dir $Dir
         if (-not $bogdyRoot) { $bogdyRoot = Get-EnvBogdyLauncherRoot }
@@ -1511,13 +1700,17 @@ function Find-CandidateRunnerFolders {
         if ([string]::IsNullOrWhiteSpace($norm)) { return }
         if (-not [System.IO.Directory]::Exists($norm)) { return }
         if ($seen.Add($norm)) {
+            $label = Get-BogdyLauncherLabel -Dir $norm
+            if ([string]::IsNullOrWhiteSpace($label) -and (Test-IsNativeRunnerDir $norm)) {
+                $label = 'Native mode'
+            }
             $candidates.Add([PSCustomObject]@{
                 DirPath       = $norm
                 ExeName       = $ExeName
                 IsRunning     = $IsRunning
                 ViseInstalled = (Test-HasViseInstalled -Dir $norm)
                 Source        = $Source
-                Label         = (Get-BogdyLauncherLabel -Dir $norm)
+                Label         = $label
             })
         }
     }
@@ -1527,7 +1720,8 @@ function Find-CandidateRunnerFolders {
         if ([string]::IsNullOrWhiteSpace($Dir)) { return }
         if (-not [System.IO.Directory]::Exists($Dir)) { return }
         foreach ($location in Get-RunnerLocations $Dir) {
-            & $addCandidate $location.DirPath $location.RunnerExes[0] $false $Source
+            $exeName = $location.RunnerExes | Select-Object -First 1
+            & $addCandidate $location.DirPath $exeName $false $Source
         }
     }
 
@@ -1711,16 +1905,17 @@ function Resolve-ExplicitTargetPath {
     if ($null -eq $resolved) { return $null }
     $targetDir = $resolved.DirPath
     $runnerExes = @($resolved.RunnerExes)
+    $nativeMode = Test-IsNativeRunnerDir $targetDir
 
-    if ($runnerExes.Count -eq 0 -and $Mode -eq 'install' -and (Test-IsPureGameDataFolder -Dir $targetDir)) {
+    if (-not $nativeMode -and $runnerExes.Count -eq 0 -and $Mode -eq 'install' -and (Test-IsPureGameDataFolder -Dir $targetDir)) {
         Write-GameDataTargetError -Dir $targetDir
         return $null
     }
-    if ($runnerExes.Count -eq 0 -and $Mode -eq 'install' -and (Test-HasVodkaLauncherOrSetup -Dir $targetDir)) {
+    if (-not $nativeMode -and $runnerExes.Count -eq 0 -and $Mode -eq 'install' -and (Test-HasVodkaLauncherOrSetup -Dir $targetDir)) {
         Write-Err "Select the folder containing vodka.exe. No VODKA runner was found in '$targetDir'."
         return $null
     }
-    if ($runnerExes.Count -eq 0 -and $Mode -eq 'install' -and (Test-HasBogdyLauncherExe -Dir $targetDir)) {
+    if (-not $nativeMode -and $runnerExes.Count -eq 0 -and $Mode -eq 'install' -and (Test-HasBogdyLauncherExe -Dir $targetDir)) {
         $runtime = Resolve-BogdyRuntimeFromEnv
         if ([string]::IsNullOrWhiteSpace($runtime)) { return $null }
         $runtimeExes = @(Get-RunnerExesInDir $runtime)
@@ -1734,6 +1929,8 @@ function Resolve-ExplicitTargetPath {
 
     if ($runnerExes.Count -gt 0) {
         Write-Ok "Runner verified: $($runnerExes -join ', ') in $targetDir"
+    } elseif ($nativeMode) {
+        Write-Ok "Native runtime verified in $targetDir"
     } elseif ($Mode -eq 'uninstall' -and (Test-HasViseInstalled -Dir $targetDir)) {
         Write-Ok "Existing VISE installation detected in $targetDir"
     } else {
@@ -1774,7 +1971,7 @@ function Resolve-TargetRunnerFolder {
             for ($i = 0; $i -lt $detected.Count; $i++) {
                 $item = $detected[$i]
                 $tags = [System.Collections.Generic.List[string]]::new()
-                $tags.Add($item.ExeName)
+                if (-not [string]::IsNullOrWhiteSpace($item.ExeName)) { $tags.Add($item.ExeName) }
                 if (-not [string]::IsNullOrWhiteSpace($item.Label)) { $tags.Add($item.Label) }
                 if ($item.IsRunning) { $tags.Add('RUNNING') }
                 if ($item.ViseInstalled) { $tags.Add('VISE installed') }
@@ -1851,6 +2048,12 @@ function Wait-ForRunnerClosed {
             return $false
         }
     }
+}
+
+# Packs that players had already added by hand before VISE shipped them.
+function Test-FormerCommunityLocale {
+    param([Parameter(Mandatory = $true)][string]$Rel)
+    return $Rel -in @('plugins/locales/ko-KR.json', 'plugins/locales/vi.json')
 }
 
 # Old in-place installs could record unrelated runner files. Apply the same
@@ -1932,6 +2135,8 @@ function Get-InPlaceFallbackFiles {
     $found = @{}
     foreach ($raw in $candidates) {
         $rel = ($raw -replace '\\', '/').Trim()
+        # An in-place community translation is not proof of a bundled pack.
+        if (Test-FormerCommunityLocale -Rel $rel) { continue }
         if ($found.ContainsKey($rel) -or -not (Test-ManagedPayload -Rel $rel)) { continue }
         $liveRel = Resolve-DisabledRel -Dir $Dir -Rel $rel
         $full = Join-Path $Dir ($liveRel -replace '/', '\')
@@ -1953,7 +2158,8 @@ function Copy-DirectoryRecursiveTracked {
         [Parameter(Mandatory = $true)][System.Collections.IDictionary]$NewHashes,
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][System.Collections.Stack]$Journal,
         [string[]]$PreserveIfExists = @(),
-        [string]$SkipFile = ''
+        [string]$SkipFile = '',
+        [AllowNull()][hashtable]$VerifiedFiles = $null
     )
     $normSrc = Normalize-DirPath $SourceDir
     if ([string]::IsNullOrWhiteSpace($normSrc) -or -not [System.IO.Directory]::Exists($normSrc)) {
@@ -1974,6 +2180,8 @@ function Copy-DirectoryRecursiveTracked {
         $relTarget = ($RelRoot + '/' + ($relInside -replace '\\', '/'))
         if (-not (Test-ManagedPayload -Rel $relTarget)) { continue }
         if ($relTarget -ieq $SkipFile) { continue }
+        # With SHA256SUMS.txt present, a file that is not in the list was never verified.
+        if ($null -ne $VerifiedFiles -and -not $VerifiedFiles.ContainsKey($relTarget)) { continue }
         $trackKey = $relTarget
         if ($SameFolder -and -not $OldHashes[$trackKey]) {
             if ($relTarget -match '^(plugins|scripts)/\.disabled/([^/]+)$') {
@@ -1996,6 +2204,12 @@ function Copy-DirectoryRecursiveTracked {
             # Nothing is copied, so keep the earlier record: a differing file then counts as edited.
             $NewHashes[$trackKey] = $oldHash
         } else {
+            # The file may be the player's own pack. Only replace our own unedited copy.
+            if ((Test-FormerCommunityLocale -Rel $trackKey) -and [System.IO.File]::Exists($destFile) -and
+                (-not $oldHash -or (Get-FileSha256Lower -LiteralPath $destFile) -cne $oldHash)) {
+                Write-Info "Preserved existing $destRel"
+                continue
+            }
             $plugin = $trackKey -like 'plugins/*.asi'
             if (($plugin -or $trackKey -like 'scripts/*') -and [System.IO.File]::Exists($destFile)) {
                 $current = Get-FileSha256Lower -LiteralPath $destFile
@@ -2046,6 +2260,8 @@ function Get-ViseMenuToggleKeyLabel {
     switch ($ToggleVk) {
         115 { return 'F4' }
         116 { return 'F5' }
+        119 { return 'F8' }
+        120 { return 'F9' }
         36  { return 'Home' }
         default { return 'Insert' }
     }
@@ -2351,7 +2567,8 @@ function Read-XInputImageBytes {
     try {
         return [System.IO.File]::ReadAllBytes($LiteralPath)
     } catch {
-        throw "Cannot read '$LiteralPath': $($_.Exception.Message)"
+        Set-InstallErrorPath -Exception $_.Exception -Path $LiteralPath
+        throw
     }
 }
 
@@ -2469,7 +2686,7 @@ function Restore-PreservedXInputOrig {
     $xinput = Join-Path $TargetDir 'xinput1_4.dll'
     if (Test-IsReparsePointPath $xinput) { return }
     if (-not [System.IO.File]::Exists($xinput) -and -not [System.IO.Directory]::Exists($xinput)) {
-        [System.IO.File]::Move($orig, $xinput)
+        Move-InstallPath -Source $orig -Destination $xinput
         Write-Ok 'Restored pre-existing xinput1_4.dll from xinput1_4_orig.dll'
         return
     }
@@ -2660,7 +2877,12 @@ function Update-KeroseneAutoHotkeys {
         Write-Ok 'Kerosene auto hotkeys left in place (--keep-kerosene-hotkeys)'
     }
     if ([System.IO.File]::Exists($dest)) {
-        $raw = [System.IO.File]::ReadAllBytes($dest)
+        try {
+            $raw = [System.IO.File]::ReadAllBytes($dest)
+        } catch {
+            Set-InstallErrorPath -Exception $_.Exception -Path $dest
+            throw
+        }
         $updated = if ($Keep) { $null } else { Get-NeutralizedKeroseneSettingsBytes -Raw $raw }
         $base = if ($null -eq $updated) { $raw } else { $updated }
         $quiet = Get-QuietKeroseneSettingsBytes -Raw $base
@@ -2971,6 +3193,9 @@ function Get-KeroseneZipEntryTargetRel {
     # Never extract Kerosene's own hook/proxy/runtime DLLs; VISE provides xinput1_4.dll and ViceHook.dll.
     if ($leaf -in @('ViceHook.dll', 'xinput1_4.dll', 'SDL3.dll')) { return '' }
 
+    if ($norm -imatch '^(?:[^/]+/)?licenses/Kerosene-LICENSE\.txt$') {
+        return 'plugins/Kerosene/licenses/Kerosene-LICENSE.txt'
+    }
     if ($norm -imatch '^(?:[^/]+/)?mods/Kerosene\.asi$' -or $norm -ieq 'Kerosene.asi') {
         return 'plugins/Kerosene.asi'
     }
@@ -2978,7 +3203,7 @@ function Get-KeroseneZipEntryTargetRel {
         $sub = $Matches[1]
         if ([string]::IsNullOrWhiteSpace($sub) -or
             $sub -match '(^|/)(\.data|updater)(/|$)' -or
-            $sub -imatch '^update\.(bat|sh)$') {
+            $sub -imatch '(^|/)update\.(bat|sh)$') {
             return ''
         }
         return "plugins/Kerosene/$sub"
@@ -3113,6 +3338,28 @@ function Install-KeroseneFromArchive {
 # ---------------------------------------------------------------------------
 # Core Install / Upgrade Implementation (returns integer exit code)
 # ---------------------------------------------------------------------------
+function Write-InstallIOError {
+    param([string]$TargetDir, [System.Management.Automation.ErrorRecord]$Failure, [string]$Label)
+    $path = $null
+    $exception = $Failure.Exception
+    while ($null -ne $exception) {
+        if ($exception.Data.Contains('VISEPath')) { $path = $exception.Data['VISEPath']; break }
+        $exception = $exception.InnerException
+    }
+    if (-not $path -and $Failure.TargetObject) { $path = [string]$Failure.TargetObject }
+    if (-not $path) { $path = $TargetDir }
+    Write-Err "$Label '$path': $($Failure.Exception.Message)"
+    try {
+        $running = @(Get-RunningRunners -TargetDir $TargetDir)
+        if ($running.Count) {
+            Write-Warn ("Running runner processes: " + (($running | ForEach-Object { "$($_.Name) (PID $($_.Pid))" }) -join ', '))
+        }
+    } catch {}
+    Write-Host '      Close the runner/game completely (including launcher background processes) and retry.' -ForegroundColor Yellow
+    Write-Host '      Check the named file for a Read-only attribute and write permissions.' -ForegroundColor Yellow
+    Write-Host '      Check antivirus/Windows Defender protection history and Controlled Folder Access for blocked writes.' -ForegroundColor Yellow
+}
+
 function Invoke-InstallCore {
     param(
         [Parameter(Mandatory = $true)][string]$TargetDir,
@@ -3139,6 +3386,9 @@ function Invoke-InstallCore {
 
     Write-Host ''
     Write-Info "Installing VISE into: $TargetDir"
+    if ($RunnerExes -match '^(kittygasm|cnf)' -or $TargetDir -match '(kittygasm|cnf)') {
+        Write-Warn 'KittyGasm with Chiev VI, the Steam overlay and the VISE overlay can cause an amdxc64 stack overflow. Set enable_overlay = false or disable Chiev VI or the Steam overlay.'
+    }
     if ($sameFolder) {
         Write-Info 'Bundle is already extracted directly inside the runner folder; verifying layout in place.'
     }
@@ -3147,6 +3397,7 @@ function Invoke-InstallCore {
     $iniStatus = 'created'
     $journal = [System.Collections.Stack]::new()
     $committed = $false
+    $verifiedBundle = $null
     $effectiveMenu = $MenuChoice
     $keroseneTempDir = $null
     $keroseneArchive = $null
@@ -3159,7 +3410,7 @@ function Invoke-InstallCore {
                     throw "Bundle folder '$BundleDir' is inside the target runner's $liveSub\ folder. Extract the VISE ZIP into its own separate empty folder (for example Downloads\VISE) and run Install-VISE.cmd from there; do not extract VISE into $liveSub\."
                 }
             }
-            Assert-BundleChecksums
+            $verifiedBundle = Assert-BundleChecksums
         }
         Resolve-BundledBogdyConflict -TargetDir $TargetDir -Interactive $Interactive -DisableBundledViceHook $DisableBundledViceHook -Journal $journal
 
@@ -3249,7 +3500,8 @@ function Invoke-InstallCore {
         $vicehookBak = Join-Path $TargetDir 'ViceHook.dll.pre-vise.bak'
         $coreDlls = @('xinput1_4.dll', 'vise_core.dll')
         $retiredViceHooks = [System.Collections.Generic.List[string]]::new()
-        if ([System.IO.File]::Exists((Join-Path $BundleDir 'ViceHook.dll'))) {
+        if ([System.IO.File]::Exists((Join-Path $BundleDir 'ViceHook.dll')) -and
+            (Test-VerifiedBundleFile -VerifiedFiles $verifiedBundle -Rel 'ViceHook.dll')) {
             $coreDlls += 'ViceHook.dll'
             $pluginViceHook = Join-Path $TargetDir 'plugins/ViceHook.dll'
             if ([System.IO.File]::Exists($pluginViceHook) -and
@@ -3258,7 +3510,7 @@ function Invoke-InstallCore {
                 $bak = Backup-PreVise -LiteralPath $pluginViceHook
                 $retiredViceHooks.Add("plugins/ViceHook.dll to plugins/$bak")
                 $retired = Join-Path (Split-Path -Parent $pluginViceHook) ('.vise-old-' + [System.IO.Path]::GetRandomFileName())
-                [System.IO.File]::Move($pluginViceHook, $retired)
+                Move-InstallPath -Source $pluginViceHook -Destination $retired
                 $journal.Push(@{ Path = $pluginViceHook; Backup = $retired })
             }
         }
@@ -3310,7 +3562,12 @@ function Invoke-InstallCore {
                 $trackedFiles.Add('ViceHook.ini')
                 Write-Ok 'Configured ViceHook.ini (reload_key=145 / Scroll Lock; keeps Insert free for VISE Menu)'
             } else {
-                $existingVhText = [System.IO.File]::ReadAllText($targetVhIni)
+                try {
+                    $existingVhText = [System.IO.File]::ReadAllText($targetVhIni)
+                } catch {
+                    Set-InstallErrorPath -Exception $_.Exception -Path $targetVhIni
+                    throw
+                }
                 $updatedVhText = Get-UpdatedViceHookIniText -Text $existingVhText
                 if ($null -ne $updatedVhText) {
                     Write-InstallFile -Destination $targetVhIni -Text $updatedVhText -Journal $journal
@@ -3331,7 +3588,8 @@ function Invoke-InstallCore {
 
         # 2b. Machine-readable bundle manifest (when present in bundle).
         $srcBundleManifest = Join-Path $BundleDir 'vise-bundle.json'
-        if ([System.IO.File]::Exists($srcBundleManifest)) {
+        if ([System.IO.File]::Exists($srcBundleManifest) -and
+            (Test-VerifiedBundleFile -VerifiedFiles $verifiedBundle -Rel 'vise-bundle.json')) {
             $dstBundleManifest = Join-Path $TargetDir 'vise-bundle.json'
             if (-not $sameFolder) {
                 Write-InstallFile -Source $srcBundleManifest -Destination $dstBundleManifest -Journal $journal
@@ -3357,7 +3615,8 @@ function Invoke-InstallCore {
             if ($record.Hashes['vise.ini']) { $newHashes['vise.ini'] = $record.Hashes['vise.ini'] }
             Write-Ok 'Preserved existing vise.ini'
         } else {
-            $bundleIniText = if ([System.IO.File]::Exists($bundleIni)) {
+            $bundleIniText = if ([System.IO.File]::Exists($bundleIni) -and
+                (Test-VerifiedBundleFile -VerifiedFiles $verifiedBundle -Rel 'vise.ini')) {
                 Set-BundleIniDefaults -Text ([System.IO.File]::ReadAllText($bundleIni))
             } else {
                 $DEFAULT_VISE_INI
@@ -3370,7 +3629,7 @@ function Invoke-InstallCore {
         if ($newHashes['vise.ini']) { $trackedFiles.Add('vise.ini') }
 
         # 4. Copy profiles/, plugins/ (preserving user plugin configs), scripts/ (preserving user scripts), tools/.
-        $profilesCount = Copy-DirectoryRecursiveTracked -SourceDir (Join-Path $BundleDir 'profiles') -DestRoot $TargetDir -RelRoot 'profiles' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal
+        $profilesCount = Copy-DirectoryRecursiveTracked -SourceDir (Join-Path $BundleDir 'profiles') -DestRoot $TargetDir -RelRoot 'profiles' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal -VerifiedFiles $verifiedBundle
         Write-Ok "Installed profiles/ ($profilesCount file(s))"
 
         $skipPlugin = if ($installViseMenu) { '' } else { $TRAINER_PLUGIN }
@@ -3386,7 +3645,7 @@ function Invoke-InstallCore {
                         $record.Hashes[$TRAINER_PLUGIN] = Get-FileSha256Lower -LiteralPath $activeTrainer
                     }
                     Ensure-Directory -DirPath (Split-Path -Parent $disabledTrainer)
-                    [System.IO.File]::Move($activeTrainer, $disabledTrainer)
+                    Move-InstallPath -Source $activeTrainer -Destination $disabledTrainer
                     $journal.Push(@{ Path = $activeTrainer; Backup = $null; MovedTo = $disabledTrainer })
                     Write-Ok 'Moved the bundled trainer to plugins/.disabled/vise-menu.asi'
                 }
@@ -3400,7 +3659,7 @@ function Invoke-InstallCore {
                     $isRecordedTrainer = ($record.Hashes[$TRAINER_PLUGIN] -and $currentTrainerHash -ceq $record.Hashes[$TRAINER_PLUGIN])
                     if ($isRecordedTrainer) {
                         $retired = Join-Path (Split-Path -Parent $activeTrainer) ('.vise-old-' + [System.IO.Path]::GetRandomFileName())
-                        [System.IO.File]::Move($activeTrainer, $retired)
+                        Move-InstallPath -Source $activeTrainer -Destination $retired
                         $journal.Push(@{ Path = $activeTrainer; Backup = $retired })
                         Write-Ok 'Removed previous plugins/vise-menu.asi per selected menu option'
                     } elseif ($effectiveMenu -eq 'kerosene-only') {
@@ -3408,12 +3667,12 @@ function Invoke-InstallCore {
                         Write-Info "Backed up existing plugins/vise-menu.asi to $bak"
                         if (-not [System.IO.File]::Exists($disabledTrainer)) {
                             Ensure-Directory -DirPath (Split-Path -Parent $disabledTrainer)
-                            [System.IO.File]::Move($activeTrainer, $disabledTrainer)
+                            Move-InstallPath -Source $activeTrainer -Destination $disabledTrainer
                             $journal.Push(@{ Path = $activeTrainer; Backup = $null; MovedTo = $disabledTrainer })
                             Write-Ok 'Disabled existing plugins/vise-menu.asi (moved to plugins/.disabled/vise-menu.asi) for Kerosene-only mode'
                         } else {
                             $retired = Join-Path (Split-Path -Parent $activeTrainer) ('.vise-old-' + [System.IO.Path]::GetRandomFileName())
-                            [System.IO.File]::Move($activeTrainer, $retired)
+                            Move-InstallPath -Source $activeTrainer -Destination $retired
                             $journal.Push(@{ Path = $activeTrainer; Backup = $retired })
                             Write-Ok "Removed active plugins/vise-menu.asi (backup saved as $bak) for Kerosene-only mode"
                         }
@@ -3430,14 +3689,14 @@ function Invoke-InstallCore {
                 (Get-FileSha256Lower -LiteralPath $activeKerosene) -ceq $record.Hashes['plugins/Kerosene.asi'] -and
                 -not [System.IO.File]::Exists($disabledKerosene)) {
                 Ensure-Directory -DirPath (Split-Path -Parent $disabledKerosene)
-                [System.IO.File]::Move($activeKerosene, $disabledKerosene)
+                Move-InstallPath -Source $activeKerosene -Destination $disabledKerosene
                 $journal.Push(@{ Path = $activeKerosene; Backup = $null; MovedTo = $disabledKerosene })
                 $newHashes['plugins/Kerosene.asi'] = $record.Hashes['plugins/Kerosene.asi']
                 $trackedFiles.Add('plugins/Kerosene.asi')
                 Write-Ok 'Moved previous VISE-installed Kerosene.asi to plugins/.disabled/Kerosene.asi'
             }
         }
-        $pluginsCount = Copy-DirectoryRecursiveTracked -SourceDir (Join-Path $BundleDir 'plugins') -DestRoot $TargetDir -RelRoot 'plugins' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal -PreserveIfExists $PRESERVED_PLUGIN_FILES -SkipFile $skipPlugin
+        $pluginsCount = Copy-DirectoryRecursiveTracked -SourceDir (Join-Path $BundleDir 'plugins') -DestRoot $TargetDir -RelRoot 'plugins' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal -PreserveIfExists $PRESERVED_PLUGIN_FILES -SkipFile $skipPlugin -VerifiedFiles $verifiedBundle
         Write-Ok "Installed plugins/ ($pluginsCount file(s))"
 
         if ($installKerosene) {
@@ -3449,7 +3708,7 @@ function Invoke-InstallCore {
                     (Get-FileSha256Lower -LiteralPath $disabledTrainer) -cne $newHashes[$TRAINER_PLUGIN]) {
                     throw 'Cannot verify disabled vise-menu.asi. Install from a clean VISE bundle in a separate folder.'
                 }
-                [System.IO.File]::Move($disabledTrainer, $priorViseMenuPath)
+                Move-InstallPath -Source $disabledTrainer -Destination $priorViseMenuPath
                 $journal.Push(@{ Path = $disabledTrainer; Backup = $null; MovedTo = $priorViseMenuPath })
                 Write-Ok 'Enabled vise-menu.asi for Kerosene + VISE Menu'
             }
@@ -3479,7 +3738,7 @@ function Invoke-InstallCore {
 
         Update-KeroseneAutoHotkeys -TargetDir $TargetDir -Journal $journal -TrackedFiles $trackedFiles -NewHashes $newHashes -Keep $KeepKeroseneHotkeys
 
-        $scriptsCount = Copy-DirectoryRecursiveTracked -SourceDir (Join-Path $BundleDir 'scripts') -DestRoot $TargetDir -RelRoot 'scripts' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal
+        $scriptsCount = Copy-DirectoryRecursiveTracked -SourceDir (Join-Path $BundleDir 'scripts') -DestRoot $TargetDir -RelRoot 'scripts' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal -VerifiedFiles $verifiedBundle
         Write-Ok "Installed scripts/ ($scriptsCount file(s))"
 
         # Clean up legacy pre-v0.4 active starter files that were moved into
@@ -3510,7 +3769,7 @@ function Invoke-InstallCore {
                         }
                     }
                     $retired = Join-Path (Split-Path -Parent $oldFile) ('.vise-old-' + [System.IO.Path]::GetRandomFileName())
-                    [System.IO.File]::Move($oldFile, $retired)
+                    Move-InstallPath -Source $oldFile -Destination $retired
                     $journal.Push(@{ Path = $oldFile; Backup = $retired })
                     Write-Ok "Removed retired starter '$($item.Active)' (now in $($item.Moved))"
                 } catch {}
@@ -3519,7 +3778,7 @@ function Invoke-InstallCore {
 
         $bundleToolsDir = Join-Path $BundleDir 'tools'
         if ([System.IO.Directory]::Exists($bundleToolsDir)) {
-            $toolsCount = Copy-DirectoryRecursiveTracked -SourceDir $bundleToolsDir -DestRoot $TargetDir -RelRoot 'tools' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal
+            $toolsCount = Copy-DirectoryRecursiveTracked -SourceDir $bundleToolsDir -DestRoot $TargetDir -RelRoot 'tools' -TrackedFiles $trackedFiles -SameFolder $sameFolder -OldHashes $record.Hashes -NewHashes $newHashes -Journal $journal -VerifiedFiles $verifiedBundle
             Write-Ok "Installed tools/ ($toolsCount file(s))"
         }
 
@@ -3533,11 +3792,12 @@ function Invoke-InstallCore {
         foreach ($rel in @('mods/README.txt', 'mods/stream/README.txt')) {
             $dst = Join-Path $TargetDir $rel
             $src = Join-Path $BundleDir $rel
+            $srcVerified = [System.IO.File]::Exists($src) -and (Test-VerifiedBundleFile -VerifiedFiles $verifiedBundle -Rel $rel)
             if ([System.IO.File]::Exists($dst)) {
                 if (-not $record.Hashes[$rel]) { continue }
                 $newHashes[$rel] = $record.Hashes[$rel]
             } else {
-                if ([System.IO.File]::Exists($src)) {
+                if ($srcVerified) {
                     Write-InstallFile -Source $src -Destination $dst -Journal $journal
                 } else {
                     $guide = if ($rel -eq 'mods/README.txt') { $DEFAULT_MODS_README } else { $DEFAULT_STREAM_README }
@@ -3578,7 +3838,7 @@ function Invoke-InstallCore {
 
         $committed = $true
         foreach ($location in $retiredViceHooks) {
-            Write-Ok "Replaced standalone $location. VISE installed its ViceHook 0.9.1 / Kerosene-compatible bridge. Uninstall restores the backup."
+            Write-Ok "Replaced standalone $location. VISE installed its ViceHook 0.34.0 / Kerosene-compatible bridge. Uninstall restores the backup."
         }
 
         # 7. Summary banner.
@@ -3620,6 +3880,10 @@ function Invoke-InstallCore {
         } elseif ($installedPlugins -contains 'Kerosene.asi') {
             Write-Host '    2. Press F4 in-game to open Kerosene (powered by VISE ViceHook.dll bridge).' -ForegroundColor Gray
         }
+        if ($installedPlugins -contains 'vise-menu.asi') {
+            Write-Host '    If your runner captures Insert (e.g. PengVIn), close the game and set ui.toggle_vk to 36 (Home) in plugins/vise-menu-settings.json.' -ForegroundColor Gray
+            Write-Host '    Or run python tools\vise-manage.py menu-key Home --target "<runner_dir>".' -ForegroundColor Gray
+        }
         if ($installedPlugins -contains 'vise-mnk.asi') {
             Write-Host '    3. PC Mouse & Keyboard (vise-mnk.asi) is active by default (F2 = Mouse Look).' -ForegroundColor Gray
         }
@@ -3635,14 +3899,11 @@ function Invoke-InstallCore {
         return 0
     } catch [System.UnauthorizedAccessException] {
         Write-Host ''
-        Write-Err "Permission denied while writing to '$TargetDir'."
-        Write-Host '      Try right-clicking Install-VISE.cmd -> "Run as administrator",' -ForegroundColor Yellow
-        Write-Host '      or move your runner folder outside Program Files.' -ForegroundColor Yellow
+        Write-InstallIOError -TargetDir $TargetDir -Failure $_ -Label 'Permission denied while writing to'
         return 1
     } catch [System.IO.IOException] {
         Write-Host ''
-        Write-Err "File copy failed (file may be locked by a running runner): $($_.Exception.Message)"
-        Write-Host '      Close your runner completely and run Install-VISE.cmd again.' -ForegroundColor Yellow
+        Write-InstallIOError -TargetDir $TargetDir -Failure $_ -Label 'File copy failed for'
         return 3
     } catch {
         Write-Host ''
@@ -3755,7 +4016,8 @@ function Invoke-UninstallCore {
         $full = Join-Path $TargetDir ($liveRel -replace '/', '\')
         if (-not [System.IO.File]::Exists($full) -or $existingTargets.Contains($liveRel)) { continue }
         $recorded = $record.Hashes[$normRel]
-        if (($normRel -ieq 'vise.ini' -or $normRel -ieq 'ViceHook.ini' -or $normRel -like 'mods/*') -and
+        if (($normRel -ieq 'vise.ini' -or $normRel -ieq 'ViceHook.ini' -or
+             (Test-FormerCommunityLocale -Rel $normRel) -or $normRel -like 'mods/*') -and
             (-not $recorded -or (Get-FileSha256Lower -LiteralPath $full) -cne $recorded)) {
             $keptEdited.Add($liveRel)
             continue

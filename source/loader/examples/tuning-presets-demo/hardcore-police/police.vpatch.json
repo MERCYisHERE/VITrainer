@@ -1,0 +1,38 @@
+{
+  "schema": "vise.xml_patch.v1",
+  "mod": "hardcore-police",
+  "priority": 110,
+  "target": "common:/data/tune/wanted.meta",
+  "ops": [
+    {
+      "op": "set_text",
+      "path": "WitnessInformation/NumWitnesses",
+      "value": "4"
+    },
+    {
+      "op": "bitset_set",
+      "path": "WitnessInformation/Flags",
+      "mask": "0x01"
+    },
+    {
+      "op": "bitset_set",
+      "path": "WitnessInformation/Flags",
+      "mask": "0x02"
+    },
+    {
+      "op": "set_text",
+      "path": "CDispatchResponse/MinWantedLevel",
+      "value": "2"
+    },
+    {
+      "op": "set_text",
+      "path": "CDispatchResponse/MaxWantedLevel",
+      "value": "6"
+    },
+    {
+      "op": "set_text",
+      "path": "CDispatchData/WantedResponse",
+      "value": "WANTED_LEVEL6"
+    }
+  ]
+}

@@ -238,6 +238,12 @@ receives `(row, label)` once per pick; `label` is the original string or label
 hash. `on_cancel` runs on B. A pick closes the menu unless `stay_open` is true.
 `"blocked"` (A on a greyed row) is ignored by the facade.
 
+The built-in `menu` and `ask` use the game's HUD list via
+`list_menu_helpers`. Custom row text colour and menu or row text scale are
+unsupported on 1.0.2.1. The game supplies the greyed style for
+`enabled = false`; inline RAGE tokens and Scaleform HTML colour/size markup
+are unverified in this list. See [the game's list menu](luau-cookbook.md#7-the-games-list-menu).
+
 `ask` adds a hint (default 8 seconds) above the menu:
 
 ```luau
@@ -310,10 +316,11 @@ GameUI.phone.remove(kind, id) -> boolean, err?
 `kind` for `remove` is `"app"`, `"contact"`, `"reminder"`, `"message"`,
 `"post"` or `"picture"`. Option shapes are in the provider contract below.
 
-With 15 stock tiles in a 16-slot grid, move focus away from the custom
-tile and back to cycle through up to 32 apps. Accept launches the shown app
-through its existing `on_open` callback. With two or more free slots the
-existing Next Page tile handles overflow.
+Apps that don't fit in the home grid's free slots go on pages of up to 16 (one
+fewer for each stock app the game shows greyed out), up to 32 apps. Down on
+the bottom row shows the next page and Up on the top row the one before (arrow
+keys, a controller's D-pad or left stick), landing in the same column. Accept
+launches an app through its existing `on_open` callback.
 
 For a companion device, use `vise.gameui.phone.home_apps()`, `unlocked_apps()`,
 `selected_app()` and `home_status()` on a script tick. Use `open_app(id_or_name)`
@@ -388,7 +395,7 @@ GameUI.image(path, x, y, w, h, r, g, b, a) -> boolean
 GameUI.sound(path) -> boolean
 ```
 
-`set_label` words are 1..255 bytes, no control characters. Words stay until
+`set_label` words are 1..511 bytes (`VISE::_SET_TEXT_LABEL`, `text_label_max`), no control characters. Words stay until
 cleared or the game exits; `close_all` clears labels this module set.
 
 `blip` takes exactly one of `coords = { x, y, z }` or `entity = <16-byte
@@ -560,14 +567,14 @@ local cleared, clear_err = vise.gameui.text_clear(hash) -- (hash: number) -> (bo
 
 `vise.gameui.text_set(hash, text)` returns `true` when the words are served.
 It returns `false` and a reason for hash `0`, a hash the title already has
-text under, a hash VISE owns, or once 512 hashes are claimed. The hash is
+text under, a hash VISE owns, or once 4096 hashes are claimed. The hash is
 cleared when the script unloads. `vise.gameui.text_clear(hash)` stops serving
 a hash this script set and returns `false` plus a reason when it was not.
 
 On `vise_gameui_api_v1` the C calls are `text_set(ctx, hash, text)` and
 `text_clear(ctx, hash)`. `text_set` returns `VISE_ERR_INVALID_ARG` for hash
 `0`, a hash the title already has text under, or a hash VISE owns, and
-`VISE_ERR_OUT_OF_MEMORY` once 512 hashes are claimed. `text_clear` returns
+`VISE_ERR_OUT_OF_MEMORY` once 4096 hashes are claimed. `text_clear` returns
 `VISE_ERR_NOT_FOUND` when the hash was not served. A later `text_set` reuses
 the same slot. See [C ABI](ui/c-abi.md).
 
@@ -775,8 +782,10 @@ mints an id for the facade and `phone.remove("picture", id)` returns a reason.
   when disabling a feature while the script stays loaded. A later call retries
   pause rows, Settings entries and radio stations the bridge could not release.
   Cleanup during unload is best effort because the old VM gets no more ticks.
-- **Text bytes.** Every title text is UTF-8, at most 255 bytes, with no control
-  characters. The facade rejects the call before a native sees it.
+- **Text bytes.** Hints, prompts, and free-text are UTF-8, at most 255 bytes,
+  with no control characters. Text labels (`VISE::_SET_TEXT_LABEL` /
+  `_GET_TEXT_LABEL`) are at most 511 bytes. The facade rejects an over-long
+  string before a native sees it.
 - **Menu rows of your words** borrow labels from `ListMenu.LABEL_POOL` while the
   list is open. Each row borrows one label. Long or changing words can fill the
   configured text store, so keep row words fixed.
@@ -805,7 +814,7 @@ VISE overlay.
 - One menu; another script or a save load can replace it without notice.
 - Interaction prompts: 255 bytes, no control characters; a prompt needs the
   profile's `hooks.interaction_text` for words.
-- Labels: 255 bytes; one label can be lent to one menu row at a time.
+- Labels: 511 bytes (`text_label_max`); one label can be lent to one menu row at a time.
 - Blips: styles, colours and sprites are joaat hashes; `remove_blip` zeroes a
   4-byte out-ref.
 - Free-text labels (`text`): the native bridge's text hook; 1..255 bytes; at

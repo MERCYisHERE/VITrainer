@@ -453,8 +453,8 @@ end)
 
 - **Buttons:** `"A"`, `"B"`, `"X"`, `"Y"`, `"LB"`, `"RB"`, `"LT"`, `"RT"`, `"LS"`, `"RS"`, `"START"`, `"BACK"`, `"GUIDE"`, `"TOUCHPAD"`, `"DPAD_UP"`, `"DPAD_DOWN"`, `"DPAD_LEFT"`, `"DPAD_RIGHT"`. The PlayStation names for the same positions work interchangeably (`"CROSS"`, `"CIRCLE"`, `"SQUARE"`, `"TRIANGLE"`, `"L1"`, `"R1"`, `"L2"`, `"R2"`, `"L3"`, `"R3"`, `"OPTIONS"`, `"SHARE"`, `"CREATE"`, `"PS"`, `"TOUCHPAD"`). Names are case-insensitive and typed as `VisePadButton`.
 - **Axes:** `"LX"`, `"LY"`, `"RX"`, `"RY"`, `"LT"`, `"RT"` (`VisePadAxis`).
-- **Controller metadata:** `vise.input.pad_type()` returns `"dualsense"`, `"dualshock"`, `"xbox"`, `"nintendo"`, `"generic"`, or `"none"`; `vise.input.pad_name()` returns the controller display name (e.g. `"DualSense Wireless Controller"`) or `nil` when disconnected; `vise.input.pad_backend()` returns `"sdl3"`, `"xinput"`, `"evdev"`, or `"none"`.
-- **Native PlayStation / SDL3 & XInput support:** VISE dynamically attaches to the runner's in-process SDL3 runtime (LarpCity, Vodka, MiniXs, Jaxe, Dilih, and Linux) with zero static SDL3 dependency, reading DualSense, DualShock, and Nintendo Switch controllers directly without falling back to keyboard prompts. When no SDL3 PlayStation/Switch pad is active and XInput is loaded on Windows, VISE reads through `xinput1_4.dll` (including `vise-mnk` virtual pads and `vise-menu` button masking).
+- **Controller metadata:** `vise.input.pad_type()` returns `"dualsense"`, `"dualshock"`, `"xbox"`, `"nintendo"`, `"generic"`, or `"none"`; `vise.input.pad_name()` returns the controller display name (e.g. `"DualSense Wireless Controller"`) or `nil` when disconnected; `vise.input.pad_backend()` returns `"sdl3"`, `"xinput"`, `"gameinput"`, `"evdev"`, or `"none"`.
+- **Native PlayStation / SDL3, XInput & GameInput support:** VISE dynamically attaches to the runner's in-process SDL3 runtime (LarpCity, Vodka, MiniXs, Jaxe, Dilih, and Linux) with zero static SDL3 dependency, reading DualSense, DualShock, and Nintendo Switch controllers directly without falling back to keyboard prompts. When no SDL3 PlayStation/Switch pad is active and XInput is loaded on Windows, VISE reads through `xinput1_4.dll` (including `vise-mnk` virtual pads and `vise-menu` button masking). If neither backend has a pad, VISE falls back to the title's GameInput device snapshot (`GameInputCreate` / `IGameInput::GetCurrentReading`), which includes controllers the runner feeds the title outside XInput and SDL — such as VODKA's native PlayStation HID DualSense path. `game_input_fallback = auto` (the default) skips that fallback while `native_input.dll` is loaded; `off` never calls it and `on` forces it. The runner keeps ownership of those pads (adaptive triggers, light bar, rumble). In that fallback `pad_type()` reports `"generic"` and `pad_name()` reports `"GameInput Controller"`, as GameInput readings do not expose the controller family.
 - **When there is nothing to read** (offline hosts, no controller connected, or an unknown name) `pad_connected` / `pad_is_down` / `pad_just_pressed` answer `false`, `pad_axis` answers `0`, `pad_type` / `pad_backend` answer `"none"`, and `pad_name` answers `nil` — never an error.
 
 ### Clean Cleanup & World Restoration
@@ -566,7 +566,7 @@ vise.on_unload(function(reason: string)
         return -- not a script tick: natives are unavailable, and the game is closing anyway
     end
     for _, entity in spawned do
-        pcall(vise.native.call, "ENTITY::DELETE_ENTITY", "h->", entity)
+        pcall(vise.native.call, "ENTITY::DELETE_ENTITY", "buf->", buffer.fromstring(entity))
     end
     restore_world_state()
 end)
@@ -612,7 +612,7 @@ vise.on_unload(function(reason: string)
         return -- the next version owns state.spawned now
     end
     for _, entity in state.spawned do
-        pcall(vise.native.call, "ENTITY::DELETE_ENTITY", "h->", entity)
+        pcall(vise.native.call, "ENTITY::DELETE_ENTITY", "buf->", buffer.fromstring(entity))
     end
 end)
 ```
@@ -876,11 +876,11 @@ vise.on_tick(function(_dt: number)
 end)
 ```
 
-- Words are UTF-8, 1 to 255 bytes, no control characters, in a buffer that ends with a NUL byte (the call gets no length). Anything else is refused with an error.
+- Words are UTF-8, 1 to 511 bytes, no control characters, in a buffer that ends with a NUL byte (the call gets no length). Anything else is refused with an error.
 - Label overrides are shared across scripts. Clear your own labels when disabling the feature and in `vise.on_unload` for `"reload"` and `"removed"`. Native calls are unavailable at load and shutdown. Clear them once on your script's first tick too, in case an earlier run never got to unload.
 - When the game reloads its text tables, VISE points the label at your words again within about a second. A label the game no longer has is dropped (clear then returns false).
-- To show the game's own words in your mod, in the player's language, read a label with `VISE::_GET_TEXT_LABEL` (`"u32,buf,i32->i32"`: the label, an out buffer, its size). It writes the words with a NUL and returns their length in bytes; words a mod set on that label are left out, so you always get the game's. It returns 0 when the label is not loaded, is no plain text entry, or its words do not fit (at most 255 bytes); Pass a writable Luau buffer and a size from 1 to `buffer.len(out)`. For example, `local out = buffer.create(256); local n = vise.native.call("VISE::_GET_TEXT_LABEL", "u32,buf,i32->i32", LABEL, out, 256); local words = n > 0 and buffer.readstring(out, 0, n) or nil`.
-- VISE keeps every set of words it is given for as long as the game runs (the game may still read one after it changes); the same words reuse one copy. By default, VISE stores up to 256 KiB of words and allows 256 active overrides across all scripts. Set returns false when a new override or new words would exceed either limit. The `[vise]` keys `text_label_max_overrides` and `text_label_store_kib` configure these limits.
+- To show the game's own words in your mod, in the player's language, read a label with `VISE::_GET_TEXT_LABEL` (`"u32,buf,i32->i32"`: the label, an out buffer, its size). It writes the words with a NUL and returns their length in bytes; words a mod set on that label are left out, so you always get the game's. It returns 0 when the label is not loaded, is no plain text entry, or its words do not fit (at most 511 bytes, plus the NUL the buffer must also hold). Pass a writable Luau buffer and a size from 1 to `buffer.len(out)`. For example, `local out = buffer.create(512); local n = vise.native.call("VISE::_GET_TEXT_LABEL", "u32,buf,i32->i32", LABEL, out, 512); local words = n > 0 and buffer.readstring(out, 0, n) or nil`.
+- VISE keeps every set of words it is given for as long as the game runs (the game may still read one after it changes); the same words reuse one copy. By default, VISE stores up to 256 KiB of words and allows 1024 active overrides across all scripts. Set returns false when a new override or new words would exceed either limit. The `[vise]` keys `text_label_max_overrides` (up to `4096`) and `text_label_store_kib` (up to `2048` KiB) configure these limits.
 - Offered when the game's profile has `hooks.text_labels` (`profiles/1.0.2.1.json` does). Calling it on a VISE without it raises an error, so wrap the call in `pcall` if your mod should run there too.
 
 A runnable version is [`scripts/examples/text_label.luau`](../scripts/examples/text_label.luau).
@@ -920,6 +920,16 @@ end)
 - The helper closes its open list and returns borrowed labels on script reload or removal. Use `ListMenu.close()` when disabling the feature while the script stays loaded, so gameplay input resumes immediately.
 - Underneath: `TASK::_TASK_CLEAR_LIST_MENU_ITEMS`, then per row `HUD::_CREATE_LOCALIZED_TEXT(0, label, 0)` and `HUD::_INSERT_LIST_MENU_ITEM(text, true, enabled, true, -1)`, then `HUD::_SET_ENTITY_LIST_MENU_HIGHLIGHT(row - 1)` and `HUD::_OPEN_LIST_MENU_AT_COORDS(x, y, z, 0, 0)`; `HUD::_UPDATE_LIST_MENU_ITEM_STATE(enabled, row - 1)` greys a row of the open list or makes it white again; `PAD::IS_CONTROL_PRESSED(0, action)` for the buttons and `HUD::_CLOSE_LIST_MENU` to close.
 
+**Row styling (1.0.2.1).** The native HUD list uses the game's own font size
+and colours. `enabled = false` is the supported way to grey a disabled row.
+There are no verified native parameters for custom row text colour or for
+changing the text scale of a row or the whole list. The label hook passes
+strings through verbatim. RAGE colour tokens (`~g~`, `~p~`, `~c~`, `~s~`) and
+Scaleform HTML (`<font color='...' size='...'>`) have no verified rendering
+behaviour in this particular list. Consequently `color`, `text_color` and
+`text_scale` are unsupported on the native list. For custom-drawn text with
+explicit size and colour, see [`UI.text`](ui/kit.md#your-own-pieces) in the UI kit.
+
 A runnable version is [`scripts/examples/list_menu.luau`](../scripts/examples/list_menu.luau).
 
 ---
@@ -955,6 +965,12 @@ end)
 - Offered when the game's profile has `hooks.text_messages` (`profiles/1.0.2.1.json` does). Calling it on a VISE without it raises an error, so wrap the call in `pcall` if your mod should run there too.
 
 A runnable version is [`scripts/examples/text_message.luau`](../scripts/examples/text_message.luau).
+
+## Custom contacts, texts, and calls
+
+A contact of your own — a Contacts row, a thread the player answers, a call, and a notification — is [`scripts/lib/phone_comms.luau`](../scripts/lib/phone_comms.luau). The guide is [Phone contacts, texts, and calls](ui/phone-comms.md). A runnable Manny is [`scripts/examples/phone_comms_demo.luau`](../scripts/examples/phone_comms_demo.luau).
+
+`VISE::_ADD_TEXT_MESSAGE` still delivers one of the game's own messages into a save. The helper keeps custom threads in memory and does not write that save unless a notification is asked to deliver a real message hash.
 
 ## Dressing a Ped From an Outfit Collection
 
@@ -1538,6 +1554,24 @@ end)
 
 Living World does exactly this: the records and the simulation cover the whole city, and only the three nemeses nearest the player are peds. When the player leaves, the ped is deleted and the record keeps its last position. That is enough for a world that feels alive without simulating a hundred actors at once.
 
+### Posing several bones in one tick
+
+`vise.anim.pose.set` writes one bone and publishes the ped again. A tick that poses many bones on one ped should call `set_many`: the ped is resolved once, every bone is written, and one snapshot is published.
+
+```luau
+vise.anim.pose.set_many(ped, {
+    [0] = { rot = { x = 0, y = 0, z = 0, w = 1 } },
+    skel_head = { pos = { x = 0, y = 0, z = 0.02 } },
+}, { weight = 1 })
+
+vise.anim.pose.set_many(ped, {
+    { bone = "skel_spine0", rot = { x = 0, y = 0, z = 0, w = 1 } },
+    { bone = 8, scale = 1.1 },
+})
+```
+
+The map uses the key as the bone. `[0]` is the skeleton root and `[1]` is bone 1. The list uses each row's `bone` field, so `{ { bone = 1, rot = ... } }` is bone 1 and not "the first array slot". Weight, `additive`, and `ttl` / `ttl_ms` are one value for the ped. The third table fills anything a row omits. A row that sets one of them sets it for the whole call. Two rows that disagree return `false, "pose_option_conflict"`. An empty table returns `false, "pose batch is empty"`. A missing bone name returns `false, "bone_not_found"` and leaves the pose as it was. The same bone twice keeps the last row.
+
 ### Creating an Object
 
 `VISE::_CREATE_OBJECT` asks the game to spawn one prop/object at a world position through `OBJECT::CREATE_OBJECT_NO_OFFSET` with the active script's object task token and a pinned async task holder:
@@ -1556,6 +1590,32 @@ local ok = vise.native.call("VISE::_CREATE_OBJECT", "u64,v3,b->i32",
 - Coordinates must satisfy `|x| < 32768`, `|y| < 32768`, and `|z| < 2700`; out-of-range coordinates return `0`.
 - Offered only on build `1.0.2.1`, where `OBJECT::CREATE_OBJECT_NO_OFFSET` (`0x04C129C0`), `STREAMING::REQUEST_MODEL` (`0x04461060`), and the task pin helpers are verified. On another build it is absent; check `vise.native.resolve("VISE::_CREATE_OBJECT")`.
 
+### Tracked Spawns (Getting the Created Entity Handle)
+
+When you need the exact 16-byte entity handle of the ped, vehicle, or object your script spawned without searching nearby entities of the same model, use the tracked variants with `VISE::_CREATE_RESULT` and `VISE::_CREATE_RELEASE`:
+
+```luau
+local req = vise.native.call("VISE::_CREATE_VEHICLE_TRACKED", "u64,v3,f32->u32",
+                             vise.mm3_64("caracara4x4"), x, y, z, heading)
+-- Also: VISE::_CREATE_PED_TRACKED ("u64,v3,f32->u32")
+--       VISE::_CREATE_OBJECT_TRACKED ("u64,v3,b->u32" or "u64,v3->u32")
+-- req == 0 means the spawn was refused (table full, blocked, invalid bounds, or no token).
+
+-- On subsequent ticks:
+-- state: 0 = unknown/released, 1 = pending, 2 = ready, 3 = failed
+local state, entity = vise.native.call("VISE::_CREATE_RESULT", "u32->i32,h", req)
+if state == 2 then
+    -- `entity` is the 16-byte handle created by this exact request.
+    vise.native.call("VISE::_CREATE_RELEASE", "u32->", req)
+elseif state == 3 then
+    vise.native.call("VISE::_CREATE_RELEASE", "u32->", req)
+end
+```
+
+- All five natives are script-thread only. Request IDs are non-zero `u32` values and are never reused while held by a caller (up to 64 concurrent tracked requests).
+- `VISE::_CREATE_RELEASE` drops the request ID without deleting the spawned entity; releasing a still-pending request hides its ID immediately while VISE finishes unpinning the async task safely in the background.
+- Offered only on build `1.0.2.1`; check `vise.native.resolve("VISE::_CREATE_RESULT")`.
+
 ### Giving a Ped an Item
 
 `VISE::_GIVE_ITEM_TO_PED` gives one inventory item, such as a weapon, to any ped: the player or one a script created. It goes through `WEAPON::_GIVE_WEAPON_TO_PED_WITH_OPTIONS` (the title's own give-item task) with the active script's vehicle task token and a pinned async task holder, which a script cannot supply itself:
@@ -1573,6 +1633,32 @@ local ok = vise.native.call("VISE::_GIVE_ITEM_TO_PED", "h,u32,i32->i32", ped, PI
 - The call does not block. The game gives the item a few frames later: read it back on a later tick with `WEAPON::HAS_PED_GOT_WEAPON`, not in the tick of the call. `WEAPON::GET_BEST_PED_WEAPON` can still return 0 for an item given this way, even when the ped owns it and draws it in combat.
 - `count` is 1 to 65535; an item hash of 0, a count out of range or a fit above 3 is an invalid argument.
 - Offered only on build `1.0.2.1`, where the task pin helpers are verified. On another build it is absent; check `vise.native.resolve("VISE::_GIVE_ITEM_TO_PED")`.
+
+### Registering a Standalone Custom Weapon
+
+`vise.weapon.register(opts)` registers a full standalone weapon on build `1.0.2.1` - its own weapon hash and weaponspec/item hash, a display label, an icon key swap, and its own native drop identity - by cloning a stock weapon's `CWeaponInfo` and weaponspec rows plus its item record/UI data. No archive rebuild is needed:
+
+```luau
+if vise.weapon.can_register() then
+    local ok, info = vise.weapon.register({
+        name = "weapon_melee_katana",
+        spec = "weaponspec_melee_katana_default",
+        template = "weaponspec_melee_machete_default", -- stock template; also gives its icon key
+        label = "Katana",
+        icon = "weaponspec_melee_katana_default", -- add this texture with stream-texture.py add
+    })
+    if ok then
+        vise.native.call("VISE::_GIVE_ITEM_TO_PED", "h,u32,i32->i32", ped, info.item_hash, 1)
+    end
+end
+```
+
+- `name`/`spec` are strings hashed with `vise.joaat` or explicit u32 numbers. `spec` defaults to `name`.
+- `label` is served for the new weaponspec label, the cloned item name labels and dropped pickups. Omit it to keep the template name.
+- `icon` is a texture name (hashed with MM3-64, the pool key) or a `"0x..."` 64-bit key; `template_icon` overrides the stock key to swap in the cloned UI raw records (defaults to the `template` string when it is a `weaponspec_*` name).
+- Drops stay native: the cloned spec/item and served label/icon make the dropped pickup carry the new hashes. `droppable` defaults to `true`; `false` is refused.
+- Same request again is success and keeps the first registration; rows stay until VISE shuts down. Call it on a script tick.
+- Stats, animations, audio and model remain the template's. See [Custom weapons](custom-weapons.md) for the full options/result, icon texture steps, limits and the runnable `scripts/examples/custom_weapon_demo.luau`.
 
 ---
 
@@ -1613,6 +1699,19 @@ local added2, add_err = vise.wardrobe.add(item_hash, 0, 0)
 ```
 
 `vise.wardrobe.count` with no ped, or ped `0`, reads the local inventory. `vise.wardrobe.get` with one argument reads the local inventory at a 0-based index; two arguments read `ped` at `index`. `slot_hash` `0` means `0xA1212100` (`SLOTID_NONE`); pass `0` explicitly to name a ped without a slot. At most 6 new grants run per tick. Every wardrobe call requires a script tick. C++ plugins use `vise::wardrobe::item_count` / `get_item` / `has_item` / `add_item`.
+
+Mod-defined clothing on `1.0.2.1` (see [native-wardrobe-store.md](native-wardrobe-store.md)): register a new item hash as a copy of an existing item, list it in the store's item sets, then grant it. See [re-deep/inventory-weapons-combat-1.0.2.1.md](re-deep/inventory-weapons-combat-1.0.2.1.md) section 5.3.1 for return codes.
+
+```luau
+local ready = vise.native.call("0x5649534549494144", "u64,u64->i32", item_hash, template_hash) -- _ITEM_INFO_ADD, 1 = ready
+local nodes = vise.native.call("0x564953455341444C", "u64,u64->i32", item_hash, template_hash) -- _ITEM_SET_ADD_LIKE
+local sections = vise.native.call("0x5649534553414453", "u64,u64,u64,u64->i32",
+    parent_key, new_key, template_key, item_hash) -- _ITEM_SET_ADD_SECTION
+local slot = vise.native.call("0x5649534557534C54", "u64->u32", template_hash) -- _WARDROBE_SLOT_OF
+local granted = vise.native.call("0x5649534557475254", "u64,u64,u64->i32", item_hash, slot, 1) -- _WARDROBE_GRANT
+```
+
+`_ITEM_SET_ADD_LIKE` and `_ITEM_SET_ADD_SECTION` return `-1` until the item set database is loaded; both are safe to call again (nodes and sections already there are skipped).
 
 Active story nodes (see [story-flow.md](story-flow.md)). The `vise.story.flow_*` helpers wrap the same built-ins and require a script tick. A failure returns `nil` or `false` plus a reason string.
 
@@ -1679,6 +1778,32 @@ script state when available. The read returns `-1` when the inventory cannot
 be read. `VISE::_LX_BANK` accepts the same signature and remains available to
 existing Leonida Exchange scripts.
 
+### BuckMe through the game's own transactions
+
+`_ADD_CASH` writes BuckMe's stack directly. While that number differs from
+the game's own books, the game refuses BuckMe transactions (ATMs, purchases
+charged to BuckMe) until the next load. These go through the game's own
+transaction instead, so the books always agree:
+
+```luau
+local room = vise.native.call("VISE::_BANK_ROOM", "->i64")          -- what still fits
+local took = vise.native.call("VISE::_BANK_CREDIT", "i64->i64", 500) -- pays in
+local paid = vise.native.call("VISE::_BANK_DEBIT", "i64->i64", 200)  -- takes out
+```
+
+- `_BANK_CREDIT` books what fits under the cap and returns it (0 when full).
+- `_BANK_DEBIT` is all or nothing: it returns the amount, or 0 when BuckMe
+  holds less and nothing is taken. It only touches BuckMe, never the wallet
+  or family savings.
+- All three return -1 when they cannot run, such as while the inventory
+  loads; registered only on `1.0.2.1` after their code is checked byte for
+  byte.
+- A balance read straight after a debit or credit in the same call can still
+  show the old figure: the game books the transaction a moment later.
+- So a second `_BANK_DEBIT` returns -1 until the first one is booked (or two
+  seconds have passed), rather than spend the same money twice. Try it again
+  on a later frame.
+
 ## Data in the Player's Saves
 
 `vise.storage` keeps one file for every playthrough. Data that belongs to one playthrough, such as a career's totals, goes into the player's story saves instead: `vise.gameui.save_get` and `save_set` keep up to 4096 bytes under a name of your own in every story save the player makes, and give them back when that save loads.
@@ -1709,6 +1834,7 @@ end
 ```
 
 - The generation starts at 0 and goes up each time the player loads a story save. `save_set` takes effect only while the generation you pass is current, so data from before a load never overwrites the loaded save's.
+- Pause-menu New Game does not load a save file, so the generation does not move on its own and the blobs from the save the player had open would be written into the new story. Call `vise.gameui.save_reset()` from a tick when the player starts over. It returns the new generation (or `false` and a reason), clears every blob held in memory, and emits `vise.save.new_game` with `{ generation = n }`. It does not change the save file already on disk. The next `save_get` of a name you had is nil, and the next story save does not write those old blobs. A name asked for after the reset is empty too: it is not read back out of the save that was loaded before.
 - The payload you set goes into every story save the player makes from then on, autosaves included. A loaded save without your name gives nil, and the next save then holds none of it either until you set it.
 - The game loads the first save before scripts start. A name first asked for after a load is read then, at its first `save_get` (or `save_set`), from the save that load came from (a short file read on the script thread). Whether a name is read stays the same for the whole generation. When that read fails, `save_get` returns `generation, nil, "not_read"` (the nil does not mean the save has none) and `save_set` answers `false, "not_found"` until the next load. While the game reads a story save `save_set` answers `false, "not_found"` too, and a name first asked for then is `"not_read"` for that load.
 - Call `save_set` from a tick: it raises while the script loads (top-level code and module initializers), so a reload that is rejected cannot change a save.

@@ -183,6 +183,9 @@ struct MapStripClasses {
     uint64_t entry = 0u;
     uint64_t group = 0u;
     uint64_t heading = 0u;
+
+    uint64_t get(MapStripRowKind kind) const noexcept;
+    void learn(uint32_t hash, uint64_t klass, uint64_t payload) noexcept;
 };
 
 struct MapStripHeld {

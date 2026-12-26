@@ -1,7 +1,7 @@
 //! Native in-game bottom-right `CUiPrompt` in-emote HUD (`CPromptSystem` `0x09E2_5800`).
 //!
 //! Uses disjoint unique IDs (`0xBEBE_8201..=0xBEBE_8203`) so it coexists cleanly with VISF
-//! (`0xBEBE_5201..0xBEBE_520A`) and all vanilla GTA 6 prompts, displaying native Keyboard, Xbox,
+//! (`0xBEBE_5201..0xBEBE_520A`) and all vanilla prompts, displaying native Keyboard, Xbox,
 //! and PlayStation DualSense glyphs automatically!
 
 use std::ffi::CString;
@@ -213,7 +213,7 @@ unsafe fn create_slot(b: usize, sys: usize, id: u64, cands: &[(&'static str, u32
         std::ptr::write_volatile((prompt + UIPROMPT_EXPLICIT_ORDER_OFF) as *mut i32, order);
         std::ptr::write_volatile((prompt + UIPROMPT_USE_EXPLICIT_ORDER_OFF) as *mut u8, 1);
         std::ptr::write_volatile((prompt + UIPROMPT_SORT_ORDER_CACHE_OFF) as *mut i32, SORT_ORDER_UNSET);
-        set_text(b, prompt, label);
+        set_text(b, prompt, &crate::sdk::language::tr(label));
         set_enabled(b, prompt, false);
         register(sys, prompt);
     }
@@ -301,6 +301,8 @@ pub unsafe fn update_locked(
             }
         }
         if want_vis {
+            let shown = crate::sdk::language::tr(text);
+            let text = shown.as_ref();
             if s.last_text != text {
                 s.last_text.clear();
                 s.last_text.push_str(text);

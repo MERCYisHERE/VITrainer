@@ -8,6 +8,7 @@ on:
       - 'profiles/natives.1.0.2.1.json'
       - 'docs/ragetools-pr-patches.json'
       - 'docs/re-deep/*.json'
+      - 'docs/tuning-meta/*.json'
       - 'docs/assets/**'
       - 'plugins/vise-menu/src/trainer.cpp'
       - 'plugins/vise-menu/src/leonida_landmarks.hpp'

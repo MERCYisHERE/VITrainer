@@ -21,6 +21,11 @@ if(NOT WIN32)
 endif()
 add_dependencies(vise_offline_luau vise_luau_plugin)
 vise_offline_warnings(vise_offline_luau)
+if(MSVC)
+    # Host keeps Core on the stack. 128 script slots plus the fiber pool
+    # overflow the default 1 MiB stack once a Luau script is ticking.
+    target_link_options(vise_offline_luau PRIVATE "/STACK:8388608")
+endif()
 
 foreach(scenario IN ITEMS reload scheduling limits memory watch lifecycle watch_undo wait_errors natives)
     add_test(NAME vise.offline.luau_${scenario} COMMAND vise_offline_luau ${scenario})

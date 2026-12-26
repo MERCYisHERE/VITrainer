@@ -331,6 +331,9 @@ class DevBridgeClient:
     def menu_state(self) -> dict[str, Any]:
         return self._request_json("GET", "/v1/menu")
 
+    def social_feed(self) -> dict[str, Any]:
+        return self._request_json("GET", "/v1/social")
+
     def eval(self, code: str, *, timeout_ms: int = 2000) -> dict[str, Any]:
         if not isinstance(code, str) or not code.strip():
             raise ValueError("Luau 'code' must be a non-empty string.")
@@ -1685,6 +1688,18 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "vise_social_feed",
+        "description": (
+            "Read the custom social feed snapshot: profiles, posts, nested comments, likes, "
+            "and whether the 1.0.2.1 catalog prologue matched. The phone feed is not written."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "vise_reload",
         "description": "Trigger an immediate hot-reload of watched Luau scripts in VISE.",
         "inputSchema": {
@@ -1819,6 +1834,7 @@ class ViseMcpServer:
             "vise_perf": self._tool_perf,
             "vise_scripts": self._tool_scripts,
             "vise_menu_state": self._tool_menu_state,
+            "vise_social_feed": self._tool_social_feed,
             "vise_reload": self._tool_reload,
             "vise_inspect_player": self._tool_inspect_player,
             "vise_inspect_anim": self._tool_inspect_anim,
@@ -1993,6 +2009,13 @@ class ViseMcpServer:
         return {
             "content": [{"type": "text", "text": json.dumps(payload, indent=2)}],
             "isError": False,
+        }
+
+    def _tool_social_feed(self, _args: dict[str, Any]) -> dict[str, Any]:
+        data = self.client.social_feed()
+        return {
+            "content": [{"type": "text", "text": json.dumps(data, indent=2)}],
+            "isError": not bool(data.get("ok", False)),
         }
 
     def _tool_menu_state(self, _args: dict[str, Any]) -> dict[str, Any]:

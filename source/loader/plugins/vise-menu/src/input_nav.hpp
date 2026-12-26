@@ -113,6 +113,28 @@ struct RepeatButtonState {
     }
 };
 
+// Each toggle alias has its own edge. A held Insert must not prevent a new
+// F4 press (or vice versa), and Alt+F4 must remain the window-close shortcut.
+struct MenuToggleKeys {
+    std::array<bool, 2> held{};
+
+    void reset() noexcept { held = {}; }
+
+    template <typename KeyDownFn>
+    [[nodiscard]] bool poll(int primary, int secondary, bool alt, KeyDownFn&& is_down) noexcept {
+        const std::array<int, 2> keys{primary, secondary};
+        bool pressed = false;
+        for (std::size_t i = 0; i < keys.size(); ++i) {
+            const bool down = is_down(keys[i]);
+            if (down && !held[i] && !(alt && keys[i] == 0x73)) {
+                pressed = true;
+            }
+            held[i] = down;
+        }
+        return pressed;
+    }
+};
+
 struct GamepadNavActions {
     bool toggle    = false;
     bool up        = false;
@@ -187,17 +209,12 @@ public:
         const std::uint16_t mod_mask = combo_modifier_mask(gamepad_combo);
         const std::uint16_t key_mask = combo_secondary_mask(gamepad_combo);
         const bool mod_held = (buttons & mod_mask) != 0u;
-        const bool configured_combo_held = mod_held && ((buttons & key_mask) != 0u);
-        // Also accept LB/L1 + D-Pad Right universally so PlayStation & Xbox players can
-        // open or close the menu with L1 + D-Pad Right out of the box.
-        const bool l1_right_held = ((buttons & kXInputLeftShoulder) != 0u) &&
-                                   ((buttons & kXInputDpadRight) != 0u);
-        const bool combo_held = configured_combo_held || l1_right_held;
+        const bool combo_held = mod_held && ((buttons & key_mask) != 0u);
 
         if (toggle_.poll(combo_held, now_ms, false)) {
             out.toggle = true;
             suppress_until_release_ = true;
-            suppress_key_mask_ = configured_combo_held ? key_mask : kXInputDpadRight;
+            suppress_key_mask_ = key_mask;
             reset_nav();
             return out;
         }
@@ -226,7 +243,6 @@ public:
         const bool left_down   = ((buttons & kXInputDpadLeft) != 0u) &&
                                  !(mod_held && key_mask == kXInputDpadLeft);
         const bool right_down  = ((buttons & kXInputDpadRight) != 0u) &&
-                                 !lb_down &&
                                  !(mod_held && key_mask == kXInputDpadRight);
         const bool select_down = ((buttons & kXInputA) != 0u) &&
                                  !(mod_held && key_mask == kXInputA);
@@ -442,13 +458,14 @@ struct KbdNavActions {
     bool back             = false;
     bool secondary        = false;
     bool filter_backspace = false;
+    bool filter_paste     = false;
     char filter_chars[16]{};
     int  filter_char_count = 0;
 
     [[nodiscard]] bool any() const noexcept {
         return toggle || begin_filter || clear_filter || up || down || left || right ||
                page_up || page_down || home || end || select || back || secondary ||
-               filter_backspace || filter_char_count > 0;
+               filter_backspace || filter_paste || filter_char_count > 0;
     }
 };
 
@@ -483,6 +500,7 @@ public:
 
     void reset_filter_keys() noexcept {
         filter_bs_.reset();
+        filter_paste_.reset();
         for (auto& k : filter_keys_) {
             k.reset();
         }
@@ -522,6 +540,7 @@ public:
         constexpr int kVkUp        = 0x26;
         constexpr int kVkRight     = 0x27;
         constexpr int kVkDown      = 0x28;
+        constexpr int kVkInsert    = 0x2D;
         constexpr int kVkNumpad0   = 0x60;
         constexpr int kVkNumpad2   = 0x62;
         constexpr int kVkNumpad4   = 0x64;
@@ -539,10 +558,7 @@ public:
         constexpr int kVkOem2      = 0xBF;
 
         const bool alt_down = is_down(kVkMenu);
-        const bool toggle_down = !alt_down && (is_down(toggle_vk_0) || is_down(toggle_vk_1));
-        if (toggle_.poll(toggle_down, now_ms, false)) {
-            out.toggle = true;
-        }
+        out.toggle = toggle_.poll(toggle_vk_0, toggle_vk_1, alt_down, is_down);
 
         if (!menu_open) {
             reset_nav();
@@ -598,6 +614,12 @@ public:
             }
             const bool bs_down = is_down(kVkBack);
             out.filter_backspace = filter_bs_.poll(bs_down, now_ms, true);
+            const bool paste_chord = (ctrl && !altgr && is_down('V')) ||
+                                     (shift && !ctrl && !altgr && is_down(kVkInsert));
+            out.filter_paste = filter_paste_.poll(paste_chord, now_ms, false);
+            if (out.filter_paste && is_down('V')) {
+                filter_keys_[static_cast<std::size_t>('V')].arm_held(now_ms);
+            }
             // Keep back_ latched if Backspace/Escape is held so exiting filter never leaks into nav_back().
             if (bs_down || esc_down) {
                 back_.arm_held(now_ms);
@@ -638,7 +660,7 @@ public:
     }
 
 private:
-    RepeatButtonState toggle_{};
+    MenuToggleKeys toggle_{};
     RepeatButtonState up_{};
     RepeatButtonState down_{};
     RepeatButtonState left_{};
@@ -653,6 +675,7 @@ private:
     RepeatButtonState filter_activate_{};
     RepeatButtonState filter_esc_{};
     RepeatButtonState filter_bs_{};
+    RepeatButtonState filter_paste_{};
     std::array<RepeatButtonState, 256> filter_keys_{};
 };
 

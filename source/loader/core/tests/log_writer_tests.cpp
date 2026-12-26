@@ -164,6 +164,44 @@ int refuses_an_unopenable_path()
     return 0;
 }
 
+int fallback_opens_first_writable_candidate()
+{
+    std::error_code ec;
+    const auto blocked_dir = temp_log("blocked_primary_dir");
+    std::filesystem::create_directories(blocked_dir, ec);
+    const auto fallback_root = temp_log("fallback_root");
+    std::filesystem::remove_all(fallback_root, ec);
+    const auto fallback_log = fallback_root / "VISE" / "vise.log";
+
+    LogWriter w;
+    std::filesystem::path opened;
+    CHECK(w.open_with_fallbacks({blocked_dir, fallback_log}, &opened));
+    CHECK(w.is_open());
+    CHECK(opened == fallback_log);
+    w.write_line("WARN", "logged via fallback", true);
+    w.close();
+    CHECK(read_all(fallback_log) == "[WARN] logged via fallback\n");
+    return 0;
+}
+
+int fallback_fails_cleanly_when_all_unopenable()
+{
+    std::error_code ec;
+    const auto dir_a = temp_log("blocked_all_a");
+    const auto dir_b = temp_log("blocked_all_b");
+    std::filesystem::create_directories(dir_a, ec);
+    std::filesystem::create_directories(dir_b, ec);
+
+    LogWriter w;
+    std::filesystem::path opened = temp_log("stale.log");
+    CHECK(!w.open_with_fallbacks({dir_a, dir_b}, &opened));
+    CHECK(!w.is_open());
+    CHECK(opened.empty());
+    w.write_line("ERROR", "in-memory only", true);
+    CHECK(w.lines_queued() == 0u);
+    return 0;
+}
+
 } // namespace
 
 int main()
@@ -176,6 +214,8 @@ int main()
     failures += threads_never_mix_lines();
     failures += storm_past_the_buffer_cap_still_lands();
     failures += refuses_an_unopenable_path();
+    failures += fallback_opens_first_writable_candidate();
+    failures += fallback_fails_cleanly_when_all_unopenable();
     if (failures != 0) {
         std::fprintf(stderr, "log_writer_tests: %d failure(s)\n", failures);
         return 1;

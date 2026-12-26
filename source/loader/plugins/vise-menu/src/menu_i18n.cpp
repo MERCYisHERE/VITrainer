@@ -9,7 +9,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <fstream>
-#include <sstream>
+#include <span>
 #include <system_error>
 #include <utility>
 
@@ -68,11 +68,7 @@ bool is_safe_locale_file(const std::filesystem::path& p) noexcept {
     }
     std::error_code ec;
     const auto st = std::filesystem::symlink_status(p, ec);
-    if (ec || std::filesystem::is_symlink(st) || !std::filesystem::is_regular_file(st)) {
-        return false;
-    }
-    const auto sz = std::filesystem::file_size(p, ec);
-    return !ec && sz > 0u && sz <= kMaxLocaleFileBytes;
+    return !ec && !std::filesystem::is_symlink(st) && std::filesystem::is_regular_file(st);
 }
 
 bool ensure_locales_dir(const std::filesystem::path& dir) {
@@ -249,6 +245,7 @@ std::string default_display_name_for_code(std::string_view code) {
     if (code == "it")    return "Italiano";
     if (code == "pl")    return "Polski";
     if (code == "tr")    return "Türkçe";
+    if (code == "vi")    return "Tiếng Việt";
     return std::string(code);
 }
 
@@ -919,6 +916,18 @@ bool ends_with(std::string_view s, std::string_view suffix) noexcept {
     return s.size() >= suffix.size() && s.substr(s.size() - suffix.size()) == suffix;
 }
 
+// The opening quote is already consumed. Names can contain apostrophes and pipes.
+std::size_t loadout_name_end(std::string_view text) noexcept {
+    for (auto q = text.find('\''); q != std::string_view::npos; q = text.find('\'', q + 1)) {
+        const auto after = text.substr(q + 1);
+        if (after.empty() || after.starts_with(" | Vehicle: ") || after.starts_with(" | Plate: ") ||
+            after.starts_with(" | Paint: ") || after.starts_with(" | Teleports to saved spot")) {
+            return q;
+        }
+    }
+    return std::string_view::npos;
+}
+
 // Handles dynamic counter / parameterized UI strings in zh-CN cleanly without
 // needing thousands of hard-coded number combinations.
 // Match composed text at the display boundary. Keep IDs, coordinates, paths and
@@ -986,6 +995,8 @@ std::string zh_menu_fields(std::string_view key) {
     if (auto x=between("Enter to spawn '","]."); !x.empty()) {
         if (const auto i=x.find("' as bodyguard ["); i!=V::npos)
             return "回车生成保镖：" + std::string(x.substr(0,i)) + " [" + std::string(x.substr(i+16)) + "]。";
+        if (const auto i=x.find("' as an NPC ["); i!=V::npos)
+            return "回车生成 NPC：" + std::string(x.substr(0,i)) + " [" + std::string(x.substr(i+13)) + "]。";
     }
     if (auto x=between("Spawn '"," as bodyguard."); !x.empty()) return "生成保镖：" + std::string(x.substr(0,x.find('\''))) + "。";
     constexpr V spawn = " | Enter to spawn as bodyguard [";
@@ -1026,18 +1037,7 @@ std::string zh_menu_fields(std::string_view key) {
     if (auto x=between("Permanently deletes loadout '","' from loadouts.json.");!x.empty())
         return "永久删除配置“" + std::string(x) + "”。";
     if (auto x=between("Apply loadout '"," (Right/F7/X: Delete)");!x.empty()) {
-        // The loadout name is user text: split it off at the closing quote (the
-        // first quote followed by a known field separator or the end) and only
-        // rewrite the template fields that follow it.
-        std::size_t close = V::npos;
-        for (std::size_t q = x.find('\''); q != V::npos; q = x.find('\'', q + 1)) {
-            const auto after = x.substr(q + 1);
-            if (after.empty() || after.starts_with(" | Vehicle: ") || after.starts_with(" | Plate: ") ||
-                after.starts_with(" | Paint: ") || after.starts_with(" | Teleports to saved spot")) {
-                close = q;
-                break;
-            }
-        }
+        const auto close = loadout_name_end(x);
         if (close != V::npos) {
             std::string rest(x.substr(close + 1));
             replace(rest, " | Vehicle: ", " · 载具：");
@@ -1269,12 +1269,52 @@ std::string zh_menu_fields(std::string_view key) {
     if (auto x = between("", " | Spawn this factory preset. The picture shows the base model."); !x.empty()) {
         return std::string(x) + " · 生成此原厂预设（预览图显示基础车型）。";
     }
+    if (auto x = between("", " | Spawn standout vehicle variant."); !x.empty()) {
+        return std::string(x) + " · 生成此特色载具变体。";
+    }
+    if (auto x = between("", " | Apply variant preset to your current vehicle."); !x.empty()) {
+        return std::string(x) + " · 将此特色变体预设应用到当前载具。";
+    }
+    if (auto x = between("", " | Apply factory preset to your current vehicle."); !x.empty()) {
+        return std::string(x) + " · 将此原厂预设应用到当前载具。";
+    }
+    if (auto x = between("", " | Apply to your current vehicle via _APPLY_VEHICLE_PRESET_BY_HASH."); !x.empty()) {
+        return std::string(x) + " · 通过 _APPLY_VEHICLE_PRESET_BY_HASH 应用到当前载具。";
+    }
+    if (auto x = between("", " | Unlisted runtime preset; apply to your current vehicle."); !x.empty()) {
+        return std::string(x) + " · 未收录运行时预设；应用到当前载具。";
+    }
+    if (auto x = between("", " | Unlisted preset for current vehicle; apply now or use in Spawn by Name / 0xHash."); !x.empty()) {
+        return std::string(x) + " · 当前载具的未收录预设；立即应用或用于“按模型名或哈希生成”。";
+    }
+    if (auto x = between("UNLISTED FOR ", ")"); !x.empty()) {
+        return "当前载具未收录预设：" + std::string(x) + ")";
+    }
+    if (auto x = between("PRESETS FOR ", ")"); !x.empty()) {
+        return "当前载具预设：" + std::string(x) + ")";
+    }
+    if (auto x = between("UNLISTED RUNTIME PRESETS (", ")"); !x.empty()) {
+        return "未收录运行时预设 (" + std::string(x) + ")";
+    }
+    if (auto x = between("ALL LIVE PRESETS (", ")"); !x.empty()) {
+        return "全部实时预设 (" + std::string(x) + ")";
+    }
+    if (auto x = between("STANDOUT & NAMED VARIANTS (", ")"); !x.empty()) {
+        return "特色与命名变体 (" + std::string(x) + ")";
+    }
+    if (auto x = between("Standout & Named Variants (", ")"); !x.empty()) {
+        return "特色与命名变体 (" + std::string(x) + ")";
+    }
+    if (auto x = between("Browse all ", " curated wrapped, special, emergency, military, and service preset variants."); !x.empty()) {
+        return "浏览全部 " + std::string(x) + " 款精选涂装、特殊、警用、军用与服务载具预设变体。";
+    }
     if (auto x = between("", " | Choose a factory preset."); !x.empty()) {
         return std::string(x) + " · 选择原厂预设。";
     }
     if (key.ends_with("].")) {
         constexpr V bg_named = " | Enter to spawn '";
         constexpr V bg_as = "' as bodyguard [";
+        constexpr V npc_as = "' as an NPC [";
         if (const auto i = key.find(bg_named); i != V::npos) {
             const auto name_start = i + bg_named.size();
             if (const auto j = key.find(bg_as, name_start); j != V::npos) {
@@ -1282,6 +1322,12 @@ std::string zh_menu_fields(std::string_view key) {
                 const auto name = key.substr(name_start, j - name_start);
                 const auto hash = key.substr(j + bg_as.size(), key.size() - (j + bg_as.size()) - 2);
                 return std::string(id) + " · 回车将“" + tr(name) + "”生成为保镖 [" + std::string(hash) + "]。";
+            }
+            if (const auto j = key.find(npc_as, name_start); j != V::npos) {
+                const auto id = key.substr(0, i);
+                const auto name = key.substr(name_start, j - name_start);
+                const auto hash = key.substr(j + npc_as.size(), key.size() - (j + npc_as.size()) - 2);
+                return std::string(id) + " · 回车将“" + tr(name) + "”生成为 NPC [" + std::string(hash) + "]。";
             }
         }
     }
@@ -1353,12 +1399,114 @@ std::string zh_menu_fields(std::string_view key) {
         return "脚本阶段 (" + std::string(x) + ")  [/ 搜索]";
     }
     if (key.ends_with(")  [/ SEARCH]")) {
-        constexpr V mid = " BODYGUARDS (";
-        if (const auto i = key.find(mid); i != V::npos && i > 0) {
-            const auto count = key.substr(i + mid.size(), key.size() - (i + mid.size()) - 13);
+        constexpr V bodyguards = " BODYGUARDS (";
+        constexpr V npcs = " NPCS (";
+        auto i = key.find(bodyguards);
+        bool is_npc = false;
+        if (i == V::npos) {
+            i = key.find(npcs);
+            is_npc = true;
+        }
+        if (i != V::npos && i > 0) {
+            const auto mid_len = is_npc ? npcs.size() : bodyguards.size();
+            const auto count = key.substr(i + mid_len, key.size() - (i + mid_len) - 13);
             if (num(count)) {
-                return tr(key.substr(0, i)) + "保镖 (" + std::string(count) + ")  [/ 搜索]";
+                return tr(key.substr(0, i)) + (is_npc ? " NPC (" : "保镖 (") + std::string(count) + ")  [/ 搜索]";
             }
+        }
+    }
+    if (auto x = between("Type to filter ", " NPC models."); !x.empty()) {
+        return "输入以筛选 " + tr(x) + " NPC 模型。";
+    }
+    if (key == "Find a category of NPCs to spawn.")
+        return "查找要生成的 NPC 类别。";
+    if (key == "Delete every NPC created by this spawner.")
+        return "删除此生成器创建的所有 NPC。";
+    if (key == "Spawn an NPC first to see it listed here.")
+        return "先生成一个 NPC，它才会显示在这里。";
+    if (key == "SPAWNED NPCS")
+        return "已生成的 NPC";
+    if (key == "Spawn Quick Picks")
+        return "快速生成选项";
+    if (key == "Search All NPCs")
+        return "搜索所有 NPC";
+    if (key == "Browse Categories")
+        return "浏览类别";
+    if (key == "Custom NPC (Name / 0xHash)")
+        return "自定义 NPC（名称 / 0xHash）";
+    if (key == "Spawned NPCs")
+        return "已生成的 NPC";
+    if (key == "NPC Spawner")
+        return "NPC 生成器";
+    if (key == "NPC SPAWNER CATEGORIES")
+        return "NPC 生成器类别";
+    if (key == "NPC SPAWNER")
+        return "NPC 生成器";
+    if (key == "Spawn, search, and manage separate world NPCs.")
+        return "生成、搜索和管理独立存在于游戏世界中的 NPC。";
+    if (key == "Spawn animals, police, SWAT, firefighters and other favorites as separate NPCs.")
+        return "将动物、警察、特警、消防员及其他常用角色作为独立 NPC 生成。";
+    if (key == "Browse and spawn NPCs from the full ped catalog.")
+        return "浏览完整角色目录并生成 NPC。";
+    if (key == "Browse NPCs by category: police, animals, gangs, workers and more.")
+        return "按类别浏览 NPC：警察、动物、帮派、工人等。";
+    if (key == "Enter a ped model name or 64-bit 0xHash, then press Enter to spawn it near you.")
+        return "输入角色模型名称或 64 位 0xHash，然后按回车在附近生成。";
+    if (key == "NPC MODEL")
+        return "NPC 模型";
+    if (key == "View and manage NPCs created by this spawner.")
+        return "查看和管理此生成器创建的 NPC。";
+    if (key == "Filter animals, police, SWAT, firefighter & paramedic favorites.")
+        return "筛选动物、警察、特警、消防员和急救人员等常用角色。";
+    if (key == "Type any ped or animal name to find an NPC to spawn.")
+        return "输入任意角色或动物名称，查找要生成的 NPC。";
+    if (key == "Delete All Spawned NPCs")
+        return "删除所有已生成的 NPC";
+    if (key == "No Spawned NPCs")
+        return "没有已生成的 NPC";
+    if (key == "Customize this NPC's outfit, animations, or delete it.")
+        return "自定义此 NPC 的服装、动画或将其删除。";
+    if (key == "Customize Outfit")
+        return "自定义服装";
+    if (key == "Remove individual clothing and accessory slots.")
+        return "移除单个服装和配饰槽位。";
+    if (key == "Delete NPC")
+        return "删除 NPC";
+    if (key == "Delete this NPC from the world.")
+        return "从世界中删除此 NPC。";
+    if (key == "NPC OUTFIT CUSTOMIZER")
+        return "NPC 服装自定义";
+    if (key == "NPC ANIMATION PLAYER")
+        return "NPC 动画播放器";
+    if (key == "Play animations on this spawned NPC.")
+        return "在此已生成的 NPC 上播放动画。";
+    if (auto x = between("TRACKED NPCS (", ")"); num(x))
+        return "已追踪的 NPC (" + std::string(x) + ")";
+    if (auto x = between("NPC SPAWNER QUICK PICKS (", ")"); num(x))
+        return "NPC 生成器快速选择 (" + std::string(x) + ")";
+    if (auto x = between("SPAWN ALL NPCS (", ")"); num(x))
+        return "生成所有 NPC (" + std::string(x) + ")";
+    if (key.starts_with("Verified model '") && key.ends_with(" - Enter to spawn NPC.")) {
+        constexpr V prefix = "Verified model '";
+        constexpr V suffix = " - Enter to spawn NPC.";
+        const auto end = key.size() - suffix.size();
+        const auto name_end = key.find("' [", prefix.size());
+        if (name_end != V::npos && name_end < end) {
+            return "已验证模型 '" +
+                std::string(key.substr(prefix.size(), name_end - prefix.size())) +
+                "' " +
+                std::string(key.substr(name_end + 2, end - name_end - 2)) +
+                " - 回车生成 NPC。";
+        }
+    }
+    constexpr V npc_spawn = " | Enter to spawn NPC [";
+    if (auto i = key.find(npc_spawn); i != V::npos && key.ends_with("].")) {
+        return tr(key.substr(0, i)) + " · 回车生成 NPC [" +
+               std::string(key.substr(i + npc_spawn.size(), key.size() - i - npc_spawn.size() - 2)) + "]。";
+    }
+    if (auto x = between("Browse & search ", " models to spawn as NPCs."); !x.empty()) {
+        if (const auto sp = x.find(' '); sp != V::npos && num(x.substr(0, sp))) {
+            return "浏览并搜索 " + std::string(x.substr(0, sp)) + " 个" + tr(x.substr(sp + 1)) + "模型以生成 NPC。";
         }
     }
     if (auto x = between("Browse & search ", " models to spawn as bodyguards."); !x.empty()) {
@@ -1399,9 +1547,14 @@ std::string zh_menu_fields(std::string_view key) {
         replace(v, "When: Always", "生效条件：始终生效");
         replace(v, "When: On foot only", "生效条件：仅步行");
         replace(v, "When: In a vehicle only", "生效条件：仅在载具中");
+        replace(v, ". Enter cycles Always / On foot only / In a vehicle only. Ctrl+K rebinds. Secondary (F7, X / Square) removes this binding. Row id: ",
+                "。回车切换 始终生效 / 仅步行 / 仅在载具中；Ctrl+K 重新绑定；副键（F7、X / 方块）移除此绑定。选项 ID：");
         replace(v, ". Enter cycles Always / On foot only / In a vehicle only. Secondary (F7, X / Square) removes this binding. Row id: ",
                 "。回车切换 始终生效 / 仅步行 / 仅在载具中；副键（F7、X / 方块）移除此绑定。选项 ID：");
         return v;
+    }
+    if (auto x = between("Local Control Pipe could not start: ", ""); !x.empty()) {
+        return "本地控制管道启动失败：" + std::string(x);
     }
     if (key.ends_with(" | Foot")) {
         return std::string(key.substr(0, key.size() - 7)) + " · 步行";
@@ -1974,8 +2127,17 @@ std::string translate_zh_cn_dynamic(std::string_view key) {
         return "获取“" + localized(key.substr(acquire.size(), key.size()-acquire.size()-via.size())) + "”，若已拥有则直接装备。";
     if (key.starts_with("Spawn '") && key.ends_with("stars/unstars."))
         return "生成载具 " + std::string(key.substr(7, key.find("'",7)-7)) + "。左右键、F7 或手柄 X 键可切换收藏。";
-    if (key.starts_with("Spawn '") && key.ends_with("stars/unstars the base model."))
-        return "按原厂预设生成 " + std::string(key.substr(7,key.find("'",7)-7)) + "。左右键、F7 或手柄 X 键可收藏基础车型。";
+    if (key.ends_with("stars/unstars the base model.")) {
+        if (const auto sep = key.find(" | Spawn '"); sep != std::string_view::npos) {
+            const auto code = key.substr(0u, sep);
+            const auto model_start = sep + std::string_view(" | Spawn '").size();
+            const auto model_end = key.find('\'', model_start);
+            const auto model = model_end != std::string_view::npos ? key.substr(model_start, model_end - model_start) : std::string_view{};
+            return std::string(code) + " · 按预设生成 " + std::string(model) + "。左右键、F7 或手柄 X 键可收藏基础车型。";
+        }
+        if (key.starts_with("Spawn '"))
+            return "按原厂预设生成 " + std::string(key.substr(7,key.find("'",7)-7)) + "。左右键、F7 或手柄 X 键可收藏基础车型。";
+    }
     if (key.starts_with("Filter all ") && key.ends_with("type, or favorites."))
         return "按首字母、品牌、类型或收藏状态筛选全部载具配置。";
     for (const auto& [prefix, zh] : {std::pair{"Starred ", "已收藏："}, {"Unstarred ", "已取消收藏："},
@@ -2105,6 +2267,30 @@ std::string translate_zh_cn_dynamic(std::string_view key) {
 
 constexpr std::size_t kMinPrefixStem = 4u;
 constexpr std::string_view kFullwidthColon = "：";
+constexpr std::pair<std::string_view, std::string_view> kKoreanSaveWarnings[] = {
+    {"NPC disguise active. Restore your original protagonist before saving.",
+     "NPC로 변신 중입니다. 저장하기 전에 원래 주인공을 복원하세요."},
+    {"Story save submitted while disguised. Restore your protagonist before saving again.",
+     "NPC로 변신한 상태에서 저장을 요청했습니다. 다시 저장하기 전에 주인공을 복원하세요."},
+};
+constexpr std::pair<std::string_view, std::string_view> kVietnameseSaveWarnings[] = {
+    {"NPC disguise active. Restore your original protagonist before saving.",
+     "Đang cải trang thành NPC. Hãy khôi phục nhân vật chính gốc trước khi lưu."},
+    {"Story save submitted while disguised. Restore your protagonist before saving again.",
+     "Đã yêu cầu lưu cốt truyện khi đang cải trang. Hãy khôi phục nhân vật chính trước khi lưu lại."},
+};
+
+std::span<const std::pair<std::string_view, std::string_view>> builtin_save_warnings(std::string_view code) noexcept {
+    if (code == "ko-KR") return kKoreanSaveWarnings;
+    if (code == "vi") return kVietnameseSaveWarnings;
+    return {};
+}
+
+// Packs that translate the reusable phrases of catalogue help, not only whole sentences.
+bool composes_catalogue_help(std::string_view code) noexcept {
+    return code == "ko-KR" || code == "vi";
+}
+
 constexpr std::string_view kPrefixBoundaries = ": ('\"";
 
 bool uses_fullwidth_colon(std::string_view code) noexcept {
@@ -2273,6 +2459,35 @@ void append_utf8_codepoint(std::string& out, std::uint32_t cp) {
     }
 }
 
+std::string to_upper_latin(std::string_view text) {
+    const auto upper = [](std::uint32_t cp) noexcept -> std::uint32_t {
+        const auto in = [cp](std::uint32_t first, std::uint32_t last) { return cp >= first && cp <= last; };
+        if (in(0x0061u, 0x007Au) || (in(0x00E0u, 0x00FEu) && cp != 0x00F7u)) return cp - 0x20u;
+        if (cp == 0x00FFu) return 0x0178u; // ÿ
+        if (cp == 0x0131u) return 0x0049u; // ı
+        const bool odd = (cp % 2u) != 0u;
+        // Pairs of upper then lower. In two stretches of Latin Extended-A the lower one is even.
+        if ((in(0x0100u, 0x0137u) || in(0x014Au, 0x0177u) || in(0x01A0u, 0x01A5u) ||
+             in(0x1E00u, 0x1E95u) || in(0x1EA0u, 0x1EFFu)) && odd) return cp - 1u;
+        if ((in(0x0139u, 0x0148u) || in(0x0179u, 0x017Eu) || cp == 0x01B0u) && !odd) return cp - 1u;
+        return cp;
+    };
+    std::string out;
+    out.reserve(text.size());
+    std::size_t pos = 0u;
+    while (pos < text.size()) {
+        const std::size_t start = pos;
+        std::uint32_t cp = 0u;
+        if (decode_utf8_codepoint(text, pos, cp)) {
+            append_utf8_codepoint(out, upper(cp));
+        } else {
+            out.push_back(text[start]);
+            pos = start + 1u;
+        }
+    }
+    return out;
+}
+
 std::filesystem::path resolve_default_locales_dir() {
 #ifdef _WIN32
     const auto mod_dir = query_self_module_dir();
@@ -2388,7 +2603,8 @@ bool parse_locale_json(std::string_view raw,
                 if (!val.empty()) {
                     display_name = std::move(val);
                 }
-            } else if (!key.empty() && !val.empty() && parsed.size() < kMaxLocaleEntries) {
+            } else if (!key.empty() && !val.empty() &&
+                       (parsed.size() < kMaxLocaleEntries || parsed.find(key) != parsed.end())) {
                 parsed[std::move(key)] = std::move(val);
             }
         } else {
@@ -2433,8 +2649,14 @@ void MenuI18n::refresh_locales() {
     refresh_locales_locked();
 }
 
+std::vector<std::string> MenuI18n::take_load_warnings() {
+    std::lock_guard<std::mutex> lk(mutex_);
+    return std::exchange(load_warnings_, {});
+}
+
 void MenuI18n::refresh_locales_locked() {
     overrides_.clear();
+    load_warnings_.clear();
     if (ensure_locales_dir(locales_dir_)) {
         std::error_code ec;
         for (auto entry = std::filesystem::directory_iterator(locales_dir_, ec);
@@ -2448,20 +2670,36 @@ void MenuI18n::refresh_locales_locked() {
             if (ext != ".json" || !is_safe_locale_file(p)) {
                 continue;
             }
+            const auto warn = [&](const std::string& reason) {
+                load_warnings_.push_back("vise-menu: skipping locale " + p.filename().string() + " (" + reason + ")");
+            };
+            std::error_code size_error;
+            const auto bytes = std::filesystem::file_size(p, size_error);
+            if (size_error) {
+                warn("cannot determine file size");
+                continue;
+            }
+            if (bytes > kMaxLocaleFileBytes) {
+                warn(std::to_string(bytes) + " bytes exceeds limit of " +
+                     std::to_string(kMaxLocaleFileBytes) + " bytes");
+                continue;
+            }
             const std::string raw_stem = p.stem().string();
             const std::string code = sanitize_language_code(raw_stem);
             if (code.empty()) {
                 continue;
             }
             std::ifstream ifs(p, std::ios::binary);
-            if (!ifs) {
+            std::string raw(static_cast<std::size_t>(bytes), '\0');
+            if (!ifs.read(raw.data(), static_cast<std::streamsize>(bytes)) ||
+                ifs.peek() != std::char_traits<char>::eof()) {
+                warn("read failed or file size changed");
                 continue;
             }
-            std::ostringstream ss;
-            ss << ifs.rdbuf();
             std::unordered_map<std::string, std::string> strings;
             std::string display_name;
-            if (!parse_locale_json(ss.str(), strings, display_name)) {
+            if (!parse_locale_json(raw, strings, display_name)) {
+                warn("invalid locale JSON");
                 continue;
             }
             if (display_name.empty()) {
@@ -2539,7 +2777,7 @@ std::vector<LocaleDescriptor> MenuI18n::available_locales() const {
 bool MenuI18n::active_language_needs_cjk() const {
     std::lock_guard<std::mutex> lk(mutex_);
     if (active_language_ == "zh-CN" || active_language_ == "zh-TW" ||
-        active_language_ == "ja" || active_language_ == "ko") {
+        active_language_ == "ja" || active_language_ == "ko" || active_language_ == "ko-KR") {
         return true;
     }
     if (const auto it = overrides_.find(active_language_); it != overrides_.end()) {
@@ -2569,6 +2807,109 @@ std::string MenuI18n::translate_locked(const std::string& code, std::string_view
         };
         if (const auto exact = lookup_override(key); !exact.empty()) {
             return std::string(exact);
+        }
+        if (composes_catalogue_help(code)) {
+            // Catalogue help combines reusable phrases with model IDs, hashes and coordinates.
+            // Preserve the variable fields and never interpret a translation as a format string.
+            using V = std::string_view;
+            const auto tr = [&](V part) {
+                const auto hit = lookup_override(part);
+                return std::string(hit.empty() ? part : hit);
+            };
+            for (V prefix : {"Enter: Play | Right/F7/X: Toggle Favorite | Key: ",
+                             "Enter: Play | Right/F7/X: Unfavorite | Key: "}) {
+                if (key.starts_with(prefix)) return tr(prefix) + std::string(key.substr(prefix.size()));
+            }
+            constexpr V rescan = " for active, disabled, and example .luau mods.";
+            if (key.starts_with("Rescans ") && key.ends_with(rescan)) {
+                return tr("Rescans") + ": " + std::string(key.substr(8, key.size() - 8 - rescan.size()));
+            }
+            constexpr V intro = "so open-world intro scenes & launchers stream in cleanly.";
+            if (key.starts_with("Teleports near ") && key.ends_with(intro)) {
+                const auto trigger = key.find(" start trigger ");
+                if (trigger != V::npos && trigger >= 15) {
+                    return std::string(key.substr(15, trigger - 15)) + " " +
+                           std::string(key.substr(trigger + 15, key.size() - trigger - 15 - intro.size())) + tr(intro);
+                }
+            }
+            constexpr V equip = "Enter to equip, Right/F7 to unequip.";
+            if (key.starts_with("Browse ")) {
+                const bool model = key.starts_with("Browse & search ");
+                const V prefix = model ? "Browse & search " : "Browse ";
+                const V sep = model ? " named " : " ";
+                const V suffix = model ? " ped models." : " item(s) - Enter to equip, Right/F7 to unequip.";
+                const auto pos = key.find(sep, prefix.size());
+                if (key.ends_with(suffix) && pos != V::npos && pos + sep.size() < key.size() - suffix.size()) {
+                    const auto category = key.substr(pos + sep.size(), key.size() - suffix.size() - pos - sep.size());
+                    return tr(category) + " (" + std::string(key.substr(prefix.size(), pos - prefix.size())) +
+                           ") | " + tr(model ? "Browse & search" : equip);
+                }
+            }
+            constexpr V travel = " via safe ground-sweep teleport.";
+            if (key.ends_with(travel)) {
+                const auto pos = key.find(" (");
+                const auto end = key.size() - travel.size();
+                if (pos != V::npos && pos < end) {
+                    const auto region = key.substr(0, key.substr(0, pos).rfind(' '));
+                    return tr(region) + std::string(key.substr(pos, end - pos)) + " " + tr(travel.substr(1));
+                }
+            }
+            constexpr V scenario = " in place via TASK_START_SCENARIO_IN_PLACE_HASH.";
+            if (key.starts_with("Plays '") && key.ends_with(scenario)) {
+                return tr("Plays") + " " + std::string(key.substr(6, key.size() - 6 - scenario.size()))
+                    + " (TASK_START_SCENARIO_IN_PLACE_HASH)";
+            }
+            // A saved name can itself contain a pipe or a field label.
+            constexpr V apply = "Apply loadout '";
+            constexpr V remove = " (Right/F7/X: Delete)";
+            const bool loadout = key.starts_with(apply) && key.ends_with(remove);
+            if (loadout || key.find(" | ") != V::npos) {
+                std::string result;
+                V rest = key;
+                if (loadout) {
+                    rest.remove_suffix(remove.size());
+                    rest.remove_prefix(apply.size());
+                    const auto close = loadout_name_end(rest);
+                    if (close == V::npos) return std::string(key);
+                    result = tr(apply) + std::string(rest.substr(0, close + 1));
+                    rest.remove_prefix(close + 1);
+                    if (rest.starts_with(" | ")) {
+                        result += " | ";
+                        rest.remove_prefix(3);
+                    }
+                }
+                while (!rest.empty()) {
+                    const auto split = rest.find(" | ");
+                    const V part = rest.substr(0, split);
+                    if (const auto hash = part.find(" [0x"); hash != V::npos) {
+                        const V action = part.substr(0, hash);
+                        constexpr V animal = "Enter to spawn ";
+                        constexpr V role = " as bodyguard";
+                        if (action.starts_with(animal) && action.ends_with(role)) {
+                            result += tr("Enter to spawn as bodyguard") + ": " +
+                                      std::string(action.substr(animal.size(), action.size() - animal.size() - role.size()));
+                        } else {
+                            result += tr(action);
+                        }
+                        result += part.substr(hash);
+                    } else if (const auto sep = part.find(": "); sep != V::npos &&
+                               (part.starts_with("Script: ") || part.starts_with("Bare script: ") ||
+                                part.starts_with("Stage 1: ") || part.starts_with("Stage 1 hash: "))) {
+                        result += tr(part.substr(0, sep)) + ": " + tr(part.substr(sep + 2));
+                    } else if (const auto hit = lookup_override(part); !hit.empty()) {
+                        result += hit;
+                    } else if (auto prefix = translate_by_prefix(part, fullwidth_colon, lookup_override); !prefix.empty()) {
+                        result += prefix;
+                    } else {
+                        result += part;
+                    }
+                    if (split == V::npos) break;
+                    result += " | ";
+                    rest.remove_prefix(split + 3);
+                }
+                if (loadout) result += tr(remove);
+                return result;
+            }
         }
         if (code == "zh-CN") {
             using V = std::string_view;
@@ -2678,6 +3019,10 @@ std::string MenuI18n::translate(std::string_view key) const {
 
 std::string MenuI18n::translate_builtin(std::string_view key) const {
     std::lock_guard<std::mutex> lk(mutex_);
+    // Save warnings must remain independent of user-editable locale files.
+    for (const auto& [source, text] : builtin_save_warnings(active_language_)) {
+        if (key == source) return std::string(text);
+    }
     if (active_language_ == "zh-CN") {
         const auto& tbl = builtin_zh_cn_table();
         if (const auto it = tbl.find(key); it != tbl.end() && !it->second.empty()) {
@@ -2716,6 +3061,7 @@ std::string MenuI18n::collect_active_utf8_corpus() const {
         corpus += ov.display_name;
         corpus.push_back(' ');
     }
+    for (const auto& warning : builtin_save_warnings(active_language_)) corpus += warning.second;
     if (active_language_ == "zh-CN") {
         for (const auto& [k, v] : builtin_zh_cn_table()) {
             (void)k;

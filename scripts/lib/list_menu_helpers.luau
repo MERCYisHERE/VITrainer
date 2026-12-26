@@ -21,6 +21,9 @@
 --   highlight = n      start on row n (default 1)
 --   stay_open = true   A reports the pick and leaves the list open; B closes it
 --   x, y, z            pin the list to a world position (see below)
+-- The game's list-menu natives expose no verified colour or text scale
+-- controls. Inline colour/size markup in borrowed labels is unverified in
+-- this menu on 1.0.2.1; use enabled = false for the native greyed style.
 --
 -- Threading Contract: every function here calls natives, so call them only
 -- inside `vise.on_tick`. Call `ListMenu.update` once every tick, whether or

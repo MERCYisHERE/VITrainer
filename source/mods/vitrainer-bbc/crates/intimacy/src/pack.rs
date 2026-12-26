@@ -87,6 +87,7 @@ pub struct ActorClip {
     pub root_offset: Vec3,
     pub root_yaw: f32,
     pub rig_kind: u16,
+    pub butt_jiggle_limit_pct: Option<f32>,
     pub tracks: Vec<BoneTrack>,
 }
 
@@ -112,7 +113,17 @@ pub struct Stage {
     pub oral_role: OralRole,
     pub contact_mode: ContactMode,
     pub depth_limit_m: f32,
+    /// Root offsets already measured on the target rigs. Retain full-FK surface clearance.
+    pub baked_alignment: bool,
     pub clip: PanimClip,
+}
+
+impl Stage {
+    /// Published finish clips target a two-person M/F rig at the original root offsets.
+    /// Keep new casts on their own loop during the existing timed finish.
+    pub fn uses_paired_finish(&self) -> bool {
+        !self.baked_alignment && self.clip.actors.len() == 2
+    }
 }
 
 #[allow(dead_code)]
@@ -373,6 +384,7 @@ pub fn parse_panim(data: &[u8]) -> Result<PanimClip, String> {
             root_offset: Vec3::new(ox, oy, oz),
             root_yaw: yaw,
             rig_kind,
+            butt_jiggle_limit_pct: None,
             tracks,
         });
     }
@@ -631,6 +643,18 @@ fn split_stage_objects(manifest: &str) -> Vec<&str> {
     out
 }
 
+// Order follows the runtime slots, so both mixed trios start with the existing M/F pair.
+pub(crate) fn check_cast(anchor: &str, actors: &[ActorClip]) -> bool {
+    let expected: &[u16] = match anchor {
+        "trio_mff" => &[0, 1, 1],
+        "trio_mmf" => &[0, 1, 0],
+        "trio_fff" => &[1, 1, 1],
+        "pair_ff" => &[1, 1],
+        _ => return actors.len() == 2,
+    };
+    actors.iter().map(|a| a.rig_kind).eq(expected.iter().copied())
+}
+
 /// Loads one pack folder (`pack.json` + referenced `.panim` files).
 pub fn load_pack_dir(dir: &Path) -> Result<AnimPack, String> {
     let manifest_path = dir.join("pack.json");
@@ -650,6 +674,21 @@ pub fn load_pack_dir(dir: &Path) -> Result<AnimPack, String> {
         let bytes = fs::read(&panim_path)
             .map_err(|e| format!("reading {}: {e}", panim_path.display()))?;
         let mut clip = parse_panim(&bytes)?;
+        if !check_cast(&anchor_type, &clip.actors) {
+            return Err(format!("{file} does not match the actor count or rig order for {anchor_type}"));
+        }
+        if let Some(third) = clip.actors.get_mut(2) {
+            if let Some(offset) = json_vec3_field(obj, "actor2_offset") {
+                third.root_offset = third.root_offset.add(offset);
+            }
+            if let Some(deg) = json_f32_field(obj, "actor2_yaw_deg") {
+                third.root_yaw += deg.to_radians();
+            }
+        }
+        if let Some(actor) = clip.actors.get_mut(1) {
+            actor.butt_jiggle_limit_pct = json_f32_field(obj, "butt_jiggle_limit_pct")
+                .filter(|pct| pct.is_finite() && *pct >= 0.0);
+        }
         if let Some(off0) = json_vec3_field(obj, "actor0_offset") {
             if let Some(a0) = clip.actors.get_mut(0) {
                 a0.root_offset = a0.root_offset.add(off0);
@@ -794,6 +833,7 @@ pub fn load_pack_dir(dir: &Path) -> Result<AnimPack, String> {
             oral_role,
             contact_mode,
             depth_limit_m,
+            baked_alignment: json_bool_field(obj, "baked_alignment").unwrap_or(false),
             clip,
         });
     }
@@ -980,8 +1020,66 @@ mod tests {
     }
 
     #[test]
+    fn expansion_cast_and_anchor_contract() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("packs");
+        if !root.is_dir() { return; }
+        for (id, anchor, count, kinds) in [
+            ("foot_balance", "bed", 14, &[0, 1][..]),
+            ("foot_edge", "table", 1, &[0, 1][..]),
+            ("foot_tandem", "pair_ff", 1, &[1, 1][..]),
+            ("foot_pleasure", "bed", 3, &[0, 1][..]),
+            ("foot_worship", "bed", 3, &[0, 1][..]),
+            ("foot_furniture", "couch", 1, &[0, 1][..]),
+            ("pair_ff", "pair_ff", 2, &[1, 1][..]),
+            ("threesome_mff", "trio_mff", 23, &[0, 1, 1][..]),
+            ("threesome_mmf", "trio_mmf", 3, &[0, 1, 0][..]),
+            ("threesome_fff", "trio_fff", 3, &[1, 1, 1][..]),
+        ] {
+            let pack = load_pack_dir(&root.join(id)).unwrap();
+            assert_eq!(pack.id, id);
+            assert_eq!(pack.anchor_type, anchor);
+            assert_eq!(pack.stages.len(), count);
+            if id == "threesome_mff" {
+                assert_eq!(pack.stages[0].label, "Reverse Seat");
+                assert_eq!(pack.stages[4].label, "Leaning Back");
+                assert_eq!(pack.stages[22].label, "Resting Together");
+                let ids: std::collections::HashSet<_> = pack.stages.iter().map(|s| &s.id).collect();
+                assert_eq!(ids.len(), count);
+            }
+            for stage in pack.stages {
+                assert!(stage.baked_alignment && stage.clip.looping && !stage.uses_paired_finish());
+                assert_eq!(stage.contact_mode, ContactMode::None);
+                assert_eq!(stage.oral_role, OralRole::None);
+                let actors = &stage.clip.actors;
+                assert!(actors.iter().map(|a| a.rig_kind).eq(kinds.iter().copied()));
+                assert!(actors.iter().all(|a| a.tracks.len() >= 60));
+                if actors.len() == 3 {
+                    for (slot, actor) in actors.iter().enumerate() {
+                        for tag in [0x8133_DE19, 0x34C5_3E77] {
+                            assert!(actor.tracks.iter().any(|track| track.bone_hash == tag),
+                                "{id}/{} slot {slot} missing body tag {tag:x}", stage.id);
+                        }
+                        let moving = actor.tracks.iter().filter(|track| {
+                            track.rot.as_ref().is_some_and(|keys| keys.iter().skip(1).any(|q| {
+                                let a = keys[0];
+                                (a.x*q.x + a.y*q.y + a.z*q.z + a.w*q.w).abs() < 0.99999
+                            }))
+                        }).count();
+                        assert!(moving > 1, "{id}/{} slot {slot} lacks animated tracks", stage.id);
+                    }
+                    assert!(!check_cast("bed", actors));
+                    assert!(!check_cast(anchor, &actors[..2]));
+                    let mut wrong = actors.clone();
+                    wrong[2].rig_kind ^= 1;
+                    assert!(!check_cast(anchor, &wrong));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn bundled_packs_parse_with_exact_oral_roles() {
-        let packs_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("packs");
+        let packs_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("packs");
         if !packs_root.is_dir() {
             return;
         }
@@ -994,7 +1092,7 @@ mod tests {
                 let pack = load_pack_dir(&p).unwrap_or_else(|e| panic!("failed to load {}: {e}", p.display()));
                 assert!(!pack.stages.is_empty(), "empty pack {}", pack.id);
                 for st in &pack.stages {
-                    assert_eq!(st.clip.actors.len(), 2, "stage {}/{} must have 2 actors", pack.id, st.id);
+                    assert!(check_cast(&pack.anchor_type, &st.clip.actors), "wrong cast in {}/{}", pack.id, st.id);
                     if st.oral_role == OralRole::MaleToFemale {
                         assert!(st.oral_mouth_open > 0.5, "m2f stage {}/{} missing oral_mouth_open", pack.id, st.id);
                         m2f_count += 1;
@@ -1041,8 +1139,17 @@ mod tests {
     }
 
     #[test]
+    fn wall_seduction_uses_pelvic_alignment() {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("packs/public_wall");
+        let wall = load_pack_dir(&dir).unwrap();
+        let stage = wall.stages.iter().find(|s| s.id == "12_wall_seduction").unwrap();
+        assert_eq!(stage.contact_mode, ContactMode::Vaginal);
+        assert_eq!(stage.oral_role, OralRole::None);
+    }
+
+    #[test]
     fn contact_mode_classifies_boobjob_foreplay_oral_and_vaginal_cleanly() {
-        let packs_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("packs");
+        let packs_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("packs");
         if !packs_root.is_dir() {
             return;
         }
@@ -1058,7 +1165,7 @@ mod tests {
 
     #[test]
     fn only_sfm_pov_pack_enables_first_person_pack_flag() {
-        let packs_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("packs");
+        let packs_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("packs");
         if !packs_root.is_dir() {
             return;
         }

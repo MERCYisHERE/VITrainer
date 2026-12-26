@@ -68,6 +68,7 @@ if(WIN32)
         OUTPUT_NAME "vise-luau"
         SUFFIX ".asi"
     )
+    vise_attach_win32_version(vise_luau_plugin DESCRIPTION "VISE Luau plugin")
 else()
     find_package(Threads REQUIRED)
     target_link_libraries(vise_luau_plugin PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
@@ -158,6 +159,7 @@ constexpr auto luau_fixtures_dir = u8R"vise(@PROJECT_SOURCE_DIR@/plugins/luau/te
         src/input_pad.cpp
         src/linux_evdev_input.cpp
     )
+    target_compile_definitions(vise_luau_ecosystem_tests PRIVATE VISE_STORAGE_TEST)
     target_compile_features(vise_luau_ecosystem_tests PRIVATE cxx_std_20)
     target_include_directories(vise_luau_ecosystem_tests PRIVATE
         "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>"
@@ -179,6 +181,10 @@ constexpr auto luau_fixtures_dir = u8R"vise(@PROJECT_SOURCE_DIR@/plugins/luau/te
     endif()
     if(MSVC)
         target_compile_options(vise_luau_ecosystem_tests PRIVATE /W4 /WX /permissive- /utf-8)
+        # Each scenario keeps Host, and therefore Core, on the stack. 128 script
+        # slots plus the fiber pool overflow the default 1 MiB stack on the
+        # deeper diagnostics and package paths.
+        target_link_options(vise_luau_ecosystem_tests PRIVATE "/STACK:8388608")
     else()
         target_compile_options(vise_luau_ecosystem_tests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
@@ -190,6 +196,7 @@ constexpr auto luau_fixtures_dir = u8R"vise(@PROJECT_SOURCE_DIR@/plugins/luau/te
         )
         set_tests_properties(vise.offline.luau_ecosystem_${_eco_scenario} PROPERTIES TIMEOUT 15)
     endforeach()
+    set_tests_properties(vise.offline.luau_ecosystem_packages PROPERTIES TIMEOUT 60)
 
     add_executable(vise_luau_opus_audio_tests
         tests/opus_audio_tests.cpp

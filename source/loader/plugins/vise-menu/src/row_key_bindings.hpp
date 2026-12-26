@@ -770,10 +770,12 @@ struct RowBindingFireContext {
     bool text_prompt_open = false; // Search, text prompt or key capture active.
     bool natives_ready = false;    // Script thread / natives live.
     bool in_vehicle = false;
+    bool allow_resume = false;     // Menu owns a world pause, even if ticks stopped.
 };
 
 [[nodiscard]] inline bool row_bindings_suppressed(const RowBindingFireContext& ctx) noexcept {
-    return !ctx.enabled || !ctx.foreground || ctx.menu_open || ctx.text_prompt_open || !ctx.natives_ready;
+    return !ctx.enabled || !ctx.foreground || ctx.menu_open || ctx.text_prompt_open ||
+           (!ctx.natives_ready && !ctx.allow_resume);
 }
 
 struct RowBindingPollResult {
@@ -847,6 +849,7 @@ public:
                 if (!b.chord.valid() || best[static_cast<std::size_t>(b.chord.vk)] != static_cast<int>(i)) {
                     continue;
                 }
+                if (!ctx.natives_ready && b.row_id != "misc/pause_game") continue;
                 if (bind_condition_allows(b.condition, ctx.in_vehicle)) {
                     out.fired.push_back(i);
                 } else {

@@ -217,6 +217,25 @@ impl Vehicle<'_> {
         Ok(())
     }
 
+    /// Installs a customisation item directly on the vehicle's appearance component without
+    /// shop-category filtering (supports cross-kit emergency, marine, military, aircraft and
+    /// motorcycle stance parts).
+    pub fn add_custom_item_direct(&self, hash: u32) -> Result<bool> {
+        let v = self.live()?;
+        if !unsafe { engine::has_vehicle_appearance(v) } {
+            return Err(Error::NotFound);
+        }
+        // SAFETY: `live` checked the vehicle on the game thread.
+        Ok(unsafe { engine::vehicle_add_custom_item_direct(v, hash) })
+    }
+
+    /// Applies a vehicle kit/preset hash directly to this live vehicle.
+    pub fn apply_preset(&self, preset_hash: u32) -> Result<bool> {
+        let v = self.live()?;
+        // SAFETY: `live` checked the vehicle on the game thread.
+        Ok(unsafe { engine::vehicle_apply_preset(v, preset_hash) })
+    }
+
     /// Removes a customisation item by hash. Returns [`Error::NotFound`] if the vehicle has no
     /// appearance component.
     pub fn remove_custom_item(&self, hash: u32) -> Result<()> {

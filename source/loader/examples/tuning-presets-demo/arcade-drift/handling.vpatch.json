@@ -1,0 +1,58 @@
+{
+  "schema": "vise.xml_patch.v1",
+  "mod": "arcade-drift",
+  "priority": 200,
+  "target": "common:/data/handling.meta",
+  "ops": [
+    {
+      "op": "scale_attr",
+      "path": "CHandlingData/fInitialDriveMaxFlatVel",
+      "attr": "value",
+      "factor": 1.15,
+      "min": 0.0,
+      "max": 134.112
+    },
+    {
+      "op": "scale_attr",
+      "path": "fSteeringLock",
+      "attr": "value",
+      "factor": 1.35
+    },
+    {
+      "op": "scale_attr",
+      "path": "fLowSpeedTractionLossMult",
+      "attr": "value",
+      "factor": 1.5
+    },
+    {
+      "op": "scale_attr",
+      "path": "fHandBrakeForce",
+      "attr": "value",
+      "factor": 1.25
+    },
+    {
+      "op": "scale_attr",
+      "path": "fBrakeForce",
+      "attr": "value",
+      "factor": 0.85
+    },
+    {
+      "op": "scale_attr",
+      "path": "CarHandlingData/_0x9A0555C4",
+      "attr": "value",
+      "factor": 1.1
+    },
+    {
+      "op": "scale_attr",
+      "path": "CarHandlingData/_0x76AB666B",
+      "attr": "value",
+      "factor": 0.85
+    },
+    {
+      "op": "scale_attr",
+      "path": "CarHandlingData/_0x8C8B3502",
+      "attr": "value",
+      "factor": 1.1
+    }
+  ]
+}

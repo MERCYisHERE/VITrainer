@@ -1,7 +1,9 @@
+#include "menu_control_pipe.hpp"
 #include "menu_ui.hpp"
 #include "menu_settings.hpp"
 #include "menu_overlay.hpp"
 #include "plugin_menu_registry.hpp"
+#include "scarlett_runtime.hpp"
 #include "trainer.hpp"
 
 #include <vise.hpp>
@@ -11,6 +13,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -60,8 +63,60 @@ struct PluginRuntime {
     vise_menu::RowKeyBindingSet row_bindings_cache;
     std::uint64_t row_bindings_seen_rev = 0u;
 
+    // Opt-in local control pipe (disabled by default; managed strictly on the overlay thread
+    // once the overlay starts, and stopped after overlay.stop() on shutdown).
+    vise_menu::MenuControlPipeServer control_pipe;
+    bool control_pipe_synced_once = false;
+    bool control_pipe_attempted = false;
+
+    // Last state pushed to Trainer / core from the overlay thread so closed idle
+    // frames skip redundant state_mutex_ / hud_mutex_ writes when nothing changed.
+    bool state_synced_once = false;
+    bool last_sent_open = false;
+    bool last_sent_filter = false;
+    vise_menu::HoverPreviewSelection last_sent_hover{};
+    std::string last_sent_page{};
+    vise_menu::GamepadKind last_sent_pad_kind = vise_menu::GamepadKind::None;
+    vise_menu::GamepadBackend last_sent_pad_backend = vise_menu::GamepadBackend::None;
+    std::string last_sent_pad_name{};
+
     vise_menu::MenuOverlay overlay;
 };
+
+void sync_control_pipe_state(PluginRuntime& rt, bool live_runtime) {
+    const bool want = live_runtime && rt.ui.settings().control_pipe_enabled;
+    if (want) {
+        if (!rt.control_pipe.is_running() && !rt.control_pipe_attempted) {
+            rt.control_pipe_attempted = true;
+            if (rt.control_pipe.start()) {
+                rt.trainer.set_control_pipe_status(true);
+                if (rt.host != nullptr) {
+                    vise::Host(rt.host).log(
+                        VISE_LOG_INFO,
+                        std::string("vise-menu: local control pipe active on ") +
+                            rt.control_pipe.pipe_name_utf8());
+                }
+            } else {
+                const std::string err = rt.control_pipe.last_error();
+                rt.trainer.set_control_pipe_status(false, err);
+                if (rt.host != nullptr) {
+                    vise::Host(rt.host).log(
+                        VISE_LOG_WARN,
+                        "vise-menu: local control pipe failed to start: " + err);
+                }
+            }
+        }
+    } else {
+        rt.control_pipe_attempted = false;
+        if (rt.control_pipe.is_running()) {
+            rt.control_pipe.stop();
+            if (rt.host != nullptr) {
+                vise::Host(rt.host).log(VISE_LOG_INFO, "vise-menu: local control pipe stopped");
+            }
+        }
+        rt.trainer.set_control_pipe_status(false);
+    }
+}
 
 #ifdef _WIN32
 bool async_key_down(int vk) noexcept {
@@ -97,7 +152,8 @@ void handle_row_key_capture(PluginRuntime& rt) {
 }
 
 // Fires bound rows: one run per press, only while the menu and every prompt are
-// closed, the game window has focus and the script thread is live. Rows run on
+// closed, the game window has focus and the script thread is live (except
+// for releasing our own pause). Rows run on
 // this thread through MenuUi, exactly as a menu press would (their callbacks
 // queue native work for the script tick).
 void fire_row_key_bindings(PluginRuntime& rt, const vise_menu::HudState& hud) {
@@ -111,6 +167,7 @@ void fire_row_key_bindings(PluginRuntime& rt, const vise_menu::HudState& hud) {
     ctx.menu_open = rt.ui.is_open();
     ctx.text_prompt_open = rt.ui.is_filter_active();
     ctx.natives_ready = hud.natives_ready && hud.script_tick_status == vise_menu::ScriptTickStatus::Live;
+    ctx.allow_resume = !ctx.natives_ready && rt.trainer.game_paused();
     ctx.in_vehicle = hud.in_vehicle;
     ctx.foreground = ctx.enabled && !rt.row_bindings_cache.items.empty() && rt.trainer.is_game_foreground();
     const vise_menu::RowBindingPollResult res =
@@ -205,11 +262,13 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
                 raw->pending_toasts.pop_front();
             }
             raw->pending_toasts.push_back(std::move(msg));
+            vise_menu::global_overlay_input_state().set_fast_hud_poll(true);
         });
 
         rt->trainer.set_settings_sink([raw = rt.get()](const vise_menu::MenuSettings& s) {
             std::lock_guard<std::mutex> lk(raw->ui_bridge_mutex);
             raw->pending_settings = s;
+            vise_menu::global_overlay_input_state().set_fast_hud_poll(true);
         });
 
         const auto tick_status = api.register_tick(&on_script_tick, rt.get(), &rt->tick_handle);
@@ -231,8 +290,17 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
                     toasts.swap(raw->pending_toasts);
                     new_settings.swap(raw->pending_settings);
                 }
+                if (!raw->control_pipe_synced_once) {
+                    raw->control_pipe_synced_once = true;
+                    sync_control_pipe_state(*raw, true);
+                }
                 if (new_settings.has_value()) {
+                    const bool prev_pipe = raw->ui.settings().control_pipe_enabled;
                     raw->ui.set_settings(*new_settings);
+                    if (new_settings->control_pipe_enabled != prev_pipe) {
+                        raw->control_pipe_attempted = false;
+                    }
+                    sync_control_pipe_state(*raw, true);
                 }
                 for (auto& t : toasts) {
                     raw->ui.push_toast(std::move(t));
@@ -240,23 +308,58 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
 #ifdef _WIN32
                 handle_row_key_capture(*raw);
 #endif
-                raw->trainer.set_menu_input_state(raw->ui.is_open(), raw->ui.is_filter_active());
-                raw->trainer.set_hover_preview_selection(raw->ui.hover_preview_selection());
-                if (raw->ui.is_open()) {
-                    raw->trainer.set_open_menu_page(raw->ui.current_menu_id());
-                } else {
-                    raw->trainer.set_open_menu_page({});
+                const bool cur_open = raw->ui.is_open();
+                const bool cur_filter = raw->ui.is_filter_active();
+                if (!raw->state_synced_once || cur_open != raw->last_sent_open ||
+                    cur_filter != raw->last_sent_filter) {
+                    raw->trainer.set_menu_input_state(cur_open, cur_filter);
+                    vise_menu::global_plugin_menu_registry().set_menu_open(cur_open);
+                    notify_core_menu_open(cur_open);
+                    raw->last_sent_open = cur_open;
+                    raw->last_sent_filter = cur_filter;
                 }
-                raw->trainer.set_active_gamepad_info(
-                    raw->ui.active_gamepad_kind(),
-                    raw->ui.active_gamepad_backend(),
-                    raw->ui.active_gamepad_name());
-                vise_menu::global_plugin_menu_registry().set_menu_open(raw->ui.is_open());
-                notify_core_menu_open(raw->ui.is_open());
+                const auto cur_hover = raw->ui.hover_preview_selection();
+                if (!raw->state_synced_once || cur_hover != raw->last_sent_hover) {
+                    raw->trainer.set_hover_preview_selection(cur_hover);
+                    raw->last_sent_hover = cur_hover;
+                }
+                const std::string cur_page = cur_open ? raw->ui.current_menu_id() : std::string{};
+                if (!raw->state_synced_once || cur_page != raw->last_sent_page) {
+                    raw->trainer.set_open_menu_page(cur_page);
+                    raw->last_sent_page = cur_page;
+                }
+                const auto cur_pad_kind = raw->ui.active_gamepad_kind();
+                const auto cur_pad_backend = raw->ui.active_gamepad_backend();
+                const std::string cur_pad_name = raw->ui.active_gamepad_name();
+                if (!raw->state_synced_once || cur_pad_kind != raw->last_sent_pad_kind ||
+                    cur_pad_backend != raw->last_sent_pad_backend ||
+                    cur_pad_name != raw->last_sent_pad_name) {
+                    raw->trainer.set_active_gamepad_info(cur_pad_kind, cur_pad_backend, cur_pad_name);
+                    raw->last_sent_pad_kind = cur_pad_kind;
+                    raw->last_sent_pad_backend = cur_pad_backend;
+                    raw->last_sent_pad_name = cur_pad_name;
+                }
+                raw->state_synced_once = true;
                 vise_menu::HudState hud = raw->trainer.hud_snapshot();
 #ifdef _WIN32
                 fire_row_key_bindings(*raw, hud);
 #endif
+                const bool pipe_running = raw->control_pipe.is_running();
+                const std::string pipe_name = pipe_running
+                    ? raw->control_pipe.pipe_name_utf8()
+                    : std::string(vise_menu::kControlPipeNameUtf8);
+                (void)raw->control_pipe.dispatcher().drain_pending(
+                    [&](const vise_menu::ControlPipeRequest& req) {
+                        return vise_menu::execute_control_pipe_request(
+                            req, raw->ui, raw->trainer, hud, pipe_running, pipe_name);
+                    });
+                bool keep_fast = pipe_running ||
+                    (raw->row_bindings_cache.enabled && !raw->row_bindings_cache.items.empty());
+                if (!keep_fast) {
+                    std::lock_guard<std::mutex> lk(raw->ui_bridge_mutex);
+                    keep_fast = !raw->pending_toasts.empty() || raw->pending_settings.has_value();
+                }
+                vise_menu::global_overlay_input_state().set_fast_hud_poll(keep_fast);
                 return hud;
             };
 
@@ -267,11 +370,16 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
             // When the overlay worker ends for any reason (stop() or its window closed
             // from outside), nothing reports the menu as open any more.
             auto on_overlay_exit = [raw = rt.get()]() {
+                vise_menu::global_overlay_input_state().clear_publisher();
+                vise_menu::global_overlay_input_state().set_fast_hud_poll(false);
+                raw->control_pipe.dispatcher().cancel_all();
                 raw->trainer.set_menu_input_state(false, false);
+                raw->trainer.resume_game();
                 raw->trainer.set_hover_preview_selection({});
                 raw->trainer.set_open_menu_page({});
                 vise_menu::global_plugin_menu_registry().set_menu_open(false);
                 notify_core_menu_open(false);
+                raw->state_synced_once = false;
             };
 
             rt->overlay_started = rt->overlay.start(&rt->ui, std::move(hud_provider), std::move(on_quick_waypoint),
@@ -293,6 +401,25 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
             api.log(VISE_LOG_INFO, "vise-menu loaded (offline mode; overlay suppressed)");
         }
 
+        // Wire menu_ext ABI 1.3 row control hooks before publishing g_runtime.
+        vise_menu::global_plugin_menu_registry().set_row_control_hooks(
+            [raw = rt.get()](std::string_view row_id) -> vise_status_t {
+                if (!raw->overlay_started) {
+                    return VISE_ERR_UNAVAILABLE;
+                }
+                const auto res = raw->ui.enqueue_dev_action("run", row_id);
+                if (res == vise::menu::DevActionEnqueueResult::Accepted) {
+                    return VISE_OK;
+                }
+                if (res == vise::menu::DevActionEnqueueResult::DroppedFull) {
+                    return VISE_ERR_OUT_OF_MEMORY;
+                }
+                return VISE_ERR_INVALID_ARG;
+            },
+            [raw = rt.get()](std::string_view row_id, bool& out_enabled) -> vise_status_t {
+                return raw->trainer.get_row_toggle_state(row_id, out_enabled);
+            });
+
         g_runtime = std::move(rt);
         return VISE_OK;
     } catch (...) {
@@ -308,9 +435,21 @@ VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host) {
 
         auto rt = std::move(g_runtime);
 
+        // Teardown order prevents UAF and start/stop races:
+        //   1. Detach menu_ext 1.3 hooks (unique_lock drains in-flight external calls).
+        //   2. Cancel pending control pipe dispatcher ops so any pipe waiter unblocks.
+        //   3. Stop overlay (joins overlay thread so hud_provider never runs again).
+        //   4. Stop control pipe worker and close pipe handles.
+        vise_menu::global_plugin_menu_registry().clear_row_control_hooks();
+        rt->control_pipe.dispatcher().cancel_all();
+
         // Stop the overlay unconditionally so no render callback accesses MenuUi or Trainer during teardown.
         rt->overlay.stop();
         rt->overlay_started = false;
+        vise_menu::global_overlay_input_state().clear_publisher();
+        vise_menu::global_overlay_input_state().set_fast_hud_poll(false);
+        rt->control_pipe.stop();
+        rt->trainer.set_control_pipe_status(false);
         vise_menu::global_plugin_menu_registry().set_menu_open(false);
         notify_core_menu_open(false);
         vise_menu::global_plugin_menu_registry().clear();
@@ -332,10 +471,28 @@ VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host) {
         rt->trainer.set_toast_sink({});
         rt->trainer.set_settings_sink({});
         rt->trainer.shutdown_restore();
+        const bool retain_runtime = rt->trainer.has_pinned_async_tasks();
+        const bool retain_module = retain_runtime || vise_menu::scarlett::has_retired_async_tasks();
         rt->trainer.detach_host();
 
+        if (retain_module) {
+#ifdef _WIN32
+            HMODULE pinned_mod = nullptr;
+            (void)GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                reinterpret_cast<LPCWSTR>(&notify_core_menu_open),
+                &pinned_mod);
+#endif
+        }
+        if (retain_runtime) {
+            (void)rt.release();
+        }
+
         if (active_host != nullptr) {
-            vise::Host(active_host).log(VISE_LOG_INFO, "vise-menu unloaded cleanly");
+            vise::Host(active_host).log(
+                VISE_LOG_INFO,
+                retain_module ? "vise-menu shutdown complete; module retained for async task safety"
+                              : "vise-menu unloaded cleanly");
         }
     } catch (...) {
     }
@@ -422,6 +579,29 @@ VISE_PLUGIN_EXPORT vise_status_t VISE_CALL vise_menu_dev_state(
         return VISE_OK;
     } catch (...) {
         *out_len = 0u;
+        return VISE_ERR_INTERNAL;
+    }
+}
+
+VISE_PLUGIN_EXPORT vise_status_t VISE_CALL vise_menu_dev_action(
+    const char* kind,
+    const char* key) {
+    if (kind == nullptr || kind[0] == '\0') {
+        return VISE_ERR_INVALID_ARG;
+    }
+    if (!g_runtime) {
+        return VISE_ERR_UNAVAILABLE;
+    }
+    try {
+        const auto res = g_runtime->ui.enqueue_dev_action(
+            std::string_view(kind),
+            key ? std::string_view(key) : std::string_view{});
+        if (res == vise::menu::DevActionEnqueueResult::Accepted)
+            return VISE_OK;
+        if (res == vise::menu::DevActionEnqueueResult::DroppedFull)
+            return VISE_ERR_OUT_OF_MEMORY;
+        return VISE_ERR_INVALID_ARG;
+    } catch (...) {
         return VISE_ERR_INTERNAL;
     }
 }

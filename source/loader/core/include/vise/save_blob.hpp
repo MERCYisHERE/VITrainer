@@ -25,6 +25,12 @@
 //
 // A failed blob write or delete never fails the title's save: that save keeps
 // the blob it had, and VISE logs a warning.
+//
+// Starting a story over (pause-menu New Game) does not read a save, so the
+// blobs of the loaded playthrough would otherwise be written into every save
+// the new story makes. reset_for_new_game drops those payloads, forgets which
+// container the late read would open, and advances the generation. The title
+// has no verified signal that this happened, so a script calls it.
 
 #include <cstddef>
 #include <cstdint>
@@ -95,6 +101,9 @@ namespace save_blob_state {
 // Set once by install_save_blob; the test host sets its own. reset() keeps it.
 void set_late_reader(SaveBlobLateReader reader);
 
+// Set once by install_save_blob. reset() keeps it.
+void set_log(SaveBlobLog log);
+
 // The names asked for, each with whether it is known for the current
 // generation (read at its load, or asked for before any load).
 std::map<std::string, bool> names();
@@ -103,9 +112,14 @@ std::map<std::string, bool> names();
 // save has no blob of that name. A name left out was not read.
 using SaveBlobRead = std::map<std::string, std::optional<std::string>>;
 
-// The title began to read a story save: payloads set until `loaded` are
-// refused (stale), since the read's outcome decides what they belong to.
+// The title began to read a story save: payloads set until `loaded` or
+// `read_aborted` are refused (stale), since the read's outcome decides what
+// they belong to.
 void read_begins();
+
+// Cancels an in-progress `read_begins()` when the title's own read fails
+// before producing a load, leaving generation and payloads unchanged.
+void read_aborted();
 
 // A story save's blobs were read. False when it is the same load read again:
 // the same save within a minute of the last read, with no payload set since
@@ -114,7 +128,17 @@ bool loaded(const std::string& container, const SaveBlobRead& read, std::uint64_
 
 // What to write into a story save now: a payload per name to write, and the
 // names whose blob to delete.
-void to_write(std::map<std::string, std::string>& write, std::vector<std::string>& erase);
+std::uint64_t to_write(std::map<std::string, std::string>& write, std::vector<std::string>& erase);
+
+// Record a successfully staged delete once per generation, blob and slot.
+bool report_delete(std::uint64_t generation, const std::string& name, const std::string& container);
+
+// Drops every payload held for the current playthrough and the container a
+// late read would use, then advances the generation by one. Names already
+// asked for stay known and empty, so a script can set them for the new story
+// and a following save writes none of the previous playthrough. Does not
+// touch a save file. Returns the generation now current.
+std::uint64_t reset_for_new_game();
 
 void reset();
 

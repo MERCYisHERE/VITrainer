@@ -2,8 +2,9 @@
 
 /*
  * Hides polled keyboard input from the runner while VH_BLOCK_KEYBOARD (or
- * blockGameKey) is live. Only the runner's import slots are patched. Plugin
- * and VISE Menu imports keep calling user32 directly.
+ * blockGameKey) is live. Only the host executable's import slots are patched;
+ * plugins, native mod DLLs in mods/, input proxies and VISE Menu keep calling
+ * user32 directly.
  */
 
 namespace vise::compat {

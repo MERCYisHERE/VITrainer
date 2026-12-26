@@ -1,0 +1,24 @@
+{
+  "schema": "vise.xml_patch.v1",
+  "mod": "witness-tuning",
+  "priority": 100,
+  "target": "common:/data/tune/wanted.meta",
+  "ops": [
+    {
+      "op": "bitset_set",
+      "path": "WitnessInformation/Flags",
+      "mask": "0x01000000"
+    },
+    {
+      "op": "bitset_clear",
+      "path": "WitnessInformation/Flags",
+      "mask": "0x02000000"
+    },
+    {
+      "op": "set_attr",
+      "path": "WitnessInformation/Item[@type=WITNESS]",
+      "attr": "enabled",
+      "value": "false"
+    }
+  ]
+}

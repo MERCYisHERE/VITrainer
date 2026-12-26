@@ -18,11 +18,13 @@
 //   x, y         must satisfy |x| < 32768 and |y| < 32768 (the game's bound)
 //   returns      1 when the game queued the request, 0 when it did not
 //
-// The ped arrives as a normal ambient ped. This call supplies no handle, so a
-// caller can only make it a mission entity or delete it when it already has
-// that handle from another source. The model is requested from streaming
-// first; a model that is still loading simply arrives later, so callers may
-// retry.
+// The ped arrives as a normal ambient ped. The submit call still returns 1
+// when the game queued the request and 0 when it did not. The second return
+// cell is a request id. VISE::_CREATE_PED_POLL(request_id) returns the entity
+// handle once the host records it, and 0 while the ticket is pending, failed,
+// or unknown. Callers no longer have to search nearby peds of the same model.
+// The model is requested from streaming the first time it is seen; a repeat
+// of a recently requested model does not call streaming again.
 
 #include <vise.h>
 #include <vise/fault_guard.hpp>
@@ -39,6 +41,19 @@ namespace vise::core {
 inline constexpr uint64_t ped_spawn_native_hash = 0x5649534550454431ull; // "VISEPED1"
 inline constexpr const char* ped_spawn_native_name = "VISE::_CREATE_PED";
 inline constexpr uint32_t ped_spawn_native_args = 4u; // model + v3 + heading
+inline constexpr uint64_t ped_spawn_poll_native_hash = 0x5649534550454432ull; // "VISEPED2"
+inline constexpr const char* ped_spawn_poll_native_name = "VISE::_CREATE_PED_POLL";
+inline constexpr std::size_t ped_spawn_ticket_capacity = 64u;
+
+// One spawn submission. `ready` carries the entity handle. `failed` and an
+// unknown id both poll as 0.
+enum class PedSpawnTicketState : uint8_t { empty = 0, pending = 1, ready = 2, failed = 3 };
+
+struct PedSpawnTicket {
+    uint64_t id = 0;
+    uint32_t handle = 0;
+    PedSpawnTicketState state = PedSpawnTicketState::empty;
+};
 
 // GTA VI native handlers take a context of two qword arrays. The same shape is
 // in core_dll.cpp; the offline fixtures use this layout as well.
@@ -50,11 +65,12 @@ struct PedSpawnCall {
 };
 
 // The game functions the native calls, at their addresses in the running game
-// (or fakes, in tests). Both are GTA VI native handlers: void(ctx*) where ctx
+// (or fakes, in tests). All are GTA VI native handlers: void(ctx*) where ctx
 // points at 32-byte-aligned arg/result qword arrays.
 struct PedSpawnGame {
-    void* request_model = nullptr; // STREAMING::REQUEST_MODEL (model)
-    void* create_ped = nullptr;    // PED::_CREATE_PED_OUTFIT (13 cells)
+    void* request_model = nullptr;    // STREAMING::REQUEST_MODEL (model)
+    void* create_ped = nullptr;       // PED::_CREATE_PED_OUTFIT (13 cells)
+    void* has_model_loaded = nullptr; // STREAMING::HAS_MODEL_LOADED (model -> bool), optional
 };
 
 // What the native needs at run time; `user` of ped_spawn_native.
@@ -99,9 +115,38 @@ struct PedSpawnNative {
     SpawnInterceptor* interceptor = nullptr;
     // Set after any fault: the native then refuses every call.
     std::atomic<bool> disabled{false};
+    // Last 64 submissions. The cursor is the next slot to overwrite.
+    std::array<PedSpawnTicket, ped_spawn_ticket_capacity> tickets{};
+    uint64_t ticket_clock = 0;
+    uint32_t ticket_cursor = 0;
+    uint64_t last_request_id = 0;
+    // Bits of holders whose task is pinned on a collector. Collect walks only
+    // these bits, so an empty table does not scan every slot.
+    uint32_t live_mask = 0;
+    uint8_t holder_hint = 0;
+    uint8_t hot_cursor = 0;
+    // Models recently handed to STREAMING::REQUEST_MODEL while still streaming.
+    // A repeat skips that call; models already resident via HAS_MODEL_LOADED skip
+    // REQUEST_MODEL without needing an entry here.
+    std::array<uint64_t, 16> hot_models{};
+    bool poll_registered = false;
 };
 
 void collect_ped_tasks(PedSpawnNative& native) noexcept;
+
+// Ring-buffer ticket. `open` publishes pending or failed. `resolve` moves a
+// live ticket to ready. `fail` moves it to failed. Poll returns the handle
+// only in the ready state, otherwise 0 (pending, failed, or unknown id).
+uint64_t ped_spawn_open_ticket(PedSpawnNative& native, PedSpawnTicketState state) noexcept;
+bool ped_spawn_resolve_ticket(PedSpawnNative& native, uint64_t request_id,
+                              uint32_t handle) noexcept;
+bool ped_spawn_fail_ticket(PedSpawnNative& native, uint64_t request_id) noexcept;
+uint32_t ped_spawn_poll_handle(const PedSpawnNative& native, uint64_t request_id) noexcept;
+PedSpawnTicketState ped_spawn_ticket_state(const PedSpawnNative& native,
+                                           uint64_t request_id) noexcept;
+
+vise_status_t ped_spawn_poll_native(void* user, NativeCallContext& ctx) noexcept;
+vise_status_t register_ped_spawn_poll(NativeRegistry& registry, PedSpawnNative& native);
 
 // The title was built as an executable, so it reaches its thread-local block
 // as slot 0 of the thread's TLS array: `mov rax, gs:[0x58]` then `[rax]`. A

@@ -15,13 +15,17 @@ concurrency:
 jobs:
   windows-x64:
     runs-on: windows-2022
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
       - name: Configure
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVISE_BUILD_HOSTS=ON -DVISE_BUILD_PLUGINS=ON -DVISE_BUILD_ADAPTERS=ON -DVISE_BUILD_LUAU_TESTS=ON -DVISE_BUILD_LUAU_PLUGIN=ON -DVISE_BUILD_MENU_PLUGIN=ON -DVISE_BUILD_VFS_PLUGIN=ON -DVISE_BUILD_MNK_PLUGIN=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = if ($tag -match '^v(.+)$') { $Matches[1] } else { $tag }
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVISE_BUILD_HOSTS=ON -DVISE_BUILD_PLUGINS=ON -DVISE_BUILD_ADAPTERS=ON -DVISE_BUILD_LUAU_TESTS=ON -DVISE_BUILD_LUAU_PLUGIN=ON -DVISE_BUILD_MENU_PLUGIN=ON -DVISE_BUILD_VFS_PLUGIN=ON -DVISE_BUILD_MNK_PLUGIN=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON "-DVISE_RELEASE_VERSION=$version"
       - name: Build
         run: cmake --build build --config Release --parallel 4
       - name: Test
@@ -44,7 +48,15 @@ jobs:
           ./scripts/smoke-offline-sdk-consumer.ps1 -Archive $offlinePackages[0].FullName -ExtractionParent (Split-Path -Parent $env:GITHUB_WORKSPACE)
           ./scripts/smoke-offline-luau-starter.ps1 -Archive $offlinePackages[0].FullName -ExtractionParent build/dist
 
-          ./scripts/package-runner-bundle.ps1 -BuildDir build -Config Release -OutDir build/dist -Version $version -IncludeLuau -IncludeMenu -IncludeVfs -IncludeMnk
+          $kerosenePin = Get-Content -LiteralPath 'packaging/kerosene.json' -Raw | ConvertFrom-Json
+          $keroseneZipPath = Join-Path $env:RUNNER_TEMP $kerosenePin.asset
+          Invoke-WebRequest -Uri $kerosenePin.url -OutFile $keroseneZipPath -Headers @{ 'User-Agent' = 'VISE-Release-Builder' }
+          $keroseneActualSha = (Get-FileHash -LiteralPath $keroseneZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($keroseneActualSha -cne $kerosenePin.sha256.ToLowerInvariant()) {
+            throw "Pinned Kerosene SHA-256 mismatch: expected $($kerosenePin.sha256), got $keroseneActualSha"
+          }
+
+          ./scripts/package-runner-bundle.ps1 -BuildDir build -Config Release -OutDir build/dist -Version $version -IncludeLuau -IncludeMenu -IncludeVfs -IncludeMnk -KeroseneZip $keroseneZipPath -KeroseneTag $kerosenePin.tag
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $runnerPackages = @(Get-ChildItem -LiteralPath 'build/dist' -Filter 'VISE-Runner-Bundle-*-windows-x64.zip' -File)
@@ -63,6 +75,7 @@ jobs:
               'plugins/vise-menu.asi'
               'plugins/vise-vfs.asi'
               'plugins/vise-mnk.asi'
+              'plugins/vise-textures.asi'
               'plugins/vise-luau.asi'
               'plugins/.disabled/hello.asi'
               'profiles/1.0.2.1.json'
@@ -70,6 +83,8 @@ jobs:
               'tools/vise-manage.py'
               'tools/vise-manage.ps1'
               'tools/vise-manage.sh'
+              'optional/kerosene.zip'
+              'licenses/Kerosene.txt'
               'SHA256SUMS.txt'
             )
             foreach ($rel in $requiredRunnerEntries) {
@@ -93,7 +108,7 @@ jobs:
           Set-Content -LiteralPath (Join-Path $fakeRunner 'xinput1_4.dll') -Value 'orig-xinput' -NoNewline
           & $installerCmd /install (Join-Path $e2eRoot 'CNF-Larp (CI)')
           if ($LASTEXITCODE -ne 0) { throw "Install-VISE.cmd /install failed with exit code $LASTEXITCODE" }
-          foreach ($chk in @('xinput1_4.dll', 'xinput1_4.dll.pre-vise.bak', 'vise_core.dll', 'vise.ini', 'plugins\vise-menu.asi', 'plugins\vise-vfs.asi', 'plugins\vise-mnk.asi', 'plugins\vise-luau.asi')) {
+          foreach ($chk in @('xinput1_4.dll', 'xinput1_4.dll.pre-vise.bak', 'vise_core.dll', 'vise.ini', 'plugins\vise-menu.asi', 'plugins\vise-vfs.asi', 'plugins\vise-mnk.asi', 'plugins\vise-textures.asi', 'plugins\vise-luau.asi')) {
             if (-not (Test-Path -LiteralPath (Join-Path $fakeRunner $chk) -PathType Leaf)) {
               throw "Install-VISE.cmd CI E2E missing expected file '$chk'"
             }
@@ -113,10 +128,89 @@ jobs:
           if (Test-Path -LiteralPath (Join-Path $fakeRunner 'vise_core.dll')) {
             throw 'Install-VISE.cmd CI E2E left vise_core.dll behind after uninstall'
           }
+
+          # Verify offline bundled Kerosene install + uninstall (zero network calls).
+          & $installerCmd /install (Join-Path $e2eRoot 'CNF-Larp (CI)') -Menu kerosene
+          if ($LASTEXITCODE -ne 0) { throw "Install-VISE.cmd /install -Menu kerosene failed with exit code $LASTEXITCODE" }
+          foreach ($chk in @('ViceHook.dll', 'ViceHook.ini', 'plugins\vise-menu.asi', 'plugins\Kerosene.asi', 'plugins\Kerosene\banner.png')) {
+            if (-not (Test-Path -LiteralPath (Join-Path $fakeRunner $chk) -PathType Leaf)) {
+              throw "Install-VISE.cmd CI E2E (bundled Kerosene) missing expected file '$chk'"
+            }
+          }
+          & $installerCmd /uninstall (Join-Path $e2eRoot 'CNF-Larp (CI)')
+          if ($LASTEXITCODE -ne 0) { throw "Install-VISE.cmd /uninstall (bundled Kerosene) failed with exit code $LASTEXITCODE" }
+          if (Test-Path -LiteralPath (Join-Path $fakeRunner 'plugins\Kerosene.asi')) {
+            throw 'Install-VISE.cmd CI E2E left plugins/Kerosene.asi behind after uninstall'
+          }
           Remove-Item -LiteralPath $e2eRoot -Recurse -Force
 
           $assetsDir = 'build/release-assets'
           New-Item -ItemType Directory -Path $assetsDir -Force | Out-Null
+          ./scripts/package-kelvaroq-bundle.ps1 -BuildDir build -Config Release -OutDir build/dist -Version $version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $kelvaroqPackages = @(Get-ChildItem -LiteralPath 'build/dist' -Filter 'VISE-Kelvaroq-*-windows-x64.zip' -File)
+          if ($kelvaroqPackages.Count -ne 1) { throw 'Expected one Windows x64 Kelvaroq bundle ZIP' }
+          $kelvaroqZip = [System.IO.Compression.ZipFile]::OpenRead($kelvaroqPackages[0].FullName)
+          try {
+            $kPrefix = "VISE-Kelvaroq-$version-windows-x64/"
+            $hookEntry = $kelvaroqZip.GetEntry($kPrefix + 'vise_kelvaroq_hook.dll')
+            if ($null -eq $hookEntry) {
+              throw "Missing required Kelvaroq/Coroq hook entry '${kPrefix}vise_kelvaroq_hook.dll'"
+            }
+            $ms = [System.IO.MemoryStream]::new()
+            try {
+              $s = $hookEntry.Open()
+              try { $s.CopyTo($ms) } finally { $s.Dispose() }
+              $hookBytes = $ms.ToArray()
+            } finally {
+              $ms.Dispose()
+            }
+            $peOff = [System.BitConverter]::ToInt32($hookBytes, 60)
+            $numSec = [System.BitConverter]::ToUInt16($hookBytes, $peOff + 6)
+            $optSize = [System.BitConverter]::ToUInt16($hookBytes, $peOff + 20)
+            $optStart = $peOff + 24
+            if ([System.BitConverter]::ToUInt16($hookBytes, $optStart) -ne 0x020B) {
+              throw 'vise_kelvaroq_hook.dll is not a PE32+ x64 image'
+            }
+            $expRva = [System.BitConverter]::ToUInt32($hookBytes, $optStart + 112)
+            if ($expRva -eq 0) { throw 'vise_kelvaroq_hook.dll has no export directory' }
+            $secStart = $optStart + $optSize
+            $rvaToOff = {
+              param([uint32]$rva)
+              for ($i = 0; $i -lt $numSec; $i++) {
+                $hdr = $secStart + ($i * 40)
+                $vSize = [System.BitConverter]::ToUInt32($hookBytes, $hdr + 8)
+                $vAddr = [System.BitConverter]::ToUInt32($hookBytes, $hdr + 12)
+                $rSize = [System.BitConverter]::ToUInt32($hookBytes, $hdr + 16)
+                $rPtr = [System.BitConverter]::ToUInt32($hookBytes, $hdr + 20)
+                $span = [Math]::Max($vSize, $rSize)
+                if ($rva -ge $vAddr -and $rva -lt ($vAddr + $span)) {
+                  return [int]($rPtr + ($rva - $vAddr))
+                }
+              }
+              throw "Failed to map PE RVA 0x$($rva.ToString('X')) in vise_kelvaroq_hook.dll"
+            }
+            $expOff = & $rvaToOff $expRva
+            $numNames = [System.BitConverter]::ToUInt32($hookBytes, $expOff + 24)
+            $namesRva = [System.BitConverter]::ToUInt32($hookBytes, $expOff + 32)
+            $namesOff = & $rvaToOff $namesRva
+            $exports = [System.Collections.Generic.List[string]]::new()
+            for ($i = 0; $i -lt $numNames; $i++) {
+              $nameRva = [System.BitConverter]::ToUInt32($hookBytes, $namesOff + ($i * 4))
+              $nameOff = & $rvaToOff $nameRva
+              $end = $nameOff
+              while ($end -lt $hookBytes.Length -and $hookBytes[$end] -ne 0) { $end++ }
+              $exports.Add([System.Text.Encoding]::ASCII.GetString($hookBytes, $nameOff, $end - $nameOff))
+            }
+            foreach ($reqExport in @('kelvaroq_on_title_mapped', 'coroq_on_title_mapped')) {
+              if ($exports -cnotcontains $reqExport) {
+                throw "vise_kelvaroq_hook.dll missing required export '$reqExport' (found: $($exports -join ', '))"
+              }
+            }
+          } finally {
+            $kelvaroqZip.Dispose()
+          }
+          Copy-Item -LiteralPath $kelvaroqPackages[0].FullName -Destination (Join-Path $assetsDir "VISE-Kelvaroq-$version-windows-x64.zip") -Force
           Copy-Item -LiteralPath $runnerPackages[0].FullName -Destination (Join-Path $assetsDir "VISE-Runner-Bundle-$version-windows-x64.zip") -Force
           Copy-Item -LiteralPath $offlinePackages[0].FullName -Destination (Join-Path $assetsDir "VISE-Developer-SDK-$version-windows-x64.zip") -Force
       - name: Upload Windows release assets
@@ -135,7 +229,10 @@ jobs:
           persist-credentials: false
       - name: Configure
         shell: bash
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DVISE_BUILD_HOSTS=ON -DVISE_BUILD_PLUGINS=ON -DVISE_BUILD_ADAPTERS=ON -DVISE_BUILD_LUAU_PLUGIN=ON -DVISE_BUILD_LUAU_TESTS=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DVISE_BUILD_HOSTS=ON -DVISE_BUILD_PLUGINS=ON -DVISE_BUILD_ADAPTERS=ON -DVISE_BUILD_LUAU_PLUGIN=ON -DVISE_BUILD_LUAU_TESTS=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DVISE_RELEASE_VERSION="$version"
       - name: Build
         shell: bash
         run: cmake --build build --parallel 4
@@ -231,8 +328,75 @@ jobs:
           path: build/release-assets/*.tar.gz
           if-no-files-found: error
 
+  vise-manager-win:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        with:
+          persist-credentials: false
+      - name: Ensure latest stable Rust toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          rustup update stable --no-self-update
+          rustup default stable
+          rustc --version
+          cargo --version
+      - name: Test, build, self-test, and zip native Rust VISE Manager
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = $env:GITHUB_REF_NAME
+          $version = if ($tag -match '^v(.+)$') { $Matches[1] } else { $tag }
+          $manifest = 'tools/vise-manager/src-tauri/Cargo.toml'
+          $env:CARGO_TARGET_DIR = Join-Path $env:RUNNER_TEMP 'vise-manager-target'
+
+          node --check tools/vise-manager/web/app.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          cargo test --manifest-path $manifest --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          cargo build --release --manifest-path $manifest --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $exePath = Join-Path $env:CARGO_TARGET_DIR 'release\VISE-Manager.exe'
+          if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
+            throw "Missing built native VISE-Manager.exe at '$exePath'"
+          }
+
+          $verLog = Join-Path $env:RUNNER_TEMP 'vise-manager-version.txt'
+          $pVer = Start-Process -FilePath $exePath -ArgumentList '--version' -Wait -PassThru -NoNewWindow -RedirectStandardOutput $verLog
+          if ($pVer.ExitCode -ne 0) { throw "VISE-Manager.exe --version exited with $($pVer.ExitCode)" }
+          $verOut = (Get-Content -LiteralPath $verLog -Raw).Trim()
+          Write-Host "VISE-Manager --version: $verOut"
+          if ($verOut -notlike 'VISE Manager*') { throw "Unexpected --version output: $verOut" }
+
+          $stLog = Join-Path $env:RUNNER_TEMP 'vise-manager-selftest.txt'
+          $pSt = Start-Process -FilePath $exePath -ArgumentList '--self-test' -Wait -PassThru -NoNewWindow -RedirectStandardOutput $stLog
+          if ($pSt.ExitCode -ne 0) { throw "VISE-Manager.exe --self-test exited with $($pSt.ExitCode)" }
+          $stOut = (Get-Content -LiteralPath $stLog -Raw).Trim()
+          Write-Host "VISE-Manager --self-test: $stOut"
+          if ($stOut -notlike '*self-test OK*') { throw "Unexpected --self-test output: $stOut" }
+
+          $assetsDir = Join-Path (Get-Location).Path 'build/release-assets'
+          New-Item -ItemType Directory -Path $assetsDir -Force | Out-Null
+          $zipPath = Join-Path $assetsDir "VISE-Manager-$version-windows-x64.zip"
+          if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+          Compress-Archive -LiteralPath $exePath -DestinationPath $zipPath -CompressionLevel Optimal
+          if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) {
+            throw "Missing packaged VISE Manager archive at '$zipPath'"
+          }
+      - name: Upload VISE Manager release asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: vise-manager-windows-x64-release-assets
+          path: build/release-assets/VISE-Manager-*-windows-x64.zip
+          if-no-files-found: error
+
   publish:
-    needs: [windows-x64, linux-x64]
+    needs: [windows-x64, linux-x64, vise-manager-win]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -250,6 +414,11 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: linux-x64-release-assets
+          path: dist
+      - name: Download VISE Manager release asset
+        uses: actions/download-artifact@v4
+        with:
+          name: vise-manager-windows-x64-release-assets
           path: dist
       - name: Generate combined SHA256SUMS.txt
         shell: bash
@@ -275,13 +444,19 @@ jobs:
           set -euo pipefail
           version="${TAG#v}"
           win_bundle="dist/VISE-Runner-Bundle-${version}-windows-x64.zip"
+          manager_bundle="dist/VISE-Manager-${version}-windows-x64.zip"
+          kelvaroq_bundle="dist/VISE-Kelvaroq-${version}-windows-x64.zip"
           linux_bundle="dist/VISE-Linux-Runner-Bundle-${version}-linux-x64.tar.gz"
           dev_sdk="dist/VISE-Developer-SDK-${version}-windows-x64.zip"
           test -f "$win_bundle"
+          test -f "$manager_bundle"
+          test -f "$kelvaroq_bundle"
           test -f "$linux_bundle"
           test -f "$dev_sdk"
           assets=(
+            "${manager_bundle}#VISE Manager ${TAG} App & Auto-Updater (Windows)"
             "${win_bundle}#VISE ${TAG} for Windows"
+            "${kelvaroq_bundle}#VISE ${TAG} for Kelvaroq & Coroq"
             "${linux_bundle}#VISE ${TAG} for Linux / SteamOS"
             "${dev_sdk}#VISE ${TAG} Developer SDK"
             "dist/SHA256SUMS.txt"

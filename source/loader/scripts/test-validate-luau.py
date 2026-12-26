@@ -144,6 +144,30 @@ class ValidateLuauScriptsTests(unittest.TestCase):
         self.assertEqual(len(errors), 2)
         self.assertEqual({d.hash for d in errors}, {"0xDEADBEEF12345678", "0xCAFEBABE00112233"})
 
+    def test_unquoted_native_hash_is_error(self) -> None:
+        src = """
+        vise.on_tick(function()
+            vise.native.call(0x3D4E6E6637D30DF7, "->i32")
+            pcall(vise.native.call, 0x3D4E6E6637D30DF7, "->i32")
+            pcall(vise.native.call, "0x3D4E6E6637D30DF7", "->i32")
+        end)
+        """
+        diags, hashes_checked, _ = self._validate(src)
+        self.assertEqual(hashes_checked, 3)
+        errors = [d for d in diags if d.severity == "error"]
+        self.assertEqual([d.rule for d in errors], ["unquoted-native-hash"] * 2)
+        self.assertEqual([d.line for d in errors], [3, 4])
+        self.assertIn('"0x3D4E6E6637D30DF7"', errors[0].message)
+
+    def test_unquoted_native_hash_inside_a_string_is_no_call(self) -> None:
+        src = """
+        local example = [[vise.native.call(0x3D4E6E6637D30DF7, "->i32")]]
+        local short = 'vise.native.call(0x3D4E6E6637D30DF7, "->i32")'
+        vise.log(example, short)
+        """
+        diags, _, _ = self._validate(src)
+        self.assertEqual([d.rule for d in diags if d.severity == "error"], [])
+
     def test_unknown_canonical_native_name_is_error_with_suggestion(self) -> None:
         src = """
         vise.on_tick(function()
@@ -1620,6 +1644,7 @@ class ValidateLuauScriptsTests(unittest.TestCase):
                 vise.gameui.mission_flag()
                 local clone = vise.gameui.phone.app_add("demo_clone", "Demo", "0x1", 0xA4FEB6F7)
                 vise.gameui.phone.app_lock(clone, true)
+                vise.gameui.phone.app_dot(clone, true)
                 local gen, stats = vise.gameui.save_get("Demo Stats")
                 vise.gameui.save_set("Demo Stats", gen, stats or "")
                 vise.gameui.pause.row_add("Demo")

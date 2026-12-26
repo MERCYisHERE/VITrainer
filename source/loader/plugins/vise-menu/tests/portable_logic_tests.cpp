@@ -1,3 +1,4 @@
+#include "../../scarlett_image.hpp"
 #include "addon_index.hpp"
 #include "hid_gamepad.hpp"
 #include "vehicle_spawn_timing.hpp"
@@ -16,6 +17,7 @@
 #include "menu_chrome.hpp"
 #include "menu_i18n.hpp"
 #include "menu_settings.hpp"
+#include "overlay_glyph_ranges.hpp"
 #include "vise_version.h"
 #include "object_ped_catalog.hpp"
 #include "auto_drive_logic.hpp"
@@ -23,6 +25,7 @@
 #include "pause_quit_logic.hpp"
 #include "ped_catalog_data.hpp"
 #include "perf_profiler.hpp"
+#include "protagonist_stats.hpp"
 #include "plugin_menu_registry.hpp"
 #include "relationship_logic.hpp"
 #include "row_key_bindings.hpp"
@@ -32,10 +35,14 @@
 #include "tick_poll_guards.hpp"
 #include "sdl3_gamepad.hpp"
 #include "title_tls_decode.hpp"
+#include "training_levels.hpp"
 #include "vehicle_catalog.hpp"
 #include "vehicle_favorites.hpp"
 #include "vehicle_handling.hpp"
 #include "vehicle_hazard_logic.hpp"
+#include "weapon_catalog.hpp"
+#include "world_chaos_logic.hpp"
+#include "animal_controls_logic.hpp"
 #include "vehicle_tracker_logic.hpp"
 #include "wardrobe_catalog_data.hpp"
 #include "wardrobe_logic.hpp"
@@ -74,6 +81,175 @@ void check(bool cond, const char* expr, int line) {
 }
 
 #define CHECK(expr) check(static_cast<bool>(expr), #expr, __LINE__)
+
+void test_scarlett_image_cache() {
+    using namespace vise::scarlett;
+    constexpr uintptr_t base = 0x140000000ull;
+    constexpr uint32_t timestamp = 0x6AF783D4u;
+    constexpr uint64_t patched = 188571648u;
+    ImageCache cache;
+    unsigned walks = 0;
+    unsigned checks = 0;
+    Image mapped{};
+    const auto lookup = [&](uint64_t ms) {
+        return cache.resolve(ms, [&] { ++walks; return mapped; },
+                             [&](Image) { ++checks; return mapped.base != 0; });
+    };
+    cache.set_host(base, 0x0B06D000u, timestamp);
+    CHECK(lookup(0).base == base);
+    cache.set_host(base, patched, timestamp);
+    const auto image = lookup(60000);
+    CHECK(image.base == base && image.size == patched);
+    CHECK(image.contains(patched - 8u, 8u));
+    CHECK(!image.contains(patched - 7u, 8u));
+    CHECK(!image.contains(patched));
+    CHECK(walks == 0 && checks == 0);
+    CHECK(checked_image(base, patched, timestamp + 1u).base == 0);
+    CHECK(checked_image(base, 4096u, timestamp).base == 0);
+    CHECK(checked_image(UINT64_MAX, patched, timestamp).base == 0);
+
+    cache.set_host(0, 0, 0);
+    CHECK(lookup(0).base == 0 && lookup(600000).base == 0);
+    CHECK(walks == 1 && checks == 0);
+    cache.set_host(base, patched, timestamp);
+    CHECK(lookup(700000).base == base && walks == 1);
+
+    cache.set_host(0, 0, 0);
+    mapped = checked_image(base, patched, timestamp);
+    CHECK(lookup(0).base == base && lookup(100).size == patched);
+    CHECK(lookup(5000).base == base && checks == 1);
+    mapped = {};
+    CHECK(lookup(10000).base == 0 && lookup(20000).base == 0);
+    CHECK(walks == 2 && checks == 2);
+}
+
+void test_core_attribute_writes_and_restore() {
+    using namespace vise_menu;
+    using namespace vise_menu::stats;
+    namespace hash = natives::hash;
+
+    struct Mock {
+        std::array<int32_t, 32> ranks{};
+        std::vector<std::pair<uint64_t, int32_t>> writes;
+        int32_t max_health = 340;
+        int32_t fail_index = -1;
+        bool fail_reset = false;
+
+        static vise_status_t invoke(void* ctx, uint64_t native, vise_native_ctx_v1* nc) {
+            auto& m = *static_cast<Mock*>(ctx);
+            nc->return_count = 0;
+            if (native == hash::GET_ATTRIBUTE_RANK || native == hash::SET_ATTRIBUTE_BASE_RANK ||
+                native == hash::SET_ATTRIBUTE_BASE_RANK_TO_DEFAULT) {
+                const int32_t index = static_cast<int32_t>(nc->args[2]);
+                CHECK(attributes::find_attribute(index) != nullptr);
+                if (!attributes::find_attribute(index)) return VISE_ERR_INVALID_ARG;
+                if (native == hash::GET_ATTRIBUTE_RANK) {
+                    nc->returns[0] = m.ranks[index];
+                    nc->return_count = 1;
+                } else {
+                    m.writes.emplace_back(native, index);
+                    if (index == m.fail_index || (m.fail_reset && native == hash::SET_ATTRIBUTE_BASE_RANK_TO_DEFAULT)) {
+                        return VISE_ERR_INTERNAL;
+                    }
+                    m.ranks[index] = native == hash::SET_ATTRIBUTE_BASE_RANK ? static_cast<int32_t>(nc->args[3]) : 80;
+                }
+            } else if (native == hash::DOES_ENTITY_EXIST || native == hash::GET_PED_MAX_HEALTH) {
+                nc->returns[0] = native == hash::DOES_ENTITY_EXIST ? 1 : m.max_health;
+                nc->return_count = 1;
+            } else if (native == hash::SET_PED_MAX_HEALTH) {
+                m.max_health = static_cast<int32_t>(nc->args[2]);
+                m.writes.emplace_back(native, m.max_health);
+            }
+            return VISE_OK;
+        }
+    } mock;
+    mock.ranks.fill(80);
+    vise_host_api_v1 host{};
+    host.size = sizeof(host);
+    host.abi_major = VISE_ABI_MAJOR;
+    host.abi_minor = VISE_ABI_MINOR;
+    host.ctx = &mock;
+    host.query_capability = [](void*, vise_str_view_t, int32_t* out) -> vise_status_t {
+        *out = 1;
+        return VISE_OK;
+    };
+    host.invoke_native = &Mock::invoke;
+    natives::Invoker inv;
+    inv.bind(&host);
+    const vise::NativeHandle ped{10, 20};
+    CoreStatsState state{};
+
+    restore_core_stats_defaults(inv, ped, state);
+    restore_core_stats_on_unload(inv, ped, state);
+    CHECK(mock.writes.empty());
+    CHECK(mock.max_health == 340);
+
+    for (int index = 0; index < 4; ++index) {
+        CHECK(!set_core_attribute_rank(inv, ped, state, index, 100));
+        CHECK(training::clamp_fitness_attr(index, 100) == -1);
+    }
+    CHECK(mock.writes.empty());
+    CHECK(!set_core_attribute_rank(inv, {}, state, 30, 500));
+
+    constexpr std::array<int32_t, 4> indices{30, 31, 29, 14};
+    const auto snapshot = sample_core_stats(inv, ped);
+    for (std::size_t i = 0; i < indices.size(); ++i) {
+        CHECK(kCoreAttributes[i].index == indices[i]);
+        CHECK(snapshot.attr_ranks[i] == 80);
+        CHECK(training::clamp_fitness_attr(indices[i], 9999) == (i < 2 ? 1000 : 100));
+        CHECK(set_core_attribute_rank(inv, ped, state, indices[i], 9999));
+        CHECK(mock.ranks[indices[i]] == (i < 2 ? 1000 : 100));
+    }
+    CHECK(mock.writes.size() == 4);
+    mock.writes.clear();
+    restore_core_stats_defaults(inv, ped, state);
+    CHECK(mock.writes.size() == 4);
+    for (const auto& [native, index] : mock.writes) {
+        CHECK(native == hash::SET_ATTRIBUTE_BASE_RANK_TO_DEFAULT);
+        CHECK(attributes::find_attribute(index) != nullptr);
+        CHECK(mock.ranks[index] == 80);
+    }
+    CHECK(state.ped_edits.empty());
+    mock.writes.clear();
+
+    // No-op writes and failed native dispatches never acquire restore ownership.
+    CHECK(set_core_attribute_rank(inv, ped, state, 14, 80));
+    mock.fail_index = 29;
+    CHECK(!set_core_attribute_rank(inv, ped, state, 29, 60));
+    mock.fail_index = -1;
+    CHECK(set_core_attribute_rank(inv, ped, state, 31, 250));
+    mock.writes.clear();
+    mock.fail_reset = true;
+    restore_core_stats_defaults(inv, ped, state);
+    CHECK(!state.ped_edits.empty());
+    mock.fail_reset = false;
+    mock.writes.clear();
+    restore_core_stats_on_unload(inv, ped, state);
+    CHECK(mock.writes.size() == 1);
+    if (!mock.writes.empty()) {
+        CHECK(mock.writes.front().first == hash::SET_ATTRIBUTE_BASE_RANK_TO_DEFAULT);
+        CHECK(mock.writes.front().second == 31);
+    }
+    CHECK(state.ped_edits.empty());
+    mock.writes.clear();
+    restore_core_stats_on_unload(inv, ped, state);
+    CHECK(mock.writes.empty());
+
+    CHECK(set_core_attribute_rank(inv, ped, state, 30, 400));
+    mock.ranks[30] = 450; // A later fitness or story progression change belongs to the game.
+    mock.writes.clear();
+    restore_core_stats_defaults(inv, ped, state);
+    CHECK(mock.writes.empty());
+    CHECK(mock.ranks[30] == 450);
+    CHECK(state.ped_edits.empty());
+
+    CHECK(apply_max_health(inv, ped, state, 500));
+    CHECK(apply_max_health(inv, ped, state, 600));
+    restore_core_stats_defaults(inv, ped, state);
+    CHECK(mock.max_health == 340);
+    CHECK(state.ped_edits.empty());
+    CHECK(training::reward_steps_delta(training::Skill::Focus, 0, 3) == 0);
+}
 
 struct ScopedTempDir {
     std::filesystem::path path;
@@ -469,7 +645,48 @@ void test_vehicle_catalog() {
               in.display == "my_custom_car");
 
         CHECK(resolve_vehicle_spawn_input("0X1234ABCD", in));
-        CHECK(in.hash == 0x1234ABCDULL && in.model == "0x000000001234ABCD" && in.display == in.model);
+        CHECK(in.hash == 0x1234ABCDULL && in.model == "0x000000001234ABCD" && in.display == in.model &&
+              in.factory_preset == 0u);
+
+        // Optional :0xPresetHash and whitespace-separated 0xPresetHash (#454)
+        uint32_t preset32 = 0u;
+        CHECK(!parse_preset_hash32("", preset32));
+        CHECK(!parse_preset_hash32("0x0", preset32));
+        CHECK(!parse_preset_hash32("0x123456789", preset32));
+        CHECK(!parse_preset_hash32("1AF8E89A", preset32));
+        CHECK(parse_preset_hash32("  0x1af8e89a ", preset32) && preset32 == 0x1AF8E89Au);
+
+        CHECK(resolve_vehicle_spawn_input("caracara4x4:0x1AF8E89A", in));
+        CHECK(in.hash == natives::model_hash64("caracara4x4") && in.model == "caracara4x4" &&
+              in.factory_preset == 0x1AF8E89Au);
+
+        CHECK(resolve_vehicle_spawn_input("coquette4 0x5D4BA9DE", in));
+        CHECK(in.model == "coquette4" && in.factory_preset == 0x5D4BA9DEu &&
+              in.display == "Invetero Coquette D10 (Wrapped 1)");
+
+        CHECK(resolve_vehicle_spawn_input("0x9132b1fa6b156c7c:0xAABBCCDD", in));
+        CHECK(in.hash == 0x9132B1FA6B156C7CULL && in.model == "emerus" &&
+              in.factory_preset == 0xAABBCCDDu && in.display == "Progen Emerus [0xAABBCCDD]");
+
+        CHECK(!resolve_vehicle_spawn_input("caracara4x4:", in));
+        CHECK(!resolve_vehicle_spawn_input("caracara4x4:0x0", in));
+        CHECK(!resolve_vehicle_spawn_input("caracara4x4:nothex", in));
+        CHECK(!resolve_vehicle_spawn_input(":0x1AF8E89A", in));
+
+        CHECK(find_vehicle_variant_by_preset(0x5D4BA9DEu) != nullptr);
+        CHECK(find_vehicle_variant_by_preset(0u) == nullptr);
+
+        // normalize_live_vehicle_presets deduplication and deterministic sorting
+        const auto norm = scarlett::normalize_live_vehicle_presets({
+            {0u, 0x1111u},
+            {0x22222222u, 0u},
+            {0x11111111u, 0xAAAAu},
+            {0x22222222u, 0xBBBBu},
+            {0x11111111u, 0u},
+        });
+        CHECK(norm.size() == 2u);
+        CHECK(norm[0].preset_hash == 0x11111111u && norm[0].make_item_hash == 0xAAAAu);
+        CHECK(norm[1].preset_hash == 0x22222222u && norm[1].make_item_hash == 0xBBBBu);
     }
 }
 
@@ -2898,13 +3115,80 @@ void test_vehicle_handling_and_stance() {
     CHECK(std::fabs(left_c.m[2] + right_c.m[2]) < 1e-5f); // mirrored X-Z cross terms
     CHECK(wheel_basis_approx_equal(compute_camber_basis(stock_b, true, 0.0f), stock_b));
 
-    // 3. Brake assist math.
+    // 3. Additive cheat power bonus, reverse-suspend hysteresis, and signed-speed brake assist math.
+    {
+        // Stock and non-double-stacking top-speed/power combinations.
+        CHECK(std::fabs(compute_cheat_power_bonus(1.00f, 0.0f) - 0.0f) < 1e-5f);
+        CHECK(std::fabs(compute_cheat_power_bonus(1.50f, 50.0f) - 0.0f) < 1e-5f);
+        CHECK(std::fabs(compute_cheat_power_bonus(2.00f, 100.0f) - 0.0f) < 1e-5f);
+        CHECK(std::fabs(compute_cheat_power_bonus(2.50f, 100.0f) - 0.5f) < 1e-5f);
+        CHECK(std::fabs(compute_cheat_power_bonus(3.00f, 100.0f) - 1.0f) < 1e-5f);
+        CHECK(std::fabs(compute_cheat_power_bonus(3.50f, 100.0f) - 1.5f) < 1e-5f);
+        CHECK(std::fabs(compute_cheat_power_bonus(5.00f, 100.0f) - 3.0f) < 1e-5f);
+        // Pure power multiplier without top-speed boost.
+        CHECK(std::fabs(compute_cheat_power_bonus(2.00f, 0.0f) - 1.0f) < 1e-5f);
+        CHECK(std::fabs(compute_cheat_power_bonus(5.00f, 0.0f) - 4.0f) < 1e-5f);
+        // Stock power with positive top-speed boost does not undercut gearing compensation.
+        CHECK(std::fabs(compute_cheat_power_bonus(1.00f, 50.0f) - 0.0f) < 1e-5f);
+        // Sub-1.0x power reduction can offset positive top-speed torque bonus.
+        CHECK(std::fabs(compute_cheat_power_bonus(0.50f, 0.0f) - (-0.50f)) < 1e-5f);
+        CHECK(std::fabs(compute_cheat_power_bonus(0.50f, 100.0f) - (-0.99f)) < 1e-5f);
+        // Non-finite and out-of-range inputs are sanitized cleanly.
+        const float nan_f = std::numeric_limits<float>::quiet_NaN();
+        const float inf_f = std::numeric_limits<float>::infinity();
+        CHECK(std::fabs(compute_cheat_power_bonus(nan_f, nan_f) - 0.0f) < 1e-5f);
+        CHECK(std::fabs(compute_cheat_power_bonus(inf_f, inf_f) - 0.0f) < 1e-5f);
+        CHECK(std::fabs(compute_cheat_power_bonus(-inf_f, -inf_f) - 0.0f) < 1e-5f);
+        CHECK(std::fabs(compute_cheat_power_bonus(99.0f, 500.0f) - 3.0f) < 1e-5f);
+        CHECK(std::fabs(compute_cheat_power_bonus(0.10f, -200.0f) - (-0.50f)) < 1e-5f);
+
+        // Reverse-handling suspend hysteresis.
+        bool susp = false;
+        susp = step_reverse_handling_suspend(susp, 0.0f, 0.0f, 0.0f);   // parked idle
+        CHECK(!susp);
+        susp = step_reverse_handling_suspend(susp, 18.0f, 0.8f, 0.0f);  // forward driving
+        CHECK(!susp);
+        susp = step_reverse_handling_suspend(susp, 15.0f, 0.0f, 1.0f);  // hard braking at high forward speed
+        CHECK(!susp);
+        susp = step_reverse_handling_suspend(susp, 15.0f, -1.0f, 0.0f); // pad negative throttle while fast forward
+        CHECK(!susp);
+        susp = step_reverse_handling_suspend(susp, 0.2f, 0.0f, 0.8f);   // stopped & holding brake/reverse -> suspend
+        CHECK(susp);
+        susp = step_reverse_handling_suspend(susp, -5.0f, -1.0f, 1.0f); // actively reversing -> stay suspended
+        CHECK(susp);
+        susp = step_reverse_handling_suspend(susp, -2.5f, 0.0f, 0.0f);  // coasting backward, brake released -> stay suspended
+        CHECK(susp);
+        susp = step_reverse_handling_suspend(susp, 0.0f, 0.0f, 0.0f);   // dead stop hysteresis -> stay suspended
+        CHECK(susp);
+        susp = step_reverse_handling_suspend(susp, 0.1f, 0.5f, 0.0f);   // accelerating forward -> resume
+        CHECK(!susp);
+        // Rolling backward without pedal also suspends; rolling forward > 0.75 m/s resumes.
+        CHECK(step_reverse_handling_suspend(false, -0.4f, 0.0f, 0.0f));
+        CHECK(!step_reverse_handling_suspend(true, 1.0f, 0.0f, 0.0f));
+        // Non-finite inputs are sanitized to 0.0f cleanly.
+        CHECK(!step_reverse_handling_suspend(false, nan_f, inf_f, -inf_f));
+        CHECK(step_reverse_handling_suspend(true, nan_f, nan_f, nan_f));
+    }
+
+    // 3b. Brake assist math (signed forward speed; never engages while stationary or reversing).
     const BrakeAssistOutput idle_b = compute_brake_assist(0.0f, 0.0f, 20.0f, 2.0f, 0.0f, 0.016);
     CHECK(!idle_b.active && idle_b.speed_scale_factor == 1.0f);
+    const BrakeAssistOutput fwd_b = compute_brake_assist(0.8f, 0.0f, 12.0f, 2.0f, 0.0f, 0.016);
+    CHECK(fwd_b.active && !fwd_b.pulse_handbrake && fwd_b.brake_native_amount > 1.0f && fwd_b.speed_scale_factor < 1.0f);
     const BrakeAssistOutput rear_drift_b = compute_brake_assist(0.0f, -0.8f, 22.0f, 1.8f, -0.6f, 0.016);
     CHECK(rear_drift_b.active && rear_drift_b.pulse_handbrake && rear_drift_b.speed_scale_factor < 1.0f);
     const BrakeAssistOutput front_stop_b = compute_brake_assist(1.0f, 0.0f, 25.0f, 2.5f, 0.5f, 0.016);
     CHECK(front_stop_b.active && !front_stop_b.pulse_handbrake && front_stop_b.brake_native_amount > 2.0f);
+    // Zero and negative (reversing) speeds must NEVER engage brake assist even with max strength & rear bias.
+    const BrakeAssistOutput zero_spd_b = compute_brake_assist(1.0f, -1.0f, 0.0f, 3.0f, -1.0f, 0.016);
+    CHECK(!zero_spd_b.active && !zero_spd_b.pulse_handbrake && zero_spd_b.speed_scale_factor == 1.0f);
+    const BrakeAssistOutput rev_slow_b = compute_brake_assist(1.0f, -1.0f, -3.0f, 3.0f, -1.0f, 0.016);
+    CHECK(!rev_slow_b.active && !rev_slow_b.pulse_handbrake && rev_slow_b.speed_scale_factor == 1.0f);
+    const BrakeAssistOutput rev_fast_b = compute_brake_assist(1.0f, -1.0f, -15.0f, 3.0f, -1.0f, 0.016);
+    CHECK(!rev_fast_b.active && !rev_fast_b.pulse_handbrake && rev_fast_b.speed_scale_factor == 1.0f);
+    const BrakeAssistOutput nan_spd_b = compute_brake_assist(
+        1.0f, -1.0f, std::numeric_limits<float>::quiet_NaN(), 3.0f, -1.0f, 0.016);
+    CHECK(!nan_spd_b.active);
 
     // 4. Full VehicleStanceController bind -> apply -> no-op -> update -> external refusal -> restore-to-stock.
     FakeStanceHarness harness{};
@@ -2977,6 +3261,7 @@ void test_vehicle_handling_and_stance() {
         CHECK(eff_25x.active && !eff_25x.has_stance && !eff_25x.has_brake_assist);
         CHECK(std::fabs(eff_25x.power_mult - 2.5f) < 1e-4f);
         CHECK(std::fabs(eff_25x.top_speed_boost_pct - 100.0f) < 1e-3f);
+        CHECK(std::fabs(eff_25x.cheat_power_bonus - 0.5f) < 1e-4f);
         CHECK(tracker.needs_base_apply(veh_a, eff_25x));
         tracker.record_base_applied(veh_a, eff_25x);
 
@@ -2988,6 +3273,32 @@ void test_vehicle_handling_and_stance() {
         }
         CHECK(steady_base_applies == 0);
         CHECK(steady_stance_applies == 0);
+
+        // Reverse-suspend transition fires ONCE on enter, 0 in steady reverse,
+        // ONCE on exit, and 0 in steady forward.
+        CHECK(tracker.needs_base_apply(veh_a, eff_25x, false, true));
+        tracker.record_base_applied(veh_a, eff_25x, true);
+        CHECK(tracker.reverse_suspended);
+        CHECK(std::fabs(tracker.applied_cheat_power_bonus - 0.0f) < 1e-5f);
+        CHECK(std::fabs(tracker.applied_top_speed_pct - 0.0f) < 1e-5f);
+
+        int steady_reverse_applies = 0;
+        for (int i = 0; i < 120; ++i) {
+            if (tracker.needs_base_apply(veh_a, eff_25x, false, true)) ++steady_reverse_applies;
+        }
+        CHECK(steady_reverse_applies == 0);
+
+        CHECK(tracker.needs_base_apply(veh_a, eff_25x, false, false));
+        tracker.record_base_applied(veh_a, eff_25x, false);
+        CHECK(!tracker.reverse_suspended);
+        CHECK(std::fabs(tracker.applied_cheat_power_bonus - 0.5f) < 1e-4f);
+        CHECK(std::fabs(tracker.applied_top_speed_pct - 100.0f) < 1e-3f);
+
+        int steady_forward_after_rev = 0;
+        for (int i = 0; i < 120; ++i) {
+            if (tracker.needs_base_apply(veh_a, eff_25x, false, false)) ++steady_forward_after_rev;
+        }
+        CHECK(steady_forward_after_rev == 0);
 
         // Changing multiplier or drift mode re-triggers base apply once.
         const EffectiveVehicleHandling eff_35x =
@@ -3180,10 +3491,54 @@ void test_menu_i18n_and_settings_language() {
     CHECK(reloaded.data().ui.show_perf_hud);
 }
 
+void test_menu_i18n_file_size_limit() {
+    ScopedTempDir tmp("i18n_size");
+    const auto file = tmp.path / "ru.json";
+    std::string json = "{\n";
+    for (unsigned i = 0; i < 6000u; ++i) {
+        json += "  \"Label " + std::to_string(i) + "\": \"Настройки пользовательского интерфейса игры\",\n";
+    }
+    json += "  \"Settings\": \"Настройки\"\n}\n";
+    CHECK(json.size() > 512u * 1024u);
+    CHECK(std::ofstream(file, std::ios::binary) << json);
+    vise_menu::MenuI18n i18n(tmp.path);
+    CHECK(i18n.take_load_warnings().empty());
+    CHECK(i18n.set_language("ru"));
+    CHECK(i18n.translate("Settings") == "Настройки");
+
+    constexpr std::size_t limit = 4u * 1024u * 1024u;
+    json.resize(limit, ' ');
+    CHECK(std::ofstream(file, std::ios::binary) << json);
+    i18n.refresh_locales();
+    CHECK(i18n.take_load_warnings().empty());
+    CHECK(i18n.translate("Settings") == "Настройки");
+
+    CHECK(std::ofstream(file, std::ios::binary | std::ios::app) << ' ');
+    i18n.refresh_locales();
+    CHECK(i18n.language() == "en");
+    CHECK(!i18n.set_language("ru"));
+    CHECK(i18n.translate("Settings") == "Settings");
+    const auto oversized = i18n.take_load_warnings();
+    CHECK(oversized.size() == 1u && oversized.front().find("ru.json") != std::string::npos &&
+          oversized.front().find("4194304") != std::string::npos);
+
+    CHECK(std::ofstream(file, std::ios::binary) << "{");
+    vise_menu::MenuI18n malformed(tmp.path);
+    CHECK(!malformed.set_language("ru"));
+    const auto invalid = malformed.take_load_warnings();
+    CHECK(invalid.size() == 1u && invalid.front().find("ru.json") != std::string::npos &&
+          invalid.front().find("JSON") != std::string::npos);
+    CHECK(malformed.take_load_warnings().empty());
+}
+
 void test_menu_i18n_review_regressions() {
     using vise_menu::MenuI18n;
 
     ScopedTempDir tmp("i18n_review");
+    {
+        std::ofstream ko(tmp.path / "ko-KR.json", std::ios::binary);
+        ko << R"json({"Settings":"Custom"})json";
+    }
     {
         std::ofstream zh(tmp.path / "zh-CN.json", std::ios::binary);
         zh << R"json({
@@ -3194,6 +3549,15 @@ void test_menu_i18n_review_regressions() {
         })json";
     }
     MenuI18n i18n(tmp.path);
+    CHECK(i18n.set_language("ko-KR"));
+    CHECK(i18n.active_language_needs_cjk());
+    const auto corpus = i18n.collect_active_utf8_corpus();
+    for (const auto* warning : {"NPC disguise active. Restore your original protagonist before saving.",
+                                "Story save submitted while disguised. Restore your protagonist before saving again."}) {
+        const auto text = i18n.translate_builtin(warning);
+        CHECK(text != warning);
+        CHECK(corpus.find(text) != std::string::npos);
+    }
     CHECK(i18n.set_language("zh-CN"));
 
     // Exact overrides are returned verbatim; no identifier rewriting.
@@ -3298,6 +3662,17 @@ void test_menu_i18n_prefix_fallback() {
     CHECK(i18n.translate("BODYGUARDS (12)") == "保镖 (12)");
 }
 
+void test_upper_latin() {
+    using vise_menu::to_upper_latin;
+    CHECK(to_upper_latin("Settings 1.0") == "SETTINGS 1.0");
+    CHECK(to_upper_latin("àáâãèéêìíòóôõùúý ăđĩũơư") == "ÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝ ĂĐĨŨƠƯ");
+    CHECK(to_upper_latin("ạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ") ==
+          "ẠẢẤẦẨẪẬẮẰẲẴẶẸẺẼẾỀỂỄỆỈỊỌỎỐỒỔỖỘỚỜỞỠỢỤỦỨỪỬỮỰỲỴỶỸ");
+    CHECK(to_upper_latin("Configuración, Übersicht, Çok ı, źdźbło, ÿ") == "CONFIGURACIÓN, ÜBERSICHT, ÇOK I, ŹDŹBŁO, Ÿ");
+    CHECK(to_upper_latin("ß ÷ Меню 菜单 설정") == "ß ÷ Меню 菜单 설정");
+    CHECK(to_upper_latin("a\xFF" "b\xE1") == "A\xFF" "B\xE1");
+}
+
 void test_community_locale_packs() {
     using namespace vise_menu;
 
@@ -3315,17 +3690,19 @@ void test_community_locale_packs() {
         bool require_cyrillic;
         bool require_cjk;
     };
-    static constexpr std::array<PackExpect, 7> kPacks = {{
+    static constexpr std::array<PackExpect, 9> kPacks = {{
         {"es",    "es.json",    "Español",        false, false},
         {"pt-BR", "pt-BR.json", "Português (BR)", false, false},
         {"de",    "de.json",    "Deutsch",        false, false},
         {"fr",    "fr.json",    "Français",       false, false},
         {"ru",    "ru.json",    "Русский",        true,  false},
         {"tr",    "tr.json",    "Türkçe",         false, false},
+        {"vi",    "vi.json",    "Tiếng Việt",     false, false},
+        {"ko-KR", "ko-KR.json", "한국어",         false, true},
         {"zh-TW", "zh-TW.json", "繁體中文",       false, true},
     }};
 
-    static constexpr std::array<const char*, 16> kRequiredKeys = {{
+    static constexpr std::array<const char*, 19> kRequiredKeys = {{
         "MAIN MENU",
         "ON",
         "OFF",
@@ -3342,6 +3719,9 @@ void test_community_locale_packs() {
         "Reset Peak Stats",
         "Hide HUD",
         "Teleport Player to Camera",
+        "Key Bindings",
+        "Local Control Pipe (Stream Deck)",
+        "Control Pipe Status",
     }};
 
     for (const auto& pack : kPacks) {
@@ -3379,6 +3759,10 @@ void test_community_locale_packs() {
                 if (is_cjk_codepoint(cp)) {
                     saw_cjk = true;
                 }
+                // The CJK fallback fonts lack letters such as U+1EBF.
+                if (std::string_view(pack.code) == "vi") {
+                    CHECK(in_overlay_primary_ranges(cp));
+                }
             }
         }
         CHECK(saw_non_ascii);
@@ -3394,10 +3778,10 @@ void test_community_locale_packs() {
         }
     }
 
-    // Load all 7 packs via MenuI18n and verify discovery, switching, and UTF-8 corpus.
+    // Load all 9 packs via MenuI18n and verify discovery, switching, and UTF-8 corpus.
     MenuI18n i18n(locales_dir);
     const auto avail = i18n.available_locales();
-    CHECK(avail.size() >= 9u); // en, zh-CN, de, es, fr, pt-BR, ru, tr, zh-TW
+    CHECK(avail.size() >= 11u); // en, zh-CN, de, es, fr, ko-KR, pt-BR, ru, tr, vi, zh-TW
     for (const auto& pack : kPacks) {
         CHECK(i18n.set_language(pack.code));
         CHECK(i18n.language() == pack.code);
@@ -3411,6 +3795,53 @@ void test_community_locale_packs() {
         // range for all of them (see active_language_needs_cjk).
         CHECK(i18n.active_language_needs_cjk());
     }
+
+    CHECK(i18n.set_language("ko-KR"));
+    CHECK(i18n.translate("MAIN MENU") == "메인 메뉴");
+    CHECK(i18n.translate("Apply loadout 'Night' | Vehicle: Bravado Banshee (Right/F7/X: Delete)") ==
+          "장비 세트 적용 'Night' | 차량: Bravado Banshee (오른쪽/F7/X: 삭제)");
+    CHECK(i18n.translate("Apply loadout 'A | Plate: B' | Plate: ABC | Paint: Red | Teleports to saved spot (Right/F7/X: Delete)") ==
+          "장비 세트 적용 'A | Plate: B' | 번호판: ABC | 도색: Red | 저장한 위치로 순간이동 (오른쪽/F7/X: 삭제)");
+    CHECK(i18n.translate("Apply loadout 'Joe's Ride' | Vehicle: Banshee | Plate: ABC' (Right/F7/X: Delete)") ==
+          "장비 세트 적용 'Joe's Ride' | 차량: Banshee | 번호판: ABC' (오른쪽/F7/X: 삭제)");
+    CHECK(i18n.translate("Apply loadout 'Night' | Plate: ABC' | Paint: Red (Right/F7/X: Delete)") ==
+          "장비 세트 적용 'Night' | 번호판: ABC' | 도색: Red (오른쪽/F7/X: 삭제)");
+    CHECK(i18n.translate("Apply loadout 'Night' (Right/F7/X: Delete)") ==
+          "장비 세트 적용 'Night' (오른쪽/F7/X: 삭제)");
+    CHECK(i18n.translate("model_id | FILTER: Banshee") == "model_id | 필터: Banshee");
+    CHECK(i18n.translate("Vehicle Menu") == "차량 메뉴");
+    CHECK(i18n.translate("Wardrobe") == "옷장");
+    CHECK(i18n.translate("World Chaos") == "도시 대혼란");
+    CHECK(i18n.translate("dog | Enter to spawn 'Dog' as bodyguard [0x01].") ==
+          "dog | Enter 키로 경호원 소환: 'Dog' [0x01].");
+    CHECK(i18n.translate("Enter: Play | Right/F7/X: Toggle Favorite | Key: dance") ==
+          "Enter: 재생 | 오른쪽/F7/X: 즐겨찾기 전환 | 키: dance");
+    CHECK(i18n.translate("Animals | Enter to morph [0x1234].") == "동물 | Enter 키로 변신 [0x1234].");
+    CHECK(i18n.translate("model_id | Choose a factory preset.") == "model_id | 출고 사양을 선택합니다.");
+    CHECK(i18n.translate("Vice City \u2014 (1, 2, 3) [0x1234] via safe ground-sweep teleport.") ==
+          "바이스 시티 (1, 2, 3) [0x1234] 안전한 지면을 찾아 순간이동합니다.");
+    CHECK(i18n.translate("Animal Controls") == "동물 조작");
+    CHECK(i18n.translate("Outdated VISE Watermark") == "새 버전 알림 표시");
+    CHECK(i18n.translate("FILTER: Banshee") == "필터: Banshee");
+    CHECK(i18n.translate("Recently Spawned Vehicles (3)") == "최근 소환한 차량 (3)");
+    CHECK(i18n.translate_builtin("NPC disguise active. Restore your original protagonist before saving.") ==
+          "NPC로 변신 중입니다. 저장하기 전에 원래 주인공을 복원하세요.");
+    CHECK(i18n.translate_builtin("Story save submitted while disguised. Restore your protagonist before saving again.") ==
+          "NPC로 변신한 상태에서 저장을 요청했습니다. 다시 저장하기 전에 주인공을 복원하세요.");
+
+    CHECK(i18n.set_language("vi"));
+    CHECK(i18n.translate("MAIN MENU") == "MENU CHÍNH");
+    CHECK(i18n.translate("FILTER: Banshee") == "LỌC: Banshee");
+    CHECK(i18n.translate("Apply loadout 'Night | Plate: B' | Vehicle: Bravado Banshee (Right/F7/X: Delete)") ==
+          "Áp bộ trang bị 'Night | Plate: B' | Xe: Bravado Banshee (Phải/F7/X: Xóa)");
+    CHECK(i18n.translate("dog | Enter to spawn 'Dog' as bodyguard [0x01].") ==
+          "dog | Enter để tạo làm vệ sĩ: 'Dog' [0x01].");
+    CHECK(i18n.translate("Vice City \u2014 (1, 2, 3) [0x1234] via safe ground-sweep teleport.") ==
+          "Vice City (1, 2, 3) [0x1234] - dịch chuyển đến mặt đất an toàn.");
+    CHECK(i18n.translate_builtin("NPC disguise active. Restore your original protagonist before saving.") ==
+          "Đang cải trang thành NPC. Hãy khôi phục nhân vật chính gốc trước khi lưu.");
+    CHECK(i18n.translate_builtin("Story save submitted while disguised. Restore your protagonist before saving again.") ==
+          "Đã yêu cầu lưu cốt truyện khi đang cải trang. Hãy khôi phục nhân vật chính trước khi lưu lại.");
 
     // zh-TW ships Traditional forms, so it must not collide with the built-in
     // Simplified catalog even though both are Chinese.
@@ -3625,11 +4056,18 @@ void test_sdl3_gamepad_and_playstation_logic() {
     CHECK(merge_gamepad_snapshots(ps5, xbox, GamepadBackend::XInput).kind == GamepadKind::DualSense);
     ps5.buttons = 0u;
 
-    // 4. GamepadSnapshot -> Menu navigation actions (L1+D-Pad Right, Left Stick, Cross/Circle/L1/R1/Square/Triangle).
+    // 4. GamepadSnapshot -> Menu navigation actions (configured combo, Left Stick, Cross/Circle/L1/R1/Square/Triangle).
     GamepadNavPoller nav{};
-    // L1 + D-Pad Right opens menu even with default combo (0 = R1+Left), without leaking right or page_up.
+    // L1 + D-Pad Right must NOT open menu when a different combo is configured (#415).
     ps5.buttons = kPadBtnL1 | kPadBtnDpadRight;
-    auto act = nav.poll_snapshot(ps5, /*menu_open=*/false, true, static_cast<int>(GamepadCombo::RbDpadLeft), 100);
+    auto act = nav.poll_snapshot(ps5, /*menu_open=*/false, true, static_cast<int>(GamepadCombo::RbDpadLeft), 90);
+    CHECK(!act.toggle);
+
+    // L1 + D-Pad Right opens menu when LbDpadRight is configured, without leaking right or page_up.
+    ps5.buttons = 0u;
+    (void)nav.poll_snapshot(ps5, false, true, static_cast<int>(GamepadCombo::LbDpadRight), 95);
+    ps5.buttons = kPadBtnL1 | kPadBtnDpadRight;
+    act = nav.poll_snapshot(ps5, /*menu_open=*/false, true, static_cast<int>(GamepadCombo::LbDpadRight), 100);
     CHECK(act.toggle && !act.right && !act.page_up);
 
     // Release chord cleanly.
@@ -4173,6 +4611,18 @@ void test_row_key_bindings_portable() {
         live.natives_ready = true;
         RowBindingPoller poller{};
 
+        {
+            auto paused = live;
+            paused.natives_ready = false;
+            paused.allow_resume = true;
+            auto bindings = b;
+            bindings[0].row_id = make_row_id("misc", "Pause Game");
+            keys[0x78] = keys[0x7A] = true; // Resume and an unrelated on-foot action.
+            const auto result = poller.poll(bindings, paused, down);
+            CHECK(result.fired.size() == 1u && result.fired[0] == 0u);
+            keys[0x78] = keys[0x7A] = false;
+        }
+
         CHECK(poller.poll(b, live, down).fired.empty());
         keys[0x78] = true;                                   // F9 down
         auto r = poller.poll(b, live, down);
@@ -4550,6 +5000,29 @@ void test_kbd_nav_poller_text_input_and_repeat() {
     }
     down.fill(false);
 
+    // Both toggle aliases remain usable even if one never reports a release.
+    // Alt+F4 must not toggle when Alt is released before F4.
+    {
+        MenuToggleKeys toggle{};
+        down[0x2D] = true;
+        CHECK(toggle.poll(0x2D, 0x73, false, is_down));
+        CHECK(!toggle.poll(0x2D, 0x73, false, is_down));
+        down[0x73] = true;
+        CHECK(toggle.poll(0x2D, 0x73, false, is_down));
+        down[0x73] = false;
+        CHECK(!toggle.poll(0x2D, 0x73, false, is_down));
+        down[0x73] = true;
+        CHECK(!toggle.poll(0x2D, 0x73, true, is_down));
+        CHECK(!toggle.poll(0x2D, 0x73, false, is_down));
+        down[0x2D] = false;
+        CHECK(!toggle.poll(0x2D, 0x73, true, is_down));
+        down[0x2D] = true;
+        CHECK(toggle.poll(0x2D, 0x73, true, is_down));
+        toggle.reset();
+        CHECK(toggle.poll(0x2D, 0x73, false, is_down));
+        down.fill(false);
+    }
+
     // 2. Pressing Enter on a TextInput row opens text input on Frame 1, and keeping Enter held
     //    on Frame 2 (when filter_active is now true) MUST NOT double-submit!
     down[0x0D] = true; // VK_RETURN
@@ -4775,6 +5248,33 @@ void test_forge_addon_index() {
         CHECK(forge_index::filter_addons(packages, "zzzz-no-such").empty());
         CHECK(forge_index::filter_addons({}, "kestrel").empty());
         CHECK(forge_index::filter_addons({}, "  ").empty());
+    }
+
+    // Reject ASCII control characters (including embedded tabs and DEL) in display names.
+    {
+        std::ostringstream text;
+        text << line_of("id_tab", "Bad\tName") << '\n';
+        text << line_of("id_bell", std::string("Bad") + '\x07' + "Name") << '\n';
+        text << line_of("id_del", std::string("Bad") + '\x7F' + "Name") << '\n';
+        text << line_of("id_ok", "Clean Name") << '\n';
+        std::istringstream in(text.str());
+        const auto rows = forge_index::load_addons(in, hash_id);
+        CHECK(rows.size() == 1u);
+        CHECK(rows[0].id == "id_ok" && rows[0].name == "Clean Name");
+    }
+
+    // Legacy VehicleSDKStudio/addons.tsv fallback must reject symlinks just like VehicleForge.
+    {
+        ScopedTempDir fixture("addon_legacy_symlink");
+        const auto old_dir = fixture.path / "VehicleSDKStudio";
+        std::filesystem::create_directories(old_dir);
+        const auto target = fixture.path / "target.tsv";
+        std::ofstream(target) << line_of("id_sym", "Symlinked") << '\n';
+        std::error_code ec;
+        std::filesystem::create_symlink(target, old_dir / "addons.tsv", ec);
+        if (!ec) {
+            CHECK(forge_index::load_index(fixture.path, hash_id).empty());
+        }
     }
 }
 
@@ -5507,7 +6007,595 @@ void test_pause_quit_logic() {
     CHECK(!legacy.ui.pause_quit_row);
 }
 
+void test_world_chaos_logic() {
+    using namespace vise_menu::chaos_logic;
+
+    const Config defaults{};
+    CHECK(is_idle(defaults));
+    CHECK(active_feature_count(defaults) == 0);
+    CHECK(!wants_drive_scan(defaults));
+    CHECK(!wants_weapon_scan(defaults));
+    CHECK(!defaults.rage_drivers);
+    CHECK(!defaults.random_weapons);
+    CHECK(defaults.wanted_floor == 0);
+    CHECK(defaults.cop_scale == 0);
+    CHECK(!speed_active(defaults.traffic_speed_mult));
+
+    Config rage = defaults;
+    rage.rage_drivers = true;
+    CHECK(!is_idle(rage));
+    CHECK(wants_drive_scan(rage));
+    Config armed = defaults;
+    armed.random_weapons = true;
+    CHECK(wants_weapon_scan(armed));
+    CHECK(!wants_drive_scan(armed));
+    Config fast = defaults;
+    fast.traffic_speed_mult = 2.0f;
+    CHECK(speed_active(fast.traffic_speed_mult));
+    CHECK(wants_drive_scan(fast));
+    CHECK(!speed_active(1.0f));
+    CHECK(!speed_active(std::numeric_limits<float>::quiet_NaN()));
+    Config floor = defaults;
+    floor.wanted_floor = 3;
+    CHECK(!is_idle(floor));
+    Config cops = defaults;
+    cops.cop_scale = 2;
+    CHECK(!is_idle(cops));
+    CHECK(active_feature_count(cops) == 1);
+
+    SweepTimer timer;
+    CHECK(!timer.step(false, 1.0));
+    CHECK(!timer.step(true, 0.0));
+    CHECK(!timer.step(true, -1.0));
+    CHECK(!timer.step(true, std::numeric_limits<double>::quiet_NaN()));
+    CHECK(!timer.step(true, 0.25));
+    CHECK(!timer.step(true, 0.25));
+    CHECK(timer.step(true, 0.25));
+    CHECK(!timer.step(true, 10.0));
+    CHECK(!timer.step(true, 0.25));
+    CHECK(!timer.step(false, 0.5));
+    CHECK(!timer.step(true, 0.25));
+    CHECK(!timer.step(true, 0.25));
+    CHECK(timer.step(true, 0.25));
+
+    WantedMemory mem{};
+    auto held = decide_wanted(3, false, true, 1, mem);
+    CHECK(held.op == WantedOp::Set);
+    CHECK(held.level == 3);
+    CHECK(mem.latched);
+    CHECK(mem.remembered == 1);
+    CHECK(mem.forced == 3);
+    auto still = decide_wanted(3, false, true, 3, mem);
+    CHECK(still.op == WantedOp::None);
+    CHECK(mem.remembered == 1);
+    auto earned = decide_wanted(3, false, true, 5, mem);
+    CHECK(earned.op == WantedOp::None);
+    CHECK(mem.remembered == 1);
+    auto drop = decide_wanted(3, false, true, 0, mem);
+    CHECK(drop.op == WantedOp::Set);
+    CHECK(drop.level == 3);
+    CHECK(mem.remembered == 1);
+    auto release_high = decide_wanted(0, false, true, 5, mem);
+    CHECK(release_high.op == WantedOp::None);
+    CHECK(!mem.latched);
+    mem = {};
+    (void)decide_wanted(4, false, true, 2, mem);
+    auto release_floor = decide_wanted(0, false, true, 4, mem);
+    CHECK(release_floor.op == WantedOp::Set);
+    CHECK(release_floor.level == 2);
+    CHECK(!mem.latched);
+    mem = {};
+    (void)decide_wanted(2, false, true, 0, mem);
+    auto blocked = decide_wanted(2, true, true, 0, mem);
+    CHECK(blocked.op == WantedOp::None);
+    CHECK(!mem.latched);
+    mem = {};
+    (void)decide_wanted(2, false, true, 0, mem);
+    auto dead = decide_wanted(2, false, false, 0, mem);
+    CHECK(dead.op == WantedOp::None);
+    CHECK(mem.latched);
+
+    const DriverTune hot = tune_driver(true, true, 2.0f);
+    CHECK(hot.aggressiveness == kRageRating);
+    CHECK(hot.ability == kRageRating);
+    CHECK(hot.cruise_mps == kRageCruiseMps);
+    CHECK(hot.style == kAggressiveDriveStyle);
+    CHECK(hot.surge);
+    const DriverTune fast_only = tune_driver(false, true, 2.0f);
+    CHECK(fast_only.aggressiveness == 0.5f);
+    CHECK(fast_only.cruise_mps == 30.0f);
+    CHECK(fast_only.style == kDefaultDriveStyle);
+    CHECK(!fast_only.surge);
+    const DriverTune calm = calm_driver();
+    CHECK(calm.style == kDefaultDriveStyle);
+    CHECK(calm.cruise_mps == kCalmCruiseMps);
+
+    CHECK(skip_ambient_driver(false, false, 7u, false));
+    CHECK(skip_ambient_driver(true, false, 1u, false));
+    CHECK(!skip_ambient_driver(false, false, 1u, false));
+    CHECK(skip_ambient_driver(false, false, 1u, true));
+    CHECK(skip_ambient_ped(false, false, 1u, true));
+    CHECK(!skip_ambient_ped(false, false, 1u, false));
+    CHECK(damaged_vehicle(40, 1000));
+    CHECK(!damaged_vehicle(1000, 1000));
+    CHECK(!damaged_vehicle(10, 0));
+
+    const ChaosWeapon& first = pick_weapon(0u);
+    CHECK(first.key == kChaosWeapons[0].key);
+    const ChaosWeapon& again = pick_weapon(kChaosWeapons.size());
+    CHECK(again.key == first.key);
+    CHECK(pick_weapon(11u).key == kChaosWeapons[11].key);
+    CHECK(kChaosGiveItemCount == 1);
+    CHECK(!chaos_ped_already_armed(0u, 0u));
+    CHECK(!chaos_ped_already_armed(0u, kUnarmedWeapon));
+    CHECK(!chaos_ped_already_armed(TouchCombat, kUnarmedWeapon));
+    CHECK(chaos_ped_already_armed(TouchGranted, 0u));
+    CHECK(chaos_ped_already_armed(TouchArmed, kUnarmedWeapon));
+    CHECK(chaos_ped_already_armed(0u, kChaosWeapons[0].key));
+    for (const ChaosWeapon& weapon : kChaosWeapons) {
+        bool found = false;
+        for (const auto& entry : vise_menu::kWeaponCatalog) {
+            if (entry.key == weapon.key) {
+                found = true;
+                break;
+            }
+        }
+        CHECK(found);
+        CHECK(weapon.ammo > 0);
+    }
+
+    const CopScalePlan off = plan_cop_scale(0);
+    CHECK(!off.apply);
+    const CopScalePlan steady = plan_cop_scale(1);
+    CHECK(steady.apply);
+    CHECK(steady.difficulty == 0.35f);
+    CHECK(!steady.chase);
+    CHECK(!steady.force_max);
+    const CopScalePlan heavy = plan_cop_scale(2);
+    CHECK(heavy.chase);
+    CHECK(heavy.difficulty == 0.70f);
+    CHECK(!heavy.response_flag);
+    const CopScalePlan maxed = plan_cop_scale(3);
+    CHECK(maxed.response_flag);
+    CHECK(maxed.force_max);
+    CHECK(maxed.difficulty == 1.0f);
+
+    CHECK(std::string_view(speed_toast(1.0f)) == "Traffic speed 1.00x");
+    CHECK(std::string_view(speed_toast(2.0f)) == "Traffic speed 2.00x");
+    CHECK(std::string_view(wanted_toast(0)) == "Wanted floor off");
+    CHECK(std::string_view(wanted_toast(3)) == "Wanted floor 3 stars");
+    CHECK(std::string_view(cop_toast(2)) == "Cop response heavy");
+
+    Runtime runtime;
+    CHECK(!runtime.busy());
+    CHECK(runtime.note(0x11u, 0x22u, TouchDriver));
+    CHECK(runtime.busy());
+    CHECK(!runtime.note(0u, 0u, TouchDriver));
+    CHECK(runtime.note(0x11u, 0x22u, TouchCombat));
+    CHECK((runtime.find(0x11u, 0x22u)->flags & TouchDriver) != 0u);
+    CHECK((runtime.find(0x11u, 0x22u)->flags & TouchCombat) != 0u);
+    runtime.clear_mask(TouchDriver);
+    CHECK(!runtime.any_touch(TouchDriver));
+    CHECK(runtime.any_touch(TouchCombat));
+    runtime.reset();
+    CHECK(!runtime.busy());
+
+    CHECK(vise_menu::natives::hash::SET_DRIVER_AGGRESSIVENESS == 0x35EFB1C358CE09F7ULL);
+    CHECK(vise_menu::natives::hash::SET_DRIVER_ABILITY == 0xFBD03A3C4E6A0057ULL);
+    CHECK(vise_menu::natives::hash::SET_DRIVE_TASK_CRUISE_SPEED == 0x82CE26F7A3647B42ULL);
+    CHECK(vise_menu::natives::hash::SET_DRIVE_TASK_DRIVING_STYLE == 0x827750982531E41CULL);
+    CHECK(vise_menu::natives::hash::GET_WANTED_INCIDENT_FOR_PED == 0xC6083B9EAAA46238ULL);
+    CHECK(vise_menu::natives::hash::SET_INCIDENT_DISPATCH_ENABLED == 0x37C62CA51CFFFBFFULL);
+    CHECK(vise_menu::natives::hash::SET_USE_DISPATCH_RESPONSE == 0x83959D5574D7F0BEULL);
+    CHECK(vise_menu::natives::hash::SET_WANTED_CHASE_ENABLED == 0x21BDB85D84375015ULL);
+    CHECK(vise_menu::natives::hash::SET_WANTED_DISPATCH_RESPONSE_FLAG == 0xDE3A98CC00C0AD3DULL);
+    CHECK(vise_menu::natives::hash::SET_WANTED_FORCE_MAX_RESPONSE == 0xD83248EA117A958CULL);
+    CHECK(vise_menu::natives::hash::SET_WANTED_LEVEL_DIFFICULTY_FOR_PED == 0x6A7ECA88BD1256CEULL);
+    CHECK(vise_menu::natives::hash::RESET_WANTED_LEVEL_DIFFICULTY == 0x7174F351F9D2EB0EULL);
+    CHECK(vise_menu::natives::hash::SET_CREATE_RANDOM_COPS == 0xFDB2AC92EFD1974DULL);
+}
+
+#include "animal_controls_logic.hpp"
+#include "menu_i18n.hpp"
+
+#include <cmath>
+#include <cstring>
+
+namespace {
+
+using vise_menu::animal_controls::AttackPhase;
+using vise_menu::animal_controls::Classification;
+using vise_menu::animal_controls::DriftAction;
+using vise_menu::animal_controls::FlightPhase;
+using vise_menu::animal_controls::Sense;
+using vise_menu::animal_controls::Session;
+using vise_menu::animal_controls::Size;
+using vise_menu::animal_controls::Species;
+using vise_menu::animal_controls::Vec3;
+using vise_menu::animal_controls::classify_model_name;
+using vise_menu::animal_controls::damage_of;
+using vise_menu::animal_controls::evaluate;
+using vise_menu::animal_controls::pounce_of;
+using vise_menu::animal_controls::reach_of;
+using vise_menu::MenuI18n;
+
+bool close_to(float a, float b, float eps = 0.02f) {
+    return std::fabs(a - b) <= eps;
+}
+
+bool same_session(const Session& a, const Session& b) {
+    return std::memcmp(&a, &b, sizeof(Session)) == 0;
+}
+
+Sense busy_sense() {
+    Sense sense{};
+    sense.takeoff_edge = true;
+    sense.land_edge = true;
+    sense.attack_edge = true;
+    sense.stick.forward = 1.0f;
+    sense.stick.yaw = 1.0f;
+    sense.stick.pitch = 1.0f;
+    sense.stick.boost = true;
+    sense.target_valid = true;
+    sense.target_distance = 1.0f;
+    sense.target_pos = {2.0f, 0.0f, 0.0f};
+    sense.player_moving = true;
+    sense.drift_input = true;
+    sense.horizontal_speed = 6.0f;
+    sense.pose.origin = {10.0f, 20.0f, 5.0f};
+    sense.pose.heading = 0.4f;
+    sense.pose.in_air = true;
+    return sense;
+}
+
+void test_animal_controls_logic() {
+    const Classification human = classify_model_name("player_story000_00");
+    const Classification cop = classify_model_name("s_m_x_vc_policedispatch_00");
+    const Classification bird = classify_model_name("crb_mockingbird_northern_m_00");
+    const Classification chicken = classify_model_name("crb_chicken_leghorn_m_00");
+    const Classification shark = classify_model_name("crf_shark_bull_m_00");
+    const Classification whale = classify_model_name("crm_whale_orca_m_00");
+    const Classification deer = classify_model_name("crm_deer_agh_m_00");
+    const Classification dog = classify_model_name("crm_dog_boxer_m_00");
+    const Classification gator = classify_model_name("crr_alligator_american_m_02");
+    CHECK(human.species == Species::Human);
+    CHECK(cop.species == Species::Human);
+    CHECK(bird.species == Species::Bird && bird.can_fly && bird.size == Size::Small);
+    CHECK(chicken.species == Species::Bird && !chicken.can_fly);
+    CHECK(shark.species == Species::Aquatic && shark.size == Size::Large);
+    CHECK(whale.species == Species::Aquatic && whale.size == Size::Large);
+    CHECK(deer.species == Species::Quadruped && deer.size == Size::Medium && !deer.dog);
+    CHECK(dog.species == Species::Quadruped && dog.dog);
+    CHECK(gator.species == Species::Quadruped && gator.size == Size::Large);
+    CHECK(reach_of(Size::Large) == 3.2f);
+    CHECK(reach_of(Size::Medium) == 2.4f);
+    CHECK(reach_of(Size::Small) == 1.4f);
+    CHECK(close_to(pounce_of(Size::Medium), 5.9f));
+    CHECK(damage_of(Size::Large) == 90);
+    CHECK(damage_of(Size::Medium) == 45);
+    CHECK(damage_of(Size::Small) == 10);
+
+    // Human and a disabled toggle do no work and do not touch session state.
+    {
+        Session session{};
+        session.flight.phase = FlightPhase::Flying;
+        session.flight.phase_start = 4.0;
+        session.flight.next_step = 8.0;
+        session.attack.phase = AttackPhase::Bite;
+        session.attack.until = 9.0;
+        session.attack.pounce_frames = 2;
+        session.drift.stage = 1;
+        session.drift.last_input = 2.0;
+        session.drift.stage_at = 3.0;
+        const Session saved = session;
+        const Sense sense = busy_sense();
+        const auto as_human = evaluate(session, true, human, sense, 10.0);
+        CHECK(!as_human.ran);
+        CHECK(as_human.hint == nullptr);
+        CHECK(!as_human.flight.issue);
+        CHECK(!as_human.attack.charge);
+        CHECK(as_human.drift.action == DriftAction::None);
+        CHECK(same_session(session, saved));
+
+        const auto disabled = evaluate(session, false, bird, sense, 10.0);
+        CHECK(!disabled.ran);
+        CHECK(disabled.hint == nullptr);
+        CHECK(same_session(session, saved));
+
+        const auto chicken_flightless = evaluate(session, false, chicken, sense, 10.0);
+        CHECK(!chicken_flightless.ran);
+        CHECK(same_session(session, saved));
+    }
+
+    // Takeoff, glide, boost, pitch, yaw, ground clamp, and a smooth landing.
+    {
+        Session session{};
+        Sense sense{};
+        sense.pose.origin = {10.0f, 20.0f, 5.0f};
+        sense.pose.heading = 0.0f;
+        sense.takeoff_edge = true;
+        const auto takeoff = evaluate(session, true, bird, sense, 1.0);
+        CHECK(takeoff.ran);
+        CHECK(takeoff.flight.issue);
+        CHECK(session.flight.phase == FlightPhase::Takeoff);
+        CHECK(close_to(takeoff.flight.speed, 2.0f));
+        CHECK(close_to(takeoff.flight.target.x, 10.0f));
+        CHECK(close_to(takeoff.flight.target.y, 28.0f));
+        CHECK(close_to(takeoff.flight.target.z, 17.0f));
+        CHECK(std::strcmp(takeoff.hint, "Bird flight: W forward, A/D turn, Space/Ctrl pitch, Shift boost, X land") == 0);
+
+        sense.takeoff_edge = false;
+        const auto throttled = evaluate(session, true, bird, sense, 1.1);
+        CHECK(throttled.ran);
+        CHECK(!throttled.flight.issue);
+        CHECK(session.flight.phase == FlightPhase::Takeoff);
+
+        sense.pose.in_air = false;
+        const auto still_climbing = evaluate(session, true, bird, sense, 1.5);
+        CHECK(still_climbing.flight.issue);
+        CHECK(!still_climbing.flight.failed_takeoff);
+        CHECK(session.flight.phase == FlightPhase::Takeoff);
+
+        const auto failed = evaluate(session, true, bird, sense, 2.55);
+        CHECK(failed.flight.failed_takeoff);
+        CHECK(failed.flight.clear_tasks);
+        CHECK(!failed.flight.issue);
+        CHECK(session.flight.phase == FlightPhase::Grounded);
+
+        sense.takeoff_edge = true;
+        const auto again = evaluate(session, true, bird, sense, 3.0);
+        CHECK(again.flight.issue);
+        CHECK(session.flight.phase == FlightPhase::Takeoff);
+        sense.takeoff_edge = false;
+        sense.pose.in_air = true;
+        sense.stick.forward = 1.0f;
+        sense.pose.cam_yaw = 0.0f;
+        sense.pose.cam_pitch = 0.0f;
+        const auto glide = evaluate(session, true, bird, sense, 3.3);
+        CHECK(glide.flight.issue);
+        CHECK(session.flight.phase == FlightPhase::Flying);
+        CHECK(close_to(glide.flight.speed, 2.0f));
+        CHECK(close_to(glide.flight.target.x, 10.0f));
+        CHECK(close_to(glide.flight.target.y, 50.0f));
+        CHECK(close_to(glide.flight.target.z, 5.0f));
+
+        sense.stick.forward = 4.0f;
+        sense.stick.boost = true;
+        const auto boost = evaluate(session, true, bird, sense, 3.6);
+        CHECK(close_to(boost.flight.speed, 3.0f));
+        CHECK(boost.flight.speed <= 3.0f);
+        CHECK(close_to(boost.flight.target.y, 20.0f + 37.5f));
+        CHECK(boost.flight.target.z >= 5.0f - 0.05f);
+
+        sense.stick.forward = 1.0f;
+        sense.stick.boost = false;
+        sense.stick.pitch = 1.0f;
+        const auto pitched = evaluate(session, true, bird, sense, 3.9);
+        const float pitch = 0.45f;
+        const float expect_z = 5.0f + std::sin(pitch) * 30.0f + 10.0f;
+        CHECK(close_to(pitched.flight.target.z, expect_z, 0.05f));
+        CHECK(pitched.flight.target.z <= expect_z + 0.05f);
+
+        sense.stick.pitch = -2.0f;
+        sense.pose.ground_known = true;
+        sense.pose.ground_z = 40.0f;
+        const auto clamped = evaluate(session, true, bird, sense, 4.2);
+        CHECK(clamped.flight.target.z >= 42.0f - 0.001f);
+
+        sense.pose.ground_known = false;
+        sense.stick.pitch = 0.0f;
+        sense.stick.yaw = 1.0f;
+        sense.stick.forward = 1.0f;
+        const auto yawed = evaluate(session, true, bird, sense, 4.5);
+        const float yaw = 0.65f;
+        CHECK(close_to(yawed.flight.target.x, 10.0f - std::sin(yaw) * 30.0f, 0.05f));
+        CHECK(close_to(yawed.flight.target.y, 20.0f + std::cos(yaw) * 30.0f, 0.05f));
+
+        sense.stick = {};
+        sense.land_edge = true;
+        sense.pose.in_air = true;
+        sense.pose.origin.z = 15.0f;
+        sense.pose.cam_yaw = 0.0f;
+        sense.pose.ground_known = true;
+        sense.pose.ground_z = 4.0f;
+        const auto land = evaluate(session, true, bird, sense, 4.5);
+        CHECK(session.flight.phase == FlightPhase::Landing);
+        CHECK(land.flight.issue);
+        CHECK(close_to(land.flight.speed, 1.0f));
+        CHECK(land.flight.target.z < 15.0f);
+        CHECK(land.flight.target.z >= 4.35f - 0.001f);
+        const float sink = std::clamp((15.0f - 4.0f) * 0.45f, 1.2f, 8.0f);
+        CHECK(close_to(land.flight.target.z, 15.0f - sink, 0.05f));
+
+        sense.land_edge = false;
+        sense.pose.in_air = false;
+        const auto landed = evaluate(session, true, bird, sense, 4.8);
+        CHECK(landed.flight.clear_tasks);
+        CHECK(!landed.flight.issue);
+        CHECK(session.flight.phase == FlightPhase::Grounded);
+        CHECK(std::strcmp(landed.hint, "Animal controls: R attack, Space jump") == 0);
+    }
+
+    // A flightless bird ignores takeoff and stays grounded.
+    {
+        Session session{};
+        Sense sense = busy_sense();
+        sense.pose.in_air = false;
+        const auto order = evaluate(session, true, chicken, sense, 1.0);
+        CHECK(order.ran);
+        CHECK(!order.flight.issue);
+        CHECK(session.flight.phase == FlightPhase::Grounded);
+    }
+
+    // Attack pounce, bite, cooldown, and the lockout that rejects a second press.
+    {
+        Session session{};
+        Sense sense{};
+        sense.pose.origin = {0.0f, 0.0f, 0.0f};
+        sense.target_valid = true;
+        sense.target_pos = {0.0f, 5.0f, 0.0f};
+        sense.target_distance = 5.0f;
+        sense.attack_edge = true;
+        const auto pounce = evaluate(session, true, deer, sense, 10.0);
+        CHECK(pounce.attack.velocity);
+        CHECK(pounce.attack.face);
+        CHECK(!pounce.attack.charge);
+        CHECK(session.attack.phase == AttackPhase::Pounce);
+        CHECK(session.attack.pounce_frames == 2);
+        const float travel = (5.0f - 2.4f * 0.6f) / 0.6f;
+        CHECK(close_to(session.attack.pounce_speed, travel, 0.05f));
+        CHECK(session.attack.pounce_speed >= 3.0f && session.attack.pounce_speed <= 13.0f);
+        CHECK(close_to(pounce.attack.vz, 3.0f));
+
+        sense.attack_edge = true;
+        const auto ignored = evaluate(session, true, deer, sense, 10.05);
+        CHECK(session.attack.phase == AttackPhase::Pounce);
+        CHECK(session.attack.pounce_frames == 1);
+        CHECK(!ignored.attack.charge);
+        (void)evaluate(session, true, deer, sense, 10.10);
+        CHECK(session.attack.pounce_frames == 0);
+
+        sense.target_distance = 2.0f;
+        const auto bite = evaluate(session, true, deer, sense, 10.20);
+        CHECK(bite.attack.charge);
+        CHECK(bite.attack.apply_damage);
+        CHECK(bite.attack.damage == 45);
+        CHECK(session.attack.phase == AttackPhase::Bite);
+
+        sense.player_moving = false;
+        sense.moved_since_bite = 0.2f;
+        const auto held = evaluate(session, true, deer, sense, 10.50);
+        CHECK(session.attack.phase == AttackPhase::Bite);
+        CHECK(!held.attack.clear_tasks);
+
+        sense.moved_since_bite = 1.4f;
+        const auto chased = evaluate(session, true, deer, sense, 10.55);
+        CHECK(chased.attack.clear_tasks);
+        CHECK(session.attack.phase == AttackPhase::Cooldown);
+
+        sense.attack_edge = true;
+        sense.moved_since_bite = 0.0f;
+        sense.target_distance = 1.0f;
+        const auto locked = evaluate(session, true, deer, sense, 10.70);
+        CHECK(!locked.attack.charge);
+        CHECK(!locked.attack.velocity);
+        CHECK(session.attack.phase == AttackPhase::Cooldown);
+
+        const auto idle = evaluate(session, true, deer, sense, 11.10);
+        CHECK(session.attack.phase == AttackPhase::Idle);
+        CHECK(!idle.attack.charge);
+
+        sense.target_distance = 1.0f;
+        const auto close = evaluate(session, true, deer, sense, 11.20);
+        CHECK(close.attack.charge);
+        CHECK(close.attack.apply_damage);
+        CHECK(close.attack.damage == 45);
+        CHECK(session.attack.phase == AttackPhase::Bite);
+
+        sense.player_moving = false;
+        sense.target_valid = true;
+        const auto cooled = evaluate(session, true, deer, sense, 11.20 + 0.70);
+        CHECK(session.attack.phase == AttackPhase::Cooldown);
+        CHECK(cooled.attack.clear_tasks);
+
+        // No target: a snap, and the attack stays idle so it can be tried again.
+        Session snap_session{};
+        sense.target_valid = false;
+        sense.attack_edge = true;
+        const auto snap = evaluate(snap_session, true, gator, sense, 1.0);
+        CHECK(snap.attack.snap);
+        CHECK(!snap.attack.charge);
+        CHECK(snap_session.attack.phase == AttackPhase::Idle);
+        CHECK(snap.attack.damage == 0);
+
+        // Large pounce speed is clamped at 13 m/s.
+        Session distant{};
+        sense.target_valid = true;
+        sense.target_distance = 40.0f;
+        const auto capped = evaluate(distant, true, gator, sense, 2.0);
+        CHECK(capped.attack.velocity);
+        CHECK(close_to(distant.attack.pounce_speed, 13.0f));
+        CHECK(capped.attack.damage == 0);
+    }
+
+    // Drift: tasks clear, then clear immediately. Swimming aquatics skip the hard clear.
+    {
+        Session session{};
+        Sense sense{};
+        sense.horizontal_speed = 2.0f;
+        sense.in_water = true;
+        const auto first = evaluate(session, true, deer, sense, 0.7);
+        CHECK(first.drift.action == DriftAction::ClearTasks);
+        CHECK(session.drift.stage == 1);
+        const auto second = evaluate(session, true, deer, sense, 1.4);
+        CHECK(second.drift.action == DriftAction::ClearImmediate);
+        CHECK(session.drift.stage == 2);
+
+        sense.drift_input = true;
+        const auto held = evaluate(session, true, deer, sense, 2.0);
+        CHECK(held.drift.action == DriftAction::None);
+        CHECK(session.drift.stage == 0);
+
+        Session swimmer{};
+        sense.drift_input = false;
+        sense.swimming = true;
+        const auto swim_clear = evaluate(swimmer, true, shark, sense, 0.7);
+        CHECK(swim_clear.drift.action == DriftAction::ClearTasks);
+        const auto swim_hold = evaluate(swimmer, true, shark, sense, 1.4);
+        CHECK(swim_hold.drift.action == DriftAction::None);
+        CHECK(swimmer.drift.stage == 1);
+        CHECK(std::strcmp(swim_hold.hint, "Animal controls: R attack, Space jump") == 0);
+
+        sense.swimming = false;
+        sense.in_water = false;
+        Session dry{};
+        const auto dry_hint = evaluate(dry, true, shark, sense, 0.1);
+        CHECK(std::strcmp(dry_hint.hint, "This animal needs water") == 0);
+    }
+
+    MenuI18n i18n;
+    CHECK(i18n.set_language("zh-CN"));
+    CHECK(i18n.translate("Animal Controls") == "动物控制");
+    CHECK(i18n.translate("Trigger Animal Attack") == "发动动物攻击");
+    CHECK(i18n.translate("ANIMAL CONTROLS") == "动物控制");
+    CHECK(i18n.translate("Bird flight: W forward, A/D turn, Space/Ctrl pitch, Shift boost, X land") !=
+          "Bird flight: W forward, A/D turn, Space/Ctrl pitch, Shift boost, X land");
+    CHECK(i18n.translate("This animal needs water") == "这种动物需要待在水里");
+}
+
+void test_npc_spawner_zh_cn_i18n() {
+    using namespace vise_menu;
+    MenuI18n i18n;
+    CHECK(i18n.set_language("zh-CN"));
+    CHECK(i18n.translate("NPC Spawner") == "NPC 生成器");
+    CHECK(i18n.translate("NPC SPAWNER") == "NPC 生成器");
+    CHECK(i18n.translate("Spawn Quick Picks") == "快速生成选项");
+    CHECK(i18n.translate("Search All NPCs") == "搜索所有 NPC");
+    CHECK(i18n.translate("Browse Categories") == "浏览类别");
+    CHECK(i18n.translate("Custom NPC (Name / 0xHash)") == "自定义 NPC（名称 / 0xHash）");
+    CHECK(i18n.translate("Spawned NPCs") == "已生成的 NPC");
+    CHECK(i18n.translate("SPAWNED NPCS") == "已生成的 NPC");
+    CHECK(i18n.translate("TRACKED NPCS (3)") == "已追踪的 NPC (3)");
+    CHECK(i18n.translate("NPC SPAWNER QUICK PICKS (12)") == "NPC 生成器快速选择 (12)");
+    CHECK(i18n.translate("SPAWN ALL NPCS (2530)") == "生成所有 NPC (2530)");
+    CHECK(i18n.translate("Police NPCS (42)  [/ SEARCH]").find("NPC (42)  [/ 搜索]") != std::string::npos);
+    CHECK(i18n.translate("Enter to spawn 'Cop' as an NPC [0x123456789ABCDEF0].") ==
+          "回车生成 NPC：Cop [0x123456789ABCDEF0]。");
+    CHECK(i18n.translate("crr_alligator_american_m_00 | Enter to spawn 'American Alligator 1' as an NPC [0xD824844D21A18524].")
+              .find("生成为 NPC [0xD824844D21A18524]。") != std::string::npos);
+    CHECK(i18n.translate("Verified model 'a_c_gator_01' [0x1111222233334444] - Enter to spawn NPC.") ==
+          "已验证模型 'a_c_gator_01' [0x1111222233334444] - 回车生成 NPC。");
+    CHECK(i18n.translate("Animals | Enter to spawn NPC [0x1111222233334444].").find("回车生成 NPC [0x1111222233334444]。") !=
+          std::string::npos);
+    CHECK(i18n.translate("Browse & search 15 Police models to spawn as NPCs.").find("15 个") != std::string::npos);
+    CHECK(i18n.translate("Type to filter Police NPC models.").find("NPC 模型。") != std::string::npos);
+}
+
+} // namespace
+
 int main() {
+    test_scarlett_image_cache();
+    test_core_attribute_writes_and_restore();
     {
         ScopedTempDir fixture("addon_profiles");
         const auto old = fixture.path / "VehicleSDKStudio";
@@ -5559,8 +6647,10 @@ int main() {
     test_plugin_menu_json_bridge_hardening();
     test_vehicle_handling_and_stance();
     test_menu_i18n_and_settings_language();
+    test_menu_i18n_file_size_limit();
     test_menu_i18n_review_regressions();
     test_menu_i18n_prefix_fallback();
+    test_upper_latin();
     test_community_locale_packs();
     test_freecam_photo_math();
     test_perf_profiler_rolling_stats();
@@ -5577,6 +6667,9 @@ int main() {
     test_tick_poll_guards();
     test_pause_quit_logic();
     test_auto_drive_and_movement_logic();
+    test_world_chaos_logic();
+    test_animal_controls_logic();
+    test_npc_spawner_zh_cn_i18n();
 
     if (g_failures != 0) {
         std::fprintf(stderr, "vise_menu_portable_tests: %d failure(s)\n", g_failures);

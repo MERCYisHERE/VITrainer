@@ -308,9 +308,6 @@ extern "C" fn set_body_sweat(i: usize) {
     update_sculpt_draft(|p| p.details.body_sweat = v);
 }
 
-extern "C" fn get_all_oiled_up() -> bool { crate::body_details::all_oiled_up() }
-extern "C" fn set_all_oiled_up(on: bool) { crate::body_details::set_all_oiled_up(on) }
-
 extern "C" fn get_body_oil() -> usize { unit_to_idx(current_draft_for_sculpt().details.body_oil) }
 extern "C" fn set_body_oil(i: usize) {
     let v = idx_to_unit(i);
@@ -620,7 +617,7 @@ pub fn register_all() {
 
     // Tab 1: Body Studio (Auto-Load Assignments & Master Controls)
     let g1 = "Body Studio";
-    sdk::register_switch(g1, "vi_body.enabled", "Enable Body Studio (Applies on Restart)", "Enable body presets and wardrobe controls after restarting the game.", get_enabled, set_enabled);
+    sdk::register_switch(g1, "vi_body.enabled", "Enable Body Studio", "Auto-load custom body morphs & presets onto Mandy, Vicky, Lucia, and Jason.", get_enabled, set_enabled);
     sdk::register_switch(g1, "vi_body.npcs", "Apply To World & VISF NPCs", "Also apply assigned presets onto world, cutscene, and VISF NPCs.", get_npcs, set_npcs);
     sdk::register_choice(g1, "vi_body.mandy", "Mandy Auto-Load Preset", "Female body preset automatically loaded onto Mandy.", values_female_presets, get_mandy, set_mandy);
     sdk::register_choice(g1, "vi_body.vicky", "Vicky Auto-Load Preset", "Female body preset automatically loaded onto Vicky.", values_female_presets, get_vicky, set_vicky);
@@ -694,8 +691,6 @@ pub fn register_all() {
 
     // Tab 6: VI OBody (Real-Time NPC Switcher & Optional World Auto-Distribution)
     let g6 = "OBody: NPC Switcher";
-    // Driven by VITrainer's Player > "All Oiled Up" toggle (not listed in the VI Body pages).
-    sdk::register_switch("VITrainer Player", "vi_body.all_oiled_up", "All Oiled Up", "Full Body Oil film on the character you're playing.", get_all_oiled_up, set_all_oiled_up);
     sdk::register_switch(g6, "vi_body.obody.on", "Enable OBody NPC Switcher", "Stare at any female NPC and press your keybind to open the native CBBE preset list window.", get_obody_enabled, set_obody_enabled);
     sdk::register_choice(g6, "vi_body.obody.kb", "Keyboard Keybind", "Key to open the live OBody preset list while staring at an NPC (default: O).", values_obody_kb, get_obody_kb, set_obody_kb);
     sdk::register_choice(g6, "vi_body.obody.pad", "Controller Combo", "Controller button combo to open OBody live (default: LB + D-Pad Down).", values_obody_pad, get_obody_pad, set_obody_pad);
@@ -704,5 +699,12 @@ pub fn register_all() {
     sdk::register_switch(g6, "vi_body.obody.autodist", "World Auto-Distribution (Female NPCs)", "Optional OBody NG style random CBBE preset distribution across spawned female street & club NPCs.", get_obody_autodist, set_obody_autodist);
     sdk::register_choice(g6, "vi_body.obody.clear", "Clear Saved NPC Models", "Step Right to clear all persistent 'Save Preset For This NPC Model' overrides.", values_obody_clear_models, get_obody_clear_models, set_obody_clear_models);
 
+    // Driven by VITrainer's Player > "All Oiled Up" toggle (not listed in the VI Body pages).
+    sdk::register_switch("VITrainer Player", "vi_body.all_oiled_up", "All Oiled Up", "Full Body Oil film on the character you're playing.",
+        get_all_oiled_up, set_all_oiled_up);
+
     tracing::info!("vi_body: registered 6 native Pause Menu > Mod Settings tabs (incl. Skin & Hair + OBody)");
 }
+
+extern "C" fn get_all_oiled_up() -> bool { crate::body_details::all_oiled_up() }
+extern "C" fn set_all_oiled_up(on: bool) { crate::body_details::set_all_oiled_up(on) }

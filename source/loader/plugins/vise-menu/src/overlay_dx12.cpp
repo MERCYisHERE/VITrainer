@@ -5,6 +5,7 @@
 #include "menu_i18n.hpp"
 #include "menu_settings.hpp"
 #include "menu_ui.hpp"
+#include "plugin_menu_registry.hpp"
 
 #include <vise/dx12_hook_discovery.hpp>
 #include <vise/dx12_imgui_overlay.hpp>
@@ -473,6 +474,38 @@ bool is_process_foreground() noexcept {
     return fg_pid == GetCurrentProcessId();
 }
 
+std::string read_clipboard_utf8() {
+    if (!OpenClipboard(nullptr)) {
+        return {};
+    }
+    std::string out;
+    if (HANDLE handle = GetClipboardData(CF_UNICODETEXT)) {
+        if (const auto* wtext = static_cast<const wchar_t*>(GlobalLock(handle))) {
+            const int len = WideCharToMultiByte(CP_UTF8, 0, wtext, -1, nullptr, 0, nullptr, nullptr);
+            if (len > 1) {
+                std::string raw(static_cast<std::size_t>(len - 1), '\0');
+                WideCharToMultiByte(CP_UTF8, 0, wtext, -1, raw.data(), len - 1, nullptr, nullptr);
+                // Strip line breaks/tabs and outer spaces so pasted hashes work cleanly.
+                for (char ch : raw) {
+                    if (ch == '\r' || ch == '\n') {
+                        break;
+                    }
+                    if (ch == '\t') {
+                        out.push_back(' ');
+                    } else {
+                        out.push_back(ch);
+                    }
+                }
+                while (!out.empty() && out.front() == ' ') out.erase(out.begin());
+                while (!out.empty() && out.back() == ' ') out.pop_back();
+            }
+            GlobalUnlock(handle);
+        }
+    }
+    CloseClipboard();
+    return out;
+}
+
 } // namespace
 
 // On-demand Win32 GDI Microsoft YaHei glyph atlas uploaded through Dx12ImGuiOverlay's
@@ -485,9 +518,11 @@ struct OverlayDx12::CjkGlyphAtlas {
     HDC hdc = nullptr;
     HFONT font = nullptr;
     HFONT latin_font = nullptr;
+    HFONT korean_font = nullptr;
     HGDIOBJ old_font = nullptr;
     TEXTMETRICW tm{};
     TEXTMETRICW latin_tm{};
+    TEXTMETRICW korean_tm{};
     std::vector<std::uint8_t> rgba;
     std::unordered_map<std::uint32_t, FallbackGlyphMetrics> cache;
     std::uint32_t pen_x = 1u;
@@ -542,6 +577,15 @@ struct OverlayDx12::CjkGlyphAtlas {
         } else if (latin_font) {
             tm = latin_tm;
         }
+        korean_font = CreateFontW(
+            -static_cast<int>(kRefFontPx), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+            HANGEUL_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+            ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Malgun Gothic");
+        if (korean_font) {
+            HGDIOBJ prev = SelectObject(hdc, korean_font);
+            GetTextMetricsW(hdc, &korean_tm);
+            SelectObject(hdc, prev);
+        }
     }
 
     ~CjkGlyphAtlas() {
@@ -558,6 +602,10 @@ struct OverlayDx12::CjkGlyphAtlas {
                 DeleteObject(latin_font);
                 latin_font = nullptr;
             }
+            if (korean_font) {
+                DeleteObject(korean_font);
+                korean_font = nullptr;
+            }
             DeleteDC(hdc);
             hdc = nullptr;
         }
@@ -571,7 +619,7 @@ struct OverlayDx12::CjkGlyphAtlas {
             out = it->second;
             return out.valid;
         }
-        if (!hdc || (!font && !latin_font) || cp == 0u || cp > 0xFFFFu) {
+        if (!hdc || (!font && !latin_font && !korean_font) || cp == 0u || cp > 0xFFFFu) {
             return false;
         }
 
@@ -579,6 +627,13 @@ struct OverlayDx12::CjkGlyphAtlas {
         const bool prefer_latin = (cp < 0x2E80u) && (latin_font != nullptr);
         HFONT primary = prefer_latin ? latin_font : (font ? font : latin_font);
         const TEXTMETRICW* active_tm = prefer_latin ? &latin_tm : (font ? &tm : &latin_tm);
+        if (cp >= 0xAC00u && cp <= 0xD7A3u && korean_font) {
+            primary = korean_font;
+            active_tm = &korean_tm;
+        }
+        if (!primary) {
+            return false;
+        }
         SelectObject(hdc, primary);
 
         MAT2 mat{};
@@ -875,6 +930,7 @@ void OverlayDx12::stop() {
         g_pad = nullptr;
     }
     g_pulse_until_ms = 0u;
+    global_overlay_input_state().clear_publisher();
     auto exit_cb = std::move(on_worker_exit_);
     ui_ = nullptr;
     hud_provider_ = nullptr;
@@ -939,6 +995,7 @@ void OverlayDx12::render() {
 
     const MenuSettings cfg = ui_->settings();
     const bool fg = is_process_foreground();
+    global_overlay_input_state().publish_from_overlay(fg, &key_down);
     const auto toggle_keys = menu_toggle_keys(cfg.toggle_vk);
     const KbdNavActions kbd = kbd_nav.poll(
         fg,
@@ -971,6 +1028,12 @@ void OverlayDx12::render() {
     if (kbd.back)             ui_->nav_back();
     if (kbd.secondary)        ui_->nav_secondary();
     if (kbd.filter_backspace) ui_->filter_backspace();
+    if (kbd.filter_paste) {
+        const std::string pasted = read_clipboard_utf8();
+        if (!pasted.empty()) {
+            ui_->filter_push_utf8(pasted);
+        }
+    }
     for (int i = 0; i < kbd.filter_char_count; ++i) {
         ui_->filter_push_char(kbd.filter_chars[i]);
     }
@@ -1010,6 +1073,7 @@ void OverlayDx12::render() {
     }
 
     ui_->apply_open_request(fg);
+    (void)ui_->apply_dev_actions(fg);
 
     // Publish final post-input open/filter flags to overlay swallow & IAT guard.
     const bool menu_open = ui_->is_open();
@@ -1051,6 +1115,10 @@ void OverlayDx12::render() {
     const float screen_w = static_cast<float>(client.width);
     const float screen_h = static_cast<float>(client.height);
 
+    if (!ui_->has_visible_content(hud)) {
+        return;
+    }
+
     ImFont* body = font_body_ ? overlay_->custom_font(font_body_) : nullptr;
     ImFont* bold = font_bold_ ? overlay_->custom_font(font_bold_) : nullptr;
     ImFont* title = font_title_ ? overlay_->custom_font(font_title_) : nullptr;
@@ -1062,7 +1130,7 @@ void OverlayDx12::render() {
             cjk_atlas_ = std::make_unique<CjkGlyphAtlas>();
             // Pre-warm built-in and community locale names (CJK, Latin-Extended, Cyrillic)
             // so the Language picker renders every option crisply on the first frame.
-            const std::string_view warm = "简体中文 Español Português Deutsch Français Русский";
+            const std::string_view warm = "简体中文 한국어 Español Português Deutsch Français Русский";
             std::size_t wpos = 0u;
             std::uint32_t wcp = 0u;
             FallbackGlyphMetrics wm{};

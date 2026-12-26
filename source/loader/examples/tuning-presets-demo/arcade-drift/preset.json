@@ -1,0 +1,8 @@
+{
+  "schema": "vise.xml_preset.v1",
+  "id": "arcade-drift",
+  "title": "Arcade Drift",
+  "description": "Scales top speed up to 134.112 m/s, steering lock, low-speed traction loss, and handbrake. Starts off.",
+  "default_enabled": false,
+  "patches": ["handling.vpatch.json"]
+}

@@ -189,7 +189,7 @@ The Mods page hosts native and scripted companion features. Integrated settings 
 - Prop Browser searchable game objects, place/spawn and entity controls for creating scenes.
 - HUD Readout and Entity Overlay show supported game state, speed/peak speed, location, entity and telemetry information. Use Clean Recording Mode to hide VITrainer overlays during capture.
 - Scripts & Mods: Luau Scripts (enable/disable, reload individual or all, create starter script, install examples), Plugin Menus (custom menus provided by plugins/scripts), Plugins (list native ASIs, enable/disable and reload where the plugin supports lifecycle operations), script/Discord connection and hook status.
-- Built-in VISE 0.9.1 runtime, profile validation, package support, native and Luau interfaces, two-layer VFS, image/texture resources and compatible ViceHook/Scripthook interfaces. See [Script Extender](SCRIPT-EXTENDER.md).
+- Built-in VISE 1.0.1 runtime, profile validation, package support, native and Luau interfaces, layered XML/PSIN two-layer VFS, image/texture resources, native-mode runner support, and compatible ViceHook 0.34.0/Scripthook interfaces. See [Script Extender](SCRIPT-EXTENDER.md).
 
 ## Notes on feature availability
 

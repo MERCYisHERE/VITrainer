@@ -16,6 +16,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -313,8 +314,12 @@ vise_status_t FiberScheduler::tick(double dt_seconds) noexcept
 
     ticking_ = true;
 
-    const auto pending = order_;
+    // destroy_slot() compacts order_ while this tick walks it, so keep a
+    // copy of the live prefix only (0 .. count_).
     const std::size_t pending_count = count_;
+    std::array<vise_handle_t, max_fibers> pending{};
+    for (std::size_t i = 0; i < pending_count; ++i)
+        pending[i] = order_[i];
     const double dt_ms = dt_seconds * 1000.0;
 
     for (std::size_t i = 0; i < pending_count; ++i) {

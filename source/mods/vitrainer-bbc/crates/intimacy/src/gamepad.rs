@@ -138,13 +138,6 @@ impl PadState {
         m
     }
 
-    /// No buttons or sticks this frame (while Photo Mode owns the pad); edges stay clean afterwards.
-    pub fn idle(&mut self) {
-        self.prev_mask = 0;
-        self.cur_mask = 0;
-        self.cur = XInputGamepad::default();
-    }
-
     /// Polls XInput controllers `0..4` and merges the title's live `ioPad` (DualSense / DualShock
     /// over HID) unless `suppress_iopad` is active for foreground KB+M play.
     pub fn poll(&mut self, suppress_iopad: bool, foreground: bool) {

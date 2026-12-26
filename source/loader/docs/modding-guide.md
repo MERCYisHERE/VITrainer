@@ -91,6 +91,7 @@ VISE ships [`scripts/lib/vise_helpers.luau`](../scripts/lib/vise_helpers.luau) (
 | [`freecam.luau`](../scripts/examples/freecam.luau) | Smooth 6-DoF cinematic camera with roll, FOV zoom, streaming focus, and teleport-to-camera (`F7`) |
 | [`chaos_guns.luau`](../scripts/examples/chaos_guns.luau) | Weapon effects cycler (**Teleport / Explosion / Lightning Strike Gun**) + color-coded `vise.ui.*` HUD badge (`F9`) |
 | [`world_director.luau`](../scripts/examples/world_director.luau) | Weather, Clock, Slow-Mo, Rain/Wind, Lightning, and City Blackout studio panel + status bar |
+| [`world_moods.luau`](../scripts/examples/world_moods.luau) | One-press moods: time, weather, traffic, crowds, and clock speed, remembered between sessions and paused during missions |
 | [`vehicle_sandbox.luau`](../scripts/examples/vehicle_sandbox.luau) | Smooth Nitro Boost (`Hold E`), Instant Repair & Wash (`F5`), Auto-Flip, and pure-Luau Digital Speedometer HUD |
 | [`ped_companions.luau`](../scripts/examples/ped_companions.luau) | Combat Aura, Peacekeeper (Police Ignore / Friendly), Clear Nearby Threats, hostile radar, and Nearest Road Teleport |
 | [`vise_trainer.luau`](../scripts/examples/vise_trainer.luau) | All-in-one hotkey trainer (Godmode, Never Wanted, Infinite Ammo, Waypoint TP, Vehicle Boost/Repair, Clock, Slow-Mo); hotkeys off until `hotkeys = true` at its top |
@@ -129,9 +130,9 @@ Every `.luau` file runs inside its own isolated VM initialized with only the VIS
 | `vise.stats` | `vise.stats(): {uptime_ms, ticks, scripts_loaded, active_listeners, storage_keys, last_tick_us, max_tick_us}` | Returns a live snapshot of runtime tick latency, loaded scripts, event listeners, and storage telemetry. |
 | `vise.events` | `on(name, fn) -> token`, `off(token) -> bool`, `emit(name, payload?) -> number` | Bidirectional pub/sub event bus bridging Luau scripts and native C/C++ plugins (ABI 1.3) with isolated JSON/value marshaling, recursion-depth caps, and automatic subscription cleanup on hot reload or unload. |
 | `vise.exports` | `provide(name, fn)`, `call(name, ...) -> ...`, `has(name)`, `revoke(name)`, `list()` | Lets one script offer functions that others call directly and get results from, with arguments and results copied between the VMs like `vise.events` payloads. See [Calling Another Script's Functions](luau-cookbook.md#calling-another-scripts-functions-viseexports). |
-| `vise.storage` | `get(k)`, `set(k, v)`, `remove(k)`, `clear()`, `keys()` | Sandboxed per-script JSON KV persistence under `<scripts_dir>/.data/<script_stem>.json` with atomic replacement, strict path-traversal rejection, and a `64 KiB` cap. Strings holding a NUL byte are refused (the file could not be read back). |
+| `vise.storage` | `get(k)`, `set(k, v)`, `remove(k)`, `clear()`, `keys()` | Sandboxed per-script JSON KV persistence under `<scripts_dir>/.data/<script_stem>.json` persisted asynchronously on a coalescing background writer (keeping disk flushes off the script tick) with atomic replacement, strict path-traversal rejection, and a `64 KiB` cap. Strings holding a NUL byte are refused (the file could not be read back). |
 | `vise.input` | `is_key_down(vk)`, `is_down(vk_or_name)`, `just_pressed(vk_or_name)` | Polls held keys or per-script rising-edge presses using numeric VKs (`0..255`) or case-insensitive friendly names (`"F7"`, `"W"`, `"SPACE"`, `"SHIFT"`, `"NUMPAD5"`, etc.); returns `false` on Linux/offline and for unknown names (an unknown name also logs a warning once per script, so a typo does not fail silently). |
-| `vise.input` (gamepad) | `pad_connected()`, `pad_is_down(button)`, `pad_just_pressed(button)`, `pad_axis(axis)` | Reads the gamepad the game reads through XInput (the physical pad or the `vise-mnk` virtual pad, minus buttons `vise-menu` masks while open). Buttons: `"A"`, `"B"`, `"X"`, `"Y"`, `"LB"`, `"RB"`, `"LT"`, `"RT"`, `"LS"`, `"RS"`, `"START"`, `"BACK"`, `"DPAD_UP"` ... (PlayStation names work too). Axes: `"LX"`, `"LY"`, `"RX"`, `"RY"` in `-1..1`, `"LT"`, `"RT"` in `0..1`. Answers `false` / `0` on Linux, offline, with no pad, and for unknown names (an unknown name also logs a warning once per script). |
+| `vise.input` (gamepad) | `pad_connected()`, `pad_is_down(button)`, `pad_just_pressed(button)`, `pad_axis(axis)` | Reads the active gamepad: SDL3 (PlayStation/Nintendo pads), then XInput (the physical pad or the `vise-mnk` virtual pad, minus buttons `vise-menu` masks while open), then on Windows the title's GameInput device snapshot (controllers the runner feeds the game outside XInput/SDL, such as VODKA's native PlayStation HID DualSense). Buttons: `"A"`, `"B"`, `"X"`, `"Y"`, `"LB"`, `"RB"`, `"LT"`, `"RT"`, `"LS"`, `"RS"`, `"START"`, `"BACK"`, `"DPAD_UP"` ... (PlayStation names work too). Axes: `"LX"`, `"LY"`, `"RX"`, `"RY"` in `-1..1`, `"LT"`, `"RT"` in `0..1`. Answers `false` / `0` on Linux, offline, with no pad, and for unknown names (an unknown name also logs a warning once per script). |
 | `vise.memory` | `read(address, size): buffer?`, `read_string(address): string?` | Checked, read-only copies of game memory at an address a native returned (the `"0x..."` string of a `u64` return, or a number): up to `4096` bytes into a new `buffer`, or NUL-terminated text (cut at `4096` bytes). `nil` when the memory is not readable; never crashes the game. Windows and Linux. |
 | `vise.native.available` | `vise.native.available(): boolean` | Returns `true` when the host exposes the ABI 1.1 `"natives"` capability. |
 | `vise.native.resolve` | `vise.native.resolve(name): string?` | Resolves any of the 6,829 canonical native names (e.g. `"PLAYER::PLAYER_PED_ID"`) to an uppercase `"0x%016llX"` hex string, or `nil`. |
@@ -211,15 +212,19 @@ The Luau interpreter starts with **no OS/IO libraries** (`os`, `io`, `debug`, `c
 
 ### One-Folder Packages (`packages/<id>/`)
 
-A mod can also be one self-contained directory under `packages/`, beside the flat `scripts/` tree (a package-only install may omit `scripts/` when the package root exists). The package root is the sibling of the configured scripts directory, so the default is `<runner>/packages/` and `scripts_dir=custom/scripts` uses `<runner>/custom/packages/`. The runtime discovers a folder only when it contains `vise.mod.json`; without the manifest the folder is ignored.
+A mod can live in one self-contained directory under `packages/` with zero duplication into `scripts/`, `plugins/`, or `mods/` (a package-only install may omit flat `scripts/` and `mods/`). The package root is the sibling of the configured scripts directory (`<runner>/packages/` by default; `scripts_dir=custom/scripts` uses `<runner>/custom/packages/`). A folder is discovered only when it contains `vise.mod.json`; without the manifest it is ignored.
 
 ```text
 packages/vise_trailer/
   vise.mod.json
-  scripts/main.luau          # the one entry script that runs
-  scripts/lib/core.luau      # package-local modules
-  assets/icon.png            # package assets
+  scripts/main.luau               # optional Luau entry script (one per package)
+  scripts/lib/core.luau           # package-local Luau modules
+  assets/icon.png                 # Luau/UI/audio package assets (@/assets/...)
   plugins/vise-trailer-cash.asi   # declared native files only
+  stream/                         # Layer 2 streaming assets (incl. stream/addon/)
+  textures/                       # DirectStorage .dgtex texture overrides/add-ons
+  patches/                        # layered .vpatch.json (+ optional preset.json)
+  overrides/                      # Layer 1 loose mount overrides (common/, platform/, ...)
 ```
 
 ```json
@@ -234,9 +239,10 @@ packages/vise_trailer/
 }
 ```
 
-- `schema`, `id`, and `entry` are required. `id` must equal the folder name and match `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`; it may not be `lib`, `examples`, `.data`, `.disabled`, or a Windows reserved device name, and it may not end with `.` or contain `..` (the same rules `vise.storage` applies). `name` defaults to `id`; `version` is free-form.
-- `entry` is a relative `.luau` file inside the package. It is the only script that loads; every other `.luau` in the package is a module.
+- `schema` and `id` are required. `id` must equal the folder name and match `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`; it may not be `lib`, `examples`, `.data`, `.disabled`, or a Windows reserved device name, and it may not end with `.` or contain `..` (the same rules `vise.storage` applies). `name` defaults to `id`; `version` is free-form.
+- `entry` is optional. Omit it for asset-only (`stream/`, `textures/`, `patches/`, `overrides/`) or native-plugin-only packages; such packages consume zero Luau `max_scripts` slots, log no warnings, and never shadow flat `scripts/<id>.luau`. When present, `entry` must be a non-empty relative `.luau` path inside the package and is the only Luau script that runs (all other `.luau` files are modules).
 - `plugins` lists relative `.asi`/`.so` files inside the package. Only listed files load, and bridge basenames (`vise-menu`, `vise-luau`, `vise-vfs`, `vise-mnk`, and their `lib`-prefixed `.so` equivalents) are rejected. A package may not replace a bridge or `xinput1_4.dll`. Declared filenames are globally unique across packages: a later duplicate is skipped and logged. An absent declared file is likewise skipped with one warning; the package entry still loads.
+- Game-asset directories (`stream/`, `textures/`, `patches/`, `overrides/`) are discovered directly by `vise-vfs` and `vise-textures` with no copying into `mods/`: loose files under `mods/` always win over packages, and packages resolve in `(load_order, id)` order. Patch cache (`.vise_cache/`) and preset toggles (`.vise_presets.json`) remain under `mods/` so package directories stay read-only.
 - `load_order` (integer, default `0`) orders packages among themselves only. Flat `plugins/*.asi` still load first; package natives then load by `(load_order, id, path)`, and package Luau entries load after flat scripts.
 
 Inside a package entry:
@@ -246,9 +252,9 @@ Inside a package entry:
 - `vise.storage` writes `<scripts_dir>/.data/<id>.json`, never the entry stem. Keep old data by naming the folder after the old script stem.
 - `"@/assets/icon.png"` resolves inside the package (`assets/` is required) for `vise.gameui.picture_load`, `vise.ui.draw_image`, `vise.ui.load_font`, and `vise.audio.play*`. For a `@/assets/...` path, a `picture_load` default name is the package id plus the path below `assets/` (`@/assets/icon.png` -> `<id>/icon`, `@/assets/ui/icon.png` -> `<id>/ui/icon`). A PNG drops its extension; another supported format keeps its lower-case extension (`@/assets/icon.jpg` -> `<id>/icon.jpg`), so `icon.png` and `icon.jpg` can coexist. Any other path inside a package uses `<id>/<file stem>` (package `demo` loading its own `icon.png` gets `demo/icon`) or `<id>/<stem>.<ext>` for non-PNG formats. A generated name over the bridge's 255-byte limit becomes `<id>/<16-hex FNV-1a hash of the name>`. An explicit name is used unchanged as the dictionary key (an empty string counts as no name and falls back to the stem without the package prefix).
 
-Reload and lifecycle: the entry plus all `scripts/lib/**/*.luau` reload with the same 250 ms two-snapshot and last-good rules as flat scripts; assets are never re-read by the poll. Discovery runs once per watch session, so adding or enabling a package folder - and discovering or unloading its native plugins - takes a restart. Removing a running package folder or moving it to `packages/.disabled/<id>/` unloads its Luau entry after two matching snapshots without a restart; its already-loaded natives stay loaded until restart. One package consumes one `max_scripts` slot and is capped at 256 files / 32 MiB; a bad or over-cap package is skipped with one log line.
+Reload, caps, and lifecycle: the Luau entry plus all `scripts/lib/**/*.luau` reload with the same 250 ms two-snapshot and last-good rules as flat scripts; edits under `stream/`, `textures/`, `patches/`, or `overrides/` are ignored by Luau hot-reload polling and never trigger spurious script reloads. Package caps are two-tier: core payload (`scripts/`, `assets/`, `plugins/`, root) is capped at 256 files / 32 MiB, while game-asset directories (`stream/`, `textures/`, `patches/`, `overrides/`) allow up to 4,096 files / 2 GiB. A bad or over-cap package is skipped with one log line. Adding or enabling a package folder (or changing its native plugins/textures) takes a restart; `vise-vfs` picks up `overrides/`, `stream/`, and `patches/` on live Rescan as well as startup, and moving a running package folder to `packages/.disabled/<id>/` unloads its Luau entry after two matching snapshots.
 
-Disable a package by renaming the folder to `packages/.disabled/<id>/`; do not move its files individually. The runtime loads the active copy and logs the disabled copy as shadowed if both exist.
+Disable or enable a package atomically by renaming the single folder between `packages/<id>/` and `packages/.disabled/<id>/`; do not split or copy its files individually. The runtime loads the active copy and logs the disabled copy as shadowed if both exist.
 
 **Trust:** a package is executable content. Its declared `plugins` load as native code through the same boundary as any `plugins/*.asi`, and VISE has no signature or per-plugin prompt today. The manifest controls direct loading only: on Linux, a declared plugin's missing dependencies are preloaded from the package `plugins/` folder, so treat every native file in the package as potentially loaded (an ELF dependency without a `DT_SONAME` or `$ORIGIN` search path may still fail to resolve). Install packages only from sources you trust, read `vise.mod.json -> plugins` first, and treat a non-empty list as a native install. See [`launcher-integration.md`](launcher-integration.md) for the launcher-side contract.
 
@@ -625,12 +631,18 @@ Place an optional `vise.ini` in the VISE root directory next to `vise_core.dll` 
 | `enable_overlay` | `true` | `true`, `false`, `1`, `0` | Enables the core overlay hook. Alias: `overlay_enabled`. The F4 trainer uses its own D3D11 overlay. |
 | `overlay_defer_until_ready` | `true` | `true`, `false`, `1`, `0` | Holds the dummy D3D12/D3D11 device until the game image is active and the first script tick has run. Stops the NVIDIA boot deadlock on VODKA (driver `PipelineMake` vs `D3D12CreateDevice`). |
 | `overlay_init_delay_ms` | `2000` | Integer in `[0, 120000]` | Extra settle, in milliseconds, after that first script tick before the dummy device probe. |
-| `text_label_max_overrides` | `256` | `1 .. 1024` | Maximum active text label overrides across all scripts. VISE clamps values to the allowed range. |
-| `text_label_store_kib` | `256` | `64 .. 1024` | Process-wide storage for distinct text label words in KiB. VISE clamps values to the allowed range. |
+| `text_label_max_overrides` | `1024` | `1 .. 4096` | Maximum active text label overrides across all scripts. VISE clamps values to the allowed range. |
+| `text_label_store_kib` | `256` | `64 .. 2048` | Process-wide storage for distinct text label words in KiB. VISE clamps values to the allowed range. |
 | `stop_game_watchdog` | `false` | `true`, `false`, `1`, `0` | For debugging plugins only: stops the game's own watchdog thread, which otherwise ends the game after 30 s without progress (see [The game's own 30 s watchdog](#the-games-own-30-s-watchdog)). There is no way back until the game restarts: a real hang then lasts until you close the game. |
+| `hide_cursor` | `false` | `true`, `false`, `1`, `0` | Opt-in QoL: hides the OS mouse cursor over the game window while a controller is active (XInput, SDL3, or WinMM HID) and restores it on mouse or keyboard input. |
+| `auto_skip_intro` | `false` | `true`, `false`, `1`, `0` | Opt-in QoL: automatically dismisses the flat startup title screen for both controller and keyboard players, including while the game window is unfocused in the background. |
+| `skip_intro_videos` | `false` | `true`, `false`, `1`, `0` | Opt-in QoL: skips pre-world startup Bink videos (splash logos and the 4K intro) via PE IAT interception while leaving menu backgrounds and in-world TVs/cutscenes untouched. Yields to recognized runner skip settings and common IAT/inline hooks. |
+| `game_ui_phone` | `true` | `true`, `false`, `1`, `0` | Installs the GameUI phone home/grid/item hook group (`vise.gameui.phone`). Set `false` to coexist with another mod that hooks the same phone functions. |
+| `game_ui_text` | `true` | `true`, `false`, `1`, `0` | Installs the GameUI text lookup hook (`title+0x37580D0`). Set `false` to coexist with another mod that hooks text lookup (text overrides and notices that need it become unavailable). |
+| `pause_plugins_submenu` | `true` | `true`, `false`, `1`, `0` | Lists plugin pause entries in the **VISE Plugins** submenu. Set `false` to give the first two their own row in the Pause Menu; the rest stay in the submenu. The **VISE Settings** page opens from that submenu, so it is only reachable while an entry is listed there. |
 | `profiles_dir` | `profiles` | Safe relative subdirectory | Directory under `<root_dir>` containing `*.json` build profiles and `natives*.json` catalogs. |
 | `plugins_dir` | `plugins` | Safe relative subdirectory | Directory under `<root_dir>` containing `.asi` / `.so` plugins, loaded in deterministic filename order. |
-| `max_scripts` (in `[luau]`) | `32` | Integer in `[1, 64]` | Maximum active Luau scripts in the watched directory. |
+| `max_scripts` (in `[luau]`) | `64` | Integer in `[1, 256]` | Maximum active Luau scripts in the watched directory. |
 | `scripts_dir` | `scripts` | Safe relative subdirectory | Directory under `<root_dir>` watched for `.luau` scripts when `enable_luau_watch = true`. |
 
 > [!IMPORTANT]
@@ -645,12 +657,16 @@ log_level = info
 enable_luau_watch = true
 enable_plugin_watch = false
 enable_overlay = true
+# Optional QoL: set any to true to enable.
+hide_cursor = false
+auto_skip_intro = false
+skip_intro_videos = false
 profiles_dir = profiles
 plugins_dir = plugins
 scripts_dir = scripts
 
 [luau]
-max_scripts = 32
+max_scripts = 64
 ```
 
 ### Reloading native plugins

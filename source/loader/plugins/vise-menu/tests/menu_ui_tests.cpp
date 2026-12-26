@@ -3,6 +3,7 @@
 #include "../src/leonida_landmarks.hpp"
 #include "../src/loadout_presets.hpp"
 #include "../src/luau_script_manager.hpp"
+#include "../src/menu_control_pipe.hpp"
 #include "../src/menu_settings.hpp"
 #include "../src/menu_banner.hpp"
 #include "../src/menu_ui.hpp"
@@ -20,6 +21,7 @@
 #include <vise_story.hpp>
 
 #include <imgui.h>
+#include <Windows.h>
 
 #include <array>
 #include <atomic>
@@ -34,6 +36,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <cstdlib>
+#include <cstring>
 #include <set>
 #include <vector>
 
@@ -1550,7 +1553,7 @@ void test_luau_script_manager() {
     CHECK(!bad_dis_mgr.disable_script("one.luau").ok);
     CHECK(fs::exists(bad_dis_root / L"one.luau", ec));
 
-    // Active script cap (default 32/32 and vise.ini [luau] max_scripts override).
+    // Active script cap (default 64/64 and vise.ini [luau] max_scripts override).
     const fs::path cap_dir = temp_root / L"cap_scripts";
     for (int i = 1; i <= static_cast<int>(kLuauActiveScriptLimit); ++i) {
         CHECK(write_text(cap_dir / (L"mod_" + std::to_wstring(i) + L".luau"), "return 0\n"));
@@ -1563,7 +1566,7 @@ void test_luau_script_manager() {
     CHECK(cap_snap.active_script_limit == kLuauActiveScriptLimit);
     const auto blocked_enable = cap_mgr.enable_script("extra_disabled.luau");
     CHECK(!blocked_enable.ok);
-    CHECK(blocked_enable.message.find("32/32") != std::string::npos);
+    CHECK(blocked_enable.message.find("64/64") != std::string::npos);
     CHECK(!cap_mgr.install_example("extra.luau").ok);
 
     // Raising max_scripts in ../vise.ini unlocks enabling additional scripts cleanly.
@@ -2286,11 +2289,14 @@ void test_1021_native_abi_fixes() {
         CHECK(clr_now != nullptr && clr_now->kind == RowKind::Action);
 
         // Set 6 stars (and verify out-of-range 9 clamps to 6).
+        // Open menu so closed-menu HUD throttling doesn't skip GET_PLAYER_WANTED_LEVEL.
+        trainer.set_menu_input_state(true, false);
         set_lvl->on_int(9);
         pol_ign->on_toggle(true);
         all_ign->on_toggle(true);
         clr_now->on_activate();
         trainer.on_script_tick(0.016);
+        trainer.set_menu_input_state(false, false);
 
         const auto* c_set_wanted = find_last_call(natives::hash::SET_PLAYER_WANTED_LEVEL);
         CHECK(c_set_wanted != nullptr);
@@ -2415,7 +2421,11 @@ void test_1021_native_abi_fixes() {
             const auto* c_rv = find_last_call(natives::hash::REVOKE_PED_TIMED_LAW_EXEMPTION);
             CHECK(c_rv != nullptr && c_rv->arg_count == 3u);
 
-            // Pursuer count is polled twice a second, not every tick.
+            // Pursuer count is skipped while menu & HUD are closed, and polled twice a second when open.
+            mock.calls.clear();
+            for (int i = 0; i < 3; ++i) trainer.on_script_tick(0.25);
+            CHECK(find_last_call(natives::hash::GET_NUM_LAW_PURSUERS) == nullptr);
+            trainer.set_menu_input_state(true, false);
             mock.calls.clear();
             for (int i = 0; i < 3; ++i) trainer.on_script_tick(0.25);
             const auto* c_np = find_last_call(natives::hash::GET_NUM_LAW_PURSUERS);
@@ -2423,6 +2433,7 @@ void test_1021_native_abi_fixes() {
             mock.calls.clear();
             trainer.on_script_tick(0.016);
             CHECK(find_last_call(natives::hash::GET_NUM_LAW_PURSUERS) == nullptr);
+            trainer.set_menu_input_state(false, false);
 
             mock.calls.clear();
             witness->on_toggle(true);
@@ -2796,8 +2807,45 @@ void test_1021_native_abi_fixes() {
                 CHECK(std::isfinite(dv) && dv >= 0.0f && dv <= 1.0f);
             }
         }
-        CHECK(ext_dirt_calls == 6);
-        CHECK(int_dirt_calls == 4);
+        CHECK(ext_dirt_calls == 5);
+        CHECK(int_dirt_calls == 3);
+
+        const auto check_wash = [&]() {
+            for (const auto hash : {natives::hash::RESET_ALL_VEHICLE_DIRT,
+                                    natives::hash::WASH_DECALS_FROM_VEHICLE,
+                                    natives::hash::REMOVE_DECALS_FROM_VEHICLE}) {
+                const auto* call = find_last_call(hash);
+                const bool wash = hash == natives::hash::WASH_DECALS_FROM_VEHICLE;
+                CHECK(call && call->arg_count == (wash ? 3u : 2u) &&
+                      call->args[0] == mock.veh.lo && call->args[1] == mock.veh.hi &&
+                      (!wash || unpack_f32(call->args[2]) == 1.0f));
+            }
+        };
+        check_wash();
+        const auto* auto_clean = find_row(veh_page, "Auto-Clean");
+        CHECK(auto_clean && auto_clean->on_toggle);
+        auto_clean->on_toggle(true);
+        arep_row->on_toggle(true);
+        const auto original_vehicle = mock.veh;
+        for (int frame = 0; frame < 4; ++frame) {
+            mock.calls.clear();
+            trainer.on_script_tick(0.20);
+            check_wash();
+        }
+        mock.calls.clear();
+        mock.in_vehicle = false;
+        trainer.on_script_tick(0.016);
+        CHECK(!find_last_call(natives::hash::RESET_ALL_VEHICLE_DIRT));
+        mock.in_vehicle = true;
+        mock.veh.lo += 1u;
+        trainer.on_script_tick(0.016);
+        check_wash();
+        max_dirt->on_activate();
+        mock.calls.clear();
+        trainer.on_script_tick(0.016);
+        CHECK(!find_last_call(natives::hash::REMOVE_DECALS_FROM_VEHICLE));
+        mock.veh = original_vehicle;
+        arep_row->on_toggle(false);
 
         // (c) SET_VEHICLE_LIGHTS: Off=1, On=2 (NEVER 0 or >= 3!)
         mock.calls.clear();
@@ -2904,6 +2952,7 @@ void test_1021_native_abi_fixes() {
         const auto* c_get_fuel = find_last_call(natives::hash::GET_VEHICLE_PETROL_CAPACITY_AND_LEVEL);
         const auto* c_burnout = find_last_call(natives::hash::SET_VEHICLE_BURNOUT);
         const auto* c_top_spd = find_last_call(natives::hash::MODIFY_VEHICLE_TOP_SPEED);
+        const auto* c_cheat_pow = find_last_call(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE);
         const auto* c_ndoors = find_last_call(natives::hash::GET_NUMBER_OF_VEHICLE_DOORS);
 
         CHECK(c_ov_nos != nullptr && c_ov_nos->arg_count == 3u && approx_eq(unpack_f32(c_ov_nos->args[2]), 100.0f));
@@ -2913,6 +2962,7 @@ void test_1021_native_abi_fixes() {
         CHECK(c_get_fuel != nullptr && c_get_fuel->arg_count == 4u && c_get_fuel->args[2] != 0u && c_get_fuel->args[3] != 0u);
         CHECK(c_burnout != nullptr && c_burnout->arg_count == 3u && c_burnout->args[2] == 1u);
         CHECK(c_top_spd != nullptr && c_top_spd->arg_count == 3u && approx_eq(unpack_f32(c_top_spd->args[2]), 50.0f));
+        CHECK(c_cheat_pow != nullptr && c_cheat_pow->arg_count == 3u && approx_eq(unpack_f32(c_cheat_pow->args[2]), 0.0f));
         CHECK(c_ndoors != nullptr && c_ndoors->arg_count == 2u);
 
         // Forbidden misnamed / stubbed VEHICLE:: hashes must NEVER be called.
@@ -2936,6 +2986,8 @@ void test_1021_native_abi_fixes() {
         CHECK(c_min_fuel_off != nullptr && approx_eq(unpack_f32(c_min_fuel_off->args[2]), 0.0f));
         const auto* c_top_spd_off = find_last_call(natives::hash::MODIFY_VEHICLE_TOP_SPEED);
         CHECK(c_top_spd_off != nullptr && approx_eq(unpack_f32(c_top_spd_off->args[2]), 0.0f));
+        const auto* c_cheat_pow_off = find_last_call(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE);
+        CHECK(c_cheat_pow_off != nullptr && approx_eq(unpack_f32(c_cheat_pow_off->args[2]), 0.0f));
     }
 
     // 5. Waypoint teleport (MAP::IS_WAYPOINT_ACTIVE + MAP::_GET_WAYPOINT_COORDS),
@@ -3523,11 +3575,13 @@ void test_1021_native_abi_fixes() {
                 CHECK(count_add_cash() >= 5u); // 2 reads, take, give, rollback
                 mock.add_cash_fail_give_pathset = 0u;
 
-                // Live Diagnostics shows the balances after the slow refresh.
+                // Live Diagnostics shows the balances once the menu is open.
+                trainer.set_menu_input_state(true, false);
                 for (int i = 0; i < 16; ++i) trainer.on_script_tick(0.016);
                 const MenuPage diag_page = trainer.build_page("misc_diagnostics");
                 const MenuRow* cash_diag = find_row(diag_page, "Cash (Wallet / Bank / Stash)");
                 CHECK(cash_diag != nullptr && cash_diag->right_text == "$32,500 / $230,000 / $45,000");
+                trainer.set_menu_input_state(false, false);
             }
         }
 
@@ -4546,7 +4600,8 @@ void test_menu_settings_and_bookmarks() {
         trainer.attach_host(&host);
         (void)trainer.load_settings();
 
-        // Single live tick refreshes all diagnostics immediately.
+        // Single live tick with menu open refreshes all diagnostics immediately.
+        trainer.set_menu_input_state(true, false);
         trainer.on_script_tick(0.016);
 
         // Misc page links to Live Diagnostics.
@@ -4835,6 +4890,7 @@ void test_paints_rpm_hazards_light_groups_and_plates() {
         };
 
         // (a) Live Engine RPM via GET_VEHICLE_ENVEFF_SCALE (0xC69FD0AC27EBDCDC)
+        trainer.set_menu_input_state(true, false);
         trainer.on_script_tick(0.016);
         CHECK(find_last(natives::hash::GET_VEHICLE_ENVEFF_SCALE) != nullptr);
         CHECK(approx_eq(trainer.hud_snapshot().engine_rpm, 4200.0f));
@@ -4866,6 +4922,7 @@ void test_paints_rpm_hazards_light_groups_and_plates() {
             CHECK(rpm_row != nullptr && rpm_row->right_text == "N/A");
         }
         mock.engine_rpm = 4200.0f;
+        trainer.set_menu_input_state(false, false);
 
         // (b) Vehicle -> Sirens, Lights & Appearance: Hazard Lights + Verified Light-Group Overrides + Plates
         const MenuPage extras = trainer.build_page("veh_extras");
@@ -5950,6 +6007,40 @@ void test_round2_zones_vehicle_bodyguards_and_luau() {
     };
 
     // 3a. Live HUD & Diagnostics zone/street/road telemetry.
+    // Road and cash lookups stay idle while the menu is closed. 40 ticks cover
+    // more than two slow refreshes (one every 15 ticks).
+    auto count_diag_lookups = [&]() {
+        std::size_t n = 0u;
+        for (const auto& c : mock.calls) {
+            if (c.hash == natives::hash::PATH_GET_STREET_NAME_AT_COORD ||
+                c.hash == natives::hash::PATH_IS_POINT_ON_ROAD ||
+                c.hash == natives::hash::PATH_GET_NTH_CLOSEST_NODE_ID_HDG ||
+                c.hash == natives::hash::PATH_GET_ROAD_NODE_SPEED_LIMIT ||
+                c.hash == natives::hash::VISE_ADD_CASH) {
+                ++n;
+            }
+        }
+        return n;
+    };
+    for (int i = 0; i < 40; ++i) {
+        trainer.on_script_tick(0.016);
+    }
+    CHECK(count_diag_lookups() == 0u);
+    CHECK(find_last_call(natives::hash::GET_PLAYER_CHARACTER_HASH) == nullptr); // closed-menu HUD fast-path skips slow telemetry
+
+    // Opening the menu refreshes them on the next tick.
+    trainer.set_menu_input_state(true, false);
+    trainer.on_script_tick(0.016);
+    CHECK(count_diag_lookups() == 7u); // 3 cash buckets + 4 road reads
+    CHECK(find_last_call(natives::hash::GET_PLAYER_CHARACTER_HASH) != nullptr);
+
+    trainer.set_menu_input_state(false, false);
+    mock.calls.clear();
+    for (int i = 0; i < 40; ++i) {
+        trainer.on_script_tick(0.016);
+    }
+    CHECK(count_diag_lookups() == 0u);
+
     const HudState hud = trainer.hud_snapshot();
     const LiveDiagnosticsSnapshot diag = trainer.diagnostics_snapshot();
     CHECK(!hud.zone_name.empty());
@@ -6019,7 +6110,9 @@ void test_round2_zones_vehicle_bodyguards_and_luau() {
 
     CHECK(find_last_call(natives::hash::SET_VEHICLE_FIXED) != nullptr);
     CHECK(find_last_call(natives::hash::RESET_VEHICLE_WHEELS) != nullptr);
-    CHECK(find_last_call(natives::hash::SET_MUD_LEVEL_FOR_VEHICLE) != nullptr);
+    CHECK(find_last_call(natives::hash::RESET_ALL_VEHICLE_DIRT) != nullptr);
+    CHECK(find_last_call(natives::hash::WASH_DECALS_FROM_VEHICLE) != nullptr);
+    CHECK(find_last_call(natives::hash::REMOVE_DECALS_FROM_VEHICLE) != nullptr);
     CHECK(find_last_call(natives::hash::SET_PETROL_LEVEL_FRACTION) != nullptr);
     CHECK(find_last_call(natives::hash::SET_VEHICLE_ON_GROUND_PROPERLY) != nullptr);
     CHECK(find_last_call(natives::hash::SET_ENTITY_ROTATION) != nullptr); // fallback triggered
@@ -6992,20 +7085,43 @@ void test_wave4_freecam_favorites_reset_and_timescale() {
         CHECK(emergency_page.rows.size() == 68u);
         CHECK(find_row(emergency_page, "Police Montagne") != nullptr);
         CHECK(find_row(emergency_page, "Police Lowline 6") != nullptr);
+
+        // Standout & Named Variants + Live Preset Catalog pages (#454)
+        CHECK(find_row(spawner, "Standout & Named Variants (80)") != nullptr);
+        CHECK(find_row(spawner, "Live Preset Catalog (Runtime)") != nullptr);
+        const MenuPage standout = trainer.build_page("veh_standout_variants");
+        CHECK(standout.searchable && standout.rows.size() == 81u);
+        const auto* wrapped_row = find_row(standout, "Invetero Coquette D10 (Wrapped 1)");
+        CHECK(wrapped_row != nullptr && wrapped_row->description.find("coquette4:0x5D4BA9DE") != std::string::npos);
+        const auto* stockade_row = find_row(standout, "Gruppe Sechs Stockade");
+        CHECK(stockade_row != nullptr && stockade_row->description.find("stockade:0x526BC3A0") != std::string::npos);
+        const MenuPage caracara_versions = trainer.build_page("veh_versions_caracara4x4");
+        const auto* caracara_v1 = find_row(caracara_versions, "Caracara 4x4 #1");
+        CHECK(caracara_v1 != nullptr && caracara_v1->description.find("caracara4x4:0x1AF8E89A") != std::string::npos);
+        const MenuPage live_presets = trainer.build_page("veh_live_presets");
+        CHECK(live_presets.searchable);
+        CHECK(find_row(live_presets, "Apply Preset by 0xHash (Current Vehicle)") != nullptr);
+        CHECK(find_row(live_presets, "Scan Current Vehicle Presets") != nullptr);
+        CHECK(find_row(live_presets, "Scan Live Vehicle Preset Catalog") != nullptr);
+        CHECK(find_row(live_presets, "Unlisted / Standout Presets Only") != nullptr);
         const MenuPage service_page = trainer.build_page("veh_cat_service");
         CHECK(service_page.rows.size() == 12u);
         CHECK(find_row(service_page, "Stanier G2 Taxi 3") != nullptr);
         const auto* variant_preview = find_row(service_page, "Stanier G2 Taxi 3");
         CHECK(variant_preview && variant_preview->picture.key && variant_preview->picture.badge);
+        CHECK(variant_preview && variant_preview->description.find("stanierg2:0x6A501E37") != std::string::npos);
         const MenuPage military_page = trainer.build_page("veh_cat_military");
         CHECK(military_page.rows.size() == 10u);
         CHECK(find_row(military_page, "Military Patriot 4") != nullptr);
         const MenuPage search_page = trainer.build_page("veh_search");
+        CHECK(search_page.searchable);
+        CHECK(find_row(search_page, "Filter Vehicles (/ or Ctrl+F)") != nullptr);
         CHECK(find_row(search_page, "Police Montagne") != nullptr);
         for (const auto* name : {"Pegassi Tempesta (Black)", "Gruppe Sechs Stockade",
                                  "Del Perro Scorcher (Version 2)", "Invetero Coquette D10 (Wrapped 2)"}) {
             const auto* row = find_row(search_page, name);
-            CHECK(row && row->picture.key && row->picture.badge && row->on_activate);
+            CHECK(row && row->picture.key && row->picture.badge && row->on_activate &&
+                  row->description.find(":0x") != std::string::npos);
         }
         const auto variants = trainer.build_page("weap_cat_variants");
         CHECK(!variants.bindable && variants.searchable && variants.rows.size() == 131u);
@@ -7248,6 +7364,13 @@ void test_wave5_kits_atmosphere_compass_and_opacity() {
     struct Wave5Mock {
         vise::NativeHandle ped{0x11112222ULL, 0x33334444ULL};
         uint32_t current_weapon = 0x5875B5DCu; // Klose K17
+        int32_t reserve = 0;
+        bool reject_reserve = false;
+        bool reject_clip = false;
+        bool clamp_clip = false;
+        std::unordered_map<uint64_t, int32_t> loaded;
+        bool use_defaults = false;
+        std::vector<uint64_t> magazines;
         float heading_rad = 1.5707963f;        // 90 deg -> E
         std::vector<Wave5Call> calls;
         std::vector<std::string> toasts;
@@ -7303,8 +7426,60 @@ void test_wave5_kits_atmosphere_compass_and_opacity() {
                     *reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(nc->args[2])) = st->current_weapon;
                 }
                 ret_u64(1u);
-            } else if (hash == natives::hash::REFILL_CURRENT_WEAPON_AMMO) {
+            } else if (hash == natives::hash::GET_CURRENT_AMMO_TYPE_FROM_GUID) {
+                CHECK(nc->arg_count == 3 && nc->args[0] == st->ped.lo && nc->args[1] == st->ped.hi);
+                const auto* guid = reinterpret_cast<const vise::NativeHandle*>(nc->args[2]);
+                CHECK(guid && guid->hi == 42);
+                ret_u64(st->use_defaults || guid->lo == 0x4969611Cu ? 0u : 123u);
+            } else if (hash == natives::hash::GET_PED_AMMO_TYPE_FROM_WEAPON) {
+                ret_u64(st->use_defaults || nc->args[2] == 0x4969611Cu ? 0u : 789u);
+            } else if (hash == natives::hash::GET_DEFAULT_AMMO_TYPE_FOR_WEAPON) {
+                ret_u64(nc->args[0] == 0x4969611Cu ? 0u : 456u);
+            } else if (hash == natives::hash::GET_MAX_AMMO_BY_TYPE || hash == natives::hash::GET_MAX_AMMO) {
+                CHECK(nc->arg_count == 4 && nc->args[2] != 0);
+                if (hash == natives::hash::GET_MAX_AMMO_BY_TYPE) {
+                    CHECK(nc->args[3] == (st->use_defaults ? 456u : 123u));
+                    if (st->use_defaults) return VISE_OK;
+                } else {
+                    CHECK(nc->args[3] == st->current_weapon);
+                }
+                *reinterpret_cast<int32_t*>(nc->args[2]) = 180;
                 ret_u64(1u);
+            } else if (hash == natives::hash::GET_PED_AMMO_BY_TYPE) {
+                ret_u64(st->reserve);
+            } else if (hash == natives::hash::SET_PED_AMMO_BY_TYPE) {
+                CHECK(nc->arg_count == 5 && nc->args[2] == (st->use_defaults ? 456u : 123u));
+                CHECK(nc->args[3] == 180 && nc->args[4] == 0xE5191663u);
+                if (!st->reject_reserve) st->reserve = static_cast<int32_t>(nc->args[3]);
+            } else if (hash == natives::hash::INVENTORY_GET_INVENTORY_ID_FROM_PED) {
+                ret_u64(17);
+            } else if (hash == natives::hash::GET_CURRENT_PED_WEAPON_GUID) {
+                CHECK(nc->arg_count == 3 && nc->args[2] % 16 == 0);
+                *reinterpret_cast<vise::NativeHandle*>(nc->args[2]) = {st->current_weapon, 42};
+                ret_u64(1);
+            } else if (hash == natives::hash::INVENTORY_GUID_FROM_ITEM) {
+                CHECK(nc->arg_count == 5 && nc->args[0] == 17 && nc->args[1] == 0);
+                CHECK(nc->args[2] != 0 && nc->args[3] == 0xA1212100u && nc->args[4] != 0);
+                *reinterpret_cast<vise::NativeHandle*>(nc->args[4]) = {nc->args[2], 42};
+                ret_u64(1);
+            } else if (hash == natives::hash::GET_MAX_AMMO_IN_CLIP_BY_GUID) {
+                CHECK(nc->arg_count == 2 && nc->args[0] == 17);
+                ret_u64(st->use_defaults ? 0 : 19);
+            } else if (hash == natives::hash::GET_MAX_AMMO_IN_CLIP) {
+                ret_u64(12);
+            } else if (hash == natives::hash::GET_AMMO_IN_CLIP_BY_INVENTORY_UID) {
+                CHECK(nc->arg_count == 4 && nc->args[0] == st->ped.lo && nc->args[1] == st->ped.hi);
+                const auto* guid = reinterpret_cast<const vise::NativeHandle*>(nc->args[3]);
+                CHECK(guid && guid->hi == 42 && nc->args[2] != 0);
+                *reinterpret_cast<int32_t*>(nc->args[2]) = st->loaded[guid->lo];
+                ret_u64(1);
+            } else if (hash == natives::hash::SET_AMMO_IN_CLIP) {
+                CHECK(nc->arg_count == 4 && nc->args[3] == (st->use_defaults ? 12u : 19u));
+                const auto* guid = reinterpret_cast<const vise::NativeHandle*>(nc->args[2]);
+                CHECK(guid && guid->hi == 42 && guid->lo != 0);
+                st->magazines.push_back(guid->lo);
+                if (!st->reject_clip && !st->clamp_clip) st->loaded[guid->lo] = static_cast<int32_t>(nc->args[3]);
+                ret_u64(!st->reject_clip);
             } else if (hash == natives::hash::GET_CURR_WEATHER_STATE) {
                 if (nc->arg_count >= 3u) {
                     if (nc->args[0] != 0u) *reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(nc->args[0])) = natives::joaat32("sunny");
@@ -7351,12 +7526,17 @@ void test_wave5_kits_atmosphere_compass_and_opacity() {
         return n;
     };
 
-    // 4a. HUD heading_deg populated from GET_ENTITY_HEADING radians
+    // 4a. HUD heading_deg populated from GET_ENTITY_HEADING radians when telemetry HUD is active
     {
+        MenuSettings hud_on = trainer.menu_settings();
+        hud_on.show_telemetry_hud = true;
+        trainer.set_menu_settings(hud_on);
         trainer.on_script_tick(0.016);
         const HudState snap = trainer.hud_snapshot();
         CHECK(approx_eq(snap.heading_deg, 90.0f, 0.5f));
         CHECK(std::string(cardinal_from_heading_deg(snap.heading_deg)) == "E");
+        hud_on.show_telemetry_hud = false;
+        trainer.set_menu_settings(hud_on);
     }
 
     // 4b. Settings -> Appearance -> Menu Opacity choice row
@@ -7403,7 +7583,8 @@ void test_wave5_kits_atmosphere_compass_and_opacity() {
         CHECK(count_calls(natives::hash::IS_WEAPON_VALID) == 4);
         CHECK(count_calls(natives::hash::HAS_PED_GOT_WEAPON) == 4);
         CHECK(count_calls(natives::hash::SET_CURRENT_PED_WEAPON) == 4);
-        CHECK(count_calls(natives::hash::REFILL_CURRENT_WEAPON_AMMO) == 4);
+        CHECK(count_calls(natives::hash::SET_PED_AMMO_BY_TYPE) == 1);
+        CHECK(count_calls(natives::hash::SET_AMMO_IN_CLIP) == 3);
         CHECK(!mock.toasts.empty());
 
         // Activate Heavy Chaos Kit
@@ -7418,13 +7599,61 @@ void test_wave5_kits_atmosphere_compass_and_opacity() {
         // Activate Refill All Ammo
         mock.calls.clear();
         mock.toasts.clear();
+        mock.reserve = 0;
+        mock.magazines.clear();
+        mock.loaded.clear();
         refill_all->on_activate();
         trainer.on_script_tick(0.016);
         CHECK(find_last_call(natives::hash::GET_CURRENT_PED_WEAPON) != nullptr);
-        CHECK(count_calls(natives::hash::REFILL_CURRENT_WEAPON_AMMO) >= 16);
-        const auto* c_restore = find_last_call(natives::hash::SET_CURRENT_PED_WEAPON);
-        CHECK(c_restore != nullptr && static_cast<uint32_t>(c_restore->args[2]) == mock.current_weapon);
+        CHECK(count_calls(natives::hash::SET_CURRENT_PED_WEAPON) == 0);
+        CHECK(count_calls(natives::hash::INVENTORY_GUID_FROM_ITEM) == 14);
+        CHECK(count_calls(natives::hash::GET_CURRENT_PED_WEAPON_GUID) == 1);
+        CHECK(count_calls(natives::hash::SET_PED_AMMO_BY_TYPE) == 1);
+        CHECK(mock.reserve == 180);
+        CHECK(mock.magazines.size() == 15);
+        CHECK(std::count(mock.magazines.begin(), mock.magazines.end(), mock.current_weapon) == 1);
+        CHECK(std::count(mock.magazines.begin(), mock.magazines.end(), 0x9B877501u) == 1);
         CHECK(!mock.toasts.empty());
+
+        const auto* refill = find_row(weap_page, "Refill Current Ammo");
+        CHECK(refill && refill->on_activate);
+        mock.reserve = 0;
+        mock.loaded.clear();
+        mock.use_defaults = true;
+        mock.calls.clear();
+        refill->on_activate();
+        trainer.on_script_tick(0.016);
+        CHECK(count_calls(natives::hash::GET_MAX_AMMO) == 1);
+        CHECK(count_calls(natives::hash::GET_MAX_AMMO_IN_CLIP) == 1);
+        CHECK(mock.reserve == 180 && mock.magazines.back() == mock.current_weapon);
+        CHECK(mock.toasts.back() == "Current weapon ammo refilled");
+        mock.reserve = 0;
+        mock.reject_reserve = true;
+        mock.loaded.clear();
+        mock.calls.clear();
+        mock.toasts.clear();
+        refill->on_activate();
+        for (int frame = 0; frame < 3; ++frame) trainer.on_script_tick(0.016);
+        CHECK(count_calls(natives::hash::SET_PED_AMMO_BY_TYPE) == 1);
+        CHECK(count_calls(natives::hash::SET_AMMO_IN_CLIP) == 0);
+        CHECK(mock.toasts.empty());
+        mock.reserve = 180; // Inventory completion arrives after several frames.
+        trainer.on_script_tick(0.016);
+        CHECK(mock.loaded[mock.current_weapon] == 12);
+        CHECK(mock.toasts.back() == "Current weapon ammo refilled");
+
+        for (int failure = 0; failure < 3; ++failure) {
+            mock.calls.clear();
+            mock.toasts.clear();
+            mock.loaded.clear();
+            mock.reserve = failure == 0 ? 0 : 180;
+            mock.reject_clip = failure == 1;
+            mock.clamp_clip = failure == 2; // SET returns true but readback is still zero.
+            refill->on_activate();
+            for (int frame = 0; frame < 31; ++frame) trainer.on_script_tick(0.016);
+            CHECK(count_calls(natives::hash::SET_PED_AMMO_BY_TYPE) == (failure == 0 ? 1 : 0));
+            CHECK(mock.toasts.size() == 1 && mock.toasts.back() == "Weapon refill not confirmed");
+        }
     }
 
     // 4d. World -> Atmosphere Presets (4 presets + Reset to Live Weather & Clock)
@@ -7664,6 +7893,10 @@ void test_wave6_bookmarks_fun_and_input_suppression() {
         float engine_health = 1.0f;
         float body_health = 1.0f;
         float tank_health = 1.0f;
+        int32_t broken_off_parts = 0;
+        float body_damage_level = 0.0f;
+        uint32_t door_damaged_mask = 0u;
+        uint32_t door_broken_mask = 0u;
         bool load_scene_started = false;
         std::vector<Wave6Call> calls;
 
@@ -7719,6 +7952,16 @@ void test_wave6_bookmarks_fun_and_input_suppression() {
                 ret_f32(st->body_health);
             } else if (hash == natives::hash::GET_VEHICLE_PETROL_TANK_HEALTH) {
                 ret_f32(st->tank_health);
+            } else if (hash == natives::hash::GET_VEHICLE_NUM_OF_BROKEN_OFF_PARTS) {
+                ret_u64(static_cast<uint64_t>(static_cast<uint32_t>(st->broken_off_parts)));
+            } else if (hash == natives::hash::GET_VEHICLE_BODY_DAMAGE_LEVEL) {
+                ret_f32(st->body_damage_level);
+            } else if (hash == natives::hash::IS_VEHICLE_DOOR_DAMAGED) {
+                const uint32_t door = nc->arg_count >= 3u ? static_cast<uint32_t>(nc->args[2]) : 99u;
+                ret_u64((door < 6u && ((st->door_damaged_mask & (1u << door)) != 0u)) ? 1u : 0u);
+            } else if (hash == natives::hash::IS_VEHICLE_DOOR_BROKEN) {
+                const uint32_t door = nc->arg_count >= 3u ? static_cast<uint32_t>(nc->args[2]) : 99u;
+                ret_u64((door < 6u && ((st->door_broken_mask & (1u << door)) != 0u)) ? 1u : 0u);
             } else if (hash == natives::hash::LOAD_SCENE_START_SPHERE) {
                 st->load_scene_started = true;
                 ret_u64(1u);
@@ -7829,19 +8072,64 @@ void test_wave6_bookmarks_fun_and_input_suppression() {
         CHECK(r_invis != nullptr && r_invis->on_toggle);
 
         // Auto-Repair: skips SET_VEHICLE_FIXED when undamaged, repairs every ~0.5s when damaged.
+        // Note: on_script_tick clamps dt to 0.25s, so two 0.25s ticks advance the 0.5s repair timer.
+        const auto step_repair_window = [&]() {
+            trainer.on_script_tick(0.25);
+            trainer.on_script_tick(0.25);
+        };
         r_autorep->on_toggle(true);
         mock.engine_health = 1.0f;
         mock.body_health = 1.0f;
         mock.tank_health = 1.0f;
         mock.calls.clear();
-        trainer.on_script_tick(0.6);
+        step_repair_window();
         CHECK(count_calls(natives::hash::SET_VEHICLE_FIXED) == 0u);
 
         mock.engine_health = 0.45f;
         mock.calls.clear();
-        trainer.on_script_tick(0.6);
+        step_repair_window();
         CHECK(count_calls(natives::hash::SET_VEHICLE_FIXED) == 1u);
         CHECK(count_calls(natives::hash::SET_VEHICLE_ENGINE_HEALTH) >= 1u);
+
+        // Detached bumper (broken_off_parts > 0) repairs even when health floats stay 1.0f & god_mode is ON.
+        const MenuRow* r_vgod = find_row(veh_page, "Vehicle God Mode");
+        CHECK(r_vgod != nullptr && r_vgod->on_toggle);
+        r_vgod->on_toggle(true);
+        mock.engine_health = 1.0f;
+        mock.body_health = 1.0f;
+        mock.tank_health = 1.0f;
+        mock.broken_off_parts = 1;
+        mock.calls.clear();
+        step_repair_window();
+        CHECK(count_calls(natives::hash::SET_VEHICLE_FIXED) == 1u);
+        CHECK(count_calls(natives::hash::SET_VEHICLE_STRONG) >= 1u);
+        mock.broken_off_parts = 0;
+
+        // Damaged / broken door or body damage level also triggers SET_VEHICLE_FIXED at 1.0f health.
+        mock.door_broken_mask = (1u << 1u);
+        mock.calls.clear();
+        step_repair_window();
+        CHECK(count_calls(natives::hash::SET_VEHICLE_FIXED) == 1u);
+        mock.door_broken_mask = 0u;
+
+        mock.door_damaged_mask = (1u << 0u);
+        mock.calls.clear();
+        step_repair_window();
+        CHECK(count_calls(natives::hash::SET_VEHICLE_FIXED) == 1u);
+        mock.door_damaged_mask = 0u;
+
+        mock.body_damage_level = 0.25f;
+        mock.calls.clear();
+        step_repair_window();
+        CHECK(count_calls(natives::hash::SET_VEHICLE_FIXED) == 1u);
+        mock.body_damage_level = 0.0f;
+
+        // Clean vehicle with both auto_repair & god_mode skips SET_VEHICLE_FIXED.
+        mock.calls.clear();
+        step_repair_window();
+        CHECK(count_calls(natives::hash::SET_VEHICLE_FIXED) == 0u);
+
+        r_vgod->on_toggle(false);
         r_autorep->on_toggle(false);
 
         // Horn Boost toggle flips state cleanly and respects menu_open state.
@@ -8798,6 +9086,156 @@ void test_wave7_objects_models_wardrobe_and_text_input() {
     }
 }
 
+void test_criminal_profile_lock_persists() {
+    using namespace vise_menu;
+    constexpr std::uint32_t kLockKey = 0x257E5BACu;
+
+    MenuProfileData profile{};
+    profile.ui.theme = static_cast<int>(ThemeId::ViceDusk);
+    profile.ui.pos_x = 0.22f;
+    profile.prefs.criminal_profile_lock = true;
+    profile.prefs.criminal_profile_lock_key = kLockKey;
+    profile.prefs.criminal_profile_lock_value = -26.0f;
+    profile.prefs.criminal_profile_lock_condition = 0;
+    profile.prefs.criminal_profile_character = 1;
+    profile.prefs.fast_run_mult = 1.5f;
+
+    MenuSettingsStore round_trip;
+    round_trip.set_data(profile);
+    MenuProfileData loaded{};
+    CHECK(MenuSettingsStore::parse_json(round_trip.serialize_json(), loaded));
+    CHECK(loaded.ui.theme == static_cast<int>(ThemeId::ViceDusk));
+    CHECK(approx_eq(loaded.ui.pos_x, 0.22f));
+    CHECK(loaded.prefs.criminal_profile_lock);
+    CHECK(loaded.prefs.criminal_profile_lock_key == kLockKey);
+    CHECK(approx_eq(loaded.prefs.criminal_profile_lock_value, -26.0f));
+    CHECK(loaded.prefs.criminal_profile_lock_condition == 0);
+    CHECK(loaded.prefs.criminal_profile_character == 1);
+    CHECK(approx_eq(loaded.prefs.fast_run_mult, 1.5f));
+
+    const std::string partial =
+        std::string("{\n  \"version\": 1,\n  \"ui\": {\"theme\": ") +
+        std::to_string(static_cast<int>(ThemeId::ViceDusk)) +
+        ", \"pos_x\": 0.22, \"unknown_ui\": 7},\n"
+        "  \"tuning\": {\"criminal_profile_lock\": true, \"criminal_profile_lock_key\": " +
+        std::to_string(kLockKey) +
+        ", \"criminal_profile_lock_value\": -26, \"criminal_profile_lock_condition\": 0,"
+        " \"criminal_profile_character\": 1, \"not_a_real_setting\": 123},\n"
+        "  \"bookmarks\": [\n"
+        "    {\"name\": \"Kept\", \"x\": 1, \"y\": 2, \"z\": 3, \"heading_rad\": 0.5},\n"
+        "    {\"name\": \"Cut\", \"x\": 4\n"
+        "  ]\n}\n";
+    MenuProfileData partial_data{};
+    CHECK(MenuSettingsStore::parse_json(partial, partial_data));
+    CHECK(partial_data.ui.theme == static_cast<int>(ThemeId::ViceDusk));
+    CHECK(partial_data.prefs.criminal_profile_lock);
+    CHECK(partial_data.prefs.criminal_profile_lock_key == kLockKey);
+    CHECK(partial_data.bookmarks.size() == 1u);
+    if (!partial_data.bookmarks.empty()) {
+        CHECK(partial_data.bookmarks[0].name == "Kept");
+    }
+
+    const std::string cutoff =
+        std::string("{\n  \"ui\": {\"theme\": ") +
+        std::to_string(static_cast<int>(ThemeId::ViceDusk)) +
+        ", \"pos_x\": 0.22},\n"
+        "  \"tuning\": {\"criminal_profile_lock\": true, \"criminal_profile_lock_key\": " +
+        std::to_string(kLockKey) +
+        ", \"criminal_profile_lock_value\": -26, \"criminal_profile_lock_condition\": 3,"
+        " \"criminal_profile_character\": 2},\n"
+        "  \"bookmarks\": [{\"name\": \"Dropped\", \"x\": 1";
+    MenuProfileData cutoff_data{};
+    CHECK(MenuSettingsStore::parse_json(cutoff, cutoff_data));
+    CHECK(cutoff_data.prefs.criminal_profile_lock);
+    CHECK(cutoff_data.prefs.criminal_profile_lock_key == kLockKey);
+    CHECK(cutoff_data.prefs.criminal_profile_lock_condition == 3);
+    CHECK(cutoff_data.prefs.criminal_profile_character == 2);
+    CHECK(cutoff_data.bookmarks.empty());
+
+    MenuProfileData garbage{};
+    CHECK(!MenuSettingsStore::parse_json("not valid json {{{ !!!", garbage));
+
+    std::error_code ec;
+    const auto stamp = static_cast<unsigned long long>(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path(ec) /
+        ("vise_menu_criminal_lock_" + std::to_string(stamp));
+    std::filesystem::create_directories(root, ec);
+    CHECK(!ec);
+
+    const std::filesystem::path case_dir = root / L"case";
+    std::filesystem::create_directories(case_dir, ec);
+    {
+        std::ofstream upper(case_dir / L"VISE-MENU-SETTINGS.JSON", std::ios::binary | std::ios::trunc);
+        const std::string body = round_trip.serialize_json();
+        upper.write(body.data(), static_cast<std::streamsize>(body.size()));
+        CHECK(upper.good());
+    }
+    MenuSettingsStore cased(case_dir / L"vise-menu-settings.json");
+    CHECK(cased.load());
+    CHECK(cased.data().prefs.criminal_profile_lock);
+    CHECK(cased.data().prefs.criminal_profile_lock_key == kLockKey);
+    {
+        const std::wstring got = cased.path().filename().wstring();
+        const std::wstring want = L"vise-menu-settings.json";
+        CHECK(got.size() == want.size());
+        if (got.size() == want.size()) {
+            for (std::size_t i = 0u; i < got.size(); ++i) {
+                wchar_t a = got[i];
+                wchar_t b = want[i];
+                if (a >= L'A' && a <= L'Z') a = static_cast<wchar_t>(a - L'A' + L'a');
+                if (b >= L'A' && b <= L'Z') b = static_cast<wchar_t>(b - L'A' + L'a');
+                CHECK(a == b);
+            }
+        }
+    }
+
+    const std::filesystem::path real_dir = root / L"real";
+    std::filesystem::create_directories(real_dir, ec);
+    const std::filesystem::path link_dir = root / L"link";
+    std::filesystem::create_directory_symlink(real_dir, link_dir, ec);
+    if (!ec) {
+        MenuSettingsStore linked(link_dir / L"vise-menu-settings.json");
+        linked.set_data(profile);
+        CHECK(linked.save());
+        MenuSettingsStore linked_load(link_dir / L"vise-menu-settings.json");
+        CHECK(linked_load.load());
+        CHECK(linked_load.data().prefs.criminal_profile_lock);
+        CHECK(linked_load.data().ui.theme == static_cast<int>(ThemeId::ViceDusk));
+    }
+
+    const std::filesystem::path real_file = root / L"vise-menu-settings.json";
+    {
+        MenuSettingsStore direct(real_file);
+        direct.set_data(profile);
+        CHECK(direct.save());
+    }
+    const std::filesystem::path file_link = root / L"settings-link.json";
+    ec.clear();
+    std::filesystem::create_symlink(real_file, file_link, ec);
+    if (!ec) {
+        MenuSettingsStore linked_file(file_link);
+        CHECK(!linked_file.load());
+        CHECK(!linked_file.save());
+    }
+
+    Trainer trainer;
+    trainer.set_settings_file_path(real_file);
+    (void)trainer.load_settings();
+    const MenuPage page = trainer.build_page("self_criminal_profile");
+    const MenuRow* lock_row = nullptr;
+    const MenuRow* character_row = nullptr;
+    for (const MenuRow& row : page.rows) {
+        if (row.label == "Lock Profile") lock_row = &row;
+        if (row.label == "Character") character_row = &row;
+    }
+    CHECK(lock_row != nullptr && lock_row->bool_val);
+    CHECK(character_row != nullptr && character_row->choice_index == 1);
+
+    std::filesystem::remove_all(root, ec);
+}
+
 } // namespace
 
 namespace vise_menu {
@@ -8856,6 +9294,10 @@ struct TrainerTestAccess {
         trainer.apply_self_tick(ped, 0.016);
     }
 
+    static chaos_logic::Runtime& chaos_runtime(Trainer& trainer) noexcept {
+        return trainer.chaos_rt_;
+    }
+
     static void poll_quick_hotkeys(Trainer& trainer,
                                    bool foreground,
                                    bool suppressed,
@@ -8877,6 +9319,44 @@ struct TrainerTestAccess {
         for (const auto& hp : health_pairs) {
             trainer.nearby_npcs_inspect_cache_.push_back({hp.first, hp.second});
         }
+    }
+
+    static void seed_spawned_npc(Trainer& trainer, vise::NativeHandle handle, std::string label) {
+        std::lock_guard<std::mutex> lk(trainer.spawned_npcs_mutex_);
+        trainer.spawned_npcs_.push_back(Trainer::TrackedNpc{handle, std::move(label)});
+    }
+
+    static std::size_t spawned_npc_count(const Trainer& trainer) {
+        return trainer.spawned_npcs_snapshot().size();
+    }
+
+    static bool has_pending_npc_spawn(const Trainer& trainer) noexcept {
+        return trainer.pending_npc_spawn_.phase != Trainer::NpcSpawnPhase::Idle;
+    }
+
+    static bool has_active_spawned_npc_anim(const Trainer& trainer) noexcept {
+        return trainer.spawned_npc_anim_target_.valid() ||
+               trainer.spawned_npc_anim_request_.phase != anims::AnimRequestPhase::Idle;
+    }
+
+    static void seed_pending_npc_outfit_strip(Trainer& trainer,
+                                              vise::NativeHandle ped,
+                                              uint32_t collection,
+                                              uint64_t req_lo,
+                                              uint32_t req_hi,
+                                              std::string label) {
+        trainer.pending_outfit_strip_.phase = Trainer::OutfitStripPhase::WaitingRequest;
+        trainer.pending_outfit_strip_.collection = collection;
+        trainer.pending_outfit_strip_.ped = ped;
+        trainer.pending_outfit_strip_.target_is_spawned_npc = true;
+        trainer.pending_outfit_strip_.label = std::move(label);
+        trainer.pending_outfit_strip_.request_lo = req_lo;
+        trainer.pending_outfit_strip_.request_hi = req_hi;
+        trainer.pending_outfit_strip_.elapsed_sec = 0.0;
+    }
+
+    static bool has_pending_outfit_strip(const Trainer& trainer) noexcept {
+        return trainer.pending_outfit_strip_.phase != Trainer::OutfitStripPhase::Idle;
     }
 
     static void seed_bookmark(Trainer& trainer, float x, float y, float z, std::string name) {
@@ -10497,9 +10977,20 @@ void test_wave9_firstperson_clear_area_and_weapon_loadouts() {
                     const uint32_t w = nc->arg_count >= 3u ? static_cast<uint32_t>(nc->args[2]) : 0u;
                     st->equipped_hashes.push_back(w);
                     st->current_weapon = w;
-                } else if (hash == natives::hash::REFILL_CURRENT_WEAPON_AMMO) {
-                    ++st->refill_calls;
+                } else if (hash == natives::hash::GET_PED_AMMO_TYPE_FROM_WEAPON) {
+                    // Equip may have moved on to the last weapon before we poll.
+                    CHECK(nc->arg_count == 3 && nc->args[0] == st->player_ped.lo && nc->args[1] == st->player_ped.hi);
+                    const auto key = static_cast<uint32_t>(nc->args[2]);
+                    CHECK(std::find(st->equipped_hashes.begin(), st->equipped_hashes.end(), key) != st->equipped_hashes.end());
+                    ret_u64(key == 0x304358EDu ? 0u : (key ^ 0x1234u));
+                } else if (hash == natives::hash::GET_MAX_AMMO_BY_TYPE) {
+                    *reinterpret_cast<int32_t*>(nc->args[2]) = 80;
                     ret_u64(1u);
+                } else if (hash == natives::hash::SET_PED_AMMO_BY_TYPE) {
+                    CHECK(nc->arg_count == 5 && nc->args[3] == 80u && nc->args[4] == 0xE5191663u);
+                    const auto key = static_cast<uint32_t>(nc->args[2]) ^ 0x1234u;
+                    CHECK(std::find(st->equipped_hashes.begin(), st->equipped_hashes.end(), key) != st->equipped_hashes.end());
+                    ++st->refill_calls;
                 } else if (hash == natives::hash::REMOVE_ALL_PED_WEAPONS_OF_CATEGORY) {
                     ++st->clear_cat_calls;
                 }
@@ -10567,7 +11058,7 @@ void test_wave9_firstperson_clear_area_and_weapon_loadouts() {
         CHECK(mock.clear_cat_calls == 3);
         CHECK(mock.validated_hashes.size() == 5u);
         CHECK(mock.equipped_hashes.size() == 5u);
-        CHECK(mock.refill_calls == 5);
+        CHECK(mock.refill_calls == 4); // The baton has no ammo type.
         for (std::size_t i = 0u; i < kWeaponLoadoutPresets[1].items.size(); ++i) {
             CHECK(mock.equipped_hashes[i] == kWeaponLoadoutPresets[1].items[i].key);
         }
@@ -13337,6 +13828,9 @@ void test_handling_submenu_and_i18n_ui_rendering() {
                 CHECK(a.target_menu == b.target_menu);
                 CHECK(a.input_initial == b.input_initial);
                 CHECK(a.choices.size() == b.choices.size());
+                // Skip host-machine user mod entries from %LOCALAPPDATA%\VISE\custom_menu.json.
+                if (id == "extensions" && a.target_menu.starts_with("ext_") && a.target_menu != "ext_empty")
+                    continue;
                 if (a.label != b.label) CHECK(b.search_aliases.starts_with(a.label));
                 if(!a.target_menu.empty()) ids.push_back(a.target_menu);
                 record(int(k),"label",a.label,b.label);
@@ -13555,6 +14049,23 @@ void test_handling_submenu_and_i18n_ui_rendering() {
         CHECK(search_ui.filtered_row_count() == 1);
         search_ui.clear_filter();
         CHECK(search_ui.filtered_row_count() == 2);
+
+        MenuPage accent_page{};
+        accent_page.id = "accent_search_test";
+        accent_page.searchable = true;
+        for (const char* label : {"Điểm đến ưa thích", "Bảo vệ lượt chơi"}) {
+            MenuRow r{};
+            r.kind = RowKind::Action;
+            r.label = label;
+            accent_page.rows.push_back(std::move(r));
+        }
+        MenuUi accent_ui;
+        accent_ui.set_page_builder([accent_page](const std::string&) { return accent_page; });
+        accent_ui.set_open(true);
+        for (const char* query : {"ƯA THÍCH", "ĐIỂM ĐẾN", "BẢO VỆ", "CHƠI"}) {
+            accent_ui.set_filter_text(query);
+            CHECK(accent_ui.filtered_row_count() == 1);
+        }
 
         // Regression checks for review findings: exact wardrobe override priority,
         // scoped prop.model lookup vs bare-model expansion, and pinyin lookup with
@@ -14344,6 +14855,153 @@ void test_save_warning_settings_row() {
     CHECK(warning_again->choice_index == save_warning_mode_index(SaveWarningMode::Always));
 }
 
+void test_core_stats_attribute_routes() {
+    using namespace vise_menu;
+    namespace hash = natives::hash;
+    struct Write {
+        uint64_t native;
+        uint64_t ped;
+        int32_t index;
+        int32_t rank;
+    };
+    struct Mock {
+        vise::NativeHandle active{10, 20};
+        std::array<std::array<int32_t, 32>, 2> ranks{};
+        std::vector<Write> writes;
+
+        static vise_status_t invoke(void* ctx, uint64_t native, vise_native_ctx_v1* nc) {
+            auto& m = *static_cast<Mock*>(ctx);
+            nc->return_count = 0;
+            auto ret = [&](uint64_t value) {
+                nc->returns[0] = value;
+                nc->return_count = 1;
+            };
+            if (native == hash::GET_PLAYER_PED || native == hash::PLAYER_PED_ID) {
+                ret(m.active.lo);
+                nc->returns[1] = m.active.hi;
+                nc->return_count = 2;
+            } else if (native == hash::DOES_ENTITY_EXIST) {
+                ret(nc->args[0] == 10 || nc->args[0] == 11);
+            } else if (native == hash::GET_PLAYER_CHARACTER_HASH) {
+                ret(training::kCharacterHashes[m.active.lo == 10 ? 0 : 1]);
+            } else if (native == hash::GET_PLAYER_ID_FROM_PLAYER_CHARACTER_HASH) {
+                ret(nc->args[0] == training::kCharacterHashes[0] ? 0 : 1);
+            } else if (native == hash::GET_PED_MAX_HEALTH || native == hash::GET_ENTITY_HEALTH) {
+                ret(200);
+            } else if (native == hash::GET_ATTRIBUTE_RANK || native == hash::SET_ATTRIBUTE_BASE_RANK ||
+                       native == hash::SET_ATTRIBUTE_BASE_RANK_TO_DEFAULT) {
+                const auto index = static_cast<int32_t>(nc->args[2]);
+                CHECK(attributes::find_attribute(index) != nullptr);
+                if (!attributes::find_attribute(index)) return VISE_ERR_INVALID_ARG;
+                auto& rank = m.ranks[nc->args[0] == 10 ? 0 : 1][index];
+                if (native == hash::GET_ATTRIBUTE_RANK) {
+                    ret(rank);
+                } else {
+                    rank = native == hash::SET_ATTRIBUTE_BASE_RANK ? static_cast<int32_t>(nc->args[3]) : 80;
+                    m.writes.push_back({native, nc->args[0], index, rank});
+                }
+            } else if (native == hash::GET_CHARACTER_STAT_VALUE) {
+                // Force the fitness edit to exercise both character and live ped writes.
+                ret(80);
+            } else if (native == hash::SET_CHARACTER_STAT_VALUE) {
+                const auto index = static_cast<int32_t>(nc->args[1]);
+                CHECK(attributes::find_attribute(index) != nullptr);
+                m.writes.push_back({native, nc->args[0], index, static_cast<int32_t>(nc->args[2])});
+            }
+            return VISE_OK;
+        }
+    } mock;
+    for (auto& ranks : mock.ranks) ranks.fill(80);
+    vise_host_api_v1 host{};
+    host.size = sizeof(host);
+    host.abi_major = VISE_ABI_MAJOR;
+    host.abi_minor = VISE_ABI_MINOR;
+    host.ctx = &mock;
+    host.log = [](void*, vise_log_level_t, vise_str_view_t) {};
+    host.query_capability = [](void*, vise_str_view_t, int32_t* out) -> vise_status_t {
+        *out = 1;
+        return VISE_OK;
+    };
+    host.invoke_native = &Mock::invoke;
+    Trainer trainer;
+    trainer.attach_host(&host);
+    auto find_row = [](const MenuPage& page, std::string_view label) -> const MenuRow* {
+        for (const auto& row : page.rows) if (row.label == label) return &row;
+        return nullptr;
+    };
+    auto activate = [&](const MenuPage& page, std::string_view label) {
+        const auto* row = find_row(page, label);
+        CHECK(row && row->on_activate);
+        if (row && row->on_activate) row->on_activate();
+        trainer.on_script_tick(0.016);
+    };
+    auto set_rank = [&](const MenuPage& page, std::string_view label, int rank) {
+        const auto* row = find_row(page, label);
+        CHECK(row && row->on_int);
+        if (row && row->on_int) row->on_int(rank);
+        trainer.on_script_tick(0.016);
+    };
+
+    const auto core = trainer.build_page("self_core_stats");
+    const auto fitness = trainer.build_page("self_training_jason");
+    CHECK(!find_row(core, "Focus / Special Rank"));
+    CHECK(!find_row(core, "Melee / Grit Rank"));
+    const auto* focus = find_row(core, "Refill Focus / Special Ability");
+    CHECK(focus && focus->description.find("duration and depletion controls are unverified") != std::string::npos);
+    activate(core, "Restore Default Core Stats");
+    CHECK(mock.writes.empty());
+    activate(core, "Max Out Protagonist Cores (HP 500 + Boosts)");
+    CHECK(mock.writes.empty());
+
+    constexpr std::array<int32_t, 4> indices{30, 31, 29, 14};
+    for (std::size_t i = 0; i < indices.size(); ++i) {
+        const auto& attr = stats::kCoreAttributes[i];
+        const auto* cr = find_row(core, attr.name);
+        const auto* fr = find_row(fitness, attr.name);
+        CHECK(cr && fr);
+        if (cr && fr) {
+            CHECK(cr->int_min == fr->int_min && cr->int_max == fr->int_max);
+        }
+        set_rank(core, attr.name, 9999);
+        CHECK(mock.ranks[0][indices[i]] == (i < 2 ? 1000 : 100));
+    }
+    CHECK(mock.writes.size() == 4);
+    mock.writes.clear();
+    // Switch protagonists: restoration must target the ped whose ranks were edited.
+    mock.active = {11, 21};
+    activate(core, "Restore Default Core Stats");
+    CHECK(mock.writes.size() == 4);
+    for (const auto& write : mock.writes) {
+        CHECK(write.native == hash::SET_ATTRIBUTE_BASE_RANK_TO_DEFAULT);
+        CHECK(write.ped == 10);
+        CHECK(attributes::find_attribute(write.index) != nullptr);
+    }
+    mock.writes.clear();
+    activate(core, "Restore Default Core Stats");
+    CHECK(mock.writes.empty());
+
+    mock.active = {10, 20};
+    set_rank(core, "Max Health Rank (Attr 30)", 300);
+    mock.writes.clear();
+    for (const auto& attr : stats::kCoreAttributes) set_rank(fitness, attr.name, 90);
+    CHECK(mock.writes.size() == 8);
+    for (const auto& write : mock.writes) {
+        CHECK(attributes::find_attribute(write.index) != nullptr);
+        CHECK(write.native == hash::SET_ATTRIBUTE_BASE_RANK || write.native == hash::SET_CHARACTER_STAT_VALUE);
+    }
+    mock.writes.clear();
+    activate(core, "Restore Default Core Stats");
+    CHECK(mock.writes.empty());
+    set_rank(core, "Max Stamina Rank (Attr 31)", 200);
+    mock.writes.clear();
+    trainer.shutdown_restore();
+    CHECK(mock.writes.size() == 1);
+    if (!mock.writes.empty()) {
+        CHECK(mock.writes.front().native == hash::SET_ATTRIBUTE_BASE_RANK_TO_DEFAULT);
+        CHECK(mock.writes.front().index == 31 && mock.writes.front().ped == 10);
+    }
+}
+
 void test_training_and_sandbox_pages() {
     vise_menu::Trainer trainer;
     const auto self_page = trainer.build_page("self");
@@ -14750,6 +15408,9 @@ void test_vehicle_handling_and_spawn_options() {
         vise::NativeHandle veh_a{0x2222u, 2u};
         vise::NativeHandle veh_b{0x3333u, 3u};
         uint64_t model = natives::model_hash64("tempesta");
+        vise::Vec3 speed_vec{0.0f, 0.0f, 0.0f};
+        float brake_in = 0.0f;
+        float throttle_in = 0.0f;
         std::vector<CallRec> calls;
 
         static void VISE_CALL log_fn(void*, vise_log_level_t, vise_str_view_t) noexcept {}
@@ -14807,6 +15468,34 @@ void test_vehicle_handling_and_spawn_options() {
                 nc->return_count = 1u;
             } else if (hash == natives::hash::GET_VEHICLE_ESTIMATED_MAX_SPEED) {
                 ret_f32(55.0f);
+            } else if (hash == natives::hash::GET_ENTITY_SPEED_VECTOR) {
+                uint32_t bx = 0u, by = 0u, bz = 0u;
+                std::memcpy(&bx, &st->speed_vec.x, sizeof(bx));
+                std::memcpy(&by, &st->speed_vec.y, sizeof(by));
+                std::memcpy(&bz, &st->speed_vec.z, sizeof(bz));
+                nc->returns[0] = static_cast<uint64_t>(bx) | (static_cast<uint64_t>(by) << 32u);
+                nc->returns[1] = static_cast<uint64_t>(bz);
+                nc->return_count = 2u;
+            } else if (hash == natives::hash::GET_ENTITY_VELOCITY) {
+                uint32_t bx = 0u, by = 0u, bz = 0u;
+                std::memcpy(&bx, &st->speed_vec.x, sizeof(bx));
+                std::memcpy(&by, &st->speed_vec.y, sizeof(by));
+                std::memcpy(&bz, &st->speed_vec.z, sizeof(bz));
+                nc->returns[0] = static_cast<uint64_t>(bx) | (static_cast<uint64_t>(by) << 32u);
+                nc->returns[1] = static_cast<uint64_t>(bz);
+                nc->return_count = 2u;
+            } else if (hash == natives::hash::TRY_GET_VEHICLE_CONTROL_INPUT_VALUE && nc->arg_count >= 4u) {
+                auto* out_ptr = reinterpret_cast<float*>(static_cast<uintptr_t>(nc->args[3]));
+                if (out_ptr) {
+                    if (nc->args[2] == static_cast<uint64_t>(kVehicleInputBrake)) {
+                        *out_ptr = st->brake_in;
+                    } else if (nc->args[2] == static_cast<uint64_t>(kVehicleInputThrottle)) {
+                        *out_ptr = st->throttle_in;
+                    } else {
+                        *out_ptr = 0.0f;
+                    }
+                }
+                ret_bool(true);
             }
             return VISE_OK;
         }
@@ -14884,7 +15573,8 @@ void test_vehicle_handling_and_spawn_options() {
         const auto* c_top = find_last(natives::hash::MODIFY_VEHICLE_TOP_SPEED);
         const auto* c_pow = find_last(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE);
         CHECK(c_top != nullptr && c_top->args[0] == mock.veh_a.lo && approx_eq(unpack_f32(c_top->args[2]), 100.0f));
-        CHECK(c_pow != nullptr && c_pow->args[0] == mock.veh_a.lo && approx_eq(unpack_f32(c_pow->args[2]), 2.5f));
+        // 2.5x target with +100% top speed already gives 2.0x -> additive bonus is 0.5f.
+        CHECK(c_pow != nullptr && c_pow->args[0] == mock.veh_a.lo && approx_eq(unpack_f32(c_pow->args[2]), 0.5f));
     }
 
     // 2. Changing Top Speed Multiplier to 3.5x applies once, then stays silent across 60 frames.
@@ -14897,10 +15587,11 @@ void test_vehicle_handling_and_spawn_options() {
     CHECK(count_calls(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE) == 1);
     {
         const auto* c_pow = find_last(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE);
-        CHECK(c_pow != nullptr && approx_eq(unpack_f32(c_pow->args[2]), 3.5f));
+        // 3.5x target with +100% top speed -> additive bonus is 1.5f.
+        CHECK(c_pow != nullptr && approx_eq(unpack_f32(c_pow->args[2]), 1.5f));
     }
 
-    // 3. Switching from Car A to Car B restores Car A once and applies Car B once across 60 frames.
+    // 3. Switching from Car A to Car B restores Car A once (with 0.0f bonus!) and applies Car B once across 60 frames.
     mock.calls.clear();
     mock.active_veh = mock.veh_b;
     for (int i = 0; i < 60; ++i) {
@@ -14910,8 +15601,16 @@ void test_vehicle_handling_and_spawn_options() {
     CHECK(count_calls(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE) == 2);
     CHECK(count_calls(natives::hash::SET_VEHICLE_REDUCE_GRIP) == 2);
     {
+        bool found_car_a_restore_zero = false;
+        for (const auto& c : mock.calls) {
+            if (c.hash == natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE &&
+                c.args[0] == mock.veh_a.lo && approx_eq(unpack_f32(c.args[2]), 0.0f)) {
+                found_car_a_restore_zero = true;
+            }
+        }
+        CHECK(found_car_a_restore_zero);
         const auto* c_pow = find_last(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE);
-        CHECK(c_pow != nullptr && c_pow->args[0] == mock.veh_b.lo && approx_eq(unpack_f32(c_pow->args[2]), 3.5f));
+        CHECK(c_pow != nullptr && c_pow->args[0] == mock.veh_b.lo && approx_eq(unpack_f32(c_pow->args[2]), 1.5f));
     }
 
     // 4. Exiting Car B (on foot) and re-entering Car B re-applies cleanly once, then stays silent.
@@ -14926,7 +15625,7 @@ void test_vehicle_handling_and_spawn_options() {
     CHECK(count_calls(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE) == 1);
     CHECK(count_calls(natives::hash::SET_VEHICLE_REDUCE_GRIP) == 1);
 
-    // 5. Resetting Top Speed Multiplier back to 1.0x restores Car B to stock once, then stays silent.
+    // 5. Resetting Top Speed Multiplier back to 1.0x restores Car B to stock (0.0f bonus!) once, then stays silent.
     mock.calls.clear();
     top_spd->on_float(1.0f);
     for (int i = 0; i < 60; ++i) {
@@ -14938,15 +15637,19 @@ void test_vehicle_handling_and_spawn_options() {
         const auto* c_top = find_last(natives::hash::MODIFY_VEHICLE_TOP_SPEED);
         const auto* c_pow = find_last(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE);
         CHECK(c_top != nullptr && approx_eq(unpack_f32(c_top->args[2]), 0.0f));
-        CHECK(c_pow != nullptr && approx_eq(unpack_f32(c_pow->args[2]), 1.0f));
+        CHECK(c_pow != nullptr && approx_eq(unpack_f32(c_pow->args[2]), 0.0f));
     }
 
     // 6. Handling submenu Drift Mode + Power Multiplier also avoids per-frame spam.
     const MenuPage h_page = trainer.build_page("veh_handling");
     const MenuRow* drift_row = find_row(h_page, "Drift Mode (Low Grip)");
     const MenuRow* power_row = find_row(h_page, "Power / Torque Multiplier");
+    const MenuRow* brake_str_row = find_row(h_page, "Brake Strength");
+    const MenuRow* brake_bias_row = find_row(h_page, "Brake Bias (Rear <-> Front)");
     CHECK(drift_row != nullptr && drift_row->on_toggle);
     CHECK(power_row != nullptr && power_row->on_float);
+    CHECK(brake_str_row != nullptr && brake_str_row->on_float);
+    CHECK(brake_bias_row != nullptr && brake_bias_row->on_float);
     mock.calls.clear();
     drift_row->on_toggle(true);
     power_row->on_float(2.0f);
@@ -14961,11 +15664,107 @@ void test_vehicle_handling_and_spawn_options() {
         const auto* c_drift = find_last(natives::hash::SET_VEHICLE_REDUCE_GRIP);
         const auto* c_pow = find_last(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE);
         CHECK(c_drift != nullptr && c_drift->args[2] == 1u);
-        CHECK(c_pow != nullptr && approx_eq(unpack_f32(c_pow->args[2]), 2.0f));
+        // 2.0x power with 0% top speed boost -> additive bonus is 1.0f.
+        CHECK(c_pow != nullptr && approx_eq(unpack_f32(c_pow->args[2]), 1.0f));
+    }
+
+    // 7. Reverse-suspend & signed-speed brake assist end-to-end:
+    //    forward braking engages brake assist without suspending boost; shifting into reverse
+    //    clears residual brake force once, suspends top-speed/power once, stays silent across
+    //    60 reverse frames, and re-applies once on forward acceleration.
+    {
+        top_spd->on_float(3.0f);
+        brake_str_row->on_float(2.5f);
+        brake_bias_row->on_float(-0.6f);
+        mock.speed_vec = {0.0f, 15.0f, 0.0f};
+        mock.throttle_in = 0.8f;
+        mock.brake_in = 0.0f;
+        trainer.on_script_tick(0.016);
+
+        // Hard braking at high forward speed: brake assist engages, no reverse suspend!
+        mock.calls.clear();
+        mock.speed_vec = {0.0f, 14.0f, 0.0f};
+        mock.throttle_in = 0.0f;
+        mock.brake_in = 0.9f;
+        trainer.on_script_tick(0.016);
+        CHECK(count_calls(natives::hash::MODIFY_VEHICLE_TOP_SPEED) == 0);
+        CHECK(count_calls(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE) == 0);
+        CHECK(count_calls(natives::hash::SET_VEHICLE_BRAKE) == 1);
+        CHECK(count_calls(natives::hash::SET_VEHICLE_HANDBRAKE) == 1);
+        {
+            const auto* c_brk = find_last(natives::hash::SET_VEHICLE_BRAKE);
+            CHECK(c_brk != nullptr && unpack_f32(c_brk->args[2]) > 1.0f);
+        }
+
+        // Come to stop while holding reverse/brake: suspend once & clear residual brake once!
+        mock.calls.clear();
+        mock.speed_vec = {0.0f, 0.2f, 0.0f};
+        mock.throttle_in = 0.0f;
+        mock.brake_in = 0.8f;
+        trainer.on_script_tick(0.016);
+        CHECK(count_calls(natives::hash::MODIFY_VEHICLE_TOP_SPEED) == 1);
+        CHECK(count_calls(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE) == 1);
+        CHECK(count_calls(natives::hash::SET_VEHICLE_BRAKE) == 1);
+        CHECK(count_calls(natives::hash::SET_VEHICLE_HANDBRAKE) == 1);
+        {
+            const auto* c_top = find_last(natives::hash::MODIFY_VEHICLE_TOP_SPEED);
+            const auto* c_pow = find_last(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE);
+            const auto* c_brk = find_last(natives::hash::SET_VEHICLE_BRAKE);
+            const auto* c_hb = find_last(natives::hash::SET_VEHICLE_HANDBRAKE);
+            CHECK(c_top != nullptr && approx_eq(unpack_f32(c_top->args[2]), 0.0f));
+            CHECK(c_pow != nullptr && approx_eq(unpack_f32(c_pow->args[2]), 0.0f));
+            CHECK(c_brk != nullptr && approx_eq(unpack_f32(c_brk->args[2]), 0.0f));
+            CHECK(c_hb != nullptr && c_hb->args[2] == 0u);
+        }
+
+        // Actively reversing at -8 m/s for 60 frames: ZERO boost calls & ZERO brake assist!
+        mock.calls.clear();
+        mock.speed_vec = {0.0f, -8.0f, 0.0f};
+        mock.throttle_in = -1.0f;
+        mock.brake_in = 1.0f;
+        for (int i = 0; i < 60; ++i) {
+            trainer.on_script_tick(0.016);
+        }
+        CHECK(count_calls(natives::hash::MODIFY_VEHICLE_TOP_SPEED) == 0);
+        CHECK(count_calls(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE) == 0);
+        CHECK(count_calls(natives::hash::SET_VEHICLE_BRAKE) == 0);
+        CHECK(count_calls(natives::hash::SET_VEHICLE_HANDBRAKE) == 0);
+
+        // Accelerate forward again -> resumes boost ONCE, then stays silent for 60 steady frames.
+        mock.calls.clear();
+        mock.speed_vec = {0.0f, 0.2f, 0.0f};
+        mock.throttle_in = 0.6f;
+        mock.brake_in = 0.0f;
+        trainer.on_script_tick(0.016);
+        mock.speed_vec = {0.0f, 16.0f, 0.0f};
+        for (int i = 0; i < 60; ++i) {
+            trainer.on_script_tick(0.016);
+        }
+        CHECK(count_calls(natives::hash::MODIFY_VEHICLE_TOP_SPEED) == 1);
+        CHECK(count_calls(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE) == 1);
+        CHECK(count_calls(natives::hash::SET_VEHICLE_BRAKE) == 0);
+        {
+            const auto* c_top = find_last(natives::hash::MODIFY_VEHICLE_TOP_SPEED);
+            const auto* c_pow = find_last(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE);
+            CHECK(c_top != nullptr && approx_eq(unpack_f32(c_top->args[2]), 100.0f));
+            CHECK(c_pow != nullptr && approx_eq(unpack_f32(c_pow->args[2]), 1.0f));
+        }
+
+        // Reset to stock resets cheat power bonus to 0.0f (not 1.0f!).
+        mock.calls.clear();
+        mock.speed_vec = {0.0f, 0.0f, 0.0f};
+        mock.throttle_in = 0.0f;
+        mock.brake_in = 0.0f;
     }
 
     trainer.reset_vehicle_handling_to_stock();
     trainer.on_script_tick(0.016);
+    {
+        const auto* c_top = find_last(natives::hash::MODIFY_VEHICLE_TOP_SPEED);
+        const auto* c_pow = find_last(natives::hash::SET_VEHICLE_CHEAT_POWER_INCREASE);
+        CHECK(c_top != nullptr && approx_eq(unpack_f32(c_top->args[2]), 0.0f));
+        CHECK(c_pow != nullptr && approx_eq(unpack_f32(c_pow->args[2]), 0.0f));
+    }
 
     // Use the add-on candidate path to exercise nearest-vehicle selection without a live pool.
     mock.active_veh = {};
@@ -15338,10 +16137,102 @@ void test_banner_render_vertices() {
     ImGui::DestroyContext(ctx);
 }
 
+void test_pause_without_script_ticks() {
+    // Reserve the title's address range, committing only the two writer stubs,
+    // the timer requests and the applied user pause byte.
+    constexpr size_t size = 0xB06D000u;
+    auto* base = static_cast<uint8_t*>(VirtualAlloc(nullptr, size, MEM_RESERVE, PAGE_NOACCESS));
+    CHECK(base != nullptr);
+    if (!base) return;
+    constexpr uint8_t writers[] = {
+        0xc6,0x05,0x23,0xf8,0x21,0x05,0x01,0xc6,0x05,0x1d,0xf8,0x21,0x05,0x00,0xc3,0xcc,
+        0xc6,0x05,0x13,0xf8,0x21,0x05,0x00,0xc6,0x05,0x0d,0xf8,0x21,0x05,0x01,0xc3
+    };
+    auto* code = base + 0x2226A50;
+    auto* requests = base + 0x744627A;
+    auto* paused = base + 0xABBE2E0;
+    if (!VirtualAlloc(code, sizeof(writers), MEM_COMMIT, PAGE_READWRITE) ||
+        !VirtualAlloc(requests, 2, MEM_COMMIT, PAGE_READWRITE) ||
+        !VirtualAlloc(paused, 2, MEM_COMMIT, PAGE_READWRITE)) {
+        CHECK(false);
+        VirtualFree(base, 0, MEM_RELEASE);
+        return;
+    }
+    vise_menu::scarlett::set_host_target_image(reinterpret_cast<uintptr_t>(base), size, 0x6AF783D4u);
+    {
+        vise_menu::Trainer trainer;
+        trainer.set_menu_input_state(true, false);
+        trainer.on_script_tick(0.016);
+        // No further script dispatch. Model the two one-shot requests consumed
+        // by the frame timer independently of the script scheduler.
+        const auto consume = [&](bool value) {
+            CHECK(requests[0] == (value ? 1 : 0));
+            CHECK(requests[1] == (value ? 0 : 1));
+            if (requests[0]) *paused = 1;
+            if (requests[1]) *paused = 0;
+            requests[0] = requests[1] = 0;
+        };
+        const auto row = [&]() {
+            auto page = trainer.build_page("misc");
+            for (auto& r : page.rows) {
+                if (r.label == "Pause Game") return r;
+            }
+            CHECK(false);
+            return vise_menu::MenuRow{};
+        };
+        auto toggle = row().on_toggle;
+        CHECK(toggle);
+        if (toggle) {
+            toggle(true); // Unknown code must fail closed.
+            CHECK(!row().bool_val && !requests[0]);
+            std::memcpy(code, writers, sizeof(writers));
+            *paused = 1;
+            toggle(true); // Never take ownership of another pause.
+            toggle(false);
+            CHECK(!row().bool_val && !requests[0] && !requests[1]);
+            *paused = 0;
+            toggle(true);
+            consume(true);
+            CHECK(row().bool_val);
+            toggle(false);
+            consume(false);
+            CHECK(!row().bool_val);
+            toggle(true);
+            toggle(false); // Cancel before the timer consumes ON.
+            consume(false);
+            toggle(true);
+            consume(true);
+            DWORD old = 0;
+            CHECK(VirtualProtect(requests, 2, PAGE_READONLY, &old));
+            trainer.set_menu_input_state(false, false);
+            CHECK(row().bool_val);
+            CHECK(VirtualProtect(requests, 2, PAGE_READWRITE, &old));
+            trainer.set_menu_input_state(false, false);
+            consume(false);
+            CHECK(!row().bool_val);
+            toggle(true);
+            consume(true);
+            trainer.reset_settings_to_defaults();
+            consume(false);
+            toggle(true);
+            consume(true);
+            trainer.shutdown_restore();
+            consume(false);
+        }
+    }
+    vise_menu::scarlett::clear_host_target_image();
+    VirtualFree(base, 0, MEM_RELEASE);
+}
+
 void test_pause_quit_row_registration_and_toggle() {
     struct MockPauseHost {
         int register_calls = 0;
         int unregister_calls = 0;
+        int stock_icon_requests = 0;
+        std::uint32_t last_flags = 0u;
+        bool supports_quit_icon = true;
+        std::uint32_t last_icon_kind = VISE_PAUSE_ICON_DEFAULT;
+        std::uint32_t last_icon_index = 0u;
         std::string last_label;
         vise_pause_select_fn last_on_select = nullptr;
         void* last_user = nullptr;
@@ -15369,7 +16260,17 @@ void test_pause_quit_row_registration_and_toggle() {
         if (!m || !desc || !out_handle || !desc->on_select || !desc->label.data) {
             return VISE_ERR_INVALID_ARG;
         }
+        if (desc->size >= VISE_PAUSE_ENTRY_DESC_ICON_SIZE &&
+            desc->icon_kind == VISE_PAUSE_ICON_STOCK) {
+            ++m->stock_icon_requests;
+            if (!m->supports_quit_icon) {
+                return VISE_ERR_INVALID_ARG;
+            }
+        }
         ++m->register_calls;
+        m->last_flags = desc->flags;
+        m->last_icon_kind = desc->icon_kind;
+        m->last_icon_index = desc->icon_index;
         m->last_label.assign(desc->label.data, desc->label.len);
         m->last_on_select = desc->on_select;
         m->last_user = desc->user;
@@ -15397,6 +16298,7 @@ void test_pause_quit_row_registration_and_toggle() {
     // Default OFF: ticking does not register any pause row.
     trainer.on_script_tick(0.016);
     CHECK(mock.register_calls == 0);
+    CHECK(mock.stock_icon_requests == 0);
     CHECK(mock.unregister_calls == 0);
 
     // Find and enable the toggle on the Settings page.
@@ -15423,6 +16325,10 @@ void test_pause_quit_row_registration_and_toggle() {
     CHECK(mock.register_calls == 1);
     CHECK(mock.unregister_calls == 0);
     CHECK(mock.last_label == "Quit Game");
+    CHECK(mock.last_flags == VISE_PAUSE_ENTRY_FLAG_TOP_LEVEL);
+    CHECK(mock.stock_icon_requests == 1);
+    CHECK(mock.last_icon_kind == VISE_PAUSE_ICON_STOCK);
+    CHECK(mock.last_icon_index == 6u);
     CHECK(mock.last_on_select != nullptr);
 
     // First selection arms confirmation (does not exit) and emits the confirm toast.
@@ -15453,7 +16359,8 @@ void test_pause_quit_row_registration_and_toggle() {
     CHECK(mock.unregister_calls == 1);
     CHECK(mock.active_handle.id == 0u);
 
-    // Re-enabling registers again, and detach_host() cleans it up automatically.
+    // Older hosts may reject the Quit icon. Re-enabling falls back to the default icon.
+    mock.supports_quit_icon = false;
     {
         auto page = trainer.build_page("settings");
         auto* row = find_quit_toggle(page);
@@ -15463,6 +16370,8 @@ void test_pause_quit_row_registration_and_toggle() {
     }
     trainer.on_script_tick(0.016);
     CHECK(mock.register_calls == 2);
+    CHECK(mock.stock_icon_requests == 2);
+    CHECK(mock.last_icon_kind == VISE_PAUSE_ICON_DEFAULT);
     CHECK(mock.active_handle.id != 0u);
 
     trainer.detach_host();
@@ -15470,13 +16379,1810 @@ void test_pause_quit_row_registration_and_toggle() {
     CHECK(mock.active_handle.id == 0u);
 }
 
+void test_world_chaos_menu() {
+    using namespace vise_menu;
+
+    struct RecordedCall {
+        uint64_t hash = 0u;
+        uint32_t arg_count = 0u;
+        std::array<uint64_t, VISE_NATIVE_MAX_ARGS> args{};
+    };
+    struct NearbyBlob {
+        alignas(16) uint8_t raw[128]{};
+        void set_one(uint64_t lo, uint64_t hi) {
+            std::memset(raw, 0, sizeof(raw));
+            auto* words = reinterpret_cast<uint64_t*>(raw);
+            words[2] = 1u;
+            auto* handle = reinterpret_cast<uint64_t*>(raw + 0x28);
+            handle[0] = lo;
+            handle[1] = hi;
+        }
+    };
+    struct MockHostState {
+        vise::NativeHandle ped{0x1111ULL, 0x4ULL};
+        vise::NativeHandle driver{0xD00DULL, 0x1ULL};
+        vise::NativeHandle vehicle{0xCE110ULL, 0x2ULL};
+        vise::NativeHandle ambient{0xA11BULL, 0x3ULL};
+        int32_t wanted_level = 1;
+        bool weapon_owned = true;
+        uint32_t best_weapon = 0u;
+        NearbyBlob vehicles{};
+        NearbyBlob peds{};
+        std::vector<RecordedCall> calls;
+
+        static void VISE_CALL log_fn(void*, vise_log_level_t, vise_str_view_t) {}
+        static vise_status_t VISE_CALL query_cap_fn(void*, vise_str_view_t name, int32_t* out_present) {
+            if (!out_present) return VISE_ERR_INVALID_ARG;
+            const std::string_view sv(name.data, name.len);
+            *out_present = (sv == "natives") ? 1 : 0;
+            return VISE_OK;
+        }
+        static vise_status_t VISE_CALL invoke_fn(void* ctx, uint64_t h, vise_native_ctx_v1* nc) {
+            auto* st = static_cast<MockHostState*>(ctx);
+            if (!st || !nc) return VISE_ERR_INVALID_ARG;
+            RecordedCall rec{};
+            rec.hash = h;
+            rec.arg_count = nc->arg_count;
+            for (uint32_t i = 0; i < nc->arg_count && i < VISE_NATIVE_MAX_ARGS; ++i) rec.args[i] = nc->args[i];
+            st->calls.push_back(rec);
+            nc->return_count = 0u;
+            auto ret_bool = [&](bool v) { nc->returns[0] = v ? 1u : 0u; nc->return_count = 1u; };
+            auto ret_i32 = [&](int32_t v) {
+                nc->returns[0] = static_cast<uint64_t>(static_cast<uint32_t>(v));
+                nc->return_count = 1u;
+            };
+            auto ret_handle = [&](vise::NativeHandle hd) {
+                nc->returns[0] = hd.lo;
+                nc->returns[1] = hd.hi;
+                nc->return_count = 2u;
+            };
+            auto ret_vec3 = [&](float x, float y, float z) {
+                uint32_t bx = 0u, by = 0u, bz = 0u;
+                std::memcpy(&bx, &x, sizeof(bx));
+                std::memcpy(&by, &y, sizeof(by));
+                std::memcpy(&bz, &z, sizeof(bz));
+                nc->returns[0] = static_cast<uint64_t>(bx) | (static_cast<uint64_t>(by) << 32u);
+                nc->returns[1] = static_cast<uint64_t>(bz);
+                nc->return_count = 2u;
+            };
+            auto write_nearby = [&](NearbyBlob& blob) {
+                if (nc->arg_count >= 3u && nc->args[2] != 0u) {
+                    *reinterpret_cast<uint64_t*>(static_cast<uintptr_t>(nc->args[2])) =
+                        reinterpret_cast<uintptr_t>(blob.raw);
+                }
+            };
+            switch (h) {
+                case natives::hash::GET_PLAYER_PED:
+                case natives::hash::PLAYER_PED_ID:
+                    ret_handle(st->ped);
+                    break;
+                case natives::hash::DOES_ENTITY_EXIST:
+                    ret_bool(true);
+                    break;
+                case natives::hash::GET_ENTITY_COORDS:
+                    ret_vec3(10.0f, 20.0f, 5.0f);
+                    break;
+                case natives::hash::GET_ENTITY_HEADING:
+                    nc->returns[0] = 0u;
+                    nc->return_count = 1u;
+                    break;
+                case natives::hash::IS_ENTITY_DEAD:
+                case natives::hash::IS_PED_A_PLAYER:
+                    ret_bool(false);
+                    break;
+                case natives::hash::GET_ENTITY_POPULATION_TYPE:
+                    ret_i32(0);
+                    break;
+                case natives::hash::GET_ENTITY_HEALTH:
+                    ret_i32(40);
+                    break;
+                case natives::hash::GET_ENTITY_MAX_HEALTH:
+                case natives::hash::GET_PED_MAX_HEALTH:
+                    ret_i32(1000);
+                    break;
+                case natives::hash::GET_PLAYER_WANTED_LEVEL:
+                    ret_i32(st->wanted_level);
+                    break;
+                case natives::hash::SET_PLAYER_WANTED_LEVEL:
+                    if (nc->arg_count >= 3u) st->wanted_level = static_cast<int32_t>(nc->args[2]);
+                    break;
+                case natives::hash::GET_WANTED_INCIDENT_FOR_PED:
+                    ret_i32(42);
+                    break;
+                case natives::hash::GET_PED_NEARBY_VEHICLES:
+                    write_nearby(st->vehicles);
+                    break;
+                case natives::hash::GET_PED_NEARBY_PEDS:
+                    write_nearby(st->peds);
+                    break;
+                case natives::hash::GET_PED_IN_VEHICLE_SEAT:
+                    ret_handle(st->driver);
+                    break;
+                case natives::hash::IS_PED_IN_ANY_VEHICLE:
+                    ret_bool(nc->arg_count >= 1u && nc->args[0] == st->driver.lo);
+                    break;
+                case natives::hash::IS_WEAPON_VALID:
+                    ret_bool(true);
+                    break;
+                case natives::hash::HAS_PED_GOT_WEAPON:
+                    ret_bool(st->weapon_owned);
+                    break;
+                case chaos_logic::kGetBestPedWeapon:
+                    nc->returns[0] = st->best_weapon;
+                    nc->return_count = 1u;
+                    break;
+                default:
+                    break;
+            }
+            return VISE_OK;
+        }
+    };
+
+    MockHostState mock{};
+    mock.vehicles.set_one(mock.vehicle.lo, mock.vehicle.hi);
+    mock.peds.set_one(mock.ambient.lo, mock.ambient.hi);
+
+    vise_host_api_v1 host{};
+    host.size = sizeof(host);
+    host.abi_major = VISE_ABI_MAJOR;
+    host.abi_minor = VISE_ABI_MINOR;
+    host.ctx = &mock;
+    host.log = &MockHostState::log_fn;
+    host.query_capability = &MockHostState::query_cap_fn;
+    host.invoke_native = &MockHostState::invoke_fn;
+
+    const auto tmp = std::filesystem::temp_directory_path();
+    const auto favs = tmp / L"vise_menu_chaos_favs.json";
+    const auto cfg = tmp / L"vise_menu_chaos_settings.json";
+    {
+        std::error_code ec;
+        std::filesystem::remove(favs, ec);
+        std::filesystem::remove(cfg, ec);
+    }
+    Trainer trainer{};
+    trainer.set_favorites_file_path(favs);
+    trainer.set_settings_file_path(cfg);
+    trainer.attach_host(&host);
+    std::vector<std::string> toasts;
+    trainer.set_toast_sink([&](std::string msg) { toasts.push_back(std::move(msg)); });
+
+    auto find_row = [](const MenuPage& page, std::string_view label) -> const MenuRow* {
+        for (const auto& row : page.rows) {
+            if (row.label == label) return &row;
+        }
+        return nullptr;
+    };
+    auto count_hash = [&](uint64_t hash) {
+        int n = 0;
+        for (const auto& call : mock.calls) n += (call.hash == hash) ? 1 : 0;
+        return n;
+    };
+    auto last_call = [&](uint64_t hash) -> const RecordedCall* {
+        for (auto it = mock.calls.rbegin(); it != mock.calls.rend(); ++it) {
+            if (it->hash == hash) return &(*it);
+        }
+        return nullptr;
+    };
+    auto float_arg = [](const RecordedCall& call, uint32_t index) {
+        float value = 0.0f;
+        const uint32_t bits = static_cast<uint32_t>(call.args[index]);
+        std::memcpy(&value, &bits, sizeof(value));
+        return value;
+    };
+    const uint64_t chaos_hashes[] = {
+        natives::hash::SET_DRIVER_AGGRESSIVENESS,
+        natives::hash::SET_DRIVER_ABILITY,
+        natives::hash::SET_DRIVE_TASK_CRUISE_SPEED,
+        natives::hash::SET_DRIVE_TASK_DRIVING_STYLE,
+        natives::hash::SET_VEHICLE_FORWARD_SPEED,
+        natives::hash::GET_PED_NEARBY_VEHICLES,
+        natives::hash::GET_PED_NEARBY_PEDS,
+        natives::hash::GET_WANTED_INCIDENT_FOR_PED,
+        natives::hash::SET_INCIDENT_DISPATCH_ENABLED,
+        natives::hash::SET_USE_DISPATCH_RESPONSE,
+        natives::hash::SET_WANTED_CHASE_ENABLED,
+        natives::hash::SET_WANTED_DISPATCH_RESPONSE_FLAG,
+        natives::hash::SET_WANTED_FORCE_MAX_RESPONSE,
+        natives::hash::SET_WANTED_LEVEL_DIFFICULTY_FOR_PED,
+        natives::hash::RESET_WANTED_LEVEL_DIFFICULTY,
+        natives::hash::SET_PED_COMBAT_ABILITY,
+        natives::hash::SET_PED_COMBAT_ATTRIBUTES,
+        natives::hash::SET_CURRENT_PED_WEAPON,
+        natives::hash::REMOVE_PED_ALL_WEAPONS,
+        natives::hash::GIVE_ITEM_TO_PED_ASYNC,
+        natives::hash::SET_PLAYER_WANTED_LEVEL,
+    };
+    auto chaos_calls = [&]() {
+        int n = 0;
+        for (uint64_t hash : chaos_hashes) n += count_hash(hash);
+        return n;
+    };
+
+    const MenuPage world = trainer.build_page("world");
+    const MenuRow* link = find_row(world, "World Chaos");
+    CHECK(link != nullptr && link->target_menu == "world_chaos");
+    CHECK(link->right_text.empty());
+
+    const MenuPage page = trainer.build_page("world_chaos");
+    CHECK(page.id == "world_chaos");
+    CHECK(page.subtitle == "WORLD CHAOS");
+    const MenuRow* section = find_row(page, "CHAOS CONTROLS");
+    const MenuRow* rage = find_row(page, "Rage Drivers");
+    const MenuRow* weapons = find_row(page, "Random Ped Weapons");
+    const MenuRow* speed = find_row(page, "Traffic Speed Multiplier");
+    const MenuRow* floor = find_row(page, "Minimum Wanted Stars");
+    const MenuRow* cops = find_row(page, "Cop Response Scale");
+    CHECK(section != nullptr && section->kind == RowKind::SectionHeader);
+    CHECK(rage && !rage->bool_val && weapons && !weapons->bool_val);
+    CHECK(speed && speed->float_val == 1.0f && speed->float_min == 1.0f && speed->float_max == 3.0f);
+    CHECK(floor && floor->int_val == 0 && floor->int_min == 0 && floor->int_max == 6);
+    CHECK(cops && cops->choice_index == 0 && cops->choices.size() == 4u);
+    CHECK(cops->choices[0] == "Off" && cops->choices[1] == "Steady" &&
+          cops->choices[2] == "Heavy" && cops->choices[3] == "Maximum");
+
+    for (int i = 0; i < 40; ++i) trainer.on_script_tick(0.016);
+    CHECK(chaos_calls() == 0);
+    mock.calls.clear();
+
+    rage->on_toggle(true);
+    weapons->on_toggle(true);
+    speed->on_float(2.0f);
+    floor->on_int(3);
+    cops->on_choice(2);
+    CHECK(!toasts.empty());
+    bool saw_rage = false;
+    bool saw_speed = false;
+    bool saw_floor = false;
+    bool saw_cops = false;
+    for (const auto& toast : toasts) {
+        if (toast == "Rage Drivers ON") saw_rage = true;
+        if (toast == "Traffic speed 2.00x") saw_speed = true;
+        if (toast == "Wanted floor 3 stars") saw_floor = true;
+        if (toast == "Cop response heavy") saw_cops = true;
+    }
+    CHECK(saw_rage && saw_speed && saw_floor && saw_cops);
+
+    const MenuPage armed = trainer.build_page("world");
+    const MenuRow* armed_link = find_row(armed, "World Chaos");
+    CHECK(armed_link && armed_link->right_text == "ON");
+
+    trainer.on_script_tick(0.016);
+    const RecordedCall* nearby_veh = last_call(natives::hash::GET_PED_NEARBY_VEHICLES);
+    const RecordedCall* nearby_ped = last_call(natives::hash::GET_PED_NEARBY_PEDS);
+    CHECK(nearby_veh && nearby_veh->arg_count == 3u);
+    CHECK(nearby_ped && nearby_ped->arg_count == 4u);
+    const RecordedCall* agg = last_call(natives::hash::SET_DRIVER_AGGRESSIVENESS);
+    const RecordedCall* ability = last_call(natives::hash::SET_DRIVER_ABILITY);
+    const RecordedCall* cruise = last_call(natives::hash::SET_DRIVE_TASK_CRUISE_SPEED);
+    const RecordedCall* style = last_call(natives::hash::SET_DRIVE_TASK_DRIVING_STYLE);
+    const RecordedCall* surge = last_call(natives::hash::SET_VEHICLE_FORWARD_SPEED);
+    CHECK(agg && agg->arg_count == 3u && agg->args[0] == mock.driver.lo && float_arg(*agg, 2) == 1.0f);
+    CHECK(ability && ability->arg_count == 3u && float_arg(*ability, 2) == 1.0f);
+    CHECK(cruise && cruise->arg_count == 3u && float_arg(*cruise, 2) == 32.0f);
+    CHECK(style && style->arg_count == 3u && style->args[2] == 0x00184200u);
+    CHECK(surge && surge->arg_count == 4u && surge->args[0] == mock.vehicle.lo &&
+          float_arg(*surge, 2) == 32.0f && surge->args[3] == 1u);
+    const RecordedCall* equip = last_call(natives::hash::SET_CURRENT_PED_WEAPON);
+    const RecordedCall* fight = last_call(natives::hash::SET_PED_COMBAT_ABILITY);
+    const RecordedCall* attr = last_call(natives::hash::SET_PED_COMBAT_ATTRIBUTES);
+    const RecordedCall* inf_ammo = last_call(natives::hash::SET_PED_INFINITE_AMMO_ALL);
+    const RecordedCall* inf_clip = last_call(natives::hash::SET_PED_INFINITE_AMMO_CLIP);
+    CHECK(equip && equip->arg_count == 8u && equip->args[0] == mock.ambient.lo && equip->args[2] == 0x42A2194Au);
+    CHECK(inf_ammo && inf_ammo->arg_count == 3u && inf_ammo->args[0] == mock.ambient.lo && inf_ammo->args[2] == 1u);
+    CHECK(inf_clip && inf_clip->arg_count == 3u && inf_clip->args[0] == mock.ambient.lo && inf_clip->args[2] == 1u);
+    CHECK(fight && fight->arg_count == 3u && static_cast<int32_t>(fight->args[2]) == 2);
+    CHECK(attr && attr->arg_count == 4u && static_cast<int32_t>(attr->args[2]) == 7 && attr->args[3] == 1u);
+    CHECK(count_hash(natives::hash::GIVE_ITEM_TO_PED_ASYNC) == 0);
+    const RecordedCall* wanted = last_call(natives::hash::SET_PLAYER_WANTED_LEVEL);
+    CHECK(wanted && wanted->arg_count == 3u && wanted->args[0] == mock.ped.lo &&
+          static_cast<int32_t>(wanted->args[2]) == 3);
+    CHECK(mock.wanted_level == 3);
+    const RecordedCall* incident = last_call(natives::hash::GET_WANTED_INCIDENT_FOR_PED);
+    CHECK(incident && incident->arg_count == 4u);
+    const RecordedCall* difficulty = last_call(natives::hash::SET_WANTED_LEVEL_DIFFICULTY_FOR_PED);
+    CHECK(difficulty && difficulty->arg_count == 3u && float_arg(*difficulty, 2) == 0.70f);
+    const RecordedCall* chase = last_call(natives::hash::SET_WANTED_CHASE_ENABLED);
+    CHECK(chase && chase->arg_count == 2u && static_cast<int32_t>(chase->args[0]) == 42 && chase->args[1] == 1u);
+    const RecordedCall* dispatch = last_call(natives::hash::SET_INCIDENT_DISPATCH_ENABLED);
+    CHECK(dispatch && dispatch->arg_count == 2u && dispatch->args[1] == 1u);
+    const RecordedCall* use_dispatch = last_call(natives::hash::SET_USE_DISPATCH_RESPONSE);
+    CHECK(use_dispatch && use_dispatch->arg_count == 2u);
+    CHECK(count_hash(natives::hash::SET_WANTED_DISPATCH_RESPONSE_FLAG) == 0);
+    CHECK(count_hash(natives::hash::SET_WANTED_FORCE_MAX_RESPONSE) == 0);
+    const RecordedCall* create_cops = last_call(natives::hash::SET_CREATE_RANDOM_COPS);
+    CHECK(create_cops && create_cops->arg_count == 1u && create_cops->args[0] == 1u);
+
+    const int nearby_after_arm = count_hash(natives::hash::GET_PED_NEARBY_VEHICLES);
+    for (int i = 0; i < 10; ++i) trainer.on_script_tick(0.016);
+    CHECK(count_hash(natives::hash::GET_PED_NEARBY_VEHICLES) == nearby_after_arm);
+    CHECK(count_hash(natives::hash::GET_PED_NEARBY_PEDS) == 1);
+
+    rage->on_toggle(false);
+    weapons->on_toggle(false);
+    speed->on_float(1.0f);
+    floor->on_int(0);
+    cops->on_choice(0);
+    const int before_restore = static_cast<int>(mock.calls.size());
+    trainer.on_script_tick(0.016);
+    const RecordedCall* calm_agg = last_call(natives::hash::SET_DRIVER_AGGRESSIVENESS);
+    const RecordedCall* calm_style = last_call(natives::hash::SET_DRIVE_TASK_DRIVING_STYLE);
+    CHECK(calm_agg && float_arg(*calm_agg, 2) == 0.5f);
+    CHECK(calm_style && calm_style->args[2] == 0x00104083u);
+    const RecordedCall* calm_cruise = last_call(natives::hash::SET_DRIVE_TASK_CRUISE_SPEED);
+    CHECK(calm_cruise && float_arg(*calm_cruise, 2) == 12.0f);
+    const RecordedCall* calm_ability = last_call(natives::hash::SET_PED_COMBAT_ABILITY);
+    const RecordedCall* calm_attr = last_call(natives::hash::SET_PED_COMBAT_ATTRIBUTES);
+    CHECK(calm_ability && static_cast<int32_t>(calm_ability->args[2]) == 0);
+    CHECK(calm_attr && calm_attr->args[3] == 0u);
+    CHECK(count_hash(natives::hash::REMOVE_PED_ALL_WEAPONS) == 0);
+    const RecordedCall* restored_wanted = last_call(natives::hash::SET_PLAYER_WANTED_LEVEL);
+    CHECK(restored_wanted && static_cast<int32_t>(restored_wanted->args[2]) == 1);
+    CHECK(mock.wanted_level == 1);
+    const RecordedCall* reset_diff = last_call(natives::hash::RESET_WANTED_LEVEL_DIFFICULTY);
+    CHECK(reset_diff && reset_diff->arg_count == 2u && reset_diff->args[0] == mock.ped.lo);
+    const RecordedCall* chase_off = last_call(natives::hash::SET_WANTED_CHASE_ENABLED);
+    CHECK(chase_off && chase_off->args[1] == 0u);
+    CHECK(before_restore < static_cast<int>(mock.calls.size()));
+
+    const int quiet = chaos_calls();
+    for (int i = 0; i < 30; ++i) trainer.on_script_tick(0.016);
+    CHECK(chaos_calls() == quiet);
+
+    mock.weapon_owned = false;
+    mock.calls.clear();
+    weapons->on_toggle(true);
+    trainer.on_script_tick(0.016);
+    CHECK(count_hash(natives::hash::SET_CURRENT_PED_WEAPON) == 0);
+    CHECK(count_hash(natives::hash::GIVE_ITEM_TO_PED_ASYNC) == 0);
+    CHECK(count_hash(natives::hash::SET_PED_COMBAT_ABILITY) == 1);
+    weapons->on_toggle(false);
+    trainer.on_script_tick(0.016);
+    CHECK(count_hash(natives::hash::REMOVE_PED_ALL_WEAPONS) == 0);
+    const int after_weapon_off = chaos_calls();
+    for (int i = 0; i < 8; ++i) trainer.on_script_tick(0.016);
+    CHECK(chaos_calls() == after_weapon_off);
+
+    // Already-armed ambient peds are skipped so they never receive duplicate weapon drops.
+    mock.weapon_owned = true;
+    mock.best_weapon = chaos_logic::kChaosWeapons[0].key;
+    mock.calls.clear();
+    weapons->on_toggle(true);
+    trainer.on_script_tick(0.016);
+    CHECK(count_hash(natives::hash::SET_CURRENT_PED_WEAPON) == 0);
+    CHECK(count_hash(natives::hash::GIVE_ITEM_TO_PED_ASYNC) == 0);
+    CHECK(count_hash(natives::hash::SET_PED_INFINITE_AMMO_ALL) == 0);
+    CHECK(count_hash(natives::hash::SET_PED_COMBAT_ABILITY) == 0);
+    weapons->on_toggle(false);
+    trainer.on_script_tick(0.016);
+    mock.best_weapon = 0u;
+
+    floor->on_int(4);
+    cops->on_choice(3);
+    trainer.on_script_tick(0.016);
+    CHECK(last_call(natives::hash::SET_WANTED_FORCE_MAX_RESPONSE) != nullptr);
+    CHECK(last_call(natives::hash::SET_WANTED_DISPATCH_RESPONSE_FLAG) != nullptr);
+    const std::size_t shutdown_at = mock.calls.size();
+    trainer.shutdown_restore();
+    bool saw_reset = false;
+    bool saw_floor_restore = false;
+    for (std::size_t i = shutdown_at; i < mock.calls.size(); ++i) {
+        if (mock.calls[i].hash == natives::hash::RESET_WANTED_LEVEL_DIFFICULTY) saw_reset = true;
+        if (mock.calls[i].hash == natives::hash::SET_PLAYER_WANTED_LEVEL &&
+            static_cast<int32_t>(mock.calls[i].args[2]) == 1) {
+            saw_floor_restore = true;
+        }
+    }
+    CHECK(saw_reset);
+    CHECK(saw_floor_restore);
+    const MenuPage cleared = trainer.build_page("world_chaos");
+    const MenuRow* cleared_rage = find_row(cleared, "Rage Drivers");
+    const MenuRow* cleared_floor = find_row(cleared, "Minimum Wanted Stars");
+    const MenuRow* cleared_cops = find_row(cleared, "Cop Response Scale");
+    const MenuRow* cleared_speed = find_row(cleared, "Traffic Speed Multiplier");
+    const MenuRow* cleared_weapons = find_row(cleared, "Random Ped Weapons");
+    CHECK(cleared_rage && !cleared_rage->bool_val);
+    CHECK(cleared_weapons && !cleared_weapons->bool_val);
+    CHECK(cleared_speed && cleared_speed->float_val == 1.0f);
+    CHECK(cleared_floor && cleared_floor->int_val == 0);
+    CHECK(cleared_cops && cleared_cops->choice_index == 0);
+}
+
+void test_world_chaos_longarm_and_ammo_fixes() {
+    using namespace vise_menu;
+
+    struct RecordedCall {
+        uint64_t hash = 0u;
+        uint32_t arg_count = 0u;
+        std::array<uint64_t, VISE_NATIVE_MAX_ARGS> args{};
+    };
+    struct NearbyBlob {
+        alignas(16) uint8_t raw[128]{};
+        void set_one(uint64_t lo, uint64_t hi) {
+            std::memset(raw, 0, sizeof(raw));
+            auto* words = reinterpret_cast<uint64_t*>(raw);
+            words[2] = 1u;
+            auto* handle = reinterpret_cast<uint64_t*>(raw + 0x28);
+            handle[0] = lo;
+            handle[1] = hi;
+        }
+    };
+    struct MockHostState {
+        vise::NativeHandle jason{0x1111ULL, 0x4ULL};
+        vise::NativeHandle lucia{0x2222ULL, 0x5ULL};
+        vise::NativeHandle active_ped{0x1111ULL, 0x4ULL};
+        vise::NativeHandle ambient{0xA11BULL, 0x3ULL};
+        vise::NativeHandle weapon_guid{0x7777ULL, 0x8888ULL};
+
+        // Longarm mock state
+        uint32_t player_weapon = 0x298D4E30u; // Duke 556 longarm
+        bool player_weapon_is_longarm = true;
+        bool jason_door_ik = false;
+        bool jason_entry_interrupt = true;
+        bool lucia_door_ik = true;
+        bool lucia_entry_interrupt = false;
+
+        // Ambient weapon/ammo mock state
+        bool ambient_has_weapon = true;
+        uint32_t ambient_current_weapon = 0u;
+        uint32_t ammo_type = 0x55667788u;
+        int32_t max_reserve = 250;
+        int32_t reserve_ammo = 0;
+        int32_t pending_reserve_ammo = 0;
+        int32_t max_clip = 30;
+        int32_t clip_ammo = 0;
+        bool allow_drop = true;
+        bool block_drop_when_dead = false;
+        NearbyBlob peds{};
+        std::vector<RecordedCall> calls;
+
+        void commit_pending_reserve() {
+            if (pending_reserve_ammo > 0) {
+                reserve_ammo = pending_reserve_ammo;
+                pending_reserve_ammo = 0;
+            }
+        }
+
+        static void VISE_CALL log_fn(void*, vise_log_level_t, vise_str_view_t) {}
+        static vise_status_t VISE_CALL query_cap_fn(void*, vise_str_view_t name, int32_t* out_present) {
+            if (!out_present) return VISE_ERR_INVALID_ARG;
+            const std::string_view sv(name.data, name.len);
+            *out_present = (sv == "natives") ? 1 : 0;
+            return VISE_OK;
+        }
+        static vise_status_t VISE_CALL invoke_fn(void* ctx, uint64_t h, vise_native_ctx_v1* nc) {
+            auto* st = static_cast<MockHostState*>(ctx);
+            if (!st || !nc) return VISE_ERR_INVALID_ARG;
+            RecordedCall rec{};
+            rec.hash = h;
+            rec.arg_count = nc->arg_count;
+            for (uint32_t i = 0; i < nc->arg_count && i < VISE_NATIVE_MAX_ARGS; ++i) rec.args[i] = nc->args[i];
+            st->calls.push_back(rec);
+            nc->return_count = 0u;
+            auto ret_bool = [&](bool v) { nc->returns[0] = v ? 1u : 0u; nc->return_count = 1u; };
+            auto ret_i32 = [&](int32_t v) {
+                nc->returns[0] = static_cast<uint64_t>(static_cast<uint32_t>(v));
+                nc->return_count = 1u;
+            };
+            auto ret_u32 = [&](uint32_t v) { nc->returns[0] = v; nc->return_count = 1u; };
+            auto ret_handle = [&](vise::NativeHandle hd) {
+                nc->returns[0] = hd.lo;
+                nc->returns[1] = hd.hi;
+                nc->return_count = 2u;
+            };
+            switch (h) {
+                case natives::hash::GET_PLAYER_PED:
+                case natives::hash::PLAYER_PED_ID:
+                    ret_handle(st->active_ped);
+                    break;
+                case natives::hash::DOES_ENTITY_EXIST:
+                case natives::hash::IS_WEAPON_VALID:
+                case chaos_logic::kIsPedHuman:
+                    ret_bool(true);
+                    break;
+                case natives::hash::IS_ENTITY_DEAD:
+                case natives::hash::IS_PED_A_PLAYER:
+                case natives::hash::IS_PED_IN_ANY_VEHICLE:
+                    ret_bool(false);
+                    break;
+                case natives::hash::GET_ENTITY_POPULATION_TYPE:
+                    ret_i32(0);
+                    break;
+                case natives::hash::GET_PED_NEARBY_PEDS:
+                    if (nc->arg_count >= 3u && nc->args[2] != 0u) {
+                        *reinterpret_cast<uint64_t*>(static_cast<uintptr_t>(nc->args[2])) =
+                            reinterpret_cast<uintptr_t>(st->peds.raw);
+                    }
+                    break;
+                case chaos_logic::kGetBestPedWeapon:
+                    ret_u32(0u);
+                    break;
+                case chaos_logic::kIsWeaponLongarm:
+                    ret_bool(st->player_weapon_is_longarm);
+                    break;
+                case natives::hash::GET_CURRENT_PED_WEAPON: {
+                    const bool is_amb = (nc->arg_count >= 1u && nc->args[0] == st->ambient.lo);
+                    const uint32_t w = is_amb ? st->ambient_current_weapon : st->player_weapon;
+                    if (nc->arg_count >= 3u && nc->args[2] != 0u) {
+                        *reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(nc->args[2])) = w;
+                    }
+                    ret_bool(w != 0u);
+                    break;
+                }
+                case natives::hash::SET_CURRENT_PED_WEAPON:
+                    if (nc->arg_count >= 3u && nc->args[0] == st->ambient.lo) {
+                        st->ambient_current_weapon = static_cast<uint32_t>(nc->args[2]);
+                    }
+                    break;
+                case natives::hash::GET_PED_CONFIG_FLAG: {
+                    const uint64_t ped_lo = nc->arg_count >= 1u ? nc->args[0] : 0u;
+                    const int32_t flag = nc->arg_count >= 3u ? static_cast<int32_t>(nc->args[2]) : -1;
+                    bool val = false;
+                    if (ped_lo == st->jason.lo) {
+                        if (flag == chaos_logic::kFlagOpenDoorArmIk) val = st->jason_door_ik;
+                        if (flag == chaos_logic::kFlagAllowEntryInterrupt) val = st->jason_entry_interrupt;
+                    } else if (ped_lo == st->lucia.lo) {
+                        if (flag == chaos_logic::kFlagOpenDoorArmIk) val = st->lucia_door_ik;
+                        if (flag == chaos_logic::kFlagAllowEntryInterrupt) val = st->lucia_entry_interrupt;
+                    }
+                    ret_bool(val);
+                    break;
+                }
+                case natives::hash::SET_PED_CONFIG_FLAG: {
+                    const uint64_t ped_lo = nc->arg_count >= 1u ? nc->args[0] : 0u;
+                    const int32_t flag = nc->arg_count >= 3u ? static_cast<int32_t>(nc->args[2]) : -1;
+                    const bool val = nc->arg_count >= 4u && nc->args[3] != 0u;
+                    if (ped_lo == st->jason.lo) {
+                        if (flag == chaos_logic::kFlagOpenDoorArmIk) st->jason_door_ik = val;
+                        if (flag == chaos_logic::kFlagAllowEntryInterrupt) st->jason_entry_interrupt = val;
+                    } else if (ped_lo == st->lucia.lo) {
+                        if (flag == chaos_logic::kFlagOpenDoorArmIk) st->lucia_door_ik = val;
+                        if (flag == chaos_logic::kFlagAllowEntryInterrupt) st->lucia_entry_interrupt = val;
+                    }
+                    break;
+                }
+                case natives::hash::HAS_PED_GOT_WEAPON:
+                case natives::hash::IS_PED_CARRYING_WEAPON:
+                    ret_bool(st->ambient_has_weapon);
+                    break;
+                case natives::hash::GET_CURRENT_PED_WEAPON_GUID:
+                    if (st->ambient_current_weapon != 0u && nc->arg_count >= 3u && nc->args[2] != 0u) {
+                        *reinterpret_cast<vise::NativeHandle*>(static_cast<uintptr_t>(nc->args[2])) =
+                            st->weapon_guid;
+                        ret_bool(true);
+                    } else {
+                        ret_bool(false);
+                    }
+                    break;
+                case natives::hash::INVENTORY_GET_INVENTORY_ID_FROM_PED:
+                    ret_i32(7);
+                    break;
+                case natives::hash::INVENTORY_GUID_FROM_ITEM:
+                    if (st->ambient_has_weapon && nc->arg_count >= 5u && nc->args[4] != 0u) {
+                        *reinterpret_cast<vise::NativeHandle*>(static_cast<uintptr_t>(nc->args[4])) =
+                            st->weapon_guid;
+                        ret_bool(true);
+                    } else {
+                        ret_bool(false);
+                    }
+                    break;
+                case natives::hash::GET_CURRENT_AMMO_TYPE_FROM_GUID:
+                case natives::hash::GET_PED_AMMO_TYPE_FROM_WEAPON:
+                case natives::hash::GET_DEFAULT_AMMO_TYPE_FOR_WEAPON:
+                    ret_u32(st->ammo_type);
+                    break;
+                case natives::hash::GET_MAX_AMMO_BY_TYPE:
+                case natives::hash::GET_MAX_AMMO:
+                    if (nc->arg_count >= 3u && nc->args[2] != 0u) {
+                        *reinterpret_cast<int32_t*>(static_cast<uintptr_t>(nc->args[2])) = st->max_reserve;
+                    }
+                    ret_bool(true);
+                    break;
+                case natives::hash::GET_PED_AMMO_BY_TYPE:
+                    ret_i32(st->reserve_ammo);
+                    break;
+                case natives::hash::SET_PED_AMMO_BY_TYPE:
+                    // Async inventory transaction: commits on next tick via commit_pending_reserve().
+                    if (nc->arg_count >= 4u) {
+                        st->pending_reserve_ammo = static_cast<int32_t>(nc->args[3]);
+                    }
+                    break;
+                case natives::hash::GET_MAX_AMMO_IN_CLIP_BY_GUID:
+                case natives::hash::GET_MAX_AMMO_IN_CLIP:
+                    ret_i32(st->max_clip);
+                    break;
+                case natives::hash::GET_AMMO_IN_CLIP_BY_INVENTORY_UID:
+                    if (nc->arg_count >= 3u && nc->args[2] != 0u) {
+                        *reinterpret_cast<int32_t*>(static_cast<uintptr_t>(nc->args[2])) = st->clip_ammo;
+                    }
+                    ret_bool(true);
+                    break;
+                case natives::hash::SET_AMMO_IN_CLIP:
+                    if (nc->arg_count >= 4u) {
+                        const int32_t req = static_cast<int32_t>(nc->args[3]);
+                        st->clip_ammo = (st->reserve_ammo > 0) ? std::min(req, st->reserve_ammo) : 0;
+                    }
+                    ret_bool(true);
+                    break;
+                case natives::hash::SET_ALLOW_ANY_WEAPON_DROP:
+                    if (nc->arg_count >= 3u) st->allow_drop = (nc->args[2] != 0u);
+                    break;
+                case natives::hash::SET_PED_DROPS_WEAPONS_WHEN_DEAD:
+                    if (nc->arg_count >= 4u && static_cast<int32_t>(nc->args[2]) == 1) {
+                        st->block_drop_when_dead = (nc->args[3] != 0u);
+                    }
+                    break;
+                default:
+                    break;
+            }
+            return VISE_OK;
+        }
+    };
+
+    MockHostState mock{};
+    mock.peds.set_one(mock.ambient.lo, mock.ambient.hi);
+
+    vise_host_api_v1 host{};
+    host.size = sizeof(host);
+    host.abi_major = VISE_ABI_MAJOR;
+    host.abi_minor = VISE_ABI_MINOR;
+    host.ctx = &mock;
+    host.log = &MockHostState::log_fn;
+    host.query_capability = &MockHostState::query_cap_fn;
+    host.invoke_native = &MockHostState::invoke_fn;
+
+    const auto tmp = std::filesystem::temp_directory_path();
+    const auto favs = tmp / L"vise_menu_chaos_fix_favs.json";
+    const auto cfg = tmp / L"vise_menu_chaos_fix_settings.json";
+    {
+        std::error_code ec;
+        std::filesystem::remove(favs, ec);
+        std::filesystem::remove(cfg, ec);
+    }
+    Trainer trainer{};
+    trainer.set_favorites_file_path(favs);
+    trainer.set_settings_file_path(cfg);
+    trainer.attach_host(&host);
+
+    auto find_row = [](const MenuPage& page, std::string_view label) -> const MenuRow* {
+        for (const auto& row : page.rows) {
+            if (row.label == label) return &row;
+        }
+        return nullptr;
+    };
+    auto count_hash = [&](uint64_t hash) {
+        int n = 0;
+        for (const auto& call : mock.calls) n += (call.hash == hash) ? 1 : 0;
+        return n;
+    };
+    auto last_call = [&](uint64_t hash) -> const RecordedCall* {
+        for (auto it = mock.calls.rbegin(); it != mock.calls.rend(); ++it) {
+            if (it->hash == hash) return &(*it);
+        }
+        return nullptr;
+    };
+
+    constexpr uint64_t kBlankBulletsHash = 0x74A4D9418BADF123ULL;
+
+    const MenuPage page = trainer.build_page("world_chaos");
+    const MenuRow* longarm = find_row(page, "Long-Arm Interaction Bypass");
+    const MenuRow* weapons = find_row(page, "Random Ped Weapons");
+    const MenuRow* arm_nearby = find_row(page, "Arm All Nearby Peds");
+    CHECK(longarm && weapons && arm_nearby);
+
+    // 1. Bug 1: Long-Arm Interaction Bypass never calls 0x74A4D9418BADF123 and restores on Jason <-> Lucia swap.
+    longarm->on_toggle(true);
+    trainer.on_script_tick(0.016);
+    CHECK(count_hash(kBlankBulletsHash) == 0);
+    CHECK(mock.jason_door_ik == true);
+    CHECK(mock.jason_entry_interrupt == true);
+
+    // Swap character Jason -> Lucia while still holding a longarm: Jason must restore saved flags, Lucia gets bypass.
+    mock.active_ped = mock.lucia;
+    trainer.on_script_tick(0.016);
+    CHECK(count_hash(kBlankBulletsHash) == 0);
+    CHECK(mock.jason_door_ik == false);
+    CHECK(mock.jason_entry_interrupt == true);
+    CHECK(mock.lucia_door_ik == true);
+    CHECK(mock.lucia_entry_interrupt == true);
+
+    // Turn toggle OFF while on Lucia: Lucia restores her own original flags (true, false), still zero blank-bullet calls.
+    longarm->on_toggle(false);
+    trainer.on_script_tick(0.016);
+    CHECK(count_hash(kBlankBulletsHash) == 0);
+    CHECK(mock.lucia_door_ik == true);
+    CHECK(mock.lucia_entry_interrupt == false);
+
+    // 2. Bug 2A: Random Ped Weapons tops up 0-ammo ped across async reserve tx -> clip fill + suppresses drops.
+    mock.calls.clear();
+    mock.active_ped = mock.jason;
+    mock.ambient_has_weapon = true;
+    mock.ambient_current_weapon = 0u;
+    mock.reserve_ammo = 0;
+    mock.pending_reserve_ammo = 0;
+    mock.clip_ammo = 0;
+    mock.allow_drop = true;
+    mock.block_drop_when_dead = false;
+
+    weapons->on_toggle(true);
+    trainer.on_script_tick(0.016);
+    // Tick 1: weapon equipped, drop suppressed (both verified natives), reserve ammo requested (reason 0xE5191663).
+    CHECK(mock.ambient_current_weapon == chaos_logic::pick_weapon(mock.ambient.lo).key);
+    CHECK(!mock.allow_drop);
+    CHECK(mock.block_drop_when_dead);
+    const RecordedCall* drop_any = last_call(natives::hash::SET_ALLOW_ANY_WEAPON_DROP);
+    const RecordedCall* drop_dead = last_call(natives::hash::SET_PED_DROPS_WEAPONS_WHEN_DEAD);
+    const RecordedCall* set_ammo = last_call(natives::hash::SET_PED_AMMO_BY_TYPE);
+    CHECK(drop_any && drop_any->arg_count == 3u && drop_any->args[2] == 0u);
+    CHECK(drop_dead && drop_dead->arg_count == 4u && drop_dead->args[2] == 1u && drop_dead->args[3] == 1u);
+    CHECK(set_ammo && set_ammo->arg_count == 5u && set_ammo->args[2] == mock.ammo_type &&
+          static_cast<int32_t>(set_ammo->args[3]) == mock.max_reserve &&
+          static_cast<uint32_t>(set_ammo->args[4]) == 0xE5191663u);
+    // Reserve has not committed yet, so TouchAmmoPending remains active and clip isn't loaded yet.
+    CHECK(mock.clip_ammo == 0);
+    CHECK(TrainerTestAccess::chaos_runtime(trainer).any_touch(chaos_logic::TouchAmmoPending));
+
+    // Tick 2: async reserve transaction commits -> drain loads clip via SET_AMMO_IN_CLIP and clears TouchAmmoPending.
+    mock.commit_pending_reserve();
+    trainer.on_script_tick(0.016);
+    CHECK(mock.reserve_ammo == mock.max_reserve);
+    CHECK(mock.clip_ammo == mock.max_clip);
+    CHECK(!TrainerTestAccess::chaos_runtime(trainer).any_touch(chaos_logic::TouchAmmoPending));
+    CHECK(count_hash(natives::hash::SET_PED_AMMO_BY_TYPE) == 1);
+    CHECK(count_hash(natives::hash::SET_AMMO_IN_CLIP) == 1);
+    CHECK(count_hash(natives::hash::GET_PED_NEARBY_PEDS) == 1);
+
+    // Toggle OFF: restores drop flags (allow_drop=true, block_drop_when_dead=false).
+    weapons->on_toggle(false);
+    trainer.on_script_tick(0.016);
+    CHECK(mock.allow_drop);
+    CHECK(!mock.block_drop_when_dead);
+
+    // 3. Bug 2B: Delayed async weapon delivery (TouchAmmoPending waits until HAS_PED_GOT_WEAPON flips true).
+    mock.calls.clear();
+    mock.ambient_has_weapon = false;
+    mock.ambient_current_weapon = 0u;
+    mock.reserve_ammo = 0;
+    mock.pending_reserve_ammo = 0;
+    mock.clip_ammo = 0;
+    mock.allow_drop = true;
+    mock.block_drop_when_dead = false;
+
+    const uint32_t expected_weapon = chaos_logic::pick_weapon(mock.ambient.lo).key;
+    arm_nearby->on_toggle(true);
+    trainer.on_script_tick(0.016); // Offline submit_give_item_task returns false; seed pending async grant directly.
+    {
+        auto& rt = TrainerTestAccess::chaos_runtime(trainer);
+        CHECK(rt.note(mock.ambient.lo, mock.ambient.hi, chaos_logic::TouchArmed));
+        CHECK(rt.arm_ammo_pending(mock.ambient.lo, mock.ambient.hi, expected_weapon));
+        rt.arm_armed = true;
+    }
+    // Tick while weapon has not arrived yet: must NOT equip or request ammo prematurely.
+    trainer.on_script_tick(0.016);
+    CHECK(mock.ambient_current_weapon == 0u);
+    CHECK(count_hash(natives::hash::SET_PED_AMMO_BY_TYPE) == 0);
+    CHECK(TrainerTestAccess::chaos_runtime(trainer).any_touch(chaos_logic::TouchAmmoPending));
+
+    // Async weapon arrives: next tick equips, suppresses drops, and requests reserve ammo.
+    mock.ambient_has_weapon = true;
+    trainer.on_script_tick(0.016);
+    CHECK(mock.ambient_current_weapon == expected_weapon);
+    CHECK(!mock.allow_drop && mock.block_drop_when_dead);
+    CHECK(count_hash(natives::hash::SET_PED_AMMO_BY_TYPE) == 1);
+    CHECK(TrainerTestAccess::chaos_runtime(trainer).any_touch(chaos_logic::TouchAmmoPending));
+
+    // Reserve commits: next tick fills clip and finishes TouchAmmoPending.
+    mock.commit_pending_reserve();
+    trainer.on_script_tick(0.016);
+    CHECK(mock.clip_ammo == mock.max_clip);
+    CHECK(!TrainerTestAccess::chaos_runtime(trainer).any_touch(chaos_logic::TouchAmmoPending));
+
+    // Toggle Arm All Nearby Peds OFF: restores drop flags and removes granted weapon.
+    arm_nearby->on_toggle(false);
+    trainer.on_script_tick(0.016);
+    CHECK(mock.allow_drop && !mock.block_drop_when_dead);
+    CHECK(count_hash(natives::hash::REMOVE_PED_ALL_WEAPONS) == 1);
+    CHECK(count_hash(kBlankBulletsHash) == 0);
+}
+
+void test_npc_spawner_lifecycle_and_safety() {
+    using namespace vise_menu;
+
+    struct NpcMock {
+        vise::NativeHandle player_ped{0x101u, 0x1u};
+        vise::NativeHandle partner_ped{0x202u, 0x1u};
+        vise::NativeHandle npc_a{0xA01u, 0x1u};
+        vise::NativeHandle npc_b{0xB02u, 0x1u};
+        vise::NativeHandle npc_gone{0xC03u, 0x1u};
+        bool player_ready = true;
+        bool model_valid = true;
+        bool model_loaded = false;
+        bool npc_a_exists = true;
+        bool npc_b_exists = true;
+        bool delete_should_succeed = true;
+        bool anim_dict_exists = true;
+        bool anim_dict_loaded = false;
+        bool outfit_req_loaded = false;
+        bool outfit_apply_ok = true;
+        int request_model_calls = 0;
+        int release_model_calls = 0;
+        int delete_ped_calls = 0;
+        int remove_anim_dict_calls = 0;
+        int request_anim_dict_calls = 0;
+        int play_scripted_anim_calls = 0;
+        int play_scenario_calls = 0;
+        int clear_tasks_calls = 0;
+        int release_coll_calls = 0;
+        int apply_outfit_calls = 0;
+
+        static void VISE_CALL log_fn(void*, vise_log_level_t, vise_str_view_t) {}
+        static vise_status_t VISE_CALL query_cap_fn(void*, vise_str_view_t cap, int32_t* out_present) {
+            if (!out_present) return VISE_ERR_INVALID_ARG;
+            *out_present = (std::string_view(cap.data, cap.len) == "natives") ? 1 : 0;
+            return VISE_OK;
+        }
+        static vise_status_t VISE_CALL invoke_fn(void* ctx, uint64_t hash, vise_native_ctx_v1* nc) {
+            auto* m = static_cast<NpcMock*>(ctx);
+            if (!m || !nc) return VISE_ERR_INVALID_ARG;
+            nc->return_count = 0u;
+            auto ret_bool = [&](bool v) {
+                nc->returns[0] = v ? 1u : 0u;
+                nc->return_count = 1u;
+            };
+            auto ret_handle = [&](vise::NativeHandle hd) {
+                nc->returns[0] = hd.lo;
+                nc->returns[1] = hd.hi;
+                nc->return_count = 2u;
+            };
+            auto h_eq = [](vise::NativeHandle a, vise::NativeHandle b) {
+                return a.lo == b.lo && a.hi == b.hi;
+            };
+            auto arg_h = [&]() {
+                return vise::NativeHandle{nc->args[0], nc->args[1]};
+            };
+
+            if (hash == natives::hash::GET_PLAYER_PED || hash == natives::hash::PLAYER_PED_ID) {
+                ret_handle(m->player_ready ? m->player_ped : vise::NativeHandle{});
+            } else if (hash == natives::hash::GET_PARTNER_PED) {
+                ret_handle(m->partner_ped);
+            } else if (hash == natives::hash::GET_ENTITY_COORDS) {
+                nc->returns[0] = 0u;
+                nc->returns[1] = 0u;
+                nc->return_count = 2u;
+            } else if (hash == natives::hash::GET_ENTITY_HEADING) {
+                nc->returns[0] = 0u;
+                nc->return_count = 1u;
+            } else if (hash == natives::hash::IS_PED_A_PLAYER && nc->arg_count >= 2u) {
+                ret_bool(h_eq(arg_h(), m->player_ped));
+            } else if (hash == natives::hash::IS_MODEL_VALID || hash == natives::hash::IS_MODEL_A_PED) {
+                ret_bool(m->model_valid);
+            } else if (hash == natives::hash::REQUEST_MODEL) {
+                ++m->request_model_calls;
+            } else if (hash == natives::hash::SET_MODEL_AS_NO_LONGER_NEEDED) {
+                ++m->release_model_calls;
+            } else if (hash == natives::hash::HAS_MODEL_LOADED) {
+                ret_bool(m->model_loaded);
+            } else if (hash == natives::hash::DOES_ENTITY_EXIST && nc->arg_count >= 2u) {
+                const auto h = arg_h();
+                bool ex = false;
+                if (h_eq(h, m->player_ped)) ex = m->player_ready;
+                else if (h_eq(h, m->partner_ped)) ex = true;
+                else if (h_eq(h, m->npc_a)) ex = m->npc_a_exists;
+                else if (h_eq(h, m->npc_b)) ex = m->npc_b_exists;
+                else if (h_eq(h, m->npc_gone)) ex = false;
+                ret_bool(ex);
+            } else if (hash == natives::hash::DELETE_PED && nc->arg_count >= 1u && nc->args[0] != 0u) {
+                ++m->delete_ped_calls;
+                auto* ah = reinterpret_cast<natives::AlignedHandle*>(static_cast<uintptr_t>(nc->args[0]));
+                if (m->delete_should_succeed && ah != nullptr) {
+                    if (h_eq(ah->to_handle(), m->npc_a)) m->npc_a_exists = false;
+                    if (h_eq(ah->to_handle(), m->npc_b)) m->npc_b_exists = false;
+                    ah->lo = 0u;
+                    ah->hi = 0u;
+                }
+            } else if (hash == natives::hash::DOES_ANIM_DICT_EXIST) {
+                ret_bool(m->anim_dict_exists);
+            } else if (hash == natives::hash::REQUEST_ANIM_DICT) {
+                ++m->request_anim_dict_calls;
+            } else if (hash == natives::hash::HAS_ANIM_DICT_LOADED) {
+                ret_bool(m->anim_dict_loaded);
+            } else if (hash == natives::hash::REMOVE_ANIM_DICT) {
+                ++m->remove_anim_dict_calls;
+            } else if (hash == natives::hash::PLAY_ENTITY_SCRIPTED_ANIM) {
+                ++m->play_scripted_anim_calls;
+            } else if (hash == natives::hash::IS_ENTITY_PLAYING_ANIM) {
+                ret_bool(true);
+            } else if (hash == natives::hash::TASK_START_SCENARIO_IN_PLACE_HASH ||
+                       hash == natives::hash::TASK_START_SCENARIO_AT_POSITION) {
+                ++m->play_scenario_calls;
+            } else if (hash == natives::hash::CLEAR_PED_TASKS ||
+                       hash == natives::hash::CLEAR_PED_TASKS_IMMEDIATELY) {
+                ++m->clear_tasks_calls;
+            } else if (hash == natives::hash::HAS_OUTFIT_REQUEST_LOADED) {
+                ret_bool(m->outfit_req_loaded);
+            } else if (hash == natives::hash::APPLY_OUTFIT_REQUEST_TO_PED) {
+                ++m->apply_outfit_calls;
+                ret_bool(m->outfit_apply_ok);
+            } else if (hash == natives::hash::RELEASE_OUTFIT_COLLECTION) {
+                ++m->release_coll_calls;
+            }
+            return VISE_OK;
+        }
+    };
+
+    NpcMock mock{};
+    vise_host_api_v1 host{};
+    host.size = sizeof(host);
+    host.abi_major = VISE_ABI_MAJOR;
+    host.abi_minor = VISE_ABI_MINOR;
+    host.ctx = &mock;
+    host.log = &NpcMock::log_fn;
+    host.query_capability = &NpcMock::query_cap_fn;
+    host.invoke_native = &NpcMock::invoke_fn;
+
+    const auto tmp = std::filesystem::temp_directory_path();
+    const auto cfg = tmp / L"vise_menu_npc_spawner_test_settings.json";
+    const auto favs = tmp / L"vise_menu_npc_spawner_test_favs.json";
+    {
+        std::error_code ec;
+        std::filesystem::remove(cfg, ec);
+        std::filesystem::remove(favs, ec);
+    }
+
+    Trainer trainer{};
+    trainer.set_settings_file_path(cfg);
+    trainer.set_favorites_file_path(favs);
+    std::vector<std::string> toasts;
+    trainer.set_toast_sink([&](std::string msg) { toasts.push_back(std::move(msg)); });
+    trainer.attach_host(&host);
+    trainer.on_script_tick(0.016);
+
+    auto find_row = [](const MenuPage& page, std::string_view label) -> const MenuRow* {
+        for (const auto& r : page.rows) {
+            if (r.label == label) return &r;
+        }
+        return nullptr;
+    };
+    auto has_toast = [&](std::string_view needle) {
+        for (const auto& t : toasts) {
+            if (t.find(needle) != std::string::npos) return true;
+        }
+        return false;
+    };
+
+    // 1. Main menu exposes NPC Spawner and all subpages build cleanly.
+    const MenuPage main_page = trainer.build_page("main");
+    const MenuRow* spawner_row = find_row(main_page, "NPC Spawner");
+    CHECK(spawner_row != nullptr && spawner_row->kind == RowKind::Submenu &&
+          spawner_row->target_menu == "npc_spawner");
+
+    const MenuPage hub = trainer.build_page("npc_spawner");
+    CHECK(find_row(hub, "Spawn Quick Picks") != nullptr);
+    CHECK(find_row(hub, "Search All NPCs") != nullptr);
+    CHECK(find_row(hub, "Browse Categories") != nullptr);
+    CHECK(find_row(hub, "Custom NPC (Name / 0xHash)") != nullptr);
+    CHECK(find_row(hub, "Spawned NPCs") != nullptr);
+
+    const MenuPage quick = trainer.build_page("npc_spawn_quick");
+    CHECK(quick.searchable && quick.rows.size() > 5u);
+    const MenuPage all_page = trainer.build_page("npc_spawn_all");
+    CHECK(all_page.searchable && all_page.rows.size() > 100u);
+    const MenuPage cats_page = trainer.build_page("npc_spawn_categories");
+    CHECK(cats_page.searchable && cats_page.rows.size() > 3u);
+    const MenuPage cat0 = trainer.build_page("npc_spawn_cat_0");
+    CHECK(cat0.searchable && !cat0.rows.empty());
+    const MenuPage invalid_detail = trainer.build_page("npc_spawned_npc_99");
+    CHECK(find_row(invalid_detail, "NPC no longer tracked") != nullptr);
+    const MenuPage invalid_anim = trainer.build_page("npc_spawned_anim_99");
+    CHECK(find_row(invalid_anim, "NPC no longer tracked") != nullptr);
+
+    // 2. Spawn request validation, !ped.valid() timeout progression, and model release.
+    toasts.clear();
+    trainer.spawn_npc_by_name("   ");
+    CHECK(has_toast("Enter a valid ped model name"));
+
+    toasts.clear();
+    trainer.spawn_npc_by_hash(0x1122334455667788ULL, "TestCop");
+    trainer.on_script_tick(0.016);
+    CHECK(mock.request_model_calls == 1);
+    CHECK(TrainerTestAccess::has_pending_npc_spawn(trainer));
+
+    // Advance timeout even when player ped temporarily becomes invalid (dt clamped to 0.25s/tick).
+    mock.player_ready = false;
+    for (int tick = 0; tick < 52; ++tick) {
+        trainer.on_script_tick(0.25);
+    }
+    CHECK(!TrainerTestAccess::has_pending_npc_spawn(trainer));
+    CHECK(mock.release_model_calls == 1);
+    CHECK(has_toast("NPC spawn timed out: TestCop"));
+    mock.player_ready = true;
+
+    // 3. Tracked NPC management, handle binding, anim cancellation, and deletion safety.
+    TrainerTestAccess::seed_spawned_npc(trainer, mock.npc_a, "Alligator");
+    TrainerTestAccess::seed_spawned_npc(trainer, mock.npc_b, "SWAT Officer");
+    TrainerTestAccess::seed_spawned_npc(trainer, mock.npc_gone, "Vanished Ped");
+    TrainerTestAccess::seed_spawned_npc(trainer, mock.partner_ped, "Partner");
+    CHECK(TrainerTestAccess::spawned_npc_count(trainer) == 4u);
+
+    const MenuPage npc0_page = trainer.build_page("npc_spawned_npc_0");
+    CHECK(npc0_page.subtitle == "Alligator");
+    const MenuRow* del0 = find_row(npc0_page, "Delete NPC");
+    CHECK(del0 != nullptr && del0->on_activate);
+
+    // Start custom anim on npc_a, then switch to curated preset -> cancels pending custom dict first.
+    const MenuPage anim0_page = trainer.build_page("npc_spawned_anim_0");
+    const MenuRow* set_dict = find_row(anim0_page, "Set Anim Dict (Name or 0xHEX)");
+    const MenuRow* set_clip = find_row(anim0_page, "Set Anim Clip (Name or 0xHEX)");
+    const MenuRow* play_custom = find_row(anim0_page, "Play Custom Dict + Clip");
+    CHECK(set_dict && set_clip && play_custom);
+    set_dict->on_text_submit("0x12345678");
+    set_clip->on_text_submit("0x87654321");
+    play_custom->on_activate();
+    trainer.on_script_tick(0.016);
+    CHECK(mock.request_anim_dict_calls == 1);
+    CHECK(TrainerTestAccess::has_active_spawned_npc_anim(trainer));
+
+    const MenuPage anim_all0 = trainer.build_page("npc_spawned_anim_all_0");
+    CHECK(anim_all0.rows.size() >= 2u && anim_all0.rows[1].on_activate);
+    anim_all0.rows[1].on_activate();
+    trainer.on_script_tick(0.016);
+    CHECK(mock.remove_anim_dict_calls == 1);
+    CHECK(mock.play_scenario_calls == 1);
+    CHECK(!TrainerTestAccess::has_active_spawned_npc_anim(trainer));
+
+    // Re-arm custom anim on npc_a, then test failed DELETE_PED retains npc_a.
+    play_custom->on_activate();
+    trainer.on_script_tick(0.016);
+    CHECK(TrainerTestAccess::has_active_spawned_npc_anim(trainer));
+    mock.delete_should_succeed = false;
+    toasts.clear();
+    del0->on_activate();
+    trainer.on_script_tick(0.016);
+    CHECK(mock.delete_ped_calls == 1);
+    CHECK(TrainerTestAccess::spawned_npc_count(trainer) == 4u);
+    CHECK(has_toast("NPC deletion failed; NPC remains tracked"));
+    CHECK(!TrainerTestAccess::has_active_spawned_npc_anim(trainer));
+
+    // Now allow DELETE_PED to succeed -> removes npc_a; re-firing stale del0 MUST NOT touch npc_b!
+    mock.delete_should_succeed = true;
+    toasts.clear();
+    del0->on_activate();
+    trainer.on_script_tick(0.016);
+    CHECK(TrainerTestAccess::spawned_npc_count(trainer) == 3u);
+    CHECK(has_toast("Deleted NPC: Alligator"));
+
+    toasts.clear();
+    del0->on_activate(); // stale handle (was npc_a, slot 0 is now npc_b)
+    trainer.on_script_tick(0.016);
+    CHECK(TrainerTestAccess::spawned_npc_count(trainer) == 3u);
+    CHECK(mock.npc_b_exists);
+    CHECK(has_toast("Spawned NPC changed; select it again"));
+
+    // 4. Shared outfit strip slot reservation & spawned NPC completion toast.
+    TrainerTestAccess::seed_pending_npc_outfit_strip(
+        trainer, mock.npc_b, 7u, 0xABCDu, 0x12u, "Hat");
+    toasts.clear();
+    trainer.remove_wardrobe_tag(0x5555u, "Hat");
+    trainer.on_script_tick(0.016);
+    CHECK(has_toast("Another outfit request is still pending"));
+    CHECK(TrainerTestAccess::has_pending_outfit_strip(trainer));
+
+    // Delete All must also wait while an NPC outfit strip is pending.
+    const MenuPage spawned_list = trainer.build_page("npc_spawned");
+    const MenuRow* del_all = find_row(spawned_list, "Delete All Spawned NPCs");
+    CHECK(del_all != nullptr && del_all->on_activate);
+    toasts.clear();
+    del_all->on_activate();
+    trainer.on_script_tick(0.016);
+    CHECK(has_toast("Wait for the NPC outfit request to finish"));
+
+    // Complete outfit strip -> notifies success and releases collection.
+    mock.outfit_req_loaded = true;
+    toasts.clear();
+    trainer.on_script_tick(0.016);
+    CHECK(mock.apply_outfit_calls == 1);
+    CHECK(mock.release_coll_calls == 1);
+    CHECK(!TrainerTestAccess::has_pending_outfit_strip(trainer));
+    CHECK(has_toast("NPC outfit stripped: Hat"));
+
+    // Delete All now deletes npc_b, prunes npc_gone, and skips protected partner_ped.
+    toasts.clear();
+    del_all->on_activate();
+    trainer.on_script_tick(0.016);
+    CHECK(!mock.npc_b_exists);
+    CHECK(TrainerTestAccess::spawned_npc_count(trainer) == 1u); // only protected partner_ped remains
+    CHECK(has_toast("Deleted 1 spawned NPC(s)"));
+
+    // 5. delete_nearby_npc cancels spawned NPC animation and removes tracked entry.
+    mock.npc_a_exists = true;
+    TrainerTestAccess::seed_spawned_npc(trainer, mock.npc_a, "Alligator");
+    NearbyPedEntry near_a{};
+    near_a.handle = mock.npc_a;
+    near_a.label = "Alligator";
+    near_a.model_hash64 = 0x11223344ULL;
+    TrainerTestAccess::seed_nearby_npcs(trainer, {near_a}, {{200, 200}});
+    const MenuPage anim1_page = trainer.build_page("npc_spawned_anim_1");
+    const MenuRow* play_custom1 = find_row(anim1_page, "Play Custom Dict + Clip");
+    CHECK(play_custom1 != nullptr);
+    play_custom1->on_activate();
+    trainer.on_script_tick(0.016);
+    CHECK(TrainerTestAccess::has_active_spawned_npc_anim(trainer));
+    const int remove_before = mock.remove_anim_dict_calls;
+    trainer.delete_nearby_npc(0u);
+    trainer.on_script_tick(0.016);
+    CHECK(!TrainerTestAccess::has_active_spawned_npc_anim(trainer));
+    CHECK(mock.remove_anim_dict_calls == remove_before + 1);
+    CHECK(TrainerTestAccess::spawned_npc_count(trainer) == 1u);
+
+    // 6. Shutdown cleans tracked NPCs and reports no pinned async tasks.
+    CHECK(!trainer.has_pinned_async_tasks());
+    trainer.shutdown_restore();
+    CHECK(TrainerTestAccess::spawned_npc_count(trainer) == 0u);
+    trainer.detach_host();
+
+    // 7. Top toast renders cleanly with both Telemetry and Perf HUDs enabled.
+    MenuUi ui;
+    MenuSettings ui_settings = ui.settings();
+    ui_settings.show_telemetry_hud = true;
+    ui_settings.show_perf_hud = true;
+    ui.set_settings(ui_settings);
+    ui.set_open(true);
+    ui.set_page_builder([](const std::string& id) {
+        MenuPage p{};
+        p.id = id;
+        p.subtitle = "TEST";
+        MenuRow r{};
+        r.kind = RowKind::Action;
+        r.label = "Item";
+        r.description = "Desc";
+        p.rows.push_back(std::move(r));
+        return p;
+    });
+    ImGuiContext* ctx = ImGui::CreateContext();
+    ImGui::SetCurrentContext(ctx);
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(1920.0f, 1080.0f);
+    unsigned char* pixels = nullptr;
+    int w = 0, h = 0;
+    io.Fonts->GetTexDataAsRGBA32(&pixels, &w, &h);
+    ImGui::NewFrame();
+    HudState hud{};
+    hud.natives_ready = true;
+    hud.fps = 60.0f;
+    hud.save_warning = SaveWarning::disguised;
+    hud.animal_hint = "This animal needs water";
+    ui.render(ImGui::GetBackgroundDrawList(), 1920.0f, 1080.0f, nullptr, nullptr, nullptr, hud, 0.016f);
+    ImGui::Render();
+    CHECK(ImGui::GetDrawData() != nullptr);
+    ImGui::DestroyContext(ctx);
+
+    {
+        std::error_code ec;
+        std::filesystem::remove(cfg, ec);
+        std::filesystem::remove(favs, ec);
+    }
+}
+
 int run_hover_preview_tests();
 
+void test_vehicle_standout_and_live_presets_454() {
+    using namespace vise_menu;
+    struct MockManagedU32Array {
+        uint64_t vtable = 0u;
+        uint32_t count = 0u;
+        uint32_t capacity = 0u;
+        uint32_t stride = sizeof(uint32_t);
+        uint32_t pad0 = 0u;
+        uint64_t pad1 = 0u;
+        uint64_t pad2 = 0u;
+        uint32_t items[8]{};
+    };
+    static_assert(offsetof(MockManagedU32Array, count) == 0x08u);
+    static_assert(offsetof(MockManagedU32Array, capacity) == 0x0Cu);
+    static_assert(offsetof(MockManagedU32Array, stride) == 0x10u);
+    static_assert(offsetof(MockManagedU32Array, items) == 0x28u);
+
+    struct PresetMockHost {
+        vise::NativeHandle ped{0x1111u, 0x2222u};
+        vise::NativeHandle veh{0x3333u, 0x4444u};
+        uint64_t veh_model = natives::model_hash64("caracara4x4");
+        MockManagedU32Array preset_array{};
+        std::vector<std::pair<uint64_t, uint32_t>> applied_presets;
+        int get_possible_calls = 0;
+
+        static void VISE_CALL log_fn(void*, vise_log_level_t, vise_str_view_t) noexcept {}
+        static vise_status_t VISE_CALL query_cap_fn(void*, vise_str_view_t name, int32_t* out) noexcept {
+            if (!out) return VISE_ERR_INVALID_ARG;
+            *out = (std::string_view(name.data, name.len) == "natives") ? 1 : 0;
+            return VISE_OK;
+        }
+        static vise_status_t VISE_CALL invoke_fn(void* user, uint64_t hash, vise_native_ctx_v1* nc) noexcept {
+            auto* st = static_cast<PresetMockHost*>(user);
+            if (!st || !nc) return VISE_ERR_INVALID_ARG;
+            nc->return_count = 0u;
+            auto ret_u64 = [&](uint64_t v) { nc->returns[0] = v; nc->return_count = 1u; };
+            auto ret_handle = [&](vise::NativeHandle h) {
+                nc->returns[0] = h.lo;
+                nc->returns[1] = h.hi;
+                nc->return_count = 2u;
+            };
+            switch (hash) {
+                case natives::hash::GET_PLAYER_PED:
+                case natives::hash::PLAYER_PED_ID:
+                    ret_handle(st->ped);
+                    break;
+                case natives::hash::DOES_ENTITY_EXIST:
+                    ret_u64(1u);
+                    break;
+                case natives::hash::GET_VEHICLE_PED_IS_USING:
+                    ret_handle(st->veh);
+                    break;
+                case natives::hash::GET_ENTITY_MODEL:
+                    ret_u64(st->veh_model);
+                    break;
+                case natives::hash::GET_POSSIBLE_PRESETS_FOR_VEHICLE:
+                    ++st->get_possible_calls;
+                    if (nc->arg_count >= 3u) {
+                        auto* out_buf = reinterpret_cast<uint64_t*>(static_cast<uintptr_t>(nc->args[2]));
+                        if (out_buf) {
+                            out_buf[0] = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(&st->preset_array));
+                        }
+                    }
+                    break;
+                case natives::hash::GET_VEHICLE_PRESET_MAKE_ITEM:
+                    if (nc->arg_count >= 1u && static_cast<uint32_t>(nc->args[0]) == 0xCAFEBABEu) {
+                        ret_u64(0x13579BDFu);
+                    } else {
+                        ret_u64(0u);
+                    }
+                    break;
+                case natives::hash::APPLY_VEHICLE_PRESET_BY_HASH:
+                    if (nc->arg_count >= 3u) {
+                        st->applied_presets.emplace_back(nc->args[0], static_cast<uint32_t>(nc->args[2]));
+                    }
+                    break;
+                default:
+                    break;
+            }
+            return VISE_OK;
+        }
+    };
+
+    PresetMockHost host{};
+    host.preset_array.count = 3u;
+    host.preset_array.capacity = 8u;
+    host.preset_array.stride = sizeof(uint32_t);
+    host.preset_array.items[0] = 0x1AF8E89Au; // known Caracara 4x4 #1
+    host.preset_array.items[1] = 0xCAFEBABEu; // unlisted standout preset
+    host.preset_array.items[2] = 0xCAFEBABEu; // duplicate to verify normalization
+
+    auto find_row = [](const MenuPage& page, std::string_view label) -> const MenuRow* {
+        for (const auto& r : page.rows) {
+            if (r.label == label) return &r;
+        }
+        return nullptr;
+    };
+
+    vise_host_api_v1 api{};
+    api.size = sizeof(api);
+    api.abi_major = VISE_ABI_MAJOR;
+    api.abi_minor = VISE_ABI_MINOR;
+    api.ctx = &host;
+    api.log = &PresetMockHost::log_fn;
+    api.query_capability = &PresetMockHost::query_cap_fn;
+    api.invoke_native = &PresetMockHost::invoke_fn;
+
+    Trainer trainer;
+    trainer.attach_host(&api);
+
+    // 1. Recent spawns must preserve unlisted model:0xPresetHash entries.
+    trainer.record_recent_vehicle_spawn("caracara4x4", "Vapid Caracara 4x4 [0xCAFEBABE]", 0xCAFEBABEu);
+    {
+        const MenuPage recent = trainer.build_page("veh_recent");
+        const auto* custom_recent = find_row(recent, "Vapid Caracara 4x4 [0xCAFEBABE]");
+        CHECK(custom_recent != nullptr);
+        CHECK(custom_recent && custom_recent->hover_preview.variant == 0xCAFEBABEu);
+        CHECK(custom_recent && custom_recent->description.find("caracara4x4:0xCAFEBABE") != std::string::npos);
+    }
+
+    // 2. Scan Current Vehicle Presets queries _GET_POSSIBLE_PRESETS_FOR_VEHICLE and scopes results.
+    {
+        const MenuPage before = trainer.build_page("veh_live_presets");
+        const auto* scan_cur = find_row(before, "Scan Current Vehicle Presets");
+        CHECK(scan_cur != nullptr && scan_cur->on_activate);
+        scan_cur->on_activate();
+        trainer.on_script_tick(0.016);
+        CHECK(host.get_possible_calls == 1);
+    }
+
+    // Default filter is Unlisted / Standout Presets Only = true -> only 0xCAFEBABE shown.
+    {
+        const MenuPage unlisted = trainer.build_page("veh_live_presets");
+        CHECK(find_row(unlisted, "UNLISTED FOR Vapid Caracara 4x4 (1 / 2)") != nullptr);
+        const auto* found_unlisted = find_row(unlisted, "Runtime Preset 0xCAFEBABE");
+        CHECK(found_unlisted != nullptr && found_unlisted->right_text == "caracara4x4");
+        CHECK(found_unlisted && found_unlisted->description.find("caracara4x4:0xCAFEBABE") != std::string::npos);
+        CHECK(found_unlisted && found_unlisted->description.find("0x13579BDF") != std::string::npos);
+        CHECK(find_row(unlisted, "Caracara 4x4 #1") == nullptr);
+
+        // Verify zh-CN localization covers populated live-preset page cleanly.
+        MenuI18n zh_i18n;
+        zh_i18n.set_language("zh-CN");
+        MenuPage localized = unlisted;
+        localize_menu_page(localized, zh_i18n);
+        for (const auto& row : localized.rows) {
+            if (!row.description.empty()) {
+                const bool has_utf8 = std::any_of(row.description.begin(), row.description.end(),
+                                                  [](unsigned char c) { return c >= 0xE0u; });
+                CHECK(has_utf8);
+            }
+        }
+
+        // Activating the discovered unlisted preset dispatches APPLY_VEHICLE_PRESET_BY_HASH.
+        found_unlisted->on_activate();
+        trainer.on_script_tick(0.016);
+        CHECK(host.applied_presets.size() == 1u);
+        CHECK(host.applied_presets[0].first == host.veh.lo && host.applied_presets[0].second == 0xCAFEBABEu);
+
+        // Disable unlisted-only filter -> both known factory preset and unlisted preset appear.
+        const auto* toggle = find_row(unlisted, "Unlisted / Standout Presets Only");
+        CHECK(toggle != nullptr && toggle->on_toggle);
+        toggle->on_toggle(false);
+    }
+
+    {
+        const MenuPage all = trainer.build_page("veh_live_presets");
+        CHECK(find_row(all, "PRESETS FOR Vapid Caracara 4x4 (2 / 2)") != nullptr);
+        const auto* known_row = find_row(all, "Caracara 4x4 #1");
+        CHECK(known_row != nullptr && known_row->description.find("caracara4x4:0x1AF8E89A") != std::string::npos);
+        CHECK(find_row(all, "Runtime Preset 0xCAFEBABE") != nullptr);
+
+        // Apply Preset by 0xHash text input dispatches APPLY_VEHICLE_PRESET_BY_HASH directly.
+        const auto* input = find_row(all, "Apply Preset by 0xHash (Current Vehicle)");
+        CHECK(input != nullptr && input->on_text_submit);
+        input->on_text_submit("0x1AF8E89A");
+        trainer.on_script_tick(0.016);
+        CHECK(host.applied_presets.size() == 2u);
+        CHECK(host.applied_presets[1].first == host.veh.lo && host.applied_presets[1].second == 0x1AF8E89Au);
+    }
+}
+
+void test_dynamic_ext_binds_and_control_pipe_e2e() {
+    using namespace vise_menu;
+
+    // 1. Dynamic C++ plugin & Luau JSON extension rows: stable IDs, rebind in Settings -> Key Bindings,
+    //    closed-menu hotkey dispatch, and menu_ext 1.3 toggle-state lookup.
+    std::error_code ec;
+    const auto temp_dir = std::filesystem::temp_directory_path(ec) / "vise_menu_219_e2e_test";
+    std::filesystem::remove_all(temp_dir, ec);
+    std::filesystem::create_directories(temp_dir, ec);
+    const auto cfg_path = temp_dir / "vise-menu-settings.json";
+    const auto menu_json = temp_dir / "custom_menu.json";
+    const auto cmd_json = temp_dir / "custom_menu_cmd.json";
+
+    PluginMenuRegistry reg{};
+    reg.set_json_bridge_paths(menu_json, cmd_json);
+
+    vise_menu_ext_handle_t sub_h = 0u, act_h = 0u, tog_h = 0u;
+    int cpp_action_runs = 0;
+    bool cpp_toggle_state = false;
+    CHECK(reg.register_submenu("drift_mod", "Drift Physics", "Custom drift tuning", &sub_h) == VISE_OK);
+    CHECK(reg.register_action("drift_mod", "Kick Tail", "Lateral impulse",
+                              [&]() { ++cpp_action_runs; }, &act_h) == VISE_OK);
+    CHECK(reg.register_toggle("drift_mod", "Drift Smoke", "Tire smoke toggle", false,
+                              [&](bool v) { cpp_toggle_state = v; }, &tog_h) == VISE_OK);
+
+    {
+        std::ofstream ofs(menu_json, std::ios::binary | std::ios::trunc);
+        ofs << "{\n"
+            << "  \"menus\": [\n"
+            << "    {\n"
+            << "      \"id\": \"luau_chaos\",\n"
+            << "      \"title\": \"Luau Chaos\",\n"
+            << "      \"items\": [\n"
+            << "        {\"type\": \"action\", \"id\": \"meteor_rain\", \"label\": \"Meteor Rain\"},\n"
+            << "        {\"type\": \"toggle\", \"id\": \"rainbow_sky\", \"label\": \"Rainbow Sky\", \"value\": false}\n"
+            << "      ]\n"
+            << "    }\n"
+            << "  ]\n"
+            << "}\n";
+    }
+    CHECK(reg.sync_json_bridge(true));
+
+    Trainer trainer{};
+    trainer.set_extension_registry(&reg);
+    trainer.set_settings_file_path(cfg_path);
+    (void)trainer.load_settings();
+    // Opt-in local control pipe is strictly disabled by default.
+    CHECK(!trainer.menu_settings().control_pipe_enabled);
+
+    MenuUi ui{};
+    ui.set_page_builder([&](const std::string& pid) { return trainer.build_page(pid); });
+
+    // Stable IDs on dynamic extension rows survive C++ set_label() renames.
+    const auto drift_smoke_before = ui.find_row_by_id("ext_drift_mod/drift_smoke");
+    CHECK(drift_smoke_before.has_value() && drift_smoke_before->kind == RowKind::Toggle);
+    CHECK(reg.set_label(tog_h, "Drift Smoke [ACTIVE]") == VISE_OK);
+    const auto drift_smoke_after = ui.find_row_by_id("ext_drift_mod/drift_smoke");
+    CHECK(drift_smoke_after.has_value() && drift_smoke_after->label == "Drift Smoke [ACTIVE]");
+    CHECK(ui.find_row_by_id("ext_luau_chaos/meteor_rain").has_value());
+    CHECK(ui.find_row_by_id("ext_luau_chaos/rainbow_sky").has_value());
+    // Unknown page fallback must NOT match rows from "main".
+    CHECK(!ui.find_row_by_id("nonexistent_page/self_menu").has_value());
+    CHECK(!ui.build_page_snapshot("nonexistent_page").has_value());
+
+    // Bind dynamic C++ and Luau rows, persist, and rebind from Settings -> Key Bindings via Ctrl+K.
+    CHECK(trainer.bind_row_key("ext_drift_mod/drift_smoke", "Drift Smoke",
+                               *parse_key_chord("Ctrl+Shift+F10")).verdict == RowBindVerdict::Ok);
+    CHECK(trainer.bind_row_key("ext_luau_chaos/meteor_rain", "Meteor Rain",
+                               *parse_key_chord("Alt+F11")).verdict == RowBindVerdict::Ok);
+    trainer.set_row_key_bindings_enabled(true);
+
+    ui.set_open(true);
+    ui.set_page_builder([&](const std::string& pid) {
+        if (pid == "main") {
+            return trainer.build_page("settings_key_bindings");
+        }
+        return trainer.build_page(pid);
+    });
+    ui.reset_to_root();
+    bool found_drift_bind = false;
+    for (int step = 0; step < 12; ++step) {
+        if (ui.selected_row() != nullptr &&
+            ui.selected_row()->bind_target_row_id == "ext_drift_mod/drift_smoke") {
+            found_drift_bind = true;
+            break;
+        }
+        ui.nav_down();
+    }
+    CHECK(found_drift_bind);
+    if (found_drift_bind) {
+        std::array<bool, 256> keys{};
+        auto down = [&](int vk) { return vk > 0 && vk < 256 && keys[static_cast<std::size_t>(vk)]; };
+        keys[kRowBindVkControl] = true;
+        keys['K'] = true;
+        (void)ui.poll_row_binding_keys(down);
+        CHECK(ui.is_key_capture_active());
+        keys = {};
+        (void)ui.poll_row_binding_keys(down); // Armed
+        keys[kRowBindVkControl] = true;
+        keys[0x7B] = true; // Ctrl+F12
+        const KeyCaptureResult cap = ui.poll_row_binding_keys(down);
+        CHECK(cap.event == KeyCaptureEvent::Bound);
+        CHECK(cap.row_id == "ext_drift_mod/drift_smoke");
+        CHECK(cap.chord == *parse_key_chord("Ctrl+F12"));
+        CHECK(trainer.bind_row_key(cap.row_id, cap.label, cap.chord).verdict == RowBindVerdict::Ok);
+        keys = {};
+        (void)ui.poll_row_binding_keys(down); // Drain
+        CHECK(!ui.is_key_capture_active());
+    }
+
+    // Restore normal builder & close menu; fire both bound extension rows while menu is closed.
+    ui.set_page_builder([&](const std::string& pid) { return trainer.build_page(pid); });
+    ui.reset_to_root();
+    ui.set_open(false);
+    {
+        const RowKeyBindingSet active_binds = trainer.row_key_bindings();
+        RowBindingPoller poller{};
+        RowBindingFireContext fctx{};
+        fctx.enabled = active_binds.enabled;
+        fctx.foreground = true;
+        fctx.menu_open = false;
+        fctx.text_prompt_open = false;
+        fctx.natives_ready = true;
+        std::array<bool, 256> keys{};
+        auto down = [&](int vk) { return vk > 0 && vk < 256 && keys[static_cast<std::size_t>(vk)]; };
+
+        keys[kRowBindVkControl] = true;
+        keys[0x7B] = true; // Ctrl+F12 -> ext_drift_mod/drift_smoke
+        const auto res1 = poller.poll(active_binds.items, fctx, down);
+        CHECK(res1.fired.size() == 1u);
+        if (res1.fired.size() == 1u) {
+            const auto out = ui.run_row_by_id(active_binds.items[res1.fired[0]].row_id);
+            CHECK(out.status == RowRunOutcome::Status::Ran && out.toggle_state && cpp_toggle_state);
+        }
+
+        keys = {};
+        (void)poller.poll(active_binds.items, fctx, down);
+        keys[kRowBindVkMenu] = true;
+        keys[0x7A] = true; // Alt+F11 -> ext_luau_chaos/meteor_rain
+        const auto res2 = poller.poll(active_binds.items, fctx, down);
+        CHECK(res2.fired.size() == 1u);
+        if (res2.fired.size() == 1u) {
+            const auto out = ui.run_row_by_id(active_binds.items[res2.fired[0]].row_id);
+            CHECK(out.status == RowRunOutcome::Status::Ran);
+            CHECK(std::filesystem::exists(cmd_json, ec));
+        }
+    }
+
+    // Verify Trainer::get_row_toggle_state (menu_ext 1.3 helper).
+    bool tog_val = false;
+    CHECK(trainer.get_row_toggle_state("ext_drift_mod/drift_smoke", tog_val) == VISE_OK && tog_val);
+    CHECK(trainer.get_row_toggle_state("self/god_mode", tog_val) == VISE_OK && !tog_val);
+    CHECK(trainer.get_row_toggle_state("ext_drift_mod/kick_tail", tog_val) == VISE_ERR_NOT_FOUND);
+    CHECK(trainer.get_row_toggle_state("nonexistent/row", tog_val) == VISE_ERR_NOT_FOUND);
+
+    // 2. Win32 Local Control Pipe DACL security & fail-closed checks.
+    {
+        LocalPipeSecurityDescriptor failed_sd{};
+        std::string fail_err;
+        CHECK(!build_local_user_pipe_sd(failed_sd, &fail_err, /*simulate_advapi_failure=*/true));
+        CHECK(failed_sd.sd == nullptr && !fail_err.empty());
+
+        LocalPipeSecurityDescriptor live_sd{};
+        std::string ok_err;
+        CHECK(build_local_user_pipe_sd(live_sd, &ok_err, false));
+        CHECK(live_sd.sd != nullptr && ok_err.empty());
+        if (live_sd.sd != nullptr) {
+            HMODULE advapi = ::LoadLibraryW(L"advapi32.dll");
+            CHECK(advapi != nullptr);
+            if (advapi != nullptr) {
+                using GetSdControlFn = BOOL(WINAPI*)(PSECURITY_DESCRIPTOR, PSECURITY_DESCRIPTOR_CONTROL, LPDWORD);
+                using GetSdDaclFn = BOOL(WINAPI*)(PSECURITY_DESCRIPTOR, LPBOOL, PACL*, LPBOOL);
+                using GetAclInfoFn = BOOL(WINAPI*)(PACL, LPVOID, DWORD, ACL_INFORMATION_CLASS);
+                using GetAceFn = BOOL(WINAPI*)(PACL, DWORD, LPVOID*);
+                using OpenProcTokFn = BOOL(WINAPI*)(HANDLE, DWORD, PHANDLE);
+                using GetTokInfoFn = BOOL(WINAPI*)(HANDLE, TOKEN_INFORMATION_CLASS, LPVOID, DWORD, PDWORD);
+                using EqualSidFn = BOOL(WINAPI*)(PSID, PSID);
+                const auto pGetCtrl = reinterpret_cast<GetSdControlFn>(::GetProcAddress(advapi, "GetSecurityDescriptorControl"));
+                const auto pGetDacl = reinterpret_cast<GetSdDaclFn>(::GetProcAddress(advapi, "GetSecurityDescriptorDacl"));
+                const auto pGetAclInfo = reinterpret_cast<GetAclInfoFn>(::GetProcAddress(advapi, "GetAclInformation"));
+                const auto pGetAce = reinterpret_cast<GetAceFn>(::GetProcAddress(advapi, "GetAce"));
+                const auto pOpenTok = reinterpret_cast<OpenProcTokFn>(::GetProcAddress(advapi, "OpenProcessToken"));
+                const auto pGetTok = reinterpret_cast<GetTokInfoFn>(::GetProcAddress(advapi, "GetTokenInformation"));
+                const auto pEqualSid = reinterpret_cast<EqualSidFn>(::GetProcAddress(advapi, "EqualSid"));
+                CHECK(pGetCtrl && pGetDacl && pGetAclInfo && pGetAce && pOpenTok && pGetTok && pEqualSid);
+                if (pGetCtrl && pGetDacl && pGetAclInfo && pGetAce && pOpenTok && pGetTok && pEqualSid) {
+                    SECURITY_DESCRIPTOR_CONTROL ctrl = 0u;
+                    DWORD rev = 0u;
+                    CHECK(pGetCtrl(live_sd.sd, &ctrl, &rev) != 0);
+                    CHECK((ctrl & SE_DACL_PROTECTED) != 0);
+
+                    BOOL dacl_present = FALSE;
+                    BOOL dacl_defaulted = TRUE;
+                    PACL dacl = nullptr;
+                    CHECK(pGetDacl(live_sd.sd, &dacl_present, &dacl, &dacl_defaulted) != 0);
+                    CHECK(dacl_present && !dacl_defaulted && dacl != nullptr);
+
+                    ACL_SIZE_INFORMATION acl_info{};
+                    CHECK(pGetAclInfo(dacl, &acl_info, sizeof(acl_info), AclSizeInformation) != 0);
+                    CHECK(acl_info.AceCount == 1u);
+
+                    LPVOID raw_ace = nullptr;
+                    CHECK(pGetAce(dacl, 0u, &raw_ace) != 0 && raw_ace != nullptr);
+                    const auto* ace = static_cast<const ACCESS_ALLOWED_ACE*>(raw_ace);
+                    CHECK(ace->Header.AceType == ACCESS_ALLOWED_ACE_TYPE);
+
+                    HANDLE tok = nullptr;
+                    CHECK(pOpenTok(::GetCurrentProcess(), TOKEN_QUERY, &tok) != 0 && tok != nullptr);
+                    DWORD sz = 0u;
+                    (void)pGetTok(tok, TokenUser, nullptr, 0u, &sz);
+                    std::vector<std::uint8_t> tbuf(sz, 0u);
+                    CHECK(pGetTok(tok, TokenUser, tbuf.data(), sz, &sz) != 0);
+                    const auto* user = reinterpret_cast<const TOKEN_USER*>(tbuf.data());
+                    CHECK(pEqualSid(const_cast<DWORD*>(&ace->SidStart), user->User.Sid) != 0);
+                    ::CloseHandle(tok);
+                }
+                ::FreeLibrary(advapi);
+            }
+        }
+    }
+
+    // 3. Real Win32 Named Pipe end-to-end round-trip + negative regressions + anti-squatting + teardown.
+    {
+        MenuControlPipeServer server{};
+        CHECK(!server.is_running());
+        CHECK(!server.start(L"C:\\temp\\bad"));
+        CHECK(!server.start(L"\\\\other-host\\pipe\\VISE-Menu-Control"));
+
+        const std::wstring test_pipe =
+            L"\\\\.\\pipe\\VISE-Menu-Control-Test-" + std::to_wstring(::GetCurrentProcessId());
+        CHECK(server.start(test_pipe));
+        CHECK(server.is_running());
+
+        MenuControlPipeServer squatter{};
+        CHECK(!squatter.start(test_pipe));
+        CHECK(!squatter.is_running());
+
+        std::atomic<bool> pump_stop{false};
+        HudState hud{};
+        hud.natives_ready = true;
+        hud.script_tick_status = ScriptTickStatus::Live;
+        std::thread tick_pump([&]() {
+            while (!pump_stop.load(std::memory_order_acquire)) {
+                (void)server.dispatcher().drain_pending([&](const ControlPipeRequest& r) {
+                    return execute_control_pipe_request(r, ui, trainer, hud, true, server.pipe_name_utf8());
+                });
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        });
+
+        auto send_line = [](HANDLE h, std::string_view line, std::string& out_reply) -> bool {
+            out_reply.clear();
+            DWORD written = 0u;
+            if (!::WriteFile(h, line.data(), static_cast<DWORD>(line.size()), &written, nullptr) ||
+                written != line.size()) {
+                return false;
+            }
+            char ch = '\0';
+            DWORD got = 0u;
+            while (out_reply.size() < kMaxPipeResponseBytes) {
+                if (!::ReadFile(h, &ch, 1u, &got, nullptr) || got == 0u) {
+                    return !out_reply.empty();
+                }
+                if (ch == '\n') {
+                    return true;
+                }
+                if (ch != '\r') {
+                    out_reply.push_back(ch);
+                }
+            }
+            return false;
+        };
+
+        auto open_client = [&]() -> HANDLE {
+            for (int attempt = 0; attempt < 50; ++attempt) {
+                HANDLE h = ::CreateFileW(test_pipe.c_str(), GENERIC_READ | GENERIC_WRITE, 0u,
+                                         nullptr, OPEN_EXISTING, 0u, nullptr);
+                if (h != INVALID_HANDLE_VALUE) {
+                    return h;
+                }
+                ::Sleep(10u);
+            }
+            return INVALID_HANDLE_VALUE;
+        };
+
+        HANDLE client = open_client();
+        CHECK(client != INVALID_HANDLE_VALUE);
+        if (client != INVALID_HANDLE_VALUE) {
+            std::string reply;
+            CHECK(send_line(client, "{\"cmd\":\"ping\"}\n", reply));
+            CHECK(reply.find("\"ok\":true") != std::string::npos &&
+                  reply.find("\"cmd\":\"ping\"") != std::string::npos);
+
+            CHECK(send_line(client, "{\"cmd\":\"status\"}\n", reply));
+            CHECK(reply.find("\"ok\":true") != std::string::npos &&
+                  reply.find("\"binds_enabled\":true") != std::string::npos &&
+                  reply.find("\"god_mode\":false") != std::string::npos);
+
+            CHECK(send_line(client, "{\"cmd\":\"list_binds\"}\n", reply));
+            CHECK(reply.find("ext_drift_mod/drift_smoke") != std::string::npos &&
+                  reply.find("Ctrl+F12") != std::string::npos);
+
+            CHECK(send_line(client, "{\"cmd\":\"list_rows\",\"page\":\"ext_drift_mod\"}\n", reply));
+            CHECK(reply.find("ext_drift_mod/kick_tail") != std::string::npos &&
+                  reply.find("ext_drift_mod/drift_smoke") != std::string::npos);
+
+            CHECK(send_line(client, "{\"cmd\":\"list_rows\",\"page\":\"ext_luau_chaos\"}\n", reply));
+            CHECK(reply.find("ext_luau_chaos/meteor_rain") != std::string::npos &&
+                  reply.find("ext_luau_chaos/rainbow_sky") != std::string::npos);
+
+            const int before_runs = cpp_action_runs;
+            CHECK(send_line(client, "{\"cmd\":\"invoke\",\"row_id\":\"ext_drift_mod/kick_tail\"}\n", reply));
+            CHECK(reply.find("\"ok\":true") != std::string::npos && cpp_action_runs == before_runs + 1);
+
+            CHECK(send_line(client, "{\"cmd\":\"toggle\",\"row_id\":\"ext_drift_mod/drift_smoke\",\"value\":true}\n", reply));
+            CHECK(reply.find("\"ok\":true") != std::string::npos &&
+                  reply.find("\"value\":true") != std::string::npos &&
+                  reply.find("\"changed\":false") != std::string::npos);
+
+            CHECK(send_line(client, "{\"cmd\":\"toggle\",\"row_id\":\"ext_drift_mod/drift_smoke\",\"value\":false}\n", reply));
+            CHECK(reply.find("\"ok\":true") != std::string::npos &&
+                  reply.find("\"value\":false") != std::string::npos &&
+                  reply.find("\"changed\":true") != std::string::npos && !cpp_toggle_state);
+
+            CHECK(!ui.is_open());
+            CHECK(send_line(client, "{\"cmd\":\"toggle\"}\n", reply));
+            CHECK(reply.find("\"menu_open\":true") != std::string::npos && ui.is_open());
+            CHECK(send_line(client, "{\"cmd\":\"toggle\",\"value\":false}\n", reply));
+            CHECK(reply.find("\"menu_open\":false") != std::string::npos && !ui.is_open());
+
+            CHECK(send_line(client, "{malformed json\n", reply));
+            CHECK(reply.find("\"ok\":false") != std::string::npos &&
+                  reply.find("\"error\":\"malformed_json\"") != std::string::npos);
+
+            CHECK(send_line(client, "{\"cmd\":\"exec\",\"row_id\":\"self/god_mode\"}\n", reply));
+            CHECK(reply.find("\"error\":\"unknown_command\"") != std::string::npos);
+
+            CHECK(send_line(client, "{\"cmd\":\"invoke\",\"row_id\":\"main/vehicle_menu\"}\n", reply));
+            CHECK(reply.find("\"error\":\"not_bindable\"") != std::string::npos);
+
+            CHECK(send_line(client, "{\"cmd\":\"toggle\",\"row_id\":\"ext_drift_mod/kick_tail\"}\n", reply));
+            CHECK(reply.find("\"error\":\"not_a_toggle\"") != std::string::npos);
+
+            CHECK(send_line(client, "{\"cmd\":\"list_rows\",\"page\":\"no_such_page\"}\n", reply));
+            CHECK(reply.find("\"error\":\"page_not_found\"") != std::string::npos);
+
+            // Default list_rows (omitted page) scans core + extension pages with offset/bindable filtering.
+            CHECK(send_line(client, "{\"cmd\":\"list_rows\",\"bindable_only\":true,\"limit\":10,\"offset\":2}\n", reply));
+            CHECK(reply.find("\"ok\":true") != std::string::npos &&
+                  reply.find("\"offset\":2") != std::string::npos &&
+                  reply.find("\"bindable\":false") == std::string::npos &&
+                  reply.size() <= kMaxPipeResponseBytes);
+
+            // page == "all" builds every discovered page at most once and stays bounded.
+            CHECK(send_line(client, "{\"cmd\":\"list_rows\",\"page\":\"all\",\"limit\":50}\n", reply));
+            CHECK(reply.find("\"ok\":true") != std::string::npos &&
+                  reply.find("\"truncated\":true") != std::string::npos &&
+                  reply.size() <= kMaxPipeResponseBytes);
+
+            // Oversized request (> 6000 bytes with trailing '\n') emits ONE request_too_large and disconnects.
+            const std::string huge_nl = "{\"cmd\":\"ping\",\"junk\":\"" +
+                                        std::string(6400u, 'X') + "\"}\n";
+            CHECK(send_line(client, huge_nl, reply));
+            CHECK(reply.find("\"ok\":false") != std::string::npos &&
+                  reply.find("\"error\":\"request_too_large\"") != std::string::npos);
+            char eof_ch = '\0';
+            DWORD eof_got = 0u;
+            CHECK(!::ReadFile(client, &eof_ch, 1u, &eof_got, nullptr) || eof_got == 0u);
+            ::CloseHandle(client);
+        }
+
+        // Oversized request (> 4096 bytes with NO '\n') must emit ONE request_too_large and disconnect immediately.
+        HANDLE client_no_nl = open_client();
+        CHECK(client_no_nl != INVALID_HANDLE_VALUE);
+        if (client_no_nl != INVALID_HANDLE_VALUE) {
+            const std::string huge_no_nl(kMaxPipeRequestBytes + 1024u, 'A');
+            std::string reply;
+            CHECK(send_line(client_no_nl, huge_no_nl, reply));
+            CHECK(reply.find("\"ok\":false") != std::string::npos &&
+                  reply.find("\"error\":\"request_too_large\"") != std::string::npos);
+            char eof_ch = '\0';
+            DWORD eof_got = 0u;
+            CHECK(!::ReadFile(client_no_nl, &eof_ch, 1u, &eof_got, nullptr) || eof_got == 0u);
+            ::CloseHandle(client_no_nl);
+        }
+
+        HANDLE client2 = open_client();
+        CHECK(client2 != INVALID_HANDLE_VALUE);
+        if (client2 != INVALID_HANDLE_VALUE) {
+            std::string reply;
+            CHECK(send_line(client2, "{\"cmd\":\"ping\"}\n", reply));
+            CHECK(reply.find("\"ok\":true") != std::string::npos);
+            ::CloseHandle(client2);
+        }
+
+        server.stop();
+        CHECK(!server.is_running());
+
+        HANDLE after_stop = ::CreateFileW(test_pipe.c_str(), GENERIC_READ | GENERIC_WRITE, 0u,
+                                          nullptr, OPEN_EXISTING, 0u, nullptr);
+        CHECK(after_stop == INVALID_HANDLE_VALUE);
+        if (after_stop != INVALID_HANDLE_VALUE) {
+            ::CloseHandle(after_stop);
+        }
+
+        // Verify clean OFF -> ON restart on the same pipe name and graceful final stop.
+        CHECK(server.start(test_pipe));
+        CHECK(server.is_running());
+        HANDLE client3 = open_client();
+        CHECK(client3 != INVALID_HANDLE_VALUE);
+        if (client3 != INVALID_HANDLE_VALUE) {
+            std::string reply;
+            CHECK(send_line(client3, "{\"cmd\":\"ping\"}\n", reply));
+            CHECK(reply.find("\"ok\":true") != std::string::npos);
+            ::CloseHandle(client3);
+        }
+        server.stop();
+        pump_stop.store(true, std::memory_order_release);
+        tick_pump.join();
+        CHECK(!server.is_running());
+    }
+
+    std::filesystem::remove_all(temp_dir, ec);
+}
+
 int main() {
+    // No PE at this address. The runtime must use Core's patched image directly.
+    constexpr uintptr_t host_base = 0x170000000ull;
+    vise_menu::scarlett::set_host_target_image(host_base, 188571648u, 0x6AF783D4u);
+    CHECK(vise_menu::scarlett::game_image_base() == host_base);
+    vise_menu::scarlett::clear_host_target_image();
+
     g_failures += run_hover_preview_tests();
     test_save_protection_warning();
     test_save_warning_settings_row();
     test_training_and_sandbox_pages();
+    test_core_stats_attribute_routes();
     test_menu_audit_fixes();
     test_open_request();
     test_open_close_and_settings();
@@ -15500,6 +18206,7 @@ int main() {
     test_invoker_frame_memo();
     test_1021_native_abi_fixes();
     test_menu_settings_and_bookmarks();
+    test_criminal_profile_lock_persists();
     test_paints_rpm_hazards_light_groups_and_plates();
     test_overlay_visibility_and_panel_bounds();
     test_interactive_catalog_search_filter();
@@ -15533,7 +18240,13 @@ int main() {
     test_story_flow_page_gate_and_pass();
     test_playstation_hints_and_controller_diagnostics();
     test_row_key_bindings_menu_ui();
+    test_pause_without_script_ticks();
     test_pause_quit_row_registration_and_toggle();
+    test_world_chaos_menu();
+    test_world_chaos_longarm_and_ammo_fixes();
+    test_npc_spawner_lifecycle_and_safety();
+    test_vehicle_standout_and_live_presets_454();
+    test_dynamic_ext_binds_and_control_pipe_e2e();
 
     if (g_failures != 0) {
         std::fprintf(stderr, "vise_menu_ui_tests FAILED (%d assertion failure(s))\n", g_failures);

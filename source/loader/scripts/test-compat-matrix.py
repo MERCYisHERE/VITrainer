@@ -229,6 +229,120 @@ HISTORICAL_ORDINALS: dict[str, int] = {
     "inputRelease": 199,
     "inputConflicts": 200,
     "inputClaimsText": 201,
+    "vehicleModFits": 202,
+    "animSceneMake": 203,
+    "animSceneRelease": 204,
+    "animSceneBind": 205,
+    "animSceneStart": 206,
+    "animSceneEnter": 207,
+    "animSceneState": 208,
+    "animSceneSet": 209,
+    "animSceneGet": 210,
+    "animSceneList": 211,
+    "phoneReminders": 212,
+    "layerBegin": 213,
+    "layerEnd": 214,
+    "layerDraw": 215,
+    "layerFree": 216,
+    "inputOwnerPush": 217,
+    "inputOwnerPop": 218,
+    "inputOwnerIsTop": 219,
+    "inputOwnerTop": 220,
+    "entityOwnerSet": 221,
+    "entityOwnerGet": 222,
+    "entitiesOwnedBy": 223,
+    "radioStationAdd": 224,
+    "radioStationRemove": 225,
+    "radioStationIcon": 226,
+    "radioStationTune": 227,
+    "radioStationNow": 228,
+    "phoneScreenShow": 229,
+    "phoneScreenOpen": 230,
+    "phoneHomeApps": 231,
+    "phoneFocusedApp": 232,
+    "phoneHomeStatus": 233,
+    "phoneHomeGeneration": 234,
+    "pedBoneTransformSet": 235,
+    "pedBoneTransformClear": 236,
+    "pauseRowAdd": 237,
+    "pauseRowRemove": 238,
+    "pauseRowInfo": 239,
+    "pauseRowPass": 240,
+    "alertOpen": 241,
+    "alertUpdate": 242,
+    "alertPoll": 243,
+    "alertState": 244,
+    "alertClose": 245,
+    "settingsSectionAdd": 246,
+    "settingsSectionRemove": 247,
+    "settingsRowAdd": 248,
+    "settingsRowRemove": 249,
+    "itemInfoAdd": 250,
+    "itemInfoRemove": 251,
+    "itemInfoHas": 252,
+    "itemPriceAdd": 253,
+    "itemPriceRemove": 254,
+    "itemPriceHas": 255,
+    "wardrobeItems": 256,
+    "wheelItemAdd": 257,
+    "wheelItemRemove": 258,
+    "wheelItemHas": 259,
+    "phoneThreads": 260,
+    "phoneMessages": 261,
+    "phoneMessageState": 262,
+    "poolCapacity": 263,
+    "vehicleHandlingSet": 264,
+    "vehicleHandlingGet": 265,
+    "vehicleHandlingReset": 266,
+    "drawGradient": 267,
+    "clipBegin": 268,
+    "clipEnd": 269,
+    "textStyleCreate": 270,
+    "drawTextStyled": 271,
+    "scriptSpawnCount": 272,
+    "scriptSpawnCounts": 273,
+    "vehiclePlateGet": 274,
+    "vehiclePlateSet": 275,
+    "drawGameText": 276,
+    "getPluginNeeds": 277,
+    "supportBundle": 278,
+    "paintNearest": 279,
+    "vehiclePaintNearest": 280,
+    "cameraViewMode": 281,
+    "cameraViewModeSet": 282,
+    "vehiclePedal": 283,
+    "captureScreen": 284,
+    "captureScreenState": 285,
+    "getTextHeight": 286,
+    "keyIsDown": 287,
+    "holdGamePad": 288,
+    "worldToScreen": 289,
+    "worldGetNear": 290,
+    "raycast": 291,
+    "pedBonesSet": 292,
+    "gameState": 293,
+    "configGetInt": 294,
+    "configGetFloat": 295,
+    "configGetBool": 296,
+    "configGetString": 297,
+    "configSet": 298,
+    "configVersion": 299,
+    "modLog": 300,
+    "configGetStringIn": 301,
+    "configSetIn": 302,
+    "configVersionIn": 303,
+    "modLogIn": 304,
+    "phoneAppBadge": 305,
+    "getModAside": 306,
+    "turnPluginOn": 307,
+    "holdPauseSave": 308,
+    "pauseSavesRefused": 309,
+    "savesState": 310,
+    "savesInfo": 311,
+    "savesList": 312,
+    "savesBackup": 313,
+    "savesRestore": 314,
+    "savesCancel": 315,
 }
 
 _EXPORT_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s+@(\d+)\s*$")
@@ -240,7 +354,7 @@ _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _KEROSENE_SCHEMA = "vise.bundled_kerosene.v1"
 _STRIPPED_LEAVES = frozenset({"ViceHook.dll", "xinput1_4.dll", "SDL3.dll"})
 _UPDATER_DIR_RE = re.compile(r"(^|/)(\.data|updater)(/|$)")
-_UPDATER_SCRIPT_RE = re.compile(r"^update\.(bat|sh)$", re.IGNORECASE)
+_UPDATER_SCRIPT_RE = re.compile(r"(^|/)update\.(bat|sh)$", re.IGNORECASE)
 
 
 def parse_def_exports(text: str) -> tuple[list[tuple[str, int]], list[str]]:
@@ -352,7 +466,7 @@ def kerosene_pack_decision(norm: str) -> str:
         tree = re.fullmatch(r"Kerosene/(.+)", norm, re.IGNORECASE)
     if tree is not None:
         sub = tree.group(1)
-        if not sub or _UPDATER_DIR_RE.search(sub) or _UPDATER_SCRIPT_RE.fullmatch(sub):
+        if not sub or _UPDATER_DIR_RE.search(sub) or _UPDATER_SCRIPT_RE.search(sub):
             return "drop"
         return "tree"
     if re.fullmatch(r"(?:[^/]+/)?licenses/Kerosene-LICENSE\.txt", norm, re.IGNORECASE):
@@ -559,13 +673,14 @@ class KerosenePackStripTests(unittest.TestCase):
         self.assertIn("'ViceHook.dll', 'xinput1_4.dll', 'SDL3.dll'", text)
         self.assertIn("optional/kerosene.zip", text)
         self.assertIn(r"(^|/)(\.data|updater)(/|$)", text)
-        self.assertIn(r"^update\.(bat|sh)$", text)
+        self.assertIn(r"(^|/)update\.(bat|sh)$", text)
 
         kept_asi = (
             "mods/Kerosene.asi",
             "Kerosene.asi",
             "Kerosene-0.12.1-alpha-larp/mods/Kerosene.asi",
-            "Kerosene-0.14.0-alpha-larp/mods/Kerosene.asi",
+            "Kerosene-0.14.5-alpha-larp/mods/Kerosene.asi",
+            "Kerosene-0.15.0-alpha-larp/mods/Kerosene.asi",
         )
         kept_tree = (
             "mods/Kerosene/scripts/main.lua",
@@ -584,6 +699,7 @@ class KerosenePackStripTests(unittest.TestCase):
             "mods/Kerosene/.data/cache.bin",
             "mods/Kerosene/update.bat",
             "mods/Kerosene/update.sh",
+            "mods/Kerosene/themes/update.bat",
             "mods/Kerosene/UPDATE.BAT",
             "mods/Kerosene/SDL3.dll",
             "Kerosene/updater/payload.bin",

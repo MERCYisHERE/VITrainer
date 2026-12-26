@@ -1,0 +1,249 @@
+{
+  "schema": "vise.re_pso_schema_format.v1",
+  "binary": "game_scarlett_master.exe",
+  "build": "1.0.2.1",
+  "image": "game_scarlett_master.exe",
+  "image_base": "0x140000000",
+  "size_of_image": "0x0B06D000",
+  "endian": {
+    "magic": "file byte order, ASCII, not movbe",
+    "size": "big-endian via movbe",
+    "psin_file_bytes": "50 53 49 4E",
+    "psin_after_movbe": "0x5053494E",
+    "writer_magic_bytes_rva": "0x04083468",
+    "writer_magic_bytes": "C7 07 50 53 49 4E",
+    "walker_magic_movbe_rva": "0x0407E77F",
+    "walker_magic_movbe_bytes": "0F 38 F0 0A"
+  },
+  "chunk_header": {
+    "magic_offset": "0x00",
+    "size_offset": "0x04",
+    "size_includes_header": true,
+    "min_size": 8,
+    "next": "chunk + size",
+    "pad_dword": "0x70707070",
+    "max_chunks": "0x63"
+  },
+  "functions": {
+    "file_object_alloc": {"rva": "0x009DFC30", "end_rva": "0x009DFD78"},
+    "chunk_walker": {"rva": "0x0407E700", "end_rva": "0x0407F23E"},
+    "pso_reader": {
+      "rva": "0x009DFD80",
+      "end_rva": "0x009E00B5",
+      "prologue": "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 58",
+      "hook5": false,
+      "hook14": false,
+      "args": {"rcx": "context", "rdx": "out", "r8": "file_object_ptr", "r9": "status"}
+    },
+    "instantiate_gate": {"rva": "0x04080D90", "end_rva": "0x04080F5F"},
+    "cursor_build": {"rva": "0x01B164C0", "end_rva": "0x01B16582"},
+    "instance_alloc": {"rva": "0x00F2190", "end_rva": "0x00F2276"},
+    "member_visit": {"rva": "0x0407D560", "end_rva": "0x0407D6EC"},
+    "field_address": {"rva": "0x04F53FC0", "end_rva": "0x04F53FFF"},
+    "member_index": {
+      "rva": "0x04DA26B0",
+      "pdata": false,
+      "bytes": "49 63 C0 48 C1 E0 04 48 01 C8 48 89 02 C3",
+      "formula": "array + (index << 4)"
+    },
+    "relocator": {"rva": "0x020ACB90", "end_rva": "0x020ACCF2"},
+    "psch_bswap": {"rva": "0x0407C850", "end_rva": "0x0407C9B4"},
+    "psch_fill": {"rva": "0x05B60AB0", "end_rva": "0x05B60B99"},
+    "struct_fill": {"rva": "0x05B60BA0", "end_rva": "0x05B60E8F"},
+    "member_fill": {"rva": "0x05B60E90", "end_rva": "0x05B60FF2"},
+    "enum_fill": {"rva": "0x0407F250", "end_rva": "0x0407F2BC"},
+    "writer": {"rva": "0x04083410", "end_rva": "0x0408376F"},
+    "type_remap": {"rva": "0x002948A0", "end_rva": "0x00294A2D", "pdata": false},
+    "post_load": {"rva": "0x003243E0", "end_rva": "0x00324488"},
+    "post_load_pair": {"rva": "0x00324700", "end_rva": "0x003248BE"},
+    "xml_id_loader": {"rva": "0x020ACA30", "end_rva": "0x020ACB2D"}
+  },
+  "registry_global_rva": "0x0ABCB240",
+  "registry_global_load_rva": "0x009DFD96",
+  "structure_lookup_rva": "0x04E95F70",
+  "hash_decode_rva": "0x04E95640",
+  "chunks": [
+    {"ascii": "PSIN", "file_bytes": "50 53 49 4E", "imm": "0x5053494E", "ptr": "0x20", "len": "0x28", "payload": false, "required_without_lrsc": true},
+    {"ascii": "PMAP", "file_bytes": "50 4D 41 50", "imm": "0x504D4150", "ptr": "0x30", "len": "0x38", "payload": false, "required_without_lrsc": true},
+    {"ascii": "PSCH", "file_bytes": "50 53 43 48", "imm": "0x50534348", "ptr": "0x40", "len": "0x48", "payload": false, "required_without_lrsc": true},
+    {"ascii": "CHKS", "file_bytes": "43 48 4B 53", "imm": "0x43484B53", "ptr": "0x50", "len": "0x58", "payload": false, "size_is": [16, 20]},
+    {"ascii": "GUID", "file_bytes": "47 55 49 44", "imm": "0x47554944", "ptr": "0x80", "len": "0x88", "payload": true},
+    {"ascii": "LRSC", "file_bytes": "4C 52 53 43", "imm": "0x4C525343", "ptr": "0x90", "len": "0x98", "payload": true},
+    {"ascii": "LSCH", "file_bytes": "4C 53 43 48", "imm": "0x4C534348", "ptr": "0xB0", "len": "0xB8", "payload": true},
+    {"ascii": "STFN", "file_bytes": "53 54 46 4E", "imm": "0x5354464E", "ptr": "0x60", "len": "0x68", "payload": true, "skipped_if_flag_bit": 2},
+    {"ascii": "STNS", "file_bytes": "53 54 4E 53", "imm": "0x53544E53", "ptr": "0x70", "len": "0x78", "payload": true, "skipped_if_flag_bit": 2},
+    {"ascii": "LENM", "file_bytes": "4D 45 4E 4C", "imm": "0x4C454E4D", "ptr": "0xC0", "len": "0xC8", "payload": true},
+    {"ascii": "LGID", "file_bytes": "4C 47 49 44", "imm": "0x4C474944", "ptr": "0xE0", "len": "0xE8", "payload": true},
+    {"ascii": "LSNS", "file_bytes": "4C 53 4E 53", "imm": "0x4C534E53", "ptr": "0xD0", "len": "0xD8", "payload": true},
+    {"ascii": "PSIG", "file_bytes": "50 53 49 47", "imm": "0x50534947", "stored": false},
+    {"ascii": "STDN", "file_bytes": "53 54 44 4E", "imm": "0x5354444E", "stored": false},
+    {"ascii": "STRE", "file_bytes": "53 54 52 45", "imm": "0x53545245", "stored": false}
+  ],
+  "status_codes": {
+    "1": "unknown magic",
+    "2": "null buffer or zero length",
+    "3": "PSCH, PMAP, and PSIN not all present",
+    "4": "flag bit 0x08 and no checksum chunk",
+    "5": "checksum mismatch",
+    "6": "checksum size mismatch",
+    "7": "duplicate PMAP, PSCH, or PSIN",
+    "8": "more than 0x63 chunks"
+  },
+  "descriptor_0x60": {
+    "alloc_size": "0x60",
+    "ctor_rva": "0x00788530",
+    "fields": [
+      {"offset": "0x28", "type": "ptr", "stride": "0x20", "count_offset": "0x48", "count_type": "u16", "role": "structures"},
+      {"offset": "0x30", "type": "ptr", "stride": "0x18", "count_offset": "0x4A", "count_type": "u16", "role": "enum_defs"},
+      {"offset": "0x38", "type": "ptr", "stride": "0x10", "count_offset": "0x4C", "count_type": "u16", "role": "psin_schema_table"},
+      {"offset": "0x40", "type": "ptr", "role": "lsns_or_null"},
+      {"offset": "0x50", "type": "ptr", "role": "lgid_or_null"}
+    ]
+  },
+  "encoded_pointer": {
+    "host_offset": "0x20",
+    "default_if_below": 256,
+    "default_object_rva": "0x099A6B88",
+    "index_mask": "0xFFFFF",
+    "index_shift": 4,
+    "record_bias": -16,
+    "hash_at_record": "0x00",
+    "base_at_record": "0x08",
+    "bextr_control": "0x2414",
+    "bextr_start_bit": 20,
+    "bextr_length_bits": 36
+  },
+  "schema_record_0x10": {
+    "stride": "0x10",
+    "fields": [
+      {"offset": "0x00", "type": "u32", "role": "hash"},
+      {"offset": "0x04", "type": "u32", "role": "blob_size_align_16"},
+      {"offset": "0x08", "type": "u64", "role": "blob_pointer"},
+      {"offset": "0x0C", "type": "unread", "proven": false}
+    ],
+    "writer_pointer_sentinel": "0xAAAAAAAAAAAAAAAA"
+  },
+  "struct_record_0x20": {
+    "stride": "0x20",
+    "fields": [
+      {"offset": "0x00", "type": "u32", "role": "name_hash"},
+      {"offset": "0x04", "type": "u32", "role": "cleared_0"},
+      {"offset": "0x08", "type": "u8", "role": "schema_byte_1"},
+      {"offset": "0x09", "type": "u8", "role": "from_0x0044EDE0", "callee_decoded": false},
+      {"offset": "0x10", "type": "u64", "role": "member_array"},
+      {"offset": "0x18", "type": "u32", "role": "schema_dword_4"},
+      {"offset": "0x1C", "type": "u16", "role": "schema_word_8"},
+      {"offset": "0x1E", "type": "u16", "role": "member_count"}
+    ]
+  },
+  "enum_record_0x18": {
+    "stride": "0x18",
+    "element_stride": "0x10",
+    "fields": [
+      {"offset": "0x00", "type": "u32", "role": "name_hash"},
+      {"offset": "0x04", "type": "u32", "role": "cleared_0"},
+      {"offset": "0x08", "type": "u64", "role": "element_array"},
+      {"offset": "0x10", "type": "u16", "role": "element_count"},
+      {"offset": "0x12", "type": "u8", "role": "schema_byte_1"}
+    ],
+    "writer_pointer_sentinel": "0xEEEEEEEEEEEEEEEE"
+  },
+  "member_record_0x10": {
+    "stride": "0x10",
+    "index_helper_rva": "0x04DA26B0",
+    "offset_add_rva": "0x04F53FE6",
+    "ignore_hash_below": "0x1000",
+    "fields": [
+      {"offset": "0x00", "type": "u32", "role": "name_hash"},
+      {"offset": "0x04", "type": "u32", "role": "byte_offset", "formula": "((schema_u8_5 >> 6) << 16) | schema_u16_6"},
+      {"offset": "0x08", "type": "u8", "role": "remapped_type"},
+      {"offset": "0x09", "type": "u8", "role": "subtype_for_nibbles_4_5_8"},
+      {"offset": "0x0A", "type": "u16", "role": "nibble_5_and_6"},
+      {"offset": "0x0C", "type": "u32_or_u16", "role": "group_extra"},
+      {"offset": "0x0E", "type": "u16", "role": "nibble_7"}
+    ]
+  },
+  "psch_member_0x0C": {
+    "stride": "0x0C",
+    "starts_at_definition": "0x0C",
+    "fields": [
+      {"offset": "0x00", "type": "u32be", "role": "name_hash"},
+      {"offset": "0x04", "type": "u8", "role": "raw_type"},
+      {"offset": "0x05", "type": "u8", "role": "offset_hi2_and_subtype_lo6"},
+      {"offset": "0x06", "type": "u16be", "role": "offset_lo16"},
+      {"offset": "0x08", "type": "u32be_or_2xu16be", "full_bswap_when_type_or_2_eq": "0x0E"}
+    ],
+    "u16_pair_mask_rva": "0x0617A410",
+    "u16_pair_mask": "01 00 03 02",
+    "directory_bswap_mask_rva": "0x0617A400",
+    "directory_bswap_mask": "03 02 01 00 07 06 05 04"
+  },
+  "type_remap": {
+    "rva": "0x002948A0",
+    "in_dl": "schema_member_plus_4",
+    "in_r8b": "schema_member_plus_5_and_0x3F",
+    "direct": {
+      "0x00": "0x01", "0x01": "0x10", "0x02": "0x11", "0x03": "0x12",
+      "0x04": "0x13", "0x05": "0x14", "0x06": "0x15", "0x07": "0x21",
+      "0x08": "0x00", "0x09": "0x00", "0x0A": "0x00",
+      "0x11": "0x36", "0x12": "0x38", "0x13": "0x31",
+      "0x14": "0x33", "0x15": "0x34", "0x16": "0x35", "0x17": "0x36",
+      "0x18": "0x38", "0x19": "0x22", "0x1A": "0x02", "0x1B": "0x03",
+      "0x1C": "0x16", "0x1D": "0x17", "0x1E": "0x20", "0x1F": "0x16",
+      "0x20": "0x17", "0x21": "0x23", "0x22": "0x08", "0x23": "0x30",
+      "0x24": "0x34", "0x25": "0x39", "0x27": "0x0D", "0x28": "0x32",
+      "0xC8": "0x44", "0xC9": "0x49", "0xCA": "0x5C", "0xCB": "0x52",
+      "0xCC": "0x73", "0xCD": "0x75", "0xCE": "0x71"
+    },
+    "indexed": {
+      "0x0B": {"rva": "0x065A1E80", "bytes": "40 42 42 44 45 47 49 4A 4A 4A 4B 4D 4D 4E 4F 4F"},
+      "0x0D": {"rva": "0x065A1E90", "bytes": "52 53 50 58 50 56 5A 5A 5A 00 5C 54 5E"},
+      "0x0C": ["0x05", "0x07", "0x07", "0x07", "0x07", "0x0C", "0x0A"],
+      "0x0E": ["0x69", "0x62", "0x61", "0x60"],
+      "0x0F": ["0x65", "0x64", "0x63", "0x67", "0x68"],
+      "0x10": ["0x00", "0x71", "0x73", "0x75"],
+      "0x26": {"0": "0x76", "1": "0x77", "else": "0x00"}
+    }
+  },
+  "hooks": {
+    "0x003243E0": {
+      "prologue": "56 57 48 81 EC 88 00 00 00",
+      "hook5": false,
+      "hook14": false,
+      "rcx": "structure on the 0x01B164C0 success path",
+      "rdx": "status",
+      "object_at": "[rdx]",
+      "both_registers": false
+    },
+    "0x00324700": {
+      "rcx": "structure",
+      "rdx": "object",
+      "both_registers": true,
+      "gated_by": "[structure+0x7A] & 2",
+      "prologue_measured": false
+    },
+    "0x020ACA30": {
+      "prologue": "41 57 41 56 56 57 55 53 48 83 EC 28",
+      "hook5": true,
+      "hook14": false,
+      "rcx": "context",
+      "rdx": "node",
+      "r8": "pointer_to_pointer",
+      "r9": "out",
+      "stack_byte": "flag"
+    }
+  },
+  "not_proven": [
+    "symbol names parMember, parStructure, PostLoad",
+    "that context bit 0x01 is set on a normal PSO load",
+    "that [structure+0x7A] bit 2 is set on a normal PSO load",
+    "english names of remapped type bytes",
+    "body of 0x0044EDE0",
+    "body of 0x0541F000",
+    "bytes hashed by 0x04DD1900",
+    "that encoded-pointer index 0 cannot occur",
+    "schema record +0x0C",
+    "runtime value of global 0x0ABCB240",
+    "a call boundary inside 0x009DFD80 with instance and structure both in argument registers"
+  ]
+}

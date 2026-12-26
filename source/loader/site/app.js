@@ -141,6 +141,20 @@
     zpsQuery: "",
   };
 
+  const REFERENCE_PAGES = ["natives", "assets", "ecs", "world-systems", "tuning-meta"];
+
+  const tmState = {
+    data: null,
+    domains: [],
+    files: [],
+    domain: "all",
+    kind: "all",
+    query: "",
+    expanded: new Set(),
+    patches: new Map(),
+    loadPromise: null,
+  };
+
   const WS_TAB_LABELS = {
     "explosions-audio": "Explosions & Audio",
     "player-mods": "Player Swap & Mods",
@@ -159,6 +173,9 @@
   const els = {
     themeToggle: document.getElementById("theme-toggle"),
     themeLabel: document.getElementById("theme-label"),
+    musicToggle: document.getElementById("music-toggle"),
+    musicLabel: document.getElementById("music-label"),
+    menuMusic: document.getElementById("menu-music"),
     statTotal: document.getElementById("stat-total"),
     statNamespaces: document.getElementById("stat-namespaces"),
     statVehicles: document.getElementById("stat-vehicles"),
@@ -414,6 +431,17 @@
     wsCntZpsCat: document.getElementById("ws-cnt-zps-cat"),
     wsCntZpsMeta: document.getElementById("ws-cnt-zps-meta"),
     wsCntZpsRem: document.getElementById("ws-cnt-zps-rem"),
+
+    tmSearch: document.getElementById("tm-search"),
+    tmClearSearch: document.getElementById("tm-clear-search"),
+    tmDomainPills: document.getElementById("tm-domain-pills"),
+    tmKindPills: document.getElementById("tm-kind-pills"),
+    tmSummary: document.getElementById("tm-summary"),
+    tmList: document.getElementById("tm-list"),
+    tmStatFiles: document.getElementById("tm-stat-files"),
+    tmStatSchemas: document.getElementById("tm-stat-schemas"),
+    tmStatEnums: document.getElementById("tm-stat-enums"),
+    tmStatFields: document.getElementById("tm-stat-fields"),
 
     lightbox: document.getElementById("lightbox"),
     lightboxImg: document.getElementById("lightbox-img"),
@@ -6324,6 +6352,644 @@
     renderFrameworkCards();
   }
 
+  /* ---------- 1.0.2.1 Tuning & Meta ---------- */
+
+  const TM_FILE_BADGE = {
+    verified: ["tm-badge-verified", "Verified"],
+    partial: ["tm-badge-partial", "Partial"],
+    needs_decode: ["tm-badge-decode", "Needs decode"],
+    community_slot: ["tm-badge-community", "Community slot"],
+  };
+
+  function tmEsc(value) {
+    return escapeHtml(value == null ? "" : value);
+  }
+
+  function tmHi(value, rawQuery) {
+    return highlightMatch(value == null ? "" : String(value), rawQuery);
+  }
+
+  function applyTuningHeaderStats(fileTargets, enumTables, decodedSchemas, verifiedFields) {
+    if (typeof fileTargets === "number" && els.tmStatFiles) {
+      els.tmStatFiles.textContent = formatNumber(fileTargets);
+    }
+    if (typeof decodedSchemas === "number" && els.tmStatSchemas) {
+      els.tmStatSchemas.textContent = formatNumber(decodedSchemas);
+    }
+    if (typeof enumTables === "number" && els.tmStatEnums) {
+      els.tmStatEnums.textContent = formatNumber(enumTables);
+    }
+    if (typeof verifiedFields === "number" && els.tmStatFields) {
+      els.tmStatFields.textContent = formatNumber(verifiedFields);
+    }
+  }
+
+  function tmLowerBlob(parts) {
+    return parts.map(function (part) {
+      return part == null ? "" : String(part);
+    }).join(" ").toLowerCase();
+  }
+
+  function tmCopyOp(op) {
+    const path = op.path || op.xpath || "";
+    const kind = op.op === "set_bitset" ? "bitset_set" : (op.op === "set_struct" ? "append_child" : op.op);
+    const out = { op: kind, path: path };
+    if (Object.prototype.hasOwnProperty.call(op, "attr") && op.attr !== "") out.attr = op.attr;
+    if (kind === "bitset_set" || kind === "bitset_clear") {
+      if (op.mask) {
+        out.mask = String(op.mask);
+      } else if (Array.isArray(op.bits) && op.bits.length) {
+        const firstMask = op.bits.find(function (b) { return b && b.mask; });
+        out.mask = firstMask ? String(firstMask.mask) : "0x00000001";
+      } else {
+        out.mask = "0x00000001";
+      }
+      return out;
+    }
+    if (kind === "append_child") {
+      out.xml = op.xml ? String(op.xml) : "<" + (op.struct || "Item") + " />";
+      if (op.dedupe_text) out.dedupe_text = String(op.dedupe_text);
+      return out;
+    }
+    if (Object.prototype.hasOwnProperty.call(op, "value")) out.value = String(op.value);
+    else if (Object.prototype.hasOwnProperty.call(op, "text")) out.value = String(op.text);
+    if (Object.prototype.hasOwnProperty.call(op, "factor")) out.factor = op.factor;
+    if (Object.prototype.hasOwnProperty.call(op, "delta")) out.delta = op.delta;
+    if (Object.prototype.hasOwnProperty.call(op, "min")) out.min = op.min;
+    if (Object.prototype.hasOwnProperty.call(op, "max")) out.max = op.max;
+    return out;
+  }
+
+  const TM_ENUM_LABEL = "Shared Enum Table (JOAAT32 + Value)";
+
+  function tmFilePatchReady(file) {
+    return !!file
+      && file.entry_kind === "file"
+      && typeof file.vfs_path === "string"
+      && file.vfs_path.indexOf(":/") !== -1;
+  }
+
+  function tmVerifiedPatchOp(field) {
+    if (!field || field.verified !== true || !field.patch_example) return null;
+    const example = field.patch_example;
+    if (!example.op || !(example.path || example.xpath)) return null;
+    return tmCopyOp(example);
+  }
+
+  function tmJoaat32(field) {
+    const text = field && field.description ? String(field.description) : "";
+    const labeled = text.match(/Case-sensitive JOAAT32 (0x[0-9A-Fa-f]+)/);
+    if (labeled) return labeled[1];
+    const any = text.match(/JOAAT32 (0x[0-9A-Fa-f]+)/);
+    return any ? any[1] : "";
+  }
+
+  function tmPatchDoc(file, ops) {
+    return {
+      schema: "vise.xml_patch.v1",
+      mod: file.id,
+      priority: 0,
+      target: file.vfs_path,
+      ops: ops,
+    };
+  }
+
+  function tmStorePatch(doc) {
+    const id = String(tmState.patches.size + 1);
+    tmState.patches.set(id, JSON.stringify(doc, null, 2));
+    return id;
+  }
+
+  function tmFileBadge(status) {
+    const pair = TM_FILE_BADGE[status] || ["tm-badge-decode", status || "Unspecified"];
+    return '<span class="status-chip ' + pair[0] + '">' + tmEsc(pair[1]) + "</span>";
+  }
+
+  function tmFieldBadge(field, entryKind) {
+    if (field && field.verified === true) return '<span class="status-chip tm-badge-verified">Verified</span>';
+    if (entryKind === "enum") return '<span class="status-chip tm-badge-decode">Name unresolved</span>';
+    return '<span class="status-chip tm-badge-decode">Not decoded</span>';
+  }
+
+  function tmTargetCell(field) {
+    if (field.attr) return "attr " + field.attr;
+    return "text";
+  }
+
+  function tmHintCell(field) {
+    const parts = [];
+    if (field.range_hint) parts.push("range " + field.range_hint);
+    if (field.default_hint) parts.push("default " + field.default_hint);
+    return parts.join(" · ");
+  }
+
+  function tmCopyButton(patchId) {
+    return '<button class="tm-copy-btn" type="button" data-tm-patch="' + tmEsc(patchId) + '">Copy VISE Patch</button>';
+  }
+
+  function tmCopyHashButton(hash) {
+    if (!hash) return "";
+    return '<button class="tm-copy-btn" type="button" data-tm-hash="' + tmEsc(hash) + '">Copy Hash</button>';
+  }
+
+  function tmCopyXPathButton(xpath) {
+    if (!xpath) return "";
+    return '<button class="tm-copy-btn" type="button" data-tm-xpath="' + tmEsc(xpath) + '">Copy XPath</button>';
+  }
+
+  function tmFieldHash(field) {
+    const text = field && field.description ? String(field.description) : "";
+    const labeled = text.match(/Hash (0x[0-9A-Fa-f]+)/);
+    return labeled ? labeled[1] : "";
+  }
+
+  function tmFieldXPath(file, field) {
+    if (!field || !field.name) return "";
+    const name = String(field.name);
+    if (name.charAt(0) === "/") return name;
+    const root = file && file.xpath_root ? String(file.xpath_root) : "";
+    if (!root) return "";
+    return root.replace(/\/$/, "") + "/" + name;
+  }
+
+  function tmSchemaAction(file, field) {
+    if (!file || file.entry_kind !== "decoded_schema" || !field) return "";
+    if (file.format === "meta") return tmCopyHashButton(tmFieldHash(field));
+    return tmCopyXPathButton(tmFieldXPath(file, field));
+  }
+
+  function tmPatchCell(file, field) {
+    if (!file || !field || field.verified !== true) return "";
+    if (file.entry_kind === "decoded_schema") return tmSchemaAction(file, field);
+    if (file.entry_kind !== "file") return "";
+    if (!tmFilePatchReady(file)) return "";
+    const op = tmVerifiedPatchOp(field);
+    if (!op) return "";
+    return tmCopyButton(tmStorePatch(tmPatchDoc(file, [op])));
+  }
+
+  function tmStructAction(file, structObj) {
+    if (file.entry_kind === "enum") return tmCopyHashButton(structObj.vi_hash || "");
+    if (file.entry_kind === "decoded_schema") {
+      if (file.format === "meta") return tmCopyHashButton(structObj.vi_hash || "");
+      return tmCopyXPathButton(structObj.xpath_root || "");
+    }
+    const fields = structObj.fields || [];
+    if (!tmFilePatchReady(file)) return "";
+    const ops = [];
+    fields.forEach(function (field) {
+      const op = tmVerifiedPatchOp(field);
+      if (op) ops.push(op);
+    });
+    if (!ops.length) return "";
+    return tmCopyButton(tmStorePatch(tmPatchDoc(file, ops)));
+  }
+
+  function tmBitsTable(field, rawQuery) {
+    if (!Array.isArray(field.bits)) return "";
+    const rows = field.bits.map(function (bit) {
+      return (
+        "<tr>" +
+          '<td class="mono-cell">' + tmHi(bit.bit, rawQuery) + "</td>" +
+          '<td class="mono-cell">' + tmHi(bit.mask, rawQuery) + "</td>" +
+          "<td>" + tmHi(bit.name, rawQuery) + "</td>" +
+          '<td class="tm-field-desc">' + tmHi(bit.description, rawQuery) + "</td>" +
+        "</tr>"
+      );
+    });
+    const body = rows.length
+      ? rows.join("")
+      : '<tr><td colspan="4" class="tm-field-desc">No bit masks recorded yet.</td></tr>';
+    return (
+      '<div class="tm-bits-wrap">' +
+        '<table class="tm-bits">' +
+          "<thead><tr><th>Bit</th><th>Mask</th><th>Flag</th><th>Notes</th></tr></thead>" +
+          "<tbody>" + body + "</tbody>" +
+        "</table>" +
+      "</div>"
+    );
+  }
+
+  function tmFieldRow(file, field, rawQuery) {
+    const hint = tmHintCell(field);
+    const bits = tmBitsTable(field, rawQuery);
+    let html = (
+      "<tr>" +
+        "<td>" +
+          '<div class="tm-field-name">' + tmHi(field.name, rawQuery) + "</div>" +
+          '<div class="tm-field-desc">' + tmHi(field.description, rawQuery) + "</div>" +
+        "</td>" +
+        '<td><span class="status-chip tm-badge-type">' + tmEsc(field.type) + "</span></td>" +
+        '<td class="mono-cell">' + tmEsc(tmTargetCell(field)) + "</td>" +
+        '<td class="tm-field-desc">' + (hint ? tmEsc(hint) : "—") + "</td>" +
+        "<td>" + tmFieldBadge(field, file.entry_kind) + "</td>" +
+        "<td>" + tmPatchCell(file, field) + "</td>" +
+      "</tr>"
+    );
+    if (bits) {
+      html += '<tr class="tm-bits-row"><td colspan="6">' + bits + "</td></tr>";
+    }
+    return html;
+  }
+
+  function tmEnumRow(field, rawQuery) {
+    const hash = tmJoaat32(field);
+    const value = field.default_hint ? String(field.default_hint) : "—";
+    return (
+      "<tr>" +
+        "<td>" +
+          '<div class="tm-field-name">' + tmHi(field.name, rawQuery) + "</div>" +
+          '<div class="tm-field-desc">' + tmHi(field.description, rawQuery) + "</div>" +
+        "</td>" +
+        '<td class="mono-cell">' + tmHi(value, rawQuery) + "</td>" +
+        '<td class="mono-cell">' + (hash ? tmHi(hash, rawQuery) : "—") + "</td>" +
+        "<td>" + tmFieldBadge(field, "enum") + "</td>" +
+        "<td>" + tmCopyHashButton(hash) + "</td>" +
+      "</tr>"
+    );
+  }
+
+  function tmStructBlock(file, structObj, rawQuery, showAllFields) {
+    const visibleFields = showAllFields
+      ? structObj.fields
+      : structObj.fields.filter(function (field) { return field.searchBlob.indexOf(rawQuery) !== -1; });
+    const fields = visibleFields.length ? visibleFields : structObj.fields;
+    const isEnum = file.entry_kind === "enum";
+    const isSchema = file.entry_kind === "decoded_schema";
+    const meta = [];
+    if (isEnum) meta.push(TM_ENUM_LABEL);
+    if (structObj.vi_type) meta.push(structObj.vi_type);
+    if (structObj.vi_hash) meta.push(structObj.vi_hash);
+    if (!isEnum && structObj.xpath_root) meta.push("xpath " + structObj.xpath_root);
+    const metaHtml = meta.length
+      ? '<div class="tm-struct-meta">' + meta.map(function (part) {
+          return "<code>" + tmHi(part, file.queryShown) + "</code>";
+        }).join("") + "</div>"
+      : "";
+    const fileForFields = Object.assign({}, file, { xpath_root: structObj.xpath_root || "" });
+    const rows = fields.map(function (field) {
+      return isEnum ? tmEnumRow(field, file.queryShown) : tmFieldRow(fileForFields, field, file.queryShown);
+    }).join("");
+    const head = isEnum
+      ? "<thead><tr><th>Name</th><th>Value</th><th>JOAAT32</th><th>Status</th><th>Hash</th></tr></thead>"
+      : "<thead><tr><th>Field</th><th>Type</th><th>Target</th><th>Range / default</th><th>Status</th><th>" + (isSchema ? "Copy" : "Patch") + "</th></tr></thead>";
+    return (
+      '<section class="tm-struct">' +
+        '<header class="tm-struct-head">' +
+          "<div>" +
+            "<h3>" + tmHi(structObj.name, file.queryShown) + "</h3>" +
+            metaHtml +
+          "</div>" +
+          tmStructAction(file, structObj) +
+        "</header>" +
+        '<p class="tm-struct-summary">' + tmHi(structObj.summary, file.queryShown) + "</p>" +
+        '<div class="tm-table-wrap">' +
+          '<table class="tm-table">' +
+            head +
+            "<tbody>" + rows + "</tbody>" +
+          "</table>" +
+        "</div>" +
+      "</section>"
+    );
+  }
+
+  function tmFileCard(file) {
+    const rawQuery = tmState.query.trim().toLowerCase();
+    const expanded = tmState.expanded.has(file.key);
+    const fileLevel = !rawQuery || file.fileBlob.indexOf(rawQuery) !== -1;
+    const shownQuery = tmState.query.trim();
+    const fileForRender = {
+      id: file.id,
+      entry_kind: file.entry_kind,
+      vfs_path: file.vfs_path,
+      format: file.format,
+      queryShown: shownQuery,
+    };
+    const isEnum = file.entry_kind === "enum";
+    const isSchema = file.entry_kind === "decoded_schema";
+    let body = "";
+    if (expanded) {
+      const structs = file.structs.filter(function (structObj) {
+        if (!rawQuery || fileLevel) return true;
+        return structObj.searchBlob.indexOf(rawQuery) !== -1;
+      });
+      let blocks = "";
+      if (!file.structs.length && !isEnum) {
+        blocks = '<p class="tm-empty-note">No decoded XML fields yet. RPF9 extraction fields are added through pull requests to docs/tuning-meta/.</p>';
+      } else {
+        blocks = (structs.length ? structs : file.structs).map(function (structObj) {
+          const structLevel = !rawQuery || fileLevel || structObj.structBlob.indexOf(rawQuery) !== -1;
+          return tmStructBlock(fileForRender, structObj, rawQuery, structLevel);
+        }).join("");
+      }
+      const archiveLabel = isSchema
+        ? (file.format === "meta" ? "data.rpf (PSIN/LSCH)" : "common.rpf (plaintext XML)")
+        : "";
+      const pathLine = isEnum
+        ? "<span>" + tmHi(TM_ENUM_LABEL, shownQuery) + "</span>"
+        : isSchema
+          ? "<span>" + tmHi(archiveLabel, shownQuery) + "</span>"
+          : '<code>' + tmHi(file.vfs_path, shownQuery) + "</code>";
+      body = (
+        '<div class="tm-card-body">' +
+          '<p class="tm-card-summary">' + tmHi(file.summary, shownQuery) + "</p>" +
+          '<p class="tm-source">' + pathLine + " · " + tmHi(file.source_notes, shownQuery) + "</p>" +
+          blocks +
+        "</div>"
+      );
+    }
+    const countLabel = isEnum
+      ? (file.fieldCount + (file.fieldCount === 1 ? " value" : " values"))
+      : (file.fieldCount ? (file.structCount + " structs · " + file.fieldCount + " fields") : "path only");
+    const archiveChip = isSchema
+      ? (file.format === "meta"
+        ? '<span class="status-chip tm-badge-archive">data.rpf PSIN</span>'
+        : '<span class="status-chip tm-badge-archive">common.rpf XML</span>')
+      : "";
+    const kindChip = isEnum
+      ? '<span class="status-chip tm-badge-enum">Shared enum</span>'
+      : isSchema
+        ? archiveChip
+        : '<span class="status-chip tm-badge-type">' + tmEsc(file.format) + "</span>";
+    const rootTag = isSchema && file.structs[0] ? file.structs[0].name : "";
+    const pathCell = isEnum
+      ? tmHi(TM_ENUM_LABEL, shownQuery)
+      : isSchema
+        ? tmHi(rootTag, shownQuery)
+        : tmHi(file.vfs_path, shownQuery);
+    return (
+      '<article class="tm-card' + (expanded ? " expanded" : "") + '">' +
+        '<button class="tm-card-toggle" type="button" aria-expanded="' + (expanded ? "true" : "false") + '" data-tm-toggle="' + tmEsc(file.key) + '">' +
+          '<span class="chevron" aria-hidden="true">&#9656;</span>' +
+          '<span class="tm-card-title">' +
+            "<strong>" + tmHi(file.id, shownQuery) + "</strong>" +
+            '<span class="tm-domain-label">' + tmEsc(file.domainTitle) + "</span>" +
+          "</span>" +
+          '<span class="mono-cell tm-path">' + pathCell + "</span>" +
+          kindChip +
+          tmFileBadge(file.status) +
+          '<span class="tm-counts">' + countLabel + "</span>" +
+        "</button>" +
+        body +
+      "</article>"
+    );
+  }
+
+  function renderTuningDomainPills() {
+    if (!els.tmDomainPills) return;
+    const buttons = [
+      '<button class="filter-pill' + (tmState.domain === "all" ? " active" : "") + '" type="button" data-tm-domain="all" aria-pressed="' + (tmState.domain === "all" ? "true" : "false") + '">All domains <span class="pill-count">' + tmState.files.length + "</span></button>",
+    ];
+    tmState.domains.forEach(function (dom) {
+      const active = tmState.domain === dom.domain;
+      buttons.push(
+        '<button class="filter-pill' + (active ? " active" : "") + '" type="button" data-tm-domain="' + tmEsc(dom.domain) + '" aria-pressed="' + (active ? "true" : "false") + '">' +
+          tmEsc(dom.title) + ' <span class="pill-count">' + dom.fileCount + "</span></button>"
+      );
+    });
+    els.tmDomainPills.innerHTML = buttons.join("");
+  }
+
+  function syncTuningKindPills(domainFiles) {
+    const counts = { all: domainFiles.length, file: 0, decoded_schema: 0, enum: 0 };
+    domainFiles.forEach(function (file) {
+      if (file.entry_kind === "enum") counts.enum += 1;
+      else if (file.entry_kind === "decoded_schema") counts.decoded_schema += 1;
+      else if (file.entry_kind === "file") counts.file += 1;
+    });
+    document.querySelectorAll("[data-tm-kind-count]").forEach(function (el) {
+      const key = el.getAttribute("data-tm-kind-count");
+      el.textContent = String(counts[key] || 0);
+    });
+    document.querySelectorAll("#tm-kind-pills .filter-pill[data-tm-kind]").forEach(function (pill) {
+      const active = pill.getAttribute("data-tm-kind") === tmState.kind;
+      pill.classList.toggle("active", active);
+      pill.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+  }
+
+  function renderTuningList() {
+    if (!tmState.data || !els.tmList) return;
+    tmState.patches = new Map();
+    const rawQuery = tmState.query.trim().toLowerCase();
+    const domainFiles = tmState.files.filter(function (file) {
+      return tmState.domain === "all" || file.domain === tmState.domain;
+    });
+    syncTuningKindPills(domainFiles);
+    const matched = domainFiles.filter(function (file) {
+      if (tmState.kind !== "all" && file.entry_kind !== tmState.kind) return false;
+      if (!rawQuery) return true;
+      return file.searchBlob.indexOf(rawQuery) !== -1;
+    });
+    if (els.tmClearSearch) els.tmClearSearch.classList.toggle("hidden", tmState.query.trim().length === 0);
+    if (els.tmSummary) {
+      let fileTargets = 0;
+      let decodedSchemas = 0;
+      let enumTables = 0;
+      let fields = 0;
+      let verified = 0;
+      matched.forEach(function (file) {
+        if (file.entry_kind === "enum") enumTables += 1;
+        else if (file.entry_kind === "decoded_schema") decodedSchemas += 1;
+        else if (file.entry_kind === "file") fileTargets += 1;
+        file.structs.forEach(function (structObj) {
+          structObj.fields.forEach(function (field) {
+            fields += 1;
+            if (field.verified === true) verified += 1;
+          });
+        });
+      });
+      let extra = "";
+      if (tmState.domain !== "all") {
+        const dom = tmState.domains.find(function (item) { return item.domain === tmState.domain; });
+        extra += " in " + tmEsc(dom ? dom.title : tmState.domain);
+      }
+      if (tmState.kind === "file") extra += " · VFS Patch Targets";
+      if (tmState.kind === "decoded_schema") extra += " · Decoded 1.0.2.1 Schemas";
+      if (tmState.kind === "enum") extra += " · Shared Enums";
+      if (tmState.query.trim()) extra += ' matching <code>' + tmEsc(tmState.query.trim()) + "</code>";
+      els.tmSummary.innerHTML =
+        "<strong>" + fileTargets + "</strong> VFS patch targets · <strong>" + decodedSchemas +
+        "</strong> decoded 1.0.2.1 schemas · <strong>" + enumTables +
+        "</strong> shared enums · <strong>" + verified + "</strong> verified fields" + extra;
+    }
+    if (!matched.length) {
+      els.tmList.innerHTML =
+        '<div class="empty-state"><h3>No tuning entries match</h3><p>Try another filter or search.</p></div>';
+      return;
+    }
+    els.tmList.innerHTML = matched.map(tmFileCard).join("");
+  }
+
+  function hydrateTuningMeta(data) {
+    const domains = data.domains || [];
+    const files = [];
+    const domainMeta = [];
+    domains.forEach(function (dom) {
+      const domFiles = dom.files || [];
+      domainMeta.push({
+        domain: dom.domain,
+        title: dom.title,
+        description: dom.description,
+        fileCount: domFiles.length,
+      });
+      domFiles.forEach(function (file) {
+        const structs = (file.structs || []).map(function (structObj) {
+          const fields = (structObj.fields || []).map(function (field) {
+            const bitParts = (field.bits || []).map(function (bit) {
+              return tmLowerBlob([bit.bit, bit.mask, bit.name, bit.description]);
+            });
+            const searchBlob = tmLowerBlob([
+              field.name, field.type, field.attr, field.default_hint, field.range_hint,
+              field.description, bitParts.join(" "),
+            ]);
+            return Object.assign({}, field, { searchBlob: searchBlob });
+          });
+          const structBlob = tmLowerBlob([
+            structObj.name, structObj.vi_hash, structObj.vi_type, structObj.xpath_root, structObj.summary,
+          ]);
+          return Object.assign({}, structObj, {
+            fields: fields,
+            structBlob: structBlob,
+            searchBlob: tmLowerBlob([structBlob, fields.map(function (field) { return field.searchBlob; }).join(" ")]),
+          });
+        });
+        const entryKind = file.entry_kind === "enum" || file.entry_kind === "decoded_schema"
+          ? file.entry_kind
+          : "file";
+        const fileBlob = tmLowerBlob([
+          dom.domain, dom.title, dom.description, file.id, file.vfs_path, file.format,
+          file.status, file.summary, file.source_notes,
+          entryKind === "enum" ? "shared enum table joaat32" : (entryKind === "decoded_schema" ? "decoded schema common.rpf xml data.rpf psin xpath hash" : "vfs patch meta xml file"),
+        ]);
+        let fieldCount = 0;
+        structs.forEach(function (structObj) { fieldCount += structObj.fields.length; });
+        files.push({
+          key: dom.domain + ":" + file.id,
+          domain: dom.domain,
+          domainTitle: dom.title,
+          id: file.id,
+          entry_kind: entryKind,
+          vfs_path: file.vfs_path || "",
+          format: file.format,
+          status: file.status,
+          summary: file.summary,
+          source_notes: file.source_notes,
+          structs: structs,
+          structCount: structs.length,
+          fieldCount: fieldCount,
+          fileBlob: fileBlob,
+          searchBlob: tmLowerBlob([fileBlob, structs.map(function (structObj) { return structObj.searchBlob; }).join(" ")]),
+        });
+      });
+    });
+    tmState.data = data;
+    tmState.domains = domainMeta;
+    tmState.files = files;
+    const stats = data.stats || {};
+    const fileTargets = typeof stats.file_targets === "number" ? stats.file_targets : stats.files;
+    applyTuningHeaderStats(fileTargets, stats.enum_tables, stats.decoded_schemas, stats.verified_fields);
+    renderTuningDomainPills();
+    renderTuningList();
+  }
+
+  function ensureTuningMeta() {
+    if (tmState.data || tmState.loadPromise) return tmState.loadPromise;
+    tmState.loadPromise = fetch("data/tuning-meta-index.json", { cache: "default" })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        return resp.json();
+      })
+      .then(function (data) {
+        hydrateTuningMeta(data);
+        return data;
+      })
+      .catch(function (err) {
+        tmState.loadPromise = null;
+        if (els.tmList) {
+          els.tmList.innerHTML =
+            '<div class="empty-state"><h3>Failed to load tuning index</h3><p>' + tmEsc(err && err.message) + "</p></div>";
+        }
+        if (els.tmSummary) els.tmSummary.textContent = "Tuning index unavailable";
+      });
+    return tmState.loadPromise;
+  }
+
+  function initTuningMetaEvents() {
+    let timer = null;
+    if (els.tmSearch) {
+      els.tmSearch.addEventListener("input", function () {
+        tmState.query = els.tmSearch.value;
+        clearTimeout(timer);
+        timer = setTimeout(function () { renderTuningList(); }, 45);
+      });
+    }
+    if (els.tmClearSearch) {
+      els.tmClearSearch.addEventListener("click", function () {
+        tmState.query = "";
+        if (els.tmSearch) {
+          els.tmSearch.value = "";
+          els.tmSearch.focus();
+        }
+        renderTuningList();
+      });
+    }
+    if (els.tmDomainPills) {
+      els.tmDomainPills.addEventListener("click", function (ev) {
+        const pill = ev.target.closest(".filter-pill[data-tm-domain]");
+        if (!pill) return;
+        tmState.domain = pill.getAttribute("data-tm-domain") || "all";
+        renderTuningDomainPills();
+        renderTuningList();
+      });
+    }
+    if (els.tmKindPills) {
+      els.tmKindPills.addEventListener("click", function (ev) {
+        const pill = ev.target.closest(".filter-pill[data-tm-kind]");
+        if (!pill) return;
+        tmState.kind = pill.getAttribute("data-tm-kind") || "all";
+        renderTuningList();
+      });
+    }
+    if (els.tmList) {
+      els.tmList.addEventListener("click", function (ev) {
+        const hashBtn = ev.target.closest("[data-tm-hash]");
+        if (hashBtn) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const hash = hashBtn.getAttribute("data-tm-hash");
+          if (hash) copyText(hash, "Hash", hashBtn);
+          return;
+        }
+        const xpathBtn = ev.target.closest("[data-tm-xpath]");
+        if (xpathBtn) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const xpath = xpathBtn.getAttribute("data-tm-xpath");
+          if (xpath) copyText(xpath, "XPath", xpathBtn);
+          return;
+        }
+        const copyBtn = ev.target.closest("[data-tm-patch]");
+        if (copyBtn) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const text = tmState.patches.get(copyBtn.getAttribute("data-tm-patch"));
+          if (text) copyText(text, "VISE patch", copyBtn);
+          return;
+        }
+        const toggle = ev.target.closest("[data-tm-toggle]");
+        if (!toggle) return;
+        const key = toggle.getAttribute("data-tm-toggle");
+        if (!key) return;
+        if (tmState.expanded.has(key)) tmState.expanded.delete(key);
+        else tmState.expanded.add(key);
+        renderTuningList();
+      });
+    }
+  }
+
+  /* ---------- end tuning meta ---------- */
+
   async function loadMetaIndex() {
     try {
       const res = await fetch("data/meta.json");
@@ -6335,6 +7001,11 @@
       if (meta && meta.docs && meta.docs.examples && typeof meta.docs.examples.count === "number") {
         const exEl = document.getElementById("fw-examples-count");
         if (exEl) exEl.textContent = String(meta.docs.examples.count);
+      }
+      if (meta && meta.tuning_meta && !tmState.data) {
+        const tuning = meta.tuning_meta;
+        const fileTargets = typeof tuning.file_targets === "number" ? tuning.file_targets : tuning.files;
+        applyTuningHeaderStats(fileTargets, tuning.enum_tables, tuning.decoded_schemas, tuning.verified_fields);
       }
     } catch (_err) {
       // Static fallback labels remain intact when offline/local file://.
@@ -6349,9 +7020,7 @@
     const sections = Array.from(document.querySelectorAll("main > section"));
     const page = sections.some(function (s) { return s.id === target; }) ? target : "overview";
     const reference = document.querySelector(".reference-nav");
-    const isReference = Array.from(reference.querySelectorAll("a")).some(function (link) {
-      return link.hash === "#" + page;
-    });
+    const isReference = REFERENCE_PAGES.indexOf(page) !== -1;
     const home = page === "overview";
     sections.forEach(function (section) { section.hidden = section.id !== page; });
     document.body.classList.toggle("in-menu", home);
@@ -6382,6 +7051,7 @@
       resizeLeonidaCanvas();
       drawLeonidaMap();
     }
+    if (page === "tuning-meta") ensureTuningMeta();
   }
 
   function openReference(hash) {
@@ -6412,8 +7082,17 @@
     window.setInterval(updateClock, 10000);
 
     function cycleSection(direction) {
-      const links = Array.from(nav.querySelectorAll("a"));
-      const index = links.findIndex(function (link) { return link.hasAttribute("aria-current"); });
+      const hash = window.location.hash.slice(1);
+      const page = hash.startsWith("native=") ? "natives" : hash.split("?")[0];
+      const onReference = REFERENCE_PAGES.indexOf(page) !== -1;
+      const links = onReference
+        ? Array.from(document.querySelectorAll(".reference-nav a"))
+        : Array.from(nav.querySelectorAll("a"));
+      if (!links.length) return;
+      const index = links.findIndex(function (link) {
+        const id = (link.getAttribute("href") || "").replace(/^#/, "").split("?")[0];
+        return id === page;
+      });
       links[(index + direction + links.length) % links.length].click();
     }
     nav.querySelectorAll("[data-cycle]").forEach(function (button) {
@@ -6460,6 +7139,13 @@
         searchNatives();
       } else if (key === "t" && !ev.repeat) {
         els.themeToggle.click();
+      } else if (key === "m" && !ev.repeat && els.musicToggle) {
+        ev.preventDefault();
+        if (ev.shiftKey && window.viseSfx) {
+          window.viseSfx.toggleMute();
+        } else {
+          els.musicToggle.click();
+        }
       } else if (!menu.hidden) {
         const selected = menu.querySelector(".selected");
         if (key === "arrowleft" || key === "arrowright") {
@@ -6478,6 +7164,7 @@
         if (!ev.repeat) cycleSection(key === "q" ? -1 : 1);
       } else if (key === "escape" && !ev.repeat) {
         if (isNativeBrowserInView() && (state.activeHash || state.expandedHash)) return;
+        if (window.viseSfx) window.viseSfx.play("back");
         window.location.hash = "overview";
       }
     });
@@ -6516,7 +7203,286 @@
     update();
   }
 
+  function initMenuMusic() {
+    const audio = els.menuMusic;
+    const btn = els.musicToggle;
+    const label = els.musicLabel;
+    if (!audio || !btn) return;
+
+    const STORAGE_KEY = "vise-menu-music";
+    const TARGET_VOL = 0.26;
+    let fadeFrame = 0;
+    let armed = false;
+
+    function getPref() {
+      try { return window.localStorage.getItem(STORAGE_KEY); } catch (_) { return null; }
+    }
+    function setPref(val) {
+      try { window.localStorage.setItem(STORAGE_KEY, val); } catch (_) {}
+    }
+
+    function cancelFade() {
+      if (fadeFrame) {
+        window.cancelAnimationFrame(fadeFrame);
+        fadeFrame = 0;
+      }
+    }
+
+    function rampVolume(to, durationMs, onDone) {
+      cancelFade();
+      const from = audio.volume;
+      const start = performance.now();
+      function step(now) {
+        const t = Math.min(1, (now - start) / durationMs);
+        audio.volume = Math.max(0, Math.min(1, from + (to - from) * t));
+        if (t < 1) {
+          fadeFrame = window.requestAnimationFrame(step);
+        } else {
+          fadeFrame = 0;
+          if (onDone) onDone();
+        }
+      }
+      fadeFrame = window.requestAnimationFrame(step);
+    }
+
+    function syncUi(playing) {
+      btn.classList.toggle("is-playing", playing);
+      btn.setAttribute("aria-pressed", playing ? "true" : "false");
+      if (label) label.textContent = playing ? "Music On" : "Music";
+    }
+
+    function startMusic(persist) {
+      if (persist) setPref("on");
+      disarmAutoStart();
+      if (audio.paused) audio.volume = 0;
+      const p = audio.play();
+      if (p && typeof p.then === "function") {
+        p.then(function () {
+          syncUi(true);
+          rampVolume(TARGET_VOL, 550);
+        }).catch(function () {
+          syncUi(false);
+          if (!persist) armAutoStart();
+        });
+      } else {
+        syncUi(true);
+        rampVolume(TARGET_VOL, 550);
+      }
+    }
+
+    function stopMusic(persist) {
+      if (persist) setPref("off");
+      disarmAutoStart();
+      syncUi(false);
+      if (audio.paused) return;
+      rampVolume(0, 220, function () {
+        audio.pause();
+      });
+    }
+
+    function onFirstGesture(ev) {
+      if (ev.type === "keydown" && ev.key && ev.key.toLowerCase() === "m") return;
+      if (ev.target && btn.contains(ev.target)) return;
+      disarmAutoStart();
+      if (getPref() !== "off" && audio.paused) {
+        startMusic(false);
+      }
+    }
+
+    function armAutoStart() {
+      if (armed) return;
+      armed = true;
+      document.addEventListener("pointerdown", onFirstGesture, { passive: true });
+      document.addEventListener("keydown", onFirstGesture);
+    }
+
+    function disarmAutoStart() {
+      if (!armed) return;
+      armed = false;
+      document.removeEventListener("pointerdown", onFirstGesture);
+      document.removeEventListener("keydown", onFirstGesture);
+    }
+
+    btn.addEventListener("click", function () {
+      if (audio.paused) {
+        startMusic(true);
+      } else {
+        stopMusic(true);
+      }
+    });
+
+    audio.addEventListener("pause", function () { syncUi(false); });
+    audio.addEventListener("play", function () { syncUi(true); });
+
+    if (getPref() !== "off") {
+      startMusic(false);
+    } else {
+      syncUi(false);
+    }
+  }
+
+  function initUiSfx() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+
+    const STORAGE_KEY = "vise-ui-sfx";
+    let ctx = null;
+    let noiseBuf = null;
+    let lastTickAt = 0;
+    let lastHoverTarget = null;
+    let muted = false;
+    try { muted = window.localStorage.getItem(STORAGE_KEY) === "off"; } catch (_) {}
+
+    function ensureContext(resume) {
+      if (!ctx) {
+        try {
+          ctx = new AudioCtx();
+          const len = Math.floor(ctx.sampleRate * 0.028);
+          noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const data = noiseBuf.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            const env = Math.pow(1 - i / len, 2.8);
+            data[i] = (Math.random() * 2 - 1) * env;
+          }
+        } catch (_) {
+          ctx = null;
+          return null;
+        }
+      }
+      if (resume && ctx.state === "suspended") {
+        ctx.resume().catch(function () {});
+      }
+      return ctx;
+    }
+
+    function playNoiseBurst(ac, now, freq, q, gainVal, dur) {
+      if (!noiseBuf) return;
+      const src = ac.createBufferSource();
+      src.buffer = noiseBuf;
+      const filter = ac.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.setValueAtTime(freq, now);
+      filter.Q.setValueAtTime(q, now);
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ac.destination);
+      src.start(now);
+      src.stop(now + dur + 0.004);
+    }
+
+    function playTone(ac, now, type, f0, f1, gainVal, dur) {
+      const osc = ac.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f0, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + dur);
+      const gain = ac.createGain();
+      gain.gain.setValueAtTime(gainVal, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.006);
+    }
+
+    function play(kind, allowResume) {
+      if (muted) return;
+      const ac = ensureContext(Boolean(allowResume));
+      if (!ac || ac.state !== "running") return;
+      const now = ac.currentTime;
+      const jitter = 0.96 + Math.random() * 0.08;
+
+      if (kind === "tick") {
+        const ms = performance.now();
+        if (ms - lastTickAt < 30) return;
+        lastTickAt = ms;
+        playNoiseBurst(ac, now, 2550 * jitter, 2.2, 0.075, 0.016);
+        playTone(ac, now, "triangle", 195 * jitter, 88 * jitter, 0.048, 0.022);
+      } else if (kind === "click") {
+        playNoiseBurst(ac, now, 3450 * jitter, 1.9, 0.125, 0.022);
+        playTone(ac, now, "triangle", 170 * jitter, 68 * jitter, 0.085, 0.036);
+        playTone(ac, now + 0.006, "sine", 1180 * jitter, 860 * jitter, 0.024, 0.026);
+      } else if (kind === "back") {
+        playNoiseBurst(ac, now, 1750 * jitter, 1.8, 0.075, 0.02);
+        playTone(ac, now, "triangle", 265 * jitter, 118 * jitter, 0.078, 0.055);
+      } else if (kind === "toggle-on" || kind === "toggle-off") {
+        const up = kind === "toggle-on";
+        playNoiseBurst(ac, now, (up ? 3600 : 2400) * jitter, 2.0, 0.095, 0.018);
+        playTone(ac, now, "triangle", up ? 520 : 540, up ? 780 : 340, 0.052, 0.045);
+      }
+    }
+
+    const INTERACTIVE =
+      ".pause-menu a, .topbar a, .topbar button, .reference-nav a, .reference-nav button, " +
+      ".hud-prompts button, .hud-prompts a, .btn, .tab, .filter-pill, .ns-item, " +
+      ".qs-topic-btn, .fw-card, .ws-tab, .tm-domain-btn, .copy-link, .copy-btn";
+
+    function unlock() { ensureContext(true); }
+    document.addEventListener("pointerdown", unlock, { passive: true, capture: true });
+    document.addEventListener("keydown", unlock, { capture: true });
+
+    document.addEventListener("pointerover", function (ev) {
+      if (ev.pointerType !== "mouse") return;
+      const el = ev.target && ev.target.closest ? ev.target.closest(INTERACTIVE) : null;
+      if (!el || el === lastHoverTarget) return;
+      lastHoverTarget = el;
+      play("tick", false);
+    }, { passive: true });
+
+    document.addEventListener("pointerout", function (ev) {
+      if (lastHoverTarget && ev.target === lastHoverTarget) {
+        lastHoverTarget = null;
+      }
+    }, { passive: true });
+
+    document.addEventListener("focusin", function (ev) {
+      const el = ev.target && ev.target.closest ? ev.target.closest(".pause-menu a") : null;
+      if (el) play("tick", true);
+    });
+
+    document.addEventListener("click", function (ev) {
+      const el = ev.target && ev.target.closest ? ev.target.closest(INTERACTIVE + ", summary, button, a") : null;
+      if (!el) return;
+      if (el.id === "hud-back" || el.classList.contains("menu-return") || el.id === "lightbox-close") {
+        play("back", true);
+      } else if (el.id === "theme-toggle") {
+        play(document.documentElement.dataset.theme === "midnight" ? "toggle-off" : "toggle-on", true);
+      } else if (el.id === "music-toggle") {
+        play(el.classList.contains("is-playing") ? "toggle-off" : "toggle-on", true);
+      } else {
+        play("click", true);
+      }
+    }, { capture: true });
+
+    document.addEventListener("keydown", function (ev) {
+      if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
+      if (ev.target && ev.target.matches && ev.target.matches("input, textarea, select, [contenteditable]")) return;
+      const k = ev.key.toLowerCase();
+      if (k === "q" || k === "e") {
+        if (!ev.repeat) play("click", true);
+      } else if (k === "arrowup" || k === "arrowdown" || k === "arrowleft" || k === "arrowright") {
+        play("tick", true);
+      }
+    });
+
+    window.viseSfx = {
+      play: play,
+      toggleMute: function () {
+        muted = !muted;
+        try { window.localStorage.setItem(STORAGE_KEY, muted ? "off" : "on"); } catch (_) {}
+        if (!muted) play("toggle-on", true);
+        if (typeof showToast === "function") {
+          showToast(muted ? "UI SFX muted (Shift+M)" : "UI SFX enabled (Shift+M)");
+        }
+      },
+    };
+  }
+
   initTheme();
+  initMenuMusic();
+  initUiSfx();
   initPageNav();
   initTabs();
   document.querySelectorAll(".qs-grid").forEach(initTopics);
@@ -6526,6 +7492,7 @@
   initAssetsEvents();
   initEcsEvents();
   initWorldSystemsEvents();
+  initTuningMetaEvents();
 
   loadMetaIndex();
   loadNativeIndex();

@@ -1,0 +1,99 @@
+{
+  "schema": "vise.re_snapmatic_ui_vm.v1",
+  "license": "MIT",
+  "build": "1.0.2.1",
+  "platform": "Xbox Series (Scarlett)",
+  "binary": "game_scarlett_master.exe",
+  "image_base": "0x140000000",
+  "size_of_image": "0x0B06D000",
+  "sha256": "e95020b2fa4a721db3df59fdecf75621730ac559d8835252f6c3b658d5a08993",
+  "verdict": "fwUI class UiSocialMediaPhoneApp is not in this image. Script-native social catalog is. Phone field injection needs a live phone_social_obj.",
+  "name_hash": {
+    "object_name": "0xAFA03EAF",
+    "object_name_joaat_cs": "UiSocialMediaPhoneApp",
+    "folded_joaat": "0x6AF807D5",
+    "class_hash_expected_by_host": "0x09D28E26",
+    "post_hash_from_phone_notes": "0x94B462FC",
+    "exe_immediate_hits": 0,
+    "joaat_dict_hits": 0
+  },
+  "absent_from_image": [
+    "0x09D28E26",
+    "0xAFA03EAF",
+    "0x94B462FC",
+    "0xCBA665B2",
+    "0xFACE6FBE",
+    "UiSocialMediaPhoneApp",
+    "Snapmatic"
+  ],
+  "vm": {
+    "status": "not_in_exe",
+    "fields_recovered": [],
+    "lists_recovered": [],
+    "handlers_recovered": []
+  },
+  "catalog": {
+    "status": "binary_proven",
+    "lock_rva": "0x0AAD44E0",
+    "lock_storage": "bss",
+    "post_singleton_slot_rva": "0x092DFB90",
+    "post_count_offset": "0x24",
+    "hash_capacity_offset": "0x20",
+    "hash_buckets_offset": "0x28",
+    "hash_bucket_stride": "0x610",
+    "hash_slot_size": "0x60",
+    "hash_returned_pointer": "slot+0x10",
+    "empty_post_fallback_rva": "0x092CFED0",
+    "second_singleton_slot_rva": "0x092DFB80",
+    "delivery": {
+      "impl_rva": "0x02F74DA0",
+      "end_index_rva": "0x092DFBD4",
+      "index_table_rva": "0x092DFBD8",
+      "outer_cursor_rva": "0x092DFBE0",
+      "inner_cursor_rva": "0x092DFBE4",
+      "queue_offset": "0x80",
+      "queue_stride": "0x38",
+      "queue_gate_offset": "0x24",
+      "id_array_offset": "0x28"
+    },
+    "natives": [
+      {
+        "name": "MISC::_GET_NUM_SOCIAL_MEDIA_POSTS",
+        "hash": "0xE03A741D5FC683BB",
+        "rva": "0x03CD28A0",
+        "impl_rva": "0x058CFFA0"
+      },
+      {
+        "name": "MISC::_GET_SOCIAL_MEDIA_POST_DATA",
+        "hash": "0x94072A1041DC457F",
+        "rva": "0x03CD3320",
+        "impl_rva": "0x02F74B60"
+      },
+      {
+        "name": "MISC::_GET_NEXT_SOCIAL_MEDIA_POST_TO_DELIVER",
+        "hash": "0xA536E843692D1ABF",
+        "rva": "0x03CD2730",
+        "impl_rva": "0x02F74DA0"
+      },
+      {
+        "name": "MISC::_GET_SOCIAL_MEDIA_POST_DATA_VERSION",
+        "hash": "0xC632EEABCBB403C9",
+        "rva": "0x03CD32D0",
+        "impl_rva": "0x02F69460"
+      },
+      {
+        "name": "MISC::_GET_ASSOCIATED_SOCIAL_MEDIA_ACCOUNTS",
+        "hash": "0xB7C49838D170D6A7",
+        "rva": "0x03CD2DF0",
+        "impl_rva": "0x03CE1B30"
+      }
+    ]
+  },
+  "needs_live_phone_social_obj": [
+    "class descriptor program, local type, payload size",
+    "feed list offset, item class hash, item size",
+    "author, handle, caption, timestamp, likes, comments, photo slot, verified flag",
+    "open, like, profile, scroll, refresh, and post-photo handlers",
+    "whether catalog singleton 0x092DFB90 is the phone list"
+  ]
+}

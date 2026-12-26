@@ -25,14 +25,15 @@ class PluginManager {
 public:
     using Clock = std::chrono::steady_clock;
 
+    enum class ViceHookProvider { bridge, upstream, unavailable };
+
     struct Options {
         bool shadow_copy = false;
         bool watch = false;
         std::u8string_view extension = u8".asi";
         std::mutex* dispatch_mutex = nullptr;
-        // Runs after staging and before loading a candidate generation.
-        std::function<bool(const std::filesystem::path&, const std::filesystem::path&)>
-            prepare_load = {};
+        // Called for ViceHook importers after staging, before LoadLibrary.
+        std::function<ViceHookProvider()> prepare_vicehook = {};
         std::function<void(const PluginLoadDiagnostic&)> record_load = {};
         std::function<void(void (*)())> vicehook_on_load = {};
         std::function<void(void*)> vicehook_before_unload = {};
@@ -47,7 +48,7 @@ public:
         std::size_t loaded = 0;
         std::vector<PluginLoadDiagnostic> failures;
         std::vector<std::string> plain;
-        // Flat plugins skipped because a package provides the same filename.
+        // Files provided by a package or already resident in the process.
         std::vector<ExcludedPlugin> excluded;
     };
 
@@ -71,6 +72,9 @@ public:
         const std::filesystem::path& path,
         const std::vector<std::filesystem::path>& dependency_dirs = {},
         bool use_shadow = true);
+    // Secondary native-runner ASIs never replace the main watch directory.
+    DirectoryLoadReport load_runner_mods(const std::filesystem::path& directory,
+                                         const std::vector<ExcludedPlugin>& exclusions);
     DirectoryLoadReport load_directory(
         const std::filesystem::path& directory,
         const std::vector<ExcludedPlugin>& exclusions = {});
@@ -161,7 +165,10 @@ private:
     static void release_generation(std::unique_ptr<Generation> generation) noexcept;
     std::unique_lock<std::mutex> lock_dispatch() const;
     void warn_symlink(const std::filesystem::path& path) const;
-    std::vector<std::filesystem::path> scan(const std::filesystem::path& directory);
+    std::vector<std::filesystem::path> scan(const std::filesystem::path& directory, bool include_dlls);
+    DirectoryLoadReport load_flat_files(const std::filesystem::path& directory,
+                                        const std::vector<ExcludedPlugin>& exclusions,
+                                        bool secondary);
     std::vector<std::filesystem::path> skipped_links_;
     LoadedPlugin* find_path(const std::filesystem::path& path);
     PluginLoadDiagnostic load(LoadedPlugin& plugin, bool reload, bool allow_plain,
@@ -177,7 +184,7 @@ private:
     const bool watch_;
     const std::u8string extension_;
     std::mutex* const dispatch_mutex_;
-    const decltype(Options::prepare_load) prepare_load_;
+    const decltype(Options::prepare_vicehook) prepare_vicehook_;
     const decltype(Options::record_load) record_load_;
     const decltype(Options::vicehook_on_load) vicehook_on_load_;
     const decltype(Options::vicehook_before_unload) vicehook_before_unload_;

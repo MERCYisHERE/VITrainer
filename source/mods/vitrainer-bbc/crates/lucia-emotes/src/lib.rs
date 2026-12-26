@@ -2,7 +2,7 @@
 //!
 //! Universal VODKA + LARP plugin DLL exporting `bbc_mod_init(base, tls_index)`.
 //! Works strictly for **Lucia & Female Character Swaps** (Mandy, Vicki, etc. — never Jason),
-//! integrating natively into GTA 6's radial wheel (`SCRN_HudQuickSelect`), native `anim.rpf`
+//! integrating natively into the game's radial wheel (`SCRN_HudQuickSelect`), native `anim.rpf`
 //! clip streaming (`TASK_SCRIPTED_ANIMATION`), custom solo `.panim` poses (`crSkeleton::Update` +
 //! live breast/butt physics + VI CBBE scale preservation), native `FaceEngine` expressions,
 //! native `CUiPrompt` bottom-right controls, and Pause Menu > Mod Settings > `Lucia Emotes`.
@@ -31,7 +31,7 @@ use windows_sys::Win32::System::Threading::GetCurrentProcessId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_A, VK_D, VK_S, VK_W};
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
-use crate::catalog::{NativeClip, SlotKind, WHEEL_SLOTS};
+use crate::catalog::{SlotKind, WHEEL_SLOTS};
 use crate::face::FaceMood;
 use crate::rva::{
     ENTRY_UNLOCK, RVA_NATIVES_LOCK, RVA_UNLOCK, base, clear_ped_tasks_immediately_real_locked,
@@ -46,10 +46,11 @@ use crate::sdk::CValuesPush;
 static START_TIME: OnceLock<Instant> = OnceLock::new();
 static INITIALIZED: AtomicBool = AtomicBool::new(false);
 static READY: AtomicBool = AtomicBool::new(false);
-static MENU_PICK: Mutex<Option<(usize,usize,u64)>> = Mutex::new(None);
+static MENU_PICK: Mutex<Option<(usize, usize, u64)>> = Mutex::new(None);
 pub fn ready() -> bool { READY.load(Ordering::Acquire) }
 static ORIG_UNLOCK: AtomicUsize = AtomicUsize::new(0);
 static LAST_TICK_MS: AtomicU64 = AtomicU64::new(0);
+static WAITING_FOR_HANDLER: AtomicBool = AtomicBool::new(false);
 static LAST_CLOCK_MS: AtomicU64 = AtomicU64::new(0);
 
 thread_local! {
@@ -192,6 +193,7 @@ unsafe fn stop_active_emote_locked(ped: Option<usize>) {
         let Ok(mut g) = ACTIVE_EMOTE.lock() else {
             return;
         };
+        WAITING_FOR_HANDLER.store(false, Ordering::Release);
         std::mem::replace(&mut *g, ActiveEmote::None)
     };
     face::set_active(false, 0);
@@ -332,20 +334,28 @@ unsafe fn start_pick_locked(ped: usize, slot: usize, var_idx: usize, now: u64) {
 }
 
 unsafe fn pump_native_stream_locked(ped: usize, now: u64) {
-    let mut skip_to: Option<(usize, usize, NativeClip, usize)> = None;
     {
         let Ok(mut g) = ACTIVE_EMOTE.lock() else {
             return;
         };
-        let ActiveEmote::Native { slot, var_idx, active_clip, pending, .. } = &mut *g else {
+        let ActiveEmote::Native { active_clip, pending, .. } = &mut *g else {
             return;
         };
         let Some(req) = pending.as_mut() else {
             return;
         };
         if !unsafe { has_current_script_handler_locked() } {
+            if now.saturating_sub(req.requested_ms) >= 2_500 {
+                sdk::log(&format!("lucia_emotes: no script handler for '{}' - cancelled", req.label));
+                *g = ActiveEmote::None;
+                WAITING_FOR_HANDLER.store(false, Ordering::Release);
+                face::set_active(false, 0);
+            } else {
+                WAITING_FOR_HANDLER.store(true, Ordering::Release);
+            }
             return;
         }
+        WAITING_FOR_HANDLER.store(false, Ordering::Release);
         let mut advance = false;
         let mut dispatched_ok = false;
         if !req.dict_requested {
@@ -359,6 +369,7 @@ unsafe fn pump_native_stream_locked(ped: usize, now: u64) {
                 unsafe { request_anim_dict_locked(req.dict_hash) };
                 req.dict_requested = true;
                 req.requested_ms = now;
+                sdk::log(&format!("lucia_emotes: requested anim dict '{}'", req.dict_name));
             }
         } else if unsafe { has_anim_dict_loaded_locked(req.dict_hash) } {
             let clip_ptr = unsafe { get_anim_clip_locked(req.dict_hash, req.clip_hash) };
@@ -381,6 +392,9 @@ unsafe fn pump_native_stream_locked(ped: usize, now: u64) {
                         req.label, req.dict_name, req.clip_name
                     ));
                     dispatched_ok = true;
+                } else if now.saturating_sub(req.requested_ms) >= 2_500 {
+                    sdk::log(&format!("lucia_emotes: failed to dispatch '{}' - skipping", req.label));
+                    advance = true;
                 }
             }
         } else if now.saturating_sub(req.requested_ms) >= 2_500 {
@@ -391,42 +405,81 @@ unsafe fn pump_native_stream_locked(ped: usize, now: u64) {
             advance = true;
         }
 
-        let rem_next = req.attempts_left.saturating_sub(1);
         if dispatched_ok {
             *pending = None;
         } else if advance {
-            if rem_next > 0 {
-                if let SlotKind::Native(clips) = WHEEL_SLOTS[*slot % 8].kind {
-                    if !clips.is_empty() {
-                        let next_i = (*var_idx + 1) % clips.len();
-                        skip_to = Some((*slot, next_i, clips[next_i], rem_next));
-                    }
-                }
-            }
-            *pending = None;
+            advance_or_cancel_native(&mut g, now);
         }
     }
+}
 
-    if let Some((slot, next_i, clip, rem)) = skip_to {
-        if let Ok(mut g) = ACTIVE_EMOTE.lock() {
-            if let ActiveEmote::Native { var_idx, label, pending, .. } = &mut *g {
-                *var_idx = next_i;
-                *label = clip.label.to_string();
-                *pending = Some(PendingNativeReq {
-                    dict_hash: clip.dict_hash(),
-                    clip_hash: clip.clip_hash(),
-                    dict_name: clip.dict,
-                    clip_name: clip.clip,
-                    label: clip.label,
-                    looping: clip.looping,
-                    requested_ms: now,
-                    dict_requested: false,
-                    attempts_left: rem,
-                });
-            }
-        }
-        let _ = slot;
+// Keep the decision and state update under the same lock so a replacement
+// pick cannot inherit an old request's fallback or cancellation.
+fn advance_or_cancel_native(active: &mut ActiveEmote, now: u64) {
+    let ActiveEmote::Native { slot, var_idx, label, pending: Some(req), .. } = active else {
+        return;
+    };
+    WAITING_FOR_HANDLER.store(false, Ordering::Release);
+    if req.attempts_left > 1
+        && let SlotKind::Native(clips) = WHEEL_SLOTS[*slot % 8].kind
+        && !clips.is_empty()
+    {
+        *var_idx = (*var_idx + 1) % clips.len();
+        let clip = clips[*var_idx];
+        *label = clip.label.to_string();
+        *req = PendingNativeReq {
+            dict_hash: clip.dict_hash(),
+            clip_hash: clip.clip_hash(),
+            dict_name: clip.dict,
+            clip_name: clip.clip,
+            label: clip.label,
+            looping: clip.looping,
+            requested_ms: now,
+            dict_requested: false,
+            attempts_left: req.attempts_left - 1,
+        };
+    } else {
+        *active = ActiveEmote::None;
+        face::set_active(false, 0);
     }
+}
+
+#[test]
+fn pending_native_retries_without_handler_until_cancel_or_timeout() {
+    assert_eq!(base(), 0);
+    unsafe {
+        start_pick_locked(0, 1, 6, 100);
+        pump_native_stream_locked(0, 101);
+        assert!(WAITING_FOR_HANDLER.load(Ordering::Acquire));
+        stop_active_emote_locked(None);
+        assert!(!WAITING_FOR_HANDLER.load(Ordering::Acquire));
+
+        start_pick_locked(0, 0, 1, 200);
+        pump_native_stream_locked(0, 201);
+        assert!(is_slot_currently_playing(0));
+        pump_native_stream_locked(0, 2700);
+        assert!(!WAITING_FOR_HANDLER.load(Ordering::Acquire));
+        assert!(!is_slot_currently_playing(0));
+
+        // A loaded dictionary can still fail to dispatch. Exhaust every
+        // fallback without a handler timeout, then check both HUD and retry.
+        let SlotKind::Native(clips) = WHEEL_SLOTS[3].kind else { unreachable!() };
+        start_pick_locked(0, 3, 0, 3000);
+        for i in 0..clips.len() {
+            assert!(is_slot_currently_playing(3));
+            advance_or_cancel_native(&mut ACTIVE_EMOTE.lock().unwrap(), 3100 + i as u64);
+        }
+        assert!(!is_slot_currently_playing(3));
+        assert!(!WAITING_FOR_HANDLER.load(Ordering::Acquire));
+    }
+}
+
+fn eligible_for_emote(p: usize) -> bool {
+    config::enabled()
+        && is_playable_female_ped(p)
+        && !is_ped_dead_or_dying(p)
+        && ped_current_vehicle(p).is_none()
+        && !is_blocking_ui_open()
 }
 
 unsafe fn tick_script_thread_locked(now: u64) {
@@ -440,13 +493,7 @@ unsafe fn tick_script_thread_locked(now: u64) {
     wheel::tick_safety_locked(now);
 
     let player = local_player_ped();
-    let eligible_ped = player.filter(|&p| {
-        config::enabled()
-            && is_playable_female_ped(p)
-            && !is_ped_dead_or_dying(p)
-            && ped_current_vehicle(p).is_none()
-            && !is_blocking_ui_open()
-    });
+    let eligible_ped = player.filter(|&p| eligible_for_emote(p));
 
     wheel::set_can_open(eligible_ped.is_some());
 
@@ -459,28 +506,25 @@ unsafe fn tick_script_thread_locked(now: u64) {
     }
 
     let Some(ped) = eligible_ped else {
-        if let Ok(mut request) = MENU_PICK.lock() { *request = None; }
         unsafe { prompt::update_locked(false, "", false, "", false) };
         return;
     };
 
-    // Menu actions run through the same script-thread lock as the native wheel.
     let request = MENU_PICK.lock().ok().and_then(|mut slot| slot.take());
-    if let Some((slot,variant,requested)) = request.filter(|(_,_,requested)|now.saturating_sub(*requested)<2000) {
+    if let Some((slot, variant, requested)) = request.filter(|(_, _, requested)| now.saturating_sub(*requested) < 2000) {
         let _ = requested;
-        let already_playing = match *ACTIVE_EMOTE.lock().unwrap_or_else(|e|e.into_inner()) {
-            ActiveEmote::Native {slot:s,var_idx:v,..} | ActiveEmote::SoloPanim {slot:s,var_idx:v,..} => s==slot&&v==variant,
+        let already_playing = match *ACTIVE_EMOTE.lock().unwrap_or_else(|e| e.into_inner()) {
+            ActiveEmote::Native { slot: s, var_idx: v, .. } | ActiveEmote::SoloPanim { slot: s, var_idx: v, .. } => s == slot && v == variant,
             ActiveEmote::None => false,
         };
         if already_playing { unsafe { stop_active_emote_locked(Some(ped)) }; }
-        else { unsafe { start_pick_locked(ped,slot,variant,now) }; }
+        else { unsafe { start_pick_locked(ped, slot, variant, now) }; }
     }
     // Consume any newly picked Emote Wheel slot!
     if let Some((slot, var_idx)) = wheel::take_pending_pick() {
         unsafe { start_pick_locked(ped, slot, var_idx, now) };
     }
 
-    // Stream & dispatch pending native `anim.rpf` clip.
     unsafe { pump_native_stream_locked(ped, now) };
 
     // Read current active emote metadata for native `CUiPrompt` HUD & move-to-cancel.
@@ -560,11 +604,11 @@ extern "win64" fn hook_unlock(lock_ptr: usize) {
 
         let now = now_ms();
         let prev = LAST_TICK_MS.load(Ordering::Relaxed);
-        if now.saturating_sub(prev) >= 16
+        let full_tick = now.saturating_sub(prev) >= 16
             && LAST_TICK_MS
                 .compare_exchange(prev, now, Ordering::AcqRel, Ordering::Relaxed)
-                .is_ok()
-        {
+                .is_ok();
+        if full_tick || WAITING_FOR_HANDLER.load(Ordering::Acquire) {
             let entered = IN_TICK.with(|c| {
                 if c.get() {
                     false
@@ -574,7 +618,16 @@ extern "win64" fn hook_unlock(lock_ptr: usize) {
                 }
             });
             if entered {
-                unsafe { tick_script_thread_locked(now) };
+                if full_tick {
+                    unsafe { tick_script_thread_locked(now) };
+                } else if unsafe { has_current_script_handler_locked() } {
+                    // The first unlock of a frame can lack a script handler. Retry only streaming.
+                    if let Some(ped) = local_player_ped().filter(|&p| eligible_for_emote(p)) {
+                        unsafe { pump_native_stream_locked(ped, now) };
+                    } else {
+                        WAITING_FOR_HANDLER.store(false, Ordering::Release);
+                    }
+                }
                 IN_TICK.with(|c| c.set(false));
             }
         }
@@ -633,11 +686,14 @@ extern "C" fn cb_move_cancel_set(v: bool) {
     config::save();
 }
 
-extern "C" fn cb_jiggle_get() -> bool {
-    config::panim_jiggle_enabled()
+extern "C" fn cb_jiggle_get() -> i32 {
+    config::panim_jiggle_strength()
 }
-extern "C" fn cb_jiggle_set(v: bool) {
-    config::PANIM_JIGGLE_ENABLED.store(v, Ordering::Release);
+extern "C" fn cb_jiggle_set(v: i32) {
+    config::PANIM_JIGGLE_STRENGTH.store(
+        v.clamp(config::PANIM_JIGGLE_MIN, config::PANIM_JIGGLE_MAX),
+        Ordering::Release,
+    );
     config::save();
 }
 
@@ -649,33 +705,6 @@ extern "C" fn cb_reload_set(v: bool) {
         let n = catalog::reload_custom_poses();
         sdk::log(&format!("lucia_emotes: hot-reloaded {n} custom .panim pose(s) from Mod Settings"));
     }
-}
-
-extern "C" fn menu_values<const S:usize>(ctx:*mut c_void,push:CValuesPush) {
-    for variant in 0..catalog::variant_count(S) {
-        let label=catalog::variant_label(S,variant);
-        push(ctx,label.as_ptr(),label.len());
-    }
-}
-extern "C" fn menu_get<const S:usize>()->usize{
-    match *ACTIVE_EMOTE.lock().unwrap_or_else(|e|e.into_inner()) {
-        ActiveEmote::Native {slot,var_idx,..} | ActiveEmote::SoloPanim {slot,var_idx,..} if slot==S => var_idx,
-        _=>usize::MAX,
-    }
-}
-extern "C" fn menu_set<const S:usize>(variant:usize){
-    if config::enabled() && variant<catalog::variant_count(S) {
-        if let Ok(mut request)=MENU_PICK.lock(){*request=Some((S,variant,now_ms()));}
-    }
-}
-fn register_menu_animations() {
-    sdk::register_choice("Lucia Emotes","lucia_emotes.slot0",WHEEL_SLOTS[0].category,"Play a native wheel selection.",menu_values::<0>,menu_get::<0>,menu_set::<0>);
-    sdk::register_choice("Lucia Emotes","lucia_emotes.slot1",WHEEL_SLOTS[1].category,"Play a native wheel selection.",menu_values::<1>,menu_get::<1>,menu_set::<1>);
-    sdk::register_choice("Lucia Emotes","lucia_emotes.slot2",WHEEL_SLOTS[2].category,"Play a native wheel selection.",menu_values::<2>,menu_get::<2>,menu_set::<2>);
-    sdk::register_choice("Lucia Emotes","lucia_emotes.slot3",WHEEL_SLOTS[3].category,"Play a native wheel selection.",menu_values::<3>,menu_get::<3>,menu_set::<3>);
-    sdk::register_choice("Lucia Emotes","lucia_emotes.slot4",WHEEL_SLOTS[4].category,"Play a native wheel selection.",menu_values::<4>,menu_get::<4>,menu_set::<4>);
-    sdk::register_choice("Lucia Emotes","lucia_emotes.slot5",WHEEL_SLOTS[5].category,"Play a native wheel selection.",menu_values::<5>,menu_get::<5>,menu_set::<5>);
-    sdk::register_choice("Lucia Emotes","lucia_emotes.slot7",WHEEL_SLOTS[7].category,"Play a native wheel selection.",menu_values::<7>,menu_get::<7>,menu_set::<7>);
 }
 
 fn register_mod_settings() {
@@ -715,11 +744,16 @@ fn register_mod_settings() {
         cb_move_cancel_get,
         cb_move_cancel_set,
     );
-    sdk::register_switch(
+    sdk::register_slider(
         GROUP,
         "lucia_emotes.panim_jiggle",
-        "Custom .panim Breast & Butt Jiggle",
-        "Enables live spring-damper breast and buttock physics during Custom .panim solo poses.",
+        "Custom .panim Jiggle Strength",
+        "Live spring-damper breast and buttock physics strength during Custom .panim solo poses (0% = off, 100% = default, 200% = max).",
+        config::PANIM_JIGGLE_MIN,
+        config::PANIM_JIGGLE_MAX,
+        config::PANIM_JIGGLE_STEP,
+        "%",
+        Some(config::PANIM_JIGGLE_DEFAULT),
         cb_jiggle_get,
         cb_jiggle_set,
     );
@@ -733,8 +767,35 @@ fn register_mod_settings() {
     );
 }
 
+extern "C" fn menu_values<const S: usize>(ctx: *mut core::ffi::c_void, push: CValuesPush) {
+    for variant in 0..catalog::variant_count(S) {
+        let label = catalog::variant_label(S, variant);
+        push(ctx, label.as_ptr(), label.len());
+    }
+}
+extern "C" fn menu_get<const S: usize>() -> usize {
+    match *ACTIVE_EMOTE.lock().unwrap_or_else(|e| e.into_inner()) {
+        ActiveEmote::Native { slot, var_idx, .. } | ActiveEmote::SoloPanim { slot, var_idx, .. } if slot == S => var_idx,
+        _ => usize::MAX,
+    }
+}
+extern "C" fn menu_set<const S: usize>(variant: usize) {
+    if config::enabled() && variant < catalog::variant_count(S) {
+        if let Ok(mut request) = MENU_PICK.lock() { *request = Some((S, variant, now_ms())); }
+    }
+}
+fn register_menu_animations() {
+    sdk::register_choice("Lucia Emotes", "lucia_emotes.slot0", WHEEL_SLOTS[0].category, "Play a native wheel selection.", menu_values::<0>, menu_get::<0>, menu_set::<0>);
+    sdk::register_choice("Lucia Emotes", "lucia_emotes.slot1", WHEEL_SLOTS[1].category, "Play a native wheel selection.", menu_values::<1>, menu_get::<1>, menu_set::<1>);
+    sdk::register_choice("Lucia Emotes", "lucia_emotes.slot2", WHEEL_SLOTS[2].category, "Play a native wheel selection.", menu_values::<2>, menu_get::<2>, menu_set::<2>);
+    sdk::register_choice("Lucia Emotes", "lucia_emotes.slot3", WHEEL_SLOTS[3].category, "Play a native wheel selection.", menu_values::<3>, menu_get::<3>, menu_set::<3>);
+    sdk::register_choice("Lucia Emotes", "lucia_emotes.slot4", WHEEL_SLOTS[4].category, "Play a native wheel selection.", menu_values::<4>, menu_get::<4>, menu_set::<4>);
+    sdk::register_choice("Lucia Emotes", "lucia_emotes.slot5", WHEEL_SLOTS[5].category, "Play a native wheel selection.", menu_values::<5>, menu_get::<5>, menu_set::<5>);
+    sdk::register_choice("Lucia Emotes", "lucia_emotes.slot7", WHEEL_SLOTS[7].category, "Play a native wheel selection.", menu_values::<7>, menu_get::<7>, menu_set::<7>);
+}
+
 // ============================================================================
-// Universal Plugin Entry Point (`bbc_mod_init`)
+// Universal Plugin Entry Point (`init_embedded`)
 // ============================================================================
 
 pub fn init_embedded(base_addr: usize, tls_index: u32) {
@@ -745,7 +806,7 @@ pub fn init_embedded(base_addr: usize, tls_index: u32) {
     rva::BASE.store(base_addr, Ordering::Release);
     let has_sdk = sdk::init(tls_index);
     sdk::log(&format!(
-        "lucia_emotes: v0.1.1 initializing (base={base_addr:#x}, tls_index={tls_index}, bbc_sdk={has_sdk}, data_dir={})",
+        "lucia_emotes: v0.1.2 initializing (base={base_addr:#x}, tls_index={tls_index}, bbc_sdk={has_sdk}, data_dir={})",
         sdk::data_dir().display()
     ));
 
@@ -782,7 +843,7 @@ pub fn init_embedded(base_addr: usize, tls_index: u32) {
     placed += panim_driver::install(base_addr);
     register_mod_settings();
     register_menu_animations();
-    READY.store(ORIG_UNLOCK.load(Ordering::Acquire) != 0 && placed > 1, Ordering::Release);
+    READY.store(true, Ordering::Release);
 
     sdk::log(&format!(
         "lucia_emotes: ready ({placed} core hooks placed, {custom_n} custom solo .panim poses loaded, female-only mode ON)"

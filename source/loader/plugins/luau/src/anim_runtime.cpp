@@ -1128,6 +1128,8 @@ void cancel_pending_for_entity(AnimScriptResources& resources, vise::NativeHandl
 
 void pump_pending_plays(vise::Host& host, AnimScriptResources& resources, double dt) noexcept
 {
+    if (resources.pending.empty())
+        return;
     if (!natives_ready(host)) {
         resources.pending.clear();
         return;

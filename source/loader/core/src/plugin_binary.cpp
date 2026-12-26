@@ -164,7 +164,40 @@ public:
         return 0;
     }
 
-    std::vector<std::string> imports() const
+    // Upstream assigns different ordinals from the VISE import library.
+    // Check named imports too, including delay loads which can fail after startup.
+    std::string check_vicehook_imports(DWORD lookup, HMODULE provider) const
+    {
+        constexpr auto invalid = "invalid ViceHook import table";
+        if (!lookup || !provider)
+            return invalid;
+        for (uint64_t i = 0; i < 4096; ++i) {
+            uint64_t thunk = 0;
+            if (!read_rva(lookup + i * sizeof(thunk), thunk))
+                return invalid;
+            if (!thunk)
+                return {};
+            if (IMAGE_SNAP_BY_ORDINAL64(thunk))
+                return "cannot safely delegate ViceHook import by ordinal " +
+                       std::to_string(IMAGE_ORDINAL64(thunk));
+            if (thunk > UINT32_MAX)
+                return invalid;
+            std::array<char, 256> name{};
+            for (std::size_t j = 0; j < name.size(); ++j) {
+                if (!read_rva(thunk + sizeof(WORD) + j, name[j]))
+                    return invalid;
+                if (!name[j])
+                    break;
+            }
+            if (!name.front() || name.back())
+                return invalid;
+            if (!GetProcAddress(provider, name.data()))
+                return std::string("upstream ViceHook.dll lacks required export '") + name.data() + "'";
+        }
+        return invalid;
+    }
+
+    std::vector<std::pair<std::string, DWORD>> imports() const
     {
         struct DelayImport {
             DWORD attributes;
@@ -177,8 +210,8 @@ public:
             DWORD timestamp;
         };
 
-        std::vector<std::string> names;
-        const auto collect = [&]<typename Descriptor>(DWORD index, auto name_rva) {
+        std::vector<std::pair<std::string, DWORD>> names;
+        const auto collect = [&]<typename Descriptor>(DWORD index, auto name_rva, auto lookup) {
             const auto table = directory(index);
             constexpr uint64_t max_descriptors = 4096;
             for (uint64_t i = 0; table.VirtualAddress && i < max_descriptors &&
@@ -196,7 +229,7 @@ public:
                         break;
                     if (ch == '\0') {
                         if (!name.empty())
-                            names.push_back(std::move(name));
+                            names.emplace_back(std::move(name), lookup(entry));
                         break;
                     }
                     name.push_back(ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch);
@@ -204,10 +237,14 @@ public:
             }
         };
         collect.template operator()<IMAGE_IMPORT_DESCRIPTOR>(
-            IMAGE_DIRECTORY_ENTRY_IMPORT, [](const auto& entry) { return entry.Name; });
+            IMAGE_DIRECTORY_ENTRY_IMPORT, [](const auto& entry) { return entry.Name; },
+            [](const auto& entry) {
+                return entry.OriginalFirstThunk ? entry.OriginalFirstThunk : entry.FirstThunk;
+            });
         collect.template operator()<DelayImport>(
             IMAGE_DIRECTORY_ENTRY_DELAY_IMPORT,
-            [](const auto& entry) { return (entry.attributes & 1u) ? entry.name : 0u; });
+            [](const auto& entry) { return (entry.attributes & 1u) ? entry.name : 0u; },
+            [](const auto& entry) { return entry.int_table; });
         return names;
     }
 
@@ -465,9 +502,36 @@ ViceHookBinary inspect_vicehook_binary(const std::filesystem::path& path)
     return ViceHookBinary::other;
 }
 
-bool imports_vicehook(const std::filesystem::path& plugin,
-                      const std::filesystem::path& source)
+bool exports_start_early(const std::filesystem::path& plugin)
 {
+    BinaryFile file(plugin);
+    if (!file.open())
+        return false;
+    const PeFile pe(file);
+    constexpr char name[] = "vise_plugin_start_early";
+    return pe.is_dll() && pe.find_export(name, sizeof(name)) == 1;
+}
+
+bool directly_imports_vicehook(const std::filesystem::path& plugin)
+{
+    BinaryFile file(plugin);
+    if (!file.open())
+        return false;
+    const PeFile pe(file);
+    if (!pe.is_dll())
+        return false;
+    for (const auto& entry : pe.imports()) {
+        if (entry.first == "vicehook.dll")
+            return true;
+    }
+    return false;
+}
+
+bool imports_vicehook(const std::filesystem::path& plugin,
+                      const std::filesystem::path& source, std::string* upstream_error)
+{
+    const auto provider = upstream_error ? GetModuleHandleW(L"ViceHook.dll") : nullptr;
+    bool found = false;
     // Match OfflineModule's local search: the load directory and the source
     // directory/its parent for a shadow copy. System and API-set DLLs are OS-owned.
     const std::array dirs{plugin.parent_path(), source.parent_path(),
@@ -483,9 +547,16 @@ bool imports_vicehook(const std::filesystem::path& plugin,
         const PeFile pe(file);
         if (!pe.valid())
             continue;
-        for (const auto& name : pe.imports()) {
-            if (name == "vicehook.dll")
-                return true;
+        for (const auto& [name, lookup] : pe.imports()) {
+            if (name == "vicehook.dll") {
+                found = true;
+                if (!upstream_error)
+                    return true;
+                *upstream_error = pe.check_vicehook_imports(lookup, provider);
+                if (!upstream_error->empty())
+                    return true;
+                continue;
+            }
             if (name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789.+_- ") != std::string::npos ||
                 !name.ends_with(".dll")) {
                 continue;
@@ -501,7 +572,7 @@ bool imports_vicehook(const std::filesystem::path& plugin,
             }
         }
     }
-    return false;
+    return found;
 }
 #endif
 

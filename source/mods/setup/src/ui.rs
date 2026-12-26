@@ -79,9 +79,13 @@ enum HitId {
     BtnMin,
     BtnClose,
     RunnerChip(usize),
+    RunnerRemove(usize),
+    RunnerCustomChip,
+    RunnerRemoveCustom,
     RunnerPagePrev,
     RunnerPageNext,
     RunnerBrowse,
+    RunnerRefresh,
     OptModsToggle,
     OptModsCustomize,
     OptAutoUpdate,
@@ -502,6 +506,29 @@ impl AppState {
         });
     }
 
+    fn refresh_runners_now(&mut self) {
+        self.inline_notice = None;
+        for r in &mut self.runners {
+            r.is_running = !engine::running_runners_in_dir(&r.dir).is_empty();
+            r.vitrainer_installed = engine::has_vitrainer_installed(&r.dir);
+            r.installed_version = if r.vitrainer_installed {
+                engine::read_package_version(&r.dir)
+            } else {
+                None
+            };
+        }
+        if let Some(ref mut ct) = self.custom_target {
+            ct.is_running = !engine::running_runners_in_dir(&ct.dir).is_empty();
+            ct.vitrainer_installed = engine::has_vitrainer_installed(&ct.dir);
+            ct.installed_version = if ct.vitrainer_installed {
+                engine::read_package_version(&ct.dir)
+            } else {
+                None
+            };
+        }
+        self.sync_settings_from_active();
+    }
+
     fn select_folder(&mut self, path: PathBuf) {
         let dir = if path.is_file() {
             path.parent().unwrap_or(&path).to_path_buf()
@@ -511,11 +538,13 @@ impl AppState {
         let (resolved, exes, _) = engine::resolve_subfolder_redirect(&dir);
         if exes.is_empty() && engine::is_pure_game_data_folder(&resolved) {
             self.inline_notice = Some(
-                "That's your game .rpf data folder — select your runner folder (LMB\\bin, VODKA, etc.)."
+                "That's your game .rpf data folder — select your runner folder (LMB\\bin, VODKA, TEQUILA, etc.)."
                     .to_string(),
             );
             return;
         }
+        // Manually browsing/dropping a folder unhides it so it returns to auto-detection permanently.
+        engine::unhide_runner_dir(&resolved);
         self.inline_notice = None;
         // If already in detected list, select that chip cleanly!
         let norm_lower = resolved.to_string_lossy().to_lowercase();
@@ -536,14 +565,23 @@ impl AppState {
         } else {
             None
         };
-        self.custom_target = Some(RunnerCandidate {
+        let candidate = RunnerCandidate {
             dir: resolved.clone(),
             exe_name: exes.first().cloned().unwrap_or_else(|| "custom folder".to_string()),
             is_running: !engine::running_runners_in_dir(&resolved).is_empty(),
             vitrainer_installed: installed,
             installed_version: ver,
             source: "Selected".to_string(),
-        });
+        };
+        if !exes.is_empty() {
+            self.runners.push(candidate);
+            let idx = self.runners.len() - 1;
+            self.custom_target = None;
+            self.selected_idx = idx;
+            self.chip_page = idx / MAX_VISIBLE_CHIPS;
+        } else {
+            self.custom_target = Some(candidate);
+        }
         self.sync_settings_from_active();
     }
 
@@ -919,19 +957,21 @@ impl AppState {
     }
 
     /// Sleek Vice City Runner Chip Selector:
-    /// Row 1: Clickable named runner chips ([● LMB] [● VODKA] [Whiskey] ... [Browse])
+    /// Row 1: Clickable named runner chips ([● LMB] [● VODKA] [● TEQUILA] ... [Browse...] [Refresh])
+    ///        Hovering any runner chip reveals a matching circular × badge on its top-right corner to dismiss it.
     /// Row 2: Crisp subtle full-path + exe readout right below so it's 100% unmistakable.
     fn render_runner_selector(&mut self, c: &Canvas, top_y: f32) {
         let chip_h = 34.0;
         let gap = 8.0;
         let browse_w = 82.0;
+        let refresh_w = 74.0;
 
         if self.scanning && self.runners.is_empty() && self.custom_target.is_none() {
-            let pill = Rect::new(170.0, top_y, 440.0, 36.0);
+            let pill = Rect::new(150.0, top_y, 480.0, 36.0);
             c.fill_rounded_rect(pill, 18.0, argb(140, 14, 7, 26));
             c.stroke_rounded_rect(pill, 18.0, argb(38, 255, 215, 245), 1.0);
             c.draw_text(
-                "Scanning drives for LMB, VODKA, Whiskey & GTA VI runners...",
+                "Scanning drives for LMB, VODKA, TEQUILA, Whiskey & GTA VI runners...",
                 pill,
                 12.5,
                 false,
@@ -971,10 +1011,26 @@ impl AppState {
             ));
         }
 
-        // Measure chip widths dynamically so uppercase names like VODKA never truncate
+        let estimate_text_w = |name: &str| -> f32 {
+            name.chars()
+                .map(|ch| {
+                    if matches!(ch, 'W' | 'M') {
+                        10.8
+                    } else if matches!(ch, 'I' | 'i' | 'l' | '1' | '.' | '-') {
+                        4.8
+                    } else if ch.is_ascii_uppercase() {
+                        8.8
+                    } else {
+                        7.2
+                    }
+                })
+                .sum()
+        };
+
+        // Measure chip widths dynamically so uppercase names like VODKA / TEQUILA sit centered cleanly
         let chip_widths: Vec<f32> = chip_specs
             .iter()
-            .map(|(_, name, _, _, _)| (name.chars().count() as f32 * 9.4 + 42.0).clamp(78.0, 168.0))
+            .map(|(_, name, _, _, _)| (estimate_text_w(name) + 40.0).clamp(76.0, 148.0))
             .collect();
         let nav_w = if has_pages { 28.0 } else { 0.0 };
         let chips_sum: f32 = chip_widths.iter().sum::<f32>()
@@ -986,8 +1042,10 @@ impl AppState {
         let total_w = chips_sum
             + (if chip_widths.is_empty() { 0.0 } else { gap })
             + browse_w
+            + gap
+            + refresh_w
             + if has_pages { (nav_w + gap) * 2.0 } else { 0.0 };
-        let mut x = ((LOGICAL_W - total_w) * 0.5).max(24.0);
+        let mut x = ((LOGICAL_W - total_w) * 0.5).max(20.0);
 
         if has_pages {
             let prev_r = Rect::new(x, top_y + 2.0, nav_w, 30.0);
@@ -997,11 +1055,16 @@ impl AppState {
             x += nav_w + gap;
         }
 
+        // Defer rendering any hovered top-right × badge until after all chips so it layers cleanly on top
+        let mut hover_badge: Option<(f32, f32, HitId)> = None;
+
         for (k, (opt_idx, name, selected, installed, running)) in chip_specs.iter().enumerate() {
             let cw = chip_widths[k];
             let r = Rect::new(x, top_y, cw, chip_h);
-            let hid = opt_idx.map(HitId::RunnerChip).unwrap_or(HitId::None);
-            let h = self.h_amt(hid);
+            let chip_hid = opt_idx.map(HitId::RunnerChip).unwrap_or(HitId::RunnerCustomChip);
+            let remove_hid = opt_idx.map(HitId::RunnerRemove).unwrap_or(HitId::RunnerRemoveCustom);
+            let chip_hovered = self.hovered == chip_hid || self.hovered == remove_hid;
+            let h = if chip_hovered { self.hover_anim.max(0.55) } else { 0.0 };
             if *selected {
                 c.draw_glow_pill(r, 17.0, 0.35);
                 c.fill_rounded_rect(r, 17.0, argb(195, 36, 12, 58));
@@ -1020,7 +1083,7 @@ impl AppState {
             } else {
                 argb(120, 200, 185, 220)
             };
-            let est_text_w = (name.chars().count() as f32 * 8.6).min(cw - 30.0);
+            let est_text_w = estimate_text_w(name).min(cw - 28.0);
             let content_w = 14.0 + est_text_w;
             let start_x = r.x + ((cw - content_w) * 0.5).max(11.0);
             c.fill_circle(start_x + 4.0, r.y + chip_h * 0.5, 4.0, dot_col);
@@ -1034,8 +1097,9 @@ impl AppState {
                 1,
                 false,
             );
-            if hid != HitId::None {
-                self.add_hit(hid, r);
+            self.add_hit(chip_hid, r);
+            if chip_hovered {
+                hover_badge = Some((r.x + r.w - 3.0, r.y + 3.0, remove_hid));
             }
             x += cw + gap;
         }
@@ -1052,6 +1116,41 @@ impl AppState {
         c.draw_glass_pill(browse_r, self.h_amt(HitId::RunnerBrowse), false);
         c.draw_text("Browse...", browse_r, 12.2, true, COLOR_WHITE, 1, 1, false);
         self.add_hit(HitId::RunnerBrowse, browse_r);
+        x += browse_w + gap;
+
+        let refresh_r = Rect::new(x, top_y, refresh_w, chip_h);
+        c.draw_glass_pill(refresh_r, self.h_amt(HitId::RunnerRefresh), false);
+        c.draw_text(
+            if self.scanning { "..." } else { "Refresh" },
+            refresh_r,
+            12.2,
+            true,
+            if self.scanning { COLOR_MUTED } else { COLOR_WHITE },
+            1,
+            1,
+            false,
+        );
+        self.add_hit(HitId::RunnerRefresh, refresh_r);
+
+        // Top-right circular × dismiss badge (matching the window's top-right Close × button)
+        if let Some((bx, by, remove_hid)) = hover_badge {
+            let x_h = self.h_amt(remove_hid);
+            let on_x = self.hovered == remove_hid;
+            let fill_col = if on_x {
+                argb((195.0 + x_h * 50.0) as u8, 220, 38, 72)
+            } else {
+                argb(232, 22, 10, 38)
+            };
+            let stroke_col = if on_x {
+                argb(130, 255, 225, 250)
+            } else {
+                argb(95, 255, 225, 250)
+            };
+            c.fill_circle(bx, by, 8.5, fill_col);
+            c.stroke_circle(bx, by, 8.2, stroke_col, 1.0);
+            c.draw_close_x(bx, by, 3.1, COLOR_WHITE);
+            self.add_hit(remove_hid, Rect::new(bx - 10.0, by - 10.0, 20.0, 20.0));
+        }
 
         // Row 2: Crisp full-path & status line directly below the chips
         let path_y = top_y + chip_h + 7.0;
@@ -1957,6 +2056,36 @@ impl AppState {
                     self.sync_settings_from_active();
                 }
             }
+            HitId::RunnerRemove(idx) => {
+                if idx < self.runners.len() {
+                    let removed = self.runners.remove(idx);
+                    engine::hide_runner_dir(&removed.dir);
+                    if self.runners.is_empty() {
+                        self.selected_idx = 0;
+                        self.chip_page = 0;
+                    } else {
+                        if self.selected_idx > idx {
+                            self.selected_idx -= 1;
+                        } else if self.selected_idx >= self.runners.len() {
+                            self.selected_idx = self.runners.len() - 1;
+                        }
+                        let max_page = self.runners.len().saturating_sub(1) / MAX_VISIBLE_CHIPS;
+                        if self.chip_page > max_page {
+                            self.chip_page = max_page;
+                        }
+                    }
+                    self.hovered = HitId::None;
+                    self.inline_notice = None;
+                    self.sync_settings_from_active();
+                }
+            }
+            HitId::RunnerCustomChip => {}
+            HitId::RunnerRemoveCustom => {
+                self.custom_target = None;
+                self.hovered = HitId::None;
+                self.inline_notice = None;
+                self.sync_settings_from_active();
+            }
             HitId::RunnerPagePrev => {
                 if self.chip_page > 0 {
                     self.chip_page -= 1;
@@ -1970,13 +2099,17 @@ impl AppState {
             }
             HitId::RunnerBrowse => {
                 let mut dlg = rfd::FileDialog::new()
-                    .set_title("Select your GTA VI runner folder (LMB, VODKA, Whiskey, etc.)");
+                    .set_title("Select your GTA VI runner folder (LMB, VODKA, TEQUILA, Whiskey, etc.)");
                 if let Some(r) = self.active_runner() {
                     dlg = dlg.set_directory(&r.dir);
                 }
                 if let Some(folder) = dlg.pick_folder() {
                     self.select_folder(folder);
                 }
+            }
+            HitId::RunnerRefresh => {
+                self.refresh_runners_now();
+                self.start_scan();
             }
             HitId::OptModsToggle => {
                 self.optional_mask = if self.optional_mask == 0 { OPTIONAL_ALL } else { 0 };
@@ -2126,6 +2259,7 @@ impl AppState {
             HitId::ResBack => {
                 self.screen = Screen::Main;
                 self.outcome = None;
+                self.refresh_runners_now();
             }
         }
     }
@@ -2169,11 +2303,17 @@ pub fn render_preview_screenshots(out_dir: &Path, bundle_dir: PathBuf) -> std::i
     }
     app.sync_settings_from_active();
 
-    // 1. Install screen (new chip selector + checked-by-default auto-update!)
+    // 1. Install screen (new chip selector + checked-by-default auto-update + hover × preview)
     app.tab = Tab::Install;
     app.screen = Screen::Main;
+    if app.runners.len() > 1 {
+        app.hovered = HitId::RunnerChip(1);
+        app.hover_anim = 1.0;
+    }
     app.render(screen_dc);
     app.backbuffer.as_ref().unwrap().save_png(&out_dir.join("preview_install.png"))?;
+    app.hovered = HitId::None;
+    app.hover_anim = 0.0;
 
     // 2. Optional Mods screen (showing smart Deselect All!)
     app.tab = Tab::Mods;
@@ -2182,12 +2322,12 @@ pub fn render_preview_screenshots(out_dir: &Path, bundle_dir: PathBuf) -> std::i
 
     // 3. Update Available prompt screen
     let sample_rel = ReleaseInfo {
-        version: "1.0.2".to_string(),
-        tag_name: "v1.0.2".to_string(),
-        title: "VITrainer v1.0.2".to_string(),
+        version: "1.0.3".to_string(),
+        tag_name: "v1.0.3".to_string(),
+        title: "VITrainer v1.0.3".to_string(),
         changelog: "## Highlights\n- Fixed Mute Combat & Wanted Music across all free-roam combat stems\n- Redesigned VITrainer-Setup.exe with native Vice City UI\n- Fast silent launch-time GitHub update checker with Changelog & Skip Update\n- Added More Features > GitHub status link in-game\n\n## Improvements\n- Auto-detects LMB, VODKA, Whiskey and custom translation layers\n- Standalone web-installer mode downloads directly from GitHub".to_string(),
         html_url: updater::GITHUB_PAGE_URL.to_string(),
-        zip_name: "VITrainer-v1.0.2-Windows-x64.zip".to_string(),
+        zip_name: "VITrainer-v1.0.3-Windows-x64.zip".to_string(),
         zip_url: String::new(),
         zip_size: 86 * 1024 * 1024,
         sha_url: String::new(),
@@ -2510,10 +2650,31 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             app.scanning = false;
             if let Ok(mut g) = app.scan_shared.lock() {
                 if let Some(found) = g.runners.take() {
+                    let prev_key = app
+                        .runners
+                        .get(app.selected_idx)
+                        .map(|r| r.dir.to_string_lossy().to_lowercase());
                     app.runners = found;
-                    app.selected_idx = 0;
-                    app.chip_page = 0;
+                    if let Some(pk) = prev_key {
+                        if let Some(pos) = app
+                            .runners
+                            .iter()
+                            .position(|r| r.dir.to_string_lossy().to_lowercase() == pk)
+                        {
+                            app.selected_idx = pos;
+                            app.chip_page = pos / MAX_VISIBLE_CHIPS;
+                        } else {
+                            app.selected_idx = 0;
+                            app.chip_page = 0;
+                        }
+                    } else {
+                        app.selected_idx = 0;
+                        app.chip_page = 0;
+                    }
                 }
+            }
+            if let Some(ref mut ct) = app.custom_target {
+                ct.is_running = !engine::running_runners_in_dir(&ct.dir).is_empty();
             }
             app.sync_settings_from_active();
             InvalidateRect(hwnd, null_mut(), 0);

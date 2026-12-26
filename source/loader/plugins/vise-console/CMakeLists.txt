@@ -21,6 +21,7 @@ if(VISE_BUILD_PLUGINS)
     console_target(vise_console_asi)
     target_link_libraries(vise_console_asi PRIVATE vise_console_engine)
     set_target_properties(vise_console_asi PROPERTIES PREFIX "" OUTPUT_NAME "vise-console" SUFFIX ".asi")
+    vise_attach_win32_version(vise_console_asi DESCRIPTION "VISE console plugin")
 endif()
 
 if(BUILD_TESTING)

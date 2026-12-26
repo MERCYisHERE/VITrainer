@@ -6,6 +6,11 @@
 #include <array>
 #include <atomic>
 #include <cstdlib>
+#include <cstring>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
+
 
 namespace vise::compat {
 namespace {
@@ -44,14 +49,26 @@ bool pad_in_use(const VhPad& pad) noexcept
            pad.thumbLX != 0 || pad.thumbLY != 0 || pad.thumbRX != 0 || pad.thumbRY != 0;
 }
 
+// Keep an already-loaded provider resident through the driver's last call.
+struct Provider {
+    HMODULE module{};
+    explicit Provider(const wchar_t* name) noexcept { GetModuleHandleExW(0, name, &module); }
+    ~Provider() { if (module) FreeLibrary(module); }
+};
+
 bool read_xinput(VhPad& combined, bool& active) noexcept
 {
     active = false;
     using Read = DWORD (WINAPI*)(DWORD, PadPacket*);
     constexpr const wchar_t* names[] = {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"};
     for (const wchar_t* name : names) {
-        const auto module = GetModuleHandleW(name);
-        auto state = symbol<Read>(module, "vise_xinput_get_compat_state");
+        const Provider provider(name);
+        const auto module = provider.module;
+        // Prefer raw physical XInput state so vise-mnk's synthetic virtual pad
+        // never loops keyboard bindings back into ViceHook as gamepad input.
+        auto state = symbol<Read>(module, "vise_xinput_get_raw_state");
+        if (!state)
+            state = symbol<Read>(module, "vise_xinput_get_compat_state");
         if (!state)
             state = symbol<Read>(module, "XInputGetState");
         if (!state)
@@ -76,15 +93,23 @@ bool read_sdl(VhPad& combined, bool& active, int& sdl_type) noexcept
 {
     active = false;
     sdl_type = 0;
-    const HMODULE module = GetModuleHandleW(L"SDL3.dll");
+    const Provider provider(L"SDL3.dll");
+    const auto module = provider.module;
     const auto enumerate = symbol<uint32_t* (*)(int*)>(module, "SDL_GetGamepads");
     const auto find = symbol<void* (*)(uint32_t)>(module, "SDL_GetGamepadFromID");
     const auto button = symbol<bool (*)(void*, int)>(module, "SDL_GetGamepadButton");
     const auto axis = symbol<int16_t (*)(void*, int)>(module, "SDL_GetGamepadAxis");
     const auto release = symbol<void (*)(void*)>(module, "SDL_free");
     const auto type_of = symbol<int (*)(void*)>(module, "SDL_GetGamepadType");
-    if (!enumerate || !find || !button || !axis || !release)
+    const auto name_of = symbol<const char* (*)(void*)>(module, "SDL_GetGamepadName");
+    // Prevent a concurrent close between looking up a borrowed pad and
+    // reading its buttons. SDL's joystick lock is recursive.
+    const auto lock = symbol<void (*)()>(module, "SDL_LockJoysticks");
+    const auto unlock = symbol<void (*)()>(module, "SDL_UnlockJoysticks");
+    if (!enumerate || !find || !button || !axis || !release || !lock || !unlock)
         return false;
+    lock();
+    struct Unlock { void (*fn)(); ~Unlock() { fn(); } } guard{unlock};
     int count = 0;
     auto* pads = enumerate(&count);
     if (!pads)
@@ -102,6 +127,11 @@ bool read_sdl(VhPad& combined, bool& active, int& sdl_type) noexcept
         auto* device = find(pads[index]);
         if (!device)
             continue;
+        if (name_of) {
+            const char* dev_name = name_of(device);
+            if (dev_name && std::strcmp(dev_name, "VISE Virtual Controller") == 0)
+                continue;
+        }
         VhPad pad{};
         for (int key = 0; key < static_cast<int>(buttons.size()); ++key) {
             if (button(device, key))
@@ -129,9 +159,7 @@ bool read_sdl(VhPad& combined, bool& active, int& sdl_type) noexcept
 
 std::atomic<int> g_pad_kind{0};
 
-} // namespace
-
-bool read_vicehook_pad(VhPad& pad) noexcept
+bool sample_pad(VhPad& pad) noexcept
 {
     pad = {};
     bool xinput_active = false;
@@ -145,18 +173,104 @@ bool read_vicehook_pad(VhPad& pad) noexcept
     return xinput || sdl;
 }
 
+// Driver discovery (especially disconnected XInput slots) and SDL can
+// block. Coalesce requests from keyboard dispatch and script fibers. Never
+// hold the snapshot lock during a driver call or wait for a sample on tick.
+struct PadSampler {
+    using Clock = std::chrono::steady_clock;
+    std::mutex mutex;
+    std::condition_variable wake;
+    HANDLE worker{};
+    bool requested = false;
+    bool stopping = false;
+    VhPad latest{};
+    bool connected = false;
+    Clock::time_point sampled{};
+
+    void run() noexcept
+    {
+        std::unique_lock lock(mutex);
+        for (;;) {
+            wake.wait(lock, [&] { return requested || stopping; });
+            if (stopping)
+                return;
+            requested = false;
+            lock.unlock();
+            VhPad pad{};
+            const bool ok = sample_pad(pad);
+            lock.lock();
+            latest = pad;
+            connected = ok;
+            sampled = Clock::now();
+        }
+    }
+};
+
+PadSampler sampler;
+
+} // namespace
+
+bool read_vicehook_pad(VhPad& pad) noexcept
+{
+    using namespace std::chrono_literals;
+    std::lock_guard lock(sampler.mutex);
+    pad = {};
+    if (sampler.stopping)
+        return false;
+    if (!sampler.worker) {
+        sampler.worker = CreateThread(nullptr, 0, [](void*) -> DWORD {
+            sampler.run();
+            return 0;
+        }, nullptr, 0, nullptr);
+        if (!sampler.worker)
+            return false;
+    }
+    const auto age = PadSampler::Clock::now() - sampler.sampled;
+    if (!sampler.requested && age >= (sampler.connected ? 2ms : 100ms)) {
+        sampler.requested = true;
+        sampler.wake.notify_one();
+    }
+    if (!sampler.connected || age > 250ms)
+        return false;
+    pad = sampler.latest;
+    return true;
+}
+
+void stop_vicehook_pad() noexcept
+{
+    {
+        std::lock_guard lock(sampler.mutex);
+        sampler.stopping = true;
+        sampler.wake.notify_one();
+    }
+    if (sampler.worker) {
+        WaitForSingleObject(sampler.worker, INFINITE);
+        CloseHandle(sampler.worker);
+    }
+    std::lock_guard lock(sampler.mutex);
+    sampler.worker = nullptr;
+    sampler.stopping = sampler.requested = sampler.connected = false;
+    sampler.sampled = {};
+    g_pad_kind.store(0, std::memory_order_relaxed);
+}
+
 int vicehook_pad_kind() noexcept
 {
     return g_pad_kind.load(std::memory_order_relaxed);
 }
 
-void block_vicehook_pad_navigation(bool block) noexcept
+void set_vicehook_pad_suppress_mask(uint16_t mask) noexcept
 {
     using SetMask = void (WINAPI*)(WORD);
     const auto set_mask = symbol<SetMask>(GetModuleHandleW(L"xinput1_4.dll"),
                                          "vise_xinput_set_compat_suppress_mask");
     if (set_mask)
-        set_mask(block ? kPadNavigation : 0);
+        set_mask(static_cast<WORD>(mask));
+}
+
+void block_vicehook_pad_navigation(bool block) noexcept
+{
+    set_vicehook_pad_suppress_mask(block ? kPadNavigation : 0u);
 }
 
 } // namespace vise::compat

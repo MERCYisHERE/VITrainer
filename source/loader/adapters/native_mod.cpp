@@ -1,4 +1,4 @@
-// The native mod loader calls bbc_mod_init after loading a DLL from the runner's mods directory.
+﻿// The native mod loader calls bbc_mod_init after loading a DLL from the runner's mods directory.
 // The core uses its existing image detector and script hooks, so it does not need the game
 // addresses passed to this adapter.
 #define WIN32_LEAN_AND_MEAN

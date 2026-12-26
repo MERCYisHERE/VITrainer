@@ -1,0 +1,6761 @@
+{
+  "schema": "vise.re_rbf0_ui_aux_rpf.v1",
+  "binary": "game_scarlett_master.exe",
+  "build": "1.0.2.1",
+  "sources": {
+    "rbf0_archive": "data.rpf",
+    "aux_archives": [
+      "appdata0.rpf",
+      "script.rpf",
+      "anim.rpf",
+      "packs.rpf",
+      "audio.rpf"
+    ],
+    "decoder": "tools/rbf0_to_xml.py"
+  },
+  "rbf0": {
+    "blobs": 840,
+    "decoded": 840,
+    "failed": 0,
+    "decode_rate": 1.0,
+    "layouts": {
+      "v1": 838,
+      "classic": 2
+    },
+    "opcodes": {
+      "descriptor": 36687,
+      "struct": 462332,
+      "bytes": 249661,
+      "close": 462330,
+      "string": 82485,
+      "float": 37112,
+      "int": 28444,
+      "bool": 6717
+    },
+    "tag_count": 644,
+    "tag_kinds": {
+      "text": 478,
+      "element": 151,
+      "attr": 5,
+      "mixed": 10
+    },
+    "occurrence_sum": 534100,
+    "text_node_sum": 320591,
+    "attribute_names": {
+      "type": 34,
+      "x": 4,
+      "y": 4,
+      "content": 2,
+      "key": 3,
+      "value": 2,
+      "xmlns:xi": 2,
+      "parentPath": 1
+    },
+    "roots": [
+      {
+        "name": "rage__fwuiPrefab",
+        "files": 457
+      },
+      {
+        "name": "UIScreen",
+        "files": 129
+      },
+      {
+        "name": "CMovieSubtitleContainer",
+        "files": 88
+      },
+      {
+        "name": "rage__fwuiFlowBlock",
+        "files": 42
+      },
+      {
+        "name": "rage__fwuiAnimationNodeGraph",
+        "files": 36
+      },
+      {
+        "name": "uiFeedbackContext",
+        "files": 26
+      },
+      {
+        "name": "UIMovieView",
+        "files": 23
+      },
+      {
+        "name": "rage__fwuiSubscreenPrefab",
+        "files": 14
+      },
+      {
+        "name": "rage__fwuiPanel",
+        "files": 7
+      },
+      {
+        "name": "rage__fwuiGrid",
+        "files": 6
+      },
+      {
+        "name": "uiProgressDataset",
+        "files": 3
+      },
+      {
+        "name": "rage__fwuiCoreControlPrefab",
+        "files": 2
+      },
+      {
+        "name": "uiSafezone",
+        "files": 2
+      },
+      {
+        "name": "InputContextStyleStore",
+        "files": 1
+      },
+      {
+        "name": "rage__SafeframeConfig",
+        "files": 1
+      },
+      {
+        "name": "rage__fwuiCanvas",
+        "files": 1
+      },
+      {
+        "name": "rage__fwuiGpsDefs",
+        "files": 1
+      },
+      {
+        "name": "uiSettingsGamepadControlsData",
+        "files": 1
+      }
+    ],
+    "note": "Tag child lists are global unions. Counts are occurrences across all 840 blobs, not per file. The catalog stores no per-tag scalar opcode and no text values.",
+    "tag_columns": [
+      "name",
+      "count",
+      "text_nodes",
+      "kind",
+      "attributes?"
+    ],
+    "tags": [
+      [
+        "Item",
+        106463,
+        24984,
+        "mixed",
+        [
+          "key",
+          "type",
+          "value"
+        ]
+      ],
+      [
+        "Path",
+        24627,
+        24327,
+        "mixed"
+      ],
+      [
+        "Name",
+        23401,
+        23400,
+        "text"
+      ],
+      [
+        "PathType",
+        18456,
+        18456,
+        "text"
+      ],
+      [
+        "LayoutParams",
+        17450,
+        0,
+        "element"
+      ],
+      [
+        "horizontalAlignment",
+        17313,
+        17313,
+        "text"
+      ],
+      [
+        "verticalAlignment",
+        17286,
+        17286,
+        "text"
+      ],
+      [
+        "widthContentMode",
+        16853,
+        16853,
+        "text"
+      ],
+      [
+        "heightContentMode",
+        16848,
+        16848,
+        "text"
+      ],
+      [
+        "ItemLabel",
+        10593,
+        10593,
+        "text"
+      ],
+      [
+        "MemberPath",
+        10368,
+        0,
+        "element"
+      ],
+      [
+        "BindingSetup",
+        10356,
+        0,
+        "element"
+      ],
+      [
+        "Children",
+        7714,
+        0,
+        "element"
+      ],
+      [
+        "BindingSet",
+        6627,
+        0,
+        "element"
+      ],
+      [
+        "LinkRequests",
+        6627,
+        0,
+        "element"
+      ],
+      [
+        "SpecializedLayoutParams",
+        6117,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "Style",
+        5829,
+        5829,
+        "text"
+      ],
+      [
+        "DescriptionLabel",
+        5402,
+        5402,
+        "text"
+      ],
+      [
+        "height",
+        5277,
+        5277,
+        "text"
+      ],
+      [
+        "type",
+        5073,
+        5073,
+        "text"
+      ],
+      [
+        "DependencyLayoutParams",
+        5028,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "width",
+        4641,
+        4641,
+        "text"
+      ],
+      [
+        "Behaviors",
+        4465,
+        0,
+        "element"
+      ],
+      [
+        "BehaviorSet",
+        4451,
+        0,
+        "element"
+      ],
+      [
+        "Converter",
+        4272,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "cName",
+        4181,
+        4181,
+        "text"
+      ],
+      [
+        "fSubtitleDuration",
+        4181,
+        4181,
+        "text"
+      ],
+      [
+        "m_cOptionalActor",
+        4181,
+        966,
+        "text"
+      ],
+      [
+        "fTime",
+        4093,
+        4093,
+        "text"
+      ],
+      [
+        "iEventArgsIndex",
+        4093,
+        4093,
+        "text"
+      ],
+      [
+        "iEventId",
+        4093,
+        4093,
+        "text"
+      ],
+      [
+        "iObjectId",
+        4093,
+        4093,
+        "text"
+      ],
+      [
+        "pathElements",
+        4037,
+        0,
+        "element"
+      ],
+      [
+        "Color",
+        3893,
+        3893,
+        "text"
+      ],
+      [
+        "MaxValue",
+        3205,
+        3205,
+        "text"
+      ],
+      [
+        "ID",
+        3137,
+        3137,
+        "text"
+      ],
+      [
+        "BaseId",
+        2943,
+        2943,
+        "text"
+      ],
+      [
+        "Scope",
+        2943,
+        2864,
+        "text"
+      ],
+      [
+        "StatId",
+        2943,
+        0,
+        "element"
+      ],
+      [
+        "size",
+        2892,
+        2892,
+        "text"
+      ],
+      [
+        "CurrentValue",
+        2891,
+        2891,
+        "text"
+      ],
+      [
+        "ItemId",
+        2611,
+        2611,
+        "text"
+      ],
+      [
+        "topMargin",
+        2468,
+        2468,
+        "text"
+      ],
+      [
+        "ItemSet",
+        2450,
+        0,
+        "element"
+      ],
+      [
+        "Context",
+        2419,
+        12,
+        "mixed"
+      ],
+      [
+        "TargetElement",
+        2285,
+        0,
+        "element"
+      ],
+      [
+        "Alpha",
+        2280,
+        2280,
+        "text"
+      ],
+      [
+        "column",
+        2185,
+        2185,
+        "text"
+      ],
+      [
+        "LabelText",
+        2182,
+        2182,
+        "text"
+      ],
+      [
+        "UnlockedInfoPanelPages",
+        2118,
+        0,
+        "element"
+      ],
+      [
+        "DisplayTiledTextureId",
+        2071,
+        2071,
+        "text"
+      ],
+      [
+        "UnlockId",
+        2057,
+        2057,
+        "text"
+      ],
+      [
+        "LockedInfoPanelPage",
+        2030,
+        0,
+        "element"
+      ],
+      [
+        "FillParameters",
+        1987,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "bottomMargin",
+        1965,
+        1965,
+        "text"
+      ],
+      [
+        "UnlockEvaluator",
+        1947,
+        0,
+        "attr",
+        [
+          "type"
+        ]
+      ],
+      [
+        "LockedLabelText",
+        1865,
+        1865,
+        "text"
+      ],
+      [
+        "Value",
+        1843,
+        1758,
+        "mixed",
+        [
+          "type"
+        ]
+      ],
+      [
+        "Target",
+        1835,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "Visible",
+        1829,
+        1829,
+        "text"
+      ],
+      [
+        "ContentLabel",
+        1822,
+        1822,
+        "text"
+      ],
+      [
+        "row",
+        1694,
+        1694,
+        "text"
+      ],
+      [
+        "Property",
+        1636,
+        1636,
+        "text"
+      ],
+      [
+        "rightMargin",
+        1615,
+        1615,
+        "text"
+      ],
+      [
+        "leftMargin",
+        1586,
+        1586,
+        "text"
+      ],
+      [
+        "TiledTextureId",
+        1570,
+        1570,
+        "text"
+      ],
+      [
+        "SourceID",
+        1564,
+        1564,
+        "text"
+      ],
+      [
+        "SymbolName",
+        1519,
+        1519,
+        "text"
+      ],
+      [
+        "Targets",
+        1510,
+        0,
+        "element"
+      ],
+      [
+        "PreviewTiledTextureId",
+        1440,
+        1440,
+        "text"
+      ],
+      [
+        "columns",
+        1431,
+        0,
+        "element"
+      ],
+      [
+        "UnitType",
+        1381,
+        1381,
+        "text"
+      ],
+      [
+        "LinkAttributes",
+        1343,
+        1343,
+        "text"
+      ],
+      [
+        "Dictionary",
+        1326,
+        0,
+        "element"
+      ],
+      [
+        "Properties",
+        1323,
+        0,
+        "element"
+      ],
+      [
+        "rows",
+        1212,
+        0,
+        "element"
+      ],
+      [
+        "EventChannel",
+        1208,
+        1208,
+        "text"
+      ],
+      [
+        "value",
+        1196,
+        1148,
+        "text",
+        [
+          "x",
+          "y"
+        ]
+      ],
+      [
+        "TargetPath",
+        1189,
+        0,
+        "element"
+      ],
+      [
+        "TargetValue",
+        1067,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "Stretch",
+        1063,
+        1063,
+        "text"
+      ],
+      [
+        "columnSpan",
+        1049,
+        1049,
+        "text"
+      ],
+      [
+        "Message",
+        1040,
+        973,
+        "mixed",
+        [
+          "type"
+        ]
+      ],
+      [
+        "Thickness",
+        999,
+        999,
+        "text"
+      ],
+      [
+        "StrokeProperties",
+        989,
+        0,
+        "element"
+      ],
+      [
+        "FillProperties",
+        983,
+        0,
+        "element"
+      ],
+      [
+        "padding",
+        966,
+        966,
+        "text"
+      ],
+      [
+        "HAlign",
+        935,
+        935,
+        "text"
+      ],
+      [
+        "orientation",
+        884,
+        884,
+        "text"
+      ],
+      [
+        "HashParameter",
+        851,
+        851,
+        "text"
+      ],
+      [
+        "ScriptEventOp",
+        820,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "StyleConversion",
+        803,
+        0,
+        "element"
+      ],
+      [
+        "HintText",
+        781,
+        781,
+        "text"
+      ],
+      [
+        "maxWidth",
+        697,
+        697,
+        "text"
+      ],
+      [
+        "ChildSpanFlags",
+        689,
+        689,
+        "text"
+      ],
+      [
+        "Text",
+        653,
+        653,
+        "text"
+      ],
+      [
+        "Animation",
+        594,
+        594,
+        "text"
+      ],
+      [
+        "Enabled",
+        558,
+        558,
+        "text"
+      ],
+      [
+        "Flags",
+        556,
+        556,
+        "text"
+      ],
+      [
+        "rowSpan",
+        519,
+        519,
+        "text"
+      ],
+      [
+        "State",
+        510,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "Operator",
+        508,
+        508,
+        "text"
+      ],
+      [
+        "LockedDisplayTiledTextureId",
+        480,
+        480,
+        "text"
+      ],
+      [
+        "Id",
+        473,
+        473,
+        "text"
+      ],
+      [
+        "PrefabObject",
+        473,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "OnTrue",
+        458,
+        439,
+        "mixed",
+        [
+          "type"
+        ]
+      ],
+      [
+        "rage__fwuiPrefab",
+        457,
+        0,
+        "element"
+      ],
+      [
+        "LinkMap",
+        455,
+        0,
+        "element"
+      ],
+      [
+        "HintVisible",
+        451,
+        451,
+        "text"
+      ],
+      [
+        "ParagraphStyle",
+        448,
+        448,
+        "text"
+      ],
+      [
+        "OnFalse",
+        444,
+        437,
+        "mixed",
+        [
+          "type"
+        ]
+      ],
+      [
+        "HasSecondaryData",
+        418,
+        418,
+        "text"
+      ],
+      [
+        "IconType",
+        418,
+        418,
+        "text"
+      ],
+      [
+        "SecondaryIconType",
+        418,
+        418,
+        "text"
+      ],
+      [
+        "SecondaryValueRawText",
+        418,
+        418,
+        "text"
+      ],
+      [
+        "ValueRawText",
+        418,
+        418,
+        "text"
+      ],
+      [
+        "Precision",
+        417,
+        417,
+        "text"
+      ],
+      [
+        "minHeight",
+        377,
+        377,
+        "text"
+      ],
+      [
+        "TextureDictionary",
+        371,
+        371,
+        "text"
+      ],
+      [
+        "SoundName",
+        358,
+        358,
+        "text"
+      ],
+      [
+        "SoundSet",
+        358,
+        358,
+        "text"
+      ],
+      [
+        "sound",
+        358,
+        0,
+        "element"
+      ],
+      [
+        "IsRichText",
+        355,
+        355,
+        "text"
+      ],
+      [
+        "Texture",
+        344,
+        344,
+        "text"
+      ],
+      [
+        "Invert",
+        333,
+        333,
+        "text"
+      ],
+      [
+        "Op",
+        310,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "AccelerationTime",
+        305,
+        305,
+        "text"
+      ],
+      [
+        "DecelerationTime",
+        305,
+        305,
+        "text"
+      ],
+      [
+        "InitialWaitTime",
+        305,
+        305,
+        "text"
+      ],
+      [
+        "ReverseWaitTime",
+        305,
+        305,
+        "text"
+      ],
+      [
+        "data",
+        288,
+        178,
+        "mixed",
+        [
+          "type"
+        ]
+      ],
+      [
+        "ItemCreator",
+        284,
+        0,
+        "element"
+      ],
+      [
+        "Ratio",
+        238,
+        238,
+        "text"
+      ],
+      [
+        "IconToken",
+        234,
+        234,
+        "text"
+      ],
+      [
+        "Sources",
+        229,
+        0,
+        "element"
+      ],
+      [
+        "DefaultType",
+        227,
+        227,
+        "text"
+      ],
+      [
+        "RadiusProperties",
+        226,
+        0,
+        "element"
+      ],
+      [
+        "RadiusX",
+        224,
+        224,
+        "text"
+      ],
+      [
+        "RadiusY",
+        224,
+        224,
+        "text"
+      ],
+      [
+        "TruncationType",
+        219,
+        219,
+        "text"
+      ],
+      [
+        "Records",
+        213,
+        0,
+        "element"
+      ],
+      [
+        "ResolveType",
+        211,
+        211,
+        "text"
+      ],
+      [
+        "PropertyKeys",
+        206,
+        0,
+        "element"
+      ],
+      [
+        "trigger",
+        206,
+        206,
+        "text"
+      ],
+      [
+        "FocusSources",
+        197,
+        0,
+        "element"
+      ],
+      [
+        "SceneName",
+        192,
+        192,
+        "text"
+      ],
+      [
+        "Default",
+        188,
+        188,
+        "text"
+      ],
+      [
+        "ApplyDefault",
+        187,
+        187,
+        "text"
+      ],
+      [
+        "EventData",
+        186,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "LinkInfo",
+        181,
+        181,
+        "text"
+      ],
+      [
+        "maxHeight",
+        177,
+        177,
+        "text"
+      ],
+      [
+        "DurationId",
+        174,
+        174,
+        "text"
+      ],
+      [
+        "IgnoreHeightConstraintOnRawSize",
+        171,
+        171,
+        "text"
+      ],
+      [
+        "ParentPath",
+        167,
+        167,
+        "text"
+      ],
+      [
+        "Loop",
+        163,
+        163,
+        "text"
+      ],
+      [
+        "CodeEventOp",
+        160,
+        0,
+        "element"
+      ],
+      [
+        "minSize",
+        160,
+        160,
+        "text"
+      ],
+      [
+        "InputStyle",
+        158,
+        158,
+        "text"
+      ],
+      [
+        "EndValue",
+        155,
+        1,
+        "mixed",
+        [
+          "type"
+        ]
+      ],
+      [
+        "StartValue",
+        155,
+        1,
+        "mixed",
+        [
+          "type"
+        ]
+      ],
+      [
+        "Direction",
+        154,
+        154,
+        "text"
+      ],
+      [
+        "scrollHorizontally",
+        152,
+        152,
+        "text"
+      ],
+      [
+        "AltText",
+        151,
+        151,
+        "text"
+      ],
+      [
+        "IgnoreWidthConstraintOnRawSize",
+        151,
+        151,
+        "text"
+      ],
+      [
+        "InputContextType",
+        150,
+        150,
+        "text"
+      ],
+      [
+        "LinkType",
+        150,
+        0,
+        "attr",
+        [
+          "type"
+        ]
+      ],
+      [
+        "NubPathLocal",
+        150,
+        0,
+        "element"
+      ],
+      [
+        "ScrollBarObjectPathLocal",
+        150,
+        0,
+        "element"
+      ],
+      [
+        "ForcePlayAnimation",
+        145,
+        145,
+        "text"
+      ],
+      [
+        "vScrollBarVisibility",
+        144,
+        144,
+        "text"
+      ],
+      [
+        "Items",
+        141,
+        0,
+        "element"
+      ],
+      [
+        "Screen",
+        137,
+        0,
+        "element"
+      ],
+      [
+        "TypeConverter",
+        136,
+        0,
+        "element"
+      ],
+      [
+        "AllowInvisibleNarration",
+        131,
+        131,
+        "text"
+      ],
+      [
+        "ItemsDisplayType",
+        129,
+        129,
+        "text"
+      ],
+      [
+        "UIScreen",
+        129,
+        0,
+        "element"
+      ],
+      [
+        "SlotType",
+        127,
+        127,
+        "text"
+      ],
+      [
+        "VAlign",
+        122,
+        122,
+        "text"
+      ],
+      [
+        "EnableMasking",
+        120,
+        120,
+        "text"
+      ],
+      [
+        "Rotation",
+        120,
+        120,
+        "text"
+      ],
+      [
+        "StopLoopOnValueComparisonMismatch",
+        117,
+        117,
+        "text"
+      ],
+      [
+        "HideIfLocked",
+        112,
+        112,
+        "text"
+      ],
+      [
+        "condition",
+        112,
+        0,
+        "element",
+        [
+          "type",
+          "value"
+        ]
+      ],
+      [
+        "context",
+        110,
+        110,
+        "text"
+      ],
+      [
+        "name",
+        110,
+        110,
+        "text"
+      ],
+      [
+        "CustomUnit",
+        106,
+        106,
+        "text"
+      ],
+      [
+        "FormatString",
+        105,
+        105,
+        "text"
+      ],
+      [
+        "Relationship",
+        105,
+        0,
+        "element"
+      ],
+      [
+        "connectionMode",
+        105,
+        105,
+        "text"
+      ],
+      [
+        "rage__SafeframeData",
+        104,
+        0,
+        "element",
+        [
+          "key",
+          "parentPath"
+        ]
+      ],
+      [
+        "inputType",
+        103,
+        103,
+        "text"
+      ],
+      [
+        "TransitionModule",
+        102,
+        0,
+        "element"
+      ],
+      [
+        "FalseAnimation",
+        101,
+        101,
+        "text"
+      ],
+      [
+        "GradientMask",
+        101,
+        101,
+        "text"
+      ],
+      [
+        "TrueAnimation",
+        101,
+        101,
+        "text"
+      ],
+      [
+        "AngleLeft",
+        99,
+        99,
+        "text"
+      ],
+      [
+        "NavData",
+        99,
+        0,
+        "element"
+      ],
+      [
+        "TryToHideOnSuspended",
+        98,
+        98,
+        "text"
+      ],
+      [
+        "Animations",
+        95,
+        0,
+        "element"
+      ],
+      [
+        "FlowOp",
+        94,
+        0,
+        "element"
+      ],
+      [
+        "Link",
+        94,
+        94,
+        "text"
+      ],
+      [
+        "StopOnValueComparisonMismatch",
+        90,
+        90,
+        "text"
+      ],
+      [
+        "CMovieSubtitleContainer",
+        88,
+        0,
+        "element"
+      ],
+      [
+        "TextBlockName",
+        88,
+        88,
+        "text"
+      ],
+      [
+        "pCutsceneEventArgsList",
+        88,
+        0,
+        "element"
+      ],
+      [
+        "pCutsceneEventList",
+        88,
+        0,
+        "element"
+      ],
+      [
+        "transformationToApply",
+        85,
+        85,
+        "text"
+      ],
+      [
+        "verticalPivot",
+        84,
+        84,
+        "text"
+      ],
+      [
+        "DataTemplates",
+        81,
+        0,
+        "element"
+      ],
+      [
+        "horizontalPivot",
+        81,
+        81,
+        "text"
+      ],
+      [
+        "SFData",
+        79,
+        0,
+        "element"
+      ],
+      [
+        "minWidth",
+        77,
+        77,
+        "text"
+      ],
+      [
+        "text",
+        74,
+        74,
+        "text"
+      ],
+      [
+        "MaxDisplay",
+        72,
+        72,
+        "text"
+      ],
+      [
+        "ModeFlags",
+        72,
+        72,
+        "text"
+      ],
+      [
+        "GenericOp",
+        67,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "YOffset",
+        67,
+        67,
+        "text"
+      ],
+      [
+        "stretchType",
+        67,
+        67,
+        "text"
+      ],
+      [
+        "AnimationName",
+        65,
+        65,
+        "text"
+      ],
+      [
+        "BackgroundGradientStyle",
+        64,
+        64,
+        "text"
+      ],
+      [
+        "BackgroundImageStyle",
+        64,
+        64,
+        "text"
+      ],
+      [
+        "ClearTextureOnPendingChange",
+        64,
+        64,
+        "text"
+      ],
+      [
+        "CursorType",
+        63,
+        63,
+        "text"
+      ],
+      [
+        "DisabledCursorType",
+        63,
+        63,
+        "text"
+      ],
+      [
+        "FlipHorizontal",
+        63,
+        63,
+        "text"
+      ],
+      [
+        "ResetAfterTriggering",
+        63,
+        63,
+        "text"
+      ],
+      [
+        "Checked",
+        61,
+        61,
+        "text"
+      ],
+      [
+        "RawText",
+        61,
+        61,
+        "text"
+      ],
+      [
+        "MinDisplay",
+        57,
+        57,
+        "text"
+      ],
+      [
+        "MomentumType",
+        56,
+        56,
+        "text"
+      ],
+      [
+        "ScalingMethod",
+        55,
+        55,
+        "text"
+      ],
+      [
+        "MomentumDurationId",
+        54,
+        54,
+        "text"
+      ],
+      [
+        "EmbeddedIconPadding",
+        52,
+        52,
+        "text"
+      ],
+      [
+        "ShowAsTabOnChildPage",
+        52,
+        52,
+        "text"
+      ],
+      [
+        "FlipVertical",
+        49,
+        49,
+        "text"
+      ],
+      [
+        "Font",
+        49,
+        49,
+        "text"
+      ],
+      [
+        "IconTiledTextureId",
+        49,
+        49,
+        "text"
+      ],
+      [
+        "Event",
+        47,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "Resources",
+        47,
+        0,
+        "element"
+      ],
+      [
+        "XOffset",
+        47,
+        47,
+        "text"
+      ],
+      [
+        "Duration",
+        45,
+        45,
+        "text"
+      ],
+      [
+        "scrollVertically",
+        45,
+        45,
+        "text"
+      ],
+      [
+        "FillColor",
+        43,
+        43,
+        "text"
+      ],
+      [
+        "SubscreenLink",
+        43,
+        43,
+        "text"
+      ],
+      [
+        "FlowRoot",
+        42,
+        0,
+        "element"
+      ],
+      [
+        "rage__fwuiFlowBlock",
+        42,
+        0,
+        "element"
+      ],
+      [
+        "ContentSize",
+        40,
+        0,
+        "attr",
+        [
+          "x",
+          "y"
+        ]
+      ],
+      [
+        "Data",
+        40,
+        40,
+        "text"
+      ],
+      [
+        "EnableTrack",
+        39,
+        39,
+        "text"
+      ],
+      [
+        "ExitPoints",
+        39,
+        0,
+        "element"
+      ],
+      [
+        "ScrollBoundryBegin",
+        39,
+        39,
+        "text"
+      ],
+      [
+        "TextDatabase",
+        38,
+        38,
+        "text"
+      ],
+      [
+        "DefaultValue",
+        37,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "ScrollBoundryEnd",
+        37,
+        37,
+        "text"
+      ],
+      [
+        "HideSceneOnFocusLost",
+        36,
+        36,
+        "text"
+      ],
+      [
+        "HoverAdornmentID",
+        36,
+        36,
+        "text"
+      ],
+      [
+        "Root",
+        36,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "TextBlock",
+        36,
+        36,
+        "text"
+      ],
+      [
+        "rage__fwuiAnimationNodeGraph",
+        36,
+        0,
+        "element"
+      ],
+      [
+        "CapType",
+        35,
+        35,
+        "text"
+      ],
+      [
+        "JoinType",
+        35,
+        35,
+        "text"
+      ],
+      [
+        "LastIndexValue",
+        33,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "Miter",
+        33,
+        33,
+        "text"
+      ],
+      [
+        "StrokeColor",
+        33,
+        33,
+        "text"
+      ],
+      [
+        "StrokeThickness",
+        33,
+        33,
+        "text"
+      ],
+      [
+        "SelectionEndAngle",
+        32,
+        32,
+        "text"
+      ],
+      [
+        "SelectionStartAngle",
+        32,
+        32,
+        "text"
+      ],
+      [
+        "VirtualizationThreshold",
+        32,
+        32,
+        "text"
+      ],
+      [
+        "inputGroup",
+        32,
+        32,
+        "text"
+      ],
+      [
+        "Contexts",
+        31,
+        0,
+        "element"
+      ],
+      [
+        "Channel",
+        30,
+        30,
+        "text"
+      ],
+      [
+        "PrimaryUnitLeadingZero",
+        30,
+        30,
+        "text"
+      ],
+      [
+        "Type",
+        30,
+        30,
+        "text"
+      ],
+      [
+        "EntryPoints",
+        29,
+        0,
+        "element"
+      ],
+      [
+        "Filters",
+        29,
+        0,
+        "element"
+      ],
+      [
+        "ThemeName",
+        29,
+        29,
+        "text"
+      ],
+      [
+        "AngleRight",
+        28,
+        28,
+        "text"
+      ],
+      [
+        "ContextType",
+        28,
+        28,
+        "text"
+      ],
+      [
+        "MovieFileName",
+        28,
+        28,
+        "text"
+      ],
+      [
+        "AppId",
+        27,
+        27,
+        "text"
+      ],
+      [
+        "DeepLinkParameterData",
+        27,
+        0,
+        "element"
+      ],
+      [
+        "EntryPoint",
+        27,
+        27,
+        "text"
+      ],
+      [
+        "Category",
+        26,
+        26,
+        "text"
+      ],
+      [
+        "NavigationFeedbackList",
+        26,
+        0,
+        "element"
+      ],
+      [
+        "TriggeredFeedbackList",
+        26,
+        0,
+        "element"
+      ],
+      [
+        "uiFeedbackContext",
+        26,
+        0,
+        "element"
+      ],
+      [
+        "ChildAddAnimation",
+        25,
+        25,
+        "text"
+      ],
+      [
+        "DisableRetrigger",
+        25,
+        25,
+        "text"
+      ],
+      [
+        "FillStrokeThickness",
+        24,
+        24,
+        "text"
+      ],
+      [
+        "Points",
+        24,
+        24,
+        "text",
+        [
+          "content"
+        ]
+      ],
+      [
+        "holdInputs",
+        24,
+        0,
+        "element"
+      ],
+      [
+        "inputs",
+        24,
+        0,
+        "element"
+      ],
+      [
+        "translationElements",
+        24,
+        0,
+        "element"
+      ],
+      [
+        "EnterAnimation",
+        23,
+        23,
+        "text"
+      ],
+      [
+        "FiltersDisplayType",
+        23,
+        23,
+        "text"
+      ],
+      [
+        "UIMovieView",
+        23,
+        0,
+        "element"
+      ],
+      [
+        "hideWhenInactive",
+        23,
+        23,
+        "text"
+      ],
+      [
+        "TabItemContainerPath",
+        22,
+        0,
+        "element"
+      ],
+      [
+        "TabSelection",
+        22,
+        0,
+        "element"
+      ],
+      [
+        "TrackColor",
+        22,
+        22,
+        "text"
+      ],
+      [
+        "FocusedOnly",
+        21,
+        21,
+        "text"
+      ],
+      [
+        "InnerState",
+        21,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "NarrateOnActivate",
+        21,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "Options",
+        21,
+        0,
+        "element"
+      ],
+      [
+        "ActionMode",
+        20,
+        20,
+        "text"
+      ],
+      [
+        "Condition",
+        20,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "FadeAboveTopDraw",
+        20,
+        20,
+        "text"
+      ],
+      [
+        "PrecisionValue",
+        20,
+        20,
+        "text"
+      ],
+      [
+        "AutoSize",
+        19,
+        19,
+        "text"
+      ],
+      [
+        "DataEvent",
+        19,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "AdornmentID",
+        18,
+        18,
+        "text"
+      ],
+      [
+        "Groups",
+        18,
+        0,
+        "element"
+      ],
+      [
+        "ScrollViewerPath",
+        18,
+        0,
+        "element"
+      ],
+      [
+        "StringFormat",
+        18,
+        18,
+        "text"
+      ],
+      [
+        "Subcategories",
+        18,
+        0,
+        "element"
+      ],
+      [
+        "Subgroups",
+        18,
+        0,
+        "element"
+      ],
+      [
+        "reverseContentOrder",
+        18,
+        18,
+        "text"
+      ],
+      [
+        "EnterAnimationName",
+        17,
+        17,
+        "text"
+      ],
+      [
+        "NubSizeX",
+        17,
+        17,
+        "text"
+      ],
+      [
+        "NubSizeY",
+        17,
+        17,
+        "text"
+      ],
+      [
+        "NubTexture",
+        17,
+        17,
+        "text"
+      ],
+      [
+        "NubTextureDictionary",
+        17,
+        17,
+        "text"
+      ],
+      [
+        "maxSize",
+        17,
+        17,
+        "text"
+      ],
+      [
+        "OffsetX",
+        16,
+        16,
+        "text"
+      ],
+      [
+        "OffsetY",
+        16,
+        16,
+        "text"
+      ],
+      [
+        "OutlineProperties",
+        16,
+        0,
+        "element"
+      ],
+      [
+        "verticalScrollOrigin",
+        16,
+        16,
+        "text"
+      ],
+      [
+        "Heading",
+        15,
+        15,
+        "text"
+      ],
+      [
+        "NubMode",
+        15,
+        15,
+        "text"
+      ],
+      [
+        "ResetScrollOnContentChange",
+        15,
+        15,
+        "text"
+      ],
+      [
+        "TextLabel",
+        15,
+        15,
+        "text"
+      ],
+      [
+        "TransitionWhenFadeCompletes",
+        15,
+        15,
+        "text"
+      ],
+      [
+        "AcceptLabel",
+        14,
+        14,
+        "text"
+      ],
+      [
+        "Body",
+        14,
+        14,
+        "text"
+      ],
+      [
+        "CaseConversionType",
+        14,
+        14,
+        "text"
+      ],
+      [
+        "Immediate",
+        14,
+        14,
+        "text"
+      ],
+      [
+        "NarrateOnRefresh",
+        14,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "NarrationLabel",
+        14,
+        14,
+        "text"
+      ],
+      [
+        "rage__fwuiSubscreenPrefab",
+        14,
+        0,
+        "element"
+      ],
+      [
+        "Configurations",
+        13,
+        0,
+        "element"
+      ],
+      [
+        "GroupsDisplayType",
+        13,
+        13,
+        "text"
+      ],
+      [
+        "SubcategoriesDisplayType",
+        13,
+        13,
+        "text"
+      ],
+      [
+        "SubgroupsDisplayType",
+        13,
+        13,
+        "text"
+      ],
+      [
+        "TabControlPath",
+        13,
+        0,
+        "element"
+      ],
+      [
+        "Timeout",
+        13,
+        13,
+        "text"
+      ],
+      [
+        "TriggerType",
+        13,
+        13,
+        "text"
+      ],
+      [
+        "rage__SafeframeProfile",
+        13,
+        0,
+        "element",
+        [
+          "key",
+          "xmlns:xi"
+        ]
+      ],
+      [
+        "AllowQuickExit",
+        12,
+        12,
+        "text"
+      ],
+      [
+        "BackLabel",
+        12,
+        12,
+        "text"
+      ],
+      [
+        "InputOptions",
+        12,
+        0,
+        "element"
+      ],
+      [
+        "NubColor",
+        12,
+        12,
+        "text"
+      ],
+      [
+        "TabContentContainerPath",
+        12,
+        0,
+        "element"
+      ],
+      [
+        "allowFreeScrolling",
+        12,
+        12,
+        "text"
+      ],
+      [
+        "HideSceneOnAttachment",
+        11,
+        11,
+        "text"
+      ],
+      [
+        "HostingMode",
+        11,
+        11,
+        "text"
+      ],
+      [
+        "ResumedAnimation",
+        11,
+        11,
+        "text"
+      ],
+      [
+        "ShouldRegisterWhenInvisible",
+        11,
+        11,
+        "text"
+      ],
+      [
+        "SuspendedAnimation",
+        11,
+        11,
+        "text"
+      ],
+      [
+        "rounding",
+        11,
+        11,
+        "text"
+      ],
+      [
+        "AppID",
+        10,
+        10,
+        "text"
+      ],
+      [
+        "DrawPriority",
+        10,
+        10,
+        "text"
+      ],
+      [
+        "ExitAnimation",
+        10,
+        10,
+        "text"
+      ],
+      [
+        "SafeframeX",
+        10,
+        10,
+        "text"
+      ],
+      [
+        "scrollContents",
+        10,
+        10,
+        "text"
+      ],
+      [
+        "Actions",
+        9,
+        0,
+        "element"
+      ],
+      [
+        "DPIOverride",
+        9,
+        9,
+        "text"
+      ],
+      [
+        "ExitAnimationName",
+        9,
+        9,
+        "text"
+      ],
+      [
+        "Horizontal",
+        9,
+        9,
+        "text"
+      ],
+      [
+        "SafeframeY",
+        9,
+        9,
+        "text"
+      ],
+      [
+        "hScrollBarVisibility",
+        9,
+        9,
+        "text"
+      ],
+      [
+        "BoundsObjectPath",
+        8,
+        0,
+        "element"
+      ],
+      [
+        "ClearOnExit",
+        8,
+        8,
+        "text"
+      ],
+      [
+        "DataProviderId",
+        8,
+        8,
+        "text"
+      ],
+      [
+        "DeltaXTarget",
+        8,
+        8,
+        "text"
+      ],
+      [
+        "EnableDelta",
+        8,
+        8,
+        "text"
+      ],
+      [
+        "FadeDirection",
+        8,
+        8,
+        "text"
+      ],
+      [
+        "NavigationId",
+        8,
+        8,
+        "text"
+      ],
+      [
+        "RequirePrerequisiteCleanup",
+        8,
+        8,
+        "text"
+      ],
+      [
+        "TriggerOnNextArrangeIfInvalid",
+        8,
+        8,
+        "text"
+      ],
+      [
+        "ActivityID",
+        7,
+        7,
+        "text"
+      ],
+      [
+        "ConditionType",
+        7,
+        7,
+        "text"
+      ],
+      [
+        "Conditions",
+        7,
+        0,
+        "element"
+      ],
+      [
+        "DefaultSoundSet",
+        7,
+        7,
+        "text"
+      ],
+      [
+        "FillStrokeColor",
+        7,
+        7,
+        "text"
+      ],
+      [
+        "Orientation",
+        7,
+        7,
+        "text"
+      ],
+      [
+        "PointSize",
+        7,
+        7,
+        "text"
+      ],
+      [
+        "TopDraw",
+        7,
+        7,
+        "text"
+      ],
+      [
+        "duration",
+        7,
+        7,
+        "text"
+      ],
+      [
+        "rage__fwuiPanel",
+        7,
+        0,
+        "element"
+      ],
+      [
+        "AlwaysFocus",
+        6,
+        6,
+        "text"
+      ],
+      [
+        "BackgroundPathLocal",
+        6,
+        0,
+        "element"
+      ],
+      [
+        "BackgroundThickness",
+        6,
+        6,
+        "text"
+      ],
+      [
+        "FirstIndexValue",
+        6,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "MeterGradientWipeProperties",
+        6,
+        0,
+        "element"
+      ],
+      [
+        "PrefabID",
+        6,
+        6,
+        "text"
+      ],
+      [
+        "RefillColor",
+        6,
+        6,
+        "text"
+      ],
+      [
+        "Scale",
+        6,
+        0,
+        "attr",
+        [
+          "x",
+          "y"
+        ]
+      ],
+      [
+        "ShowOverpowerEffects",
+        6,
+        6,
+        "text"
+      ],
+      [
+        "TextHash",
+        6,
+        6,
+        "text"
+      ],
+      [
+        "Wrap",
+        6,
+        6,
+        "text"
+      ],
+      [
+        "canOverride",
+        6,
+        6,
+        "text"
+      ],
+      [
+        "rage__fwuiGrid",
+        6,
+        0,
+        "element"
+      ],
+      [
+        "ClearRenderTargetEveryFrame",
+        5,
+        5,
+        "text"
+      ],
+      [
+        "DeltaGainProperties",
+        5,
+        0,
+        "element"
+      ],
+      [
+        "FadeColor",
+        5,
+        5,
+        "text"
+      ],
+      [
+        "HorizontalRatio",
+        5,
+        5,
+        "text"
+      ],
+      [
+        "OnClickMessage",
+        5,
+        0,
+        "element"
+      ],
+      [
+        "Parent",
+        5,
+        5,
+        "text"
+      ],
+      [
+        "PlayFocusLostAnimationOnExit",
+        5,
+        5,
+        "text"
+      ],
+      [
+        "RestartInputsOnRemove",
+        5,
+        5,
+        "text"
+      ],
+      [
+        "ScrollSpeed",
+        5,
+        5,
+        "text"
+      ],
+      [
+        "TabIndicatorPath",
+        5,
+        0,
+        "element"
+      ],
+      [
+        "TypeKey",
+        5,
+        5,
+        "text"
+      ],
+      [
+        "VerticalRatio",
+        5,
+        5,
+        "text"
+      ],
+      [
+        "AcceptHold",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "AlwaysShow",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "BlipInstanceFadeTime",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "BlipSizeRatioHD",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "CheckMeasureBeforeArrange",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "ChildrenArrangement",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "CompletedRoot",
+        4,
+        0,
+        "element",
+        [
+          "type"
+        ]
+      ],
+      [
+        "CurrencyFormatFlags",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "DefaultToVisible",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "DelayBetweenChildren",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "FeedChannel",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "FullMilliseconds",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "HoldTextureReferences",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "ImagePath",
+        4,
+        0,
+        "element"
+      ],
+      [
+        "IncludeDisabledObjects",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "Instruments",
+        4,
+        0,
+        "element",
+        [
+          "content"
+        ]
+      ],
+      [
+        "IsLegacyFeed",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "Left",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "LineSpacing",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "MapLegacyName",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "Maximum",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "NotifyFocusOnBindingMemberUpdate",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "PlayFocusGainedAnimationOnEnter",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "RadiusW",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "RadiusZ",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "SelectionMethod",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "ShrinkToFit",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "StartEndDegrees",
+        4,
+        0,
+        "attr",
+        [
+          "x",
+          "y"
+        ]
+      ],
+      [
+        "TokenNarrationMode",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "Top",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "UsesCurrentLocation",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "highlightBrightness",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "highlightSaturation",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "highlightWidth",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "hudAlphaScalar",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "orCullDist",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "orDotLength",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "orDotOffset",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "orDotScale",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "orEnabled",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "orFadeDist",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "orWidthScale",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "owDotLength",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "owDotScale",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "predicate",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "stencilRef",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "texWidthScale",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "xAxisElements",
+        4,
+        0,
+        "element"
+      ],
+      [
+        "xInputType",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "yAxisElements",
+        4,
+        0,
+        "element"
+      ],
+      [
+        "yInputType",
+        4,
+        4,
+        "text"
+      ],
+      [
+        "AcceptButton",
+        3,
+        0,
+        "element"
+      ],
+      [
+        "BackButton",
+        3,
+        0,
+        "element"
+      ],
+      [
+        "BodyHash",
+        3,
+        3,
+        "text"
+      ],
+      [
+        "Categories",
+        3,
+        0,
+        "element"
+      ],
+      [
+        "CentralizeFocusItem",
+        3,
+        3,
+        "text"
+      ],
+      [
+        "DefaultToCenterBlip",
+        3,
+        3,
+        "text"
+      ],
+      [
+        "DispatchUnfocusEvent",
+        3,
+        3,
+        "text"
+      ],
+      [
+        "InitialZoom",
+        3,
+        3,
+        "text"
+      ],
+      [
+        "MaxObjectsToDisplay",
+        3,
+        3,
+        "text"
+      ],
+      [
+        "ObjectType",
+        3,
+        3,
+        "text"
+      ],
+      [
+        "ResetSceneFocusOnFocusLost",
+        3,
+        3,
+        "text"
+      ],
+      [
+        "ReturnNoneIfContainerIsLocked",
+        3,
+        3,
+        "text"
+      ],
+      [
+        "StartingTab",
+        3,
+        3,
+        "text"
+      ],
+      [
+        "TitleHash",
+        3,
+        3,
+        "text"
+      ],
+      [
+        "Topics",
+        3,
+        0,
+        "element"
+      ],
+      [
+        "TrackProperties",
+        3,
+        0,
+        "element"
+      ],
+      [
+        "TweenType",
+        3,
+        3,
+        "text"
+      ],
+      [
+        "UnlockedOnly",
+        3,
+        3,
+        "text"
+      ],
+      [
+        "contexts",
+        3,
+        0,
+        "element"
+      ],
+      [
+        "inputExclusive",
+        3,
+        3,
+        "text"
+      ],
+      [
+        "uiProgressDataset",
+        3,
+        0,
+        "element"
+      ],
+      [
+        "AlphaMaskTextureDictionary",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "AltimeterTextPath",
+        2,
+        0,
+        "element"
+      ],
+      [
+        "BackgroundAlpha",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "BackgroundColor",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "BackgroundTexture",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "BlipSizeRatio",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "BottomMargin",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "BoundsLeft",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "BoundsRight",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "ChildRemoveAnimation",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "ClearInputOnActivation",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "ConversionID",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "DefaultToShow",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "DeltaYTarget",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "DistanceTextPath",
+        2,
+        0,
+        "element"
+      ],
+      [
+        "EnableFill",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "FeedbackFlags",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "ForceHorizontalGutterSpace",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "GapSize",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "GutterPath",
+        2,
+        0,
+        "element"
+      ],
+      [
+        "Hinting",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "InitialAngle",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "InitialTab",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "InputContext",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "InputEvent",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "IntParameter",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "IsometricCameraFoV",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "IsometricCameraMaxAngle",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "IsometricCameraMaxRotation",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "IsometricCameraMaxRotationCurated",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "IsometricCameraMovementSpeed",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "IsometricZoomMin",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "LeftMargin",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "MainTexture",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "MainTextureDictionary",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "MapData",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "MapFlags",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "MaskTexture",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "MaskTextureDictionary",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "MeasureRequiresChildStability",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "NormalizedZoomForMaxRotation",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "NotifyTabControlOnChangeImmediately",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "PanEaseTime",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "PanSpeed",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "PanSpeedEase",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "PanSpeedMax",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "PeekInEaseType",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "PermaLoadAssets",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "RawHintText",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "RecenterPromptHintText",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "RightMargin",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "ScriptChannel",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "SegmentCount",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "ShowRegenMarker",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "SnapBackEaseType",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "SupportDamageDelta",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "SupportDebuffEffects",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "SupportItemEffects",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "TimerType",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "TopMargin",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "TriggerGameRestart",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "UseRawValues",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "ZoomInRateAtMax",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "ZoomLimitAtMountainCenter",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "ZoomMax",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "ZoomMin",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "ZoomOutRateAtMax",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "ZoomTiltNormalizedEnd",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "ZoomTiltNormalizedStart",
+        2,
+        2,
+        "text"
+      ],
+      [
+        "rage__fwuiCoreControlPrefab",
+        2,
+        0,
+        "element"
+      ],
+      [
+        "uiSafezone",
+        2,
+        0,
+        "element"
+      ],
+      [
+        "AlwaysHandleInput",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "AlwaysHandleVisibility",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "AlwaysRegisterInput",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "AmplitudeMax",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "AmplitudeMin",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "AnimationConversion",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "DefaultBody",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "EmissionRate",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "EmojiLinkages",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "FinalChildIsHeader",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "FrequencyMax",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "FrequencyMin",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "FullScreen",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "HeaderEnterAnimationName",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "HeaderExitAnimationName",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "HighestPriorityAlpha",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "InitialFov",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "InputContextStyleStore",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "InstanceName",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "IsLiveBlip",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "IsPriorityRequest",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "MaskObjectPath",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "MaxParticleCount",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "MinValue",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "NavigationIsFocused",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "NotifyOnVirtualizeAllObjects",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "OverlappedAlpha",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "Profiles",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "ReNarrateOnShow",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "RegisterAsTopmostNarration",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "RegistrationPoint",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "RendererFloat",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "RestartInputsOnFocusLoss",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "RestoreApplied",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "RotationMax",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "Rounding",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "SafeFrameSettingX",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "SafeFrameSettingY",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "SaveOnExit",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "ScaleMax",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "ScaleMin",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "Scene",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "SceneSet",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "ShapeType",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "Sign",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "Styles",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "SubscreenFeedbackList",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "TextSubstitutionType",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "TimeoutOverridesTransitionPath",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "VerticalSpeedMax",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "VerticalSpeedMin",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "WaitForClose",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "WaitForCompletion",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "allowActiveWithOtherPrompts",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "arrivalRadius",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "assumeCollisionDelay",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "audio",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "audioCues",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "behavior",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "disableType",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "discovery",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "drawStyles",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "holdDuration",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "invertCondition",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "labels",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "landCheckFreq",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "laneCheckFreq",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "layouts",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "minTypingSpeed",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "minimapRoadWidthMax",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "minimapRoadWidthMin",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "minimapRoadWidthOffset",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "minimapRoadWidthScalar",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "pausemapRoadWidthMax",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "pausemapRoadWidthMin",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "pausemapRoadWidthOffset",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "pausemapRoadWidthScalar",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "rage__SafeframeConfig",
+        1,
+        0,
+        "element",
+        [
+          "xmlns:xi"
+        ]
+      ],
+      [
+        "rage__fwuiCanvas",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "rage__fwuiGpsDefs",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "render",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "renderFreq",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "renderRadius",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "searchRadius",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "targetDisplaceRadius",
+        1,
+        1,
+        "text"
+      ],
+      [
+        "uiSettingsGamepadControlsData",
+        1,
+        0,
+        "element"
+      ],
+      [
+        "waterCheckFreq",
+        1,
+        1,
+        "text"
+      ]
+    ],
+    "structural": {
+      "AcceptButton": {
+        "name": "AcceptButton",
+        "count": 3,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Enabled",
+          "TextHash",
+          "Visible"
+        ]
+      },
+      "BackButton": {
+        "name": "BackButton",
+        "count": 3,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Enabled",
+          "TextHash",
+          "Visible"
+        ]
+      },
+      "BehaviorSet": {
+        "name": "BehaviorSet",
+        "count": 4451,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Behaviors"
+        ]
+      },
+      "Behaviors": {
+        "name": "Behaviors",
+        "count": 4465,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "BindingSet": {
+        "name": "BindingSet",
+        "count": 6627,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "LinkRequests"
+        ]
+      },
+      "BindingSetup": {
+        "name": "BindingSetup",
+        "count": 10356,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Path",
+          "PathType",
+          "Relationship"
+        ]
+      },
+      "CMovieSubtitleContainer": {
+        "name": "CMovieSubtitleContainer",
+        "count": 88,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "TextBlockName",
+          "pCutsceneEventArgsList",
+          "pCutsceneEventList"
+        ]
+      },
+      "Children": {
+        "name": "Children",
+        "count": 7714,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "CodeEventOp": {
+        "name": "CodeEventOp",
+        "count": 160,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "EventChannel",
+          "EventData"
+        ]
+      },
+      "CompletedRoot": {
+        "name": "CompletedRoot",
+        "count": 4,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "Op",
+          "Target"
+        ]
+      },
+      "Condition": {
+        "name": "Condition",
+        "count": 20,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "Conditions",
+          "Context",
+          "Path",
+          "Style"
+        ]
+      },
+      "Configurations": {
+        "name": "Configurations",
+        "count": 13,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "rage__SafeframeData"
+        ]
+      },
+      "Context": {
+        "name": "Context",
+        "count": 2419,
+        "text_nodes": 12,
+        "kind": "mixed",
+        "children": [
+          "Path",
+          "PathType"
+        ]
+      },
+      "Converter": {
+        "name": "Converter",
+        "count": 4272,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "ApplyDefault",
+          "CurrencyFormatFlags",
+          "DataTemplates",
+          "Default",
+          "Dictionary",
+          "FullMilliseconds",
+          "Invert",
+          "IsLiveBlip",
+          "ItemCreator",
+          "MaxValue",
+          "MinValue",
+          "OnFalse",
+          "OnTrue",
+          "Operator",
+          "Options",
+          "PrimaryUnitLeadingZero",
+          "ReturnNoneIfContainerIsLocked",
+          "SourceID",
+          "StringFormat",
+          "TargetValue",
+          "TextLabel",
+          "UnlockedOnly"
+        ]
+      },
+      "DataTemplates": {
+        "name": "DataTemplates",
+        "count": 81,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "DependencyLayoutParams": {
+        "name": "DependencyLayoutParams",
+        "count": 5028,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "ChildSpanFlags",
+          "Left",
+          "OffsetX",
+          "OffsetY",
+          "SelectionEndAngle",
+          "SelectionStartAngle",
+          "Top",
+          "column",
+          "columnSpan",
+          "row",
+          "rowSpan"
+        ]
+      },
+      "Dictionary": {
+        "name": "Dictionary",
+        "count": 1326,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "EntryPoints": {
+        "name": "EntryPoints",
+        "count": 29,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "Event": {
+        "name": "Event",
+        "count": 47,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "AnimationName",
+          "DelayBetweenChildren",
+          "HashParameter",
+          "IncludeDisabledObjects",
+          "IntParameter",
+          "Type"
+        ]
+      },
+      "EventData": {
+        "name": "EventData",
+        "count": 186,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "data"
+        ]
+      },
+      "ExitPoints": {
+        "name": "ExitPoints",
+        "count": 39,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "FlowOp": {
+        "name": "FlowOp",
+        "count": 94,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Link"
+        ]
+      },
+      "FlowRoot": {
+        "name": "FlowRoot",
+        "count": 42,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Children",
+          "ID",
+          "LinkMap",
+          "State"
+        ]
+      },
+      "GenericOp": {
+        "name": "GenericOp",
+        "count": 67,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "DeepLinkParameterData",
+          "FeedChannel",
+          "IsLegacyFeed",
+          "Message",
+          "SubscreenLink"
+        ]
+      },
+      "InnerState": {
+        "name": "InnerState",
+        "count": 21,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "ActionMode",
+          "EnterAnimation",
+          "EventChannel",
+          "EventData",
+          "ExitAnimation",
+          "InnerState",
+          "ParentPath",
+          "ResumedAnimation",
+          "SceneName",
+          "SuspendedAnimation",
+          "TransitionModule"
+        ]
+      },
+      "InputContextStyleStore": {
+        "name": "InputContextStyleStore",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Styles"
+        ]
+      },
+      "InputOptions": {
+        "name": "InputOptions",
+        "count": 12,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "AllowQuickExit"
+        ]
+      },
+      "Item": {
+        "name": "Item",
+        "count": 106463,
+        "text_nodes": 24984,
+        "kind": "mixed",
+        "attributes": [
+          "key",
+          "type",
+          "value"
+        ],
+        "children": [
+          "AccelerationTime",
+          "Actions",
+          "AdornmentID",
+          "AllowInvisibleNarration",
+          "Alpha",
+          "AlphaMaskTextureDictionary",
+          "AltText",
+          "AltimeterTextPath",
+          "AlwaysHandleInput",
+          "AlwaysHandleVisibility",
+          "AmplitudeMax",
+          "AmplitudeMin",
+          "AngleLeft",
+          "AngleRight",
+          "Animation",
+          "AnimationConversion",
+          "AnimationName",
+          "Animations",
+          "AutoSize",
+          "BackgroundAlpha",
+          "BackgroundColor",
+          "BackgroundGradientStyle",
+          "BackgroundImageStyle",
+          "BackgroundPathLocal",
+          "BackgroundTexture",
+          "BackgroundThickness",
+          "BehaviorSet",
+          "BindingSet",
+          "BindingSetup",
+          "BlipInstanceFadeTime",
+          "BlipSizeRatio",
+          "BlipSizeRatioHD",
+          "BottomMargin",
+          "BoundsLeft",
+          "BoundsObjectPath",
+          "BoundsRight",
+          "CaseConversionType",
+          "Categories",
+          "CentralizeFocusItem",
+          "Checked",
+          "ChildAddAnimation",
+          "ChildRemoveAnimation",
+          "Children",
+          "ClearRenderTargetEveryFrame",
+          "ClearTextureOnPendingChange",
+          "CodeEventOp",
+          "Color",
+          "Condition",
+          "ConditionType",
+          "ContentLabel",
+          "ContentSize",
+          "Context",
+          "ContextType",
+          "Contexts",
+          "ConversionID",
+          "Converter",
+          "CurrentValue",
+          "CursorType",
+          "CustomUnit",
+          "DPIOverride",
+          "Data",
+          "DataEvent",
+          "DataProviderId",
+          "DecelerationTime",
+          "DefaultToCenterBlip",
+          "DefaultToShow",
+          "DefaultToVisible",
+          "DefaultValue",
+          "DeltaGainProperties",
+          "DeltaXTarget",
+          "DeltaYTarget",
+          "DependencyLayoutParams",
+          "DescriptionLabel",
+          "Dictionary",
+          "Direction",
+          "DisableRetrigger",
+          "DisabledCursorType",
+          "DispatchUnfocusEvent",
+          "DisplayTiledTextureId",
+          "DistanceTextPath",
+          "DrawPriority",
+          "Duration",
+          "EmbeddedIconPadding",
+          "EmissionRate",
+          "EmojiLinkages",
+          "EnableDelta",
+          "EnableFill",
+          "EnableMasking",
+          "EnableTrack",
+          "Enabled",
+          "EndValue",
+          "EnterAnimation",
+          "EnterAnimationName",
+          "EventChannel",
+          "EventData",
+          "ExitAnimation",
+          "ExitAnimationName",
+          "FalseAnimation",
+          "FeedbackFlags",
+          "FillColor",
+          "FillProperties",
+          "FillStrokeColor",
+          "FillStrokeThickness",
+          "Filters",
+          "FiltersDisplayType",
+          "FinalChildIsHeader",
+          "FirstIndexValue",
+          "Flags",
+          "FlipHorizontal",
+          "FlipVertical",
+          "FlowOp",
+          "FocusSources",
+          "FocusedOnly",
+          "Font",
+          "ForceHorizontalGutterSpace",
+          "ForcePlayAnimation",
+          "FormatString",
+          "FrequencyMax",
+          "FrequencyMin",
+          "FullScreen",
+          "GapSize",
+          "GenericOp",
+          "GradientMask",
+          "Groups",
+          "GroupsDisplayType",
+          "GutterPath",
+          "HAlign",
+          "HasSecondaryData",
+          "HashParameter",
+          "HeaderEnterAnimationName",
+          "HeaderExitAnimationName",
+          "HideIfLocked",
+          "HintText",
+          "HintVisible",
+          "HoldTextureReferences",
+          "Horizontal",
+          "HorizontalRatio",
+          "HoverAdornmentID",
+          "ID",
+          "IconTiledTextureId",
+          "IconToken",
+          "IconType",
+          "IgnoreHeightConstraintOnRawSize",
+          "IgnoreWidthConstraintOnRawSize",
+          "ImagePath",
+          "Immediate",
+          "InitialAngle",
+          "InitialFov",
+          "InitialTab",
+          "InitialWaitTime",
+          "InitialZoom",
+          "InputContext",
+          "InputContextType",
+          "InputEvent",
+          "InputOptions",
+          "InputStyle",
+          "InstanceName",
+          "Instruments",
+          "IsPriorityRequest",
+          "IsRichText",
+          "IsometricCameraFoV",
+          "IsometricCameraMaxAngle",
+          "IsometricCameraMaxRotation",
+          "IsometricCameraMaxRotationCurated",
+          "IsometricCameraMovementSpeed",
+          "IsometricZoomMin",
+          "Item",
+          "ItemLabel",
+          "ItemSet",
+          "Items",
+          "ItemsDisplayType",
+          "LabelText",
+          "LastIndexValue",
+          "LayoutParams",
+          "LeftMargin",
+          "LineSpacing",
+          "LinkAttributes",
+          "LinkInfo",
+          "LinkMap",
+          "LinkType",
+          "LockedDisplayTiledTextureId",
+          "LockedInfoPanelPage",
+          "LockedLabelText",
+          "Loop",
+          "MainTexture",
+          "MainTextureDictionary",
+          "MapData",
+          "MapFlags",
+          "MapLegacyName",
+          "MaskObjectPath",
+          "MaskTexture",
+          "MaskTextureDictionary",
+          "MaxObjectsToDisplay",
+          "MaxParticleCount",
+          "MaxValue",
+          "Maximum",
+          "MeasureRequiresChildStability",
+          "MemberPath",
+          "Message",
+          "MeterGradientWipeProperties",
+          "ModeFlags",
+          "MomentumDurationId",
+          "MomentumType",
+          "MovieFileName",
+          "Name",
+          "NarrateOnActivate",
+          "NarrateOnRefresh",
+          "NarrationLabel",
+          "NavData",
+          "NavigationId",
+          "NavigationIsFocused",
+          "NormalizedZoomForMaxRotation",
+          "NotifyFocusOnBindingMemberUpdate",
+          "NotifyOnVirtualizeAllObjects",
+          "NotifyTabControlOnChangeImmediately",
+          "NubColor",
+          "NubMode",
+          "NubPathLocal",
+          "NubSizeX",
+          "NubSizeY",
+          "NubTexture",
+          "NubTextureDictionary",
+          "ObjectType",
+          "OnClickMessage",
+          "OnFalse",
+          "OnTrue",
+          "Op",
+          "Orientation",
+          "OutlineProperties",
+          "PanEaseTime",
+          "PanSpeed",
+          "PanSpeedEase",
+          "PanSpeedMax",
+          "ParagraphStyle",
+          "Parent",
+          "Path",
+          "PathType",
+          "PeekInEaseType",
+          "PermaLoadAssets",
+          "PointSize",
+          "Points",
+          "Precision",
+          "PrefabID",
+          "PreviewTiledTextureId",
+          "Properties",
+          "Property",
+          "RadiusProperties",
+          "Ratio",
+          "RawHintText",
+          "RawText",
+          "RecenterPromptHintText",
+          "RefillColor",
+          "RegistrationPoint",
+          "RendererFloat",
+          "ResetAfterTriggering",
+          "ResetScrollOnContentChange",
+          "ResolveType",
+          "ReverseWaitTime",
+          "RightMargin",
+          "Rotation",
+          "RotationMax",
+          "SFData",
+          "Scale",
+          "ScaleMax",
+          "ScaleMin",
+          "ScalingMethod",
+          "Screen",
+          "ScriptChannel",
+          "ScriptEventOp",
+          "ScrollBarObjectPathLocal",
+          "ScrollBoundryBegin",
+          "ScrollBoundryEnd",
+          "ScrollSpeed",
+          "ScrollViewerPath",
+          "SecondaryIconType",
+          "SecondaryValueRawText",
+          "SegmentCount",
+          "ShapeType",
+          "ShouldRegisterWhenInvisible",
+          "ShowAsTabOnChildPage",
+          "ShowOverpowerEffects",
+          "ShowRegenMarker",
+          "ShrinkToFit",
+          "SlotType",
+          "SnapBackEaseType",
+          "Sources",
+          "SpecializedLayoutParams",
+          "StartValue",
+          "StartingTab",
+          "StatId",
+          "State",
+          "StopLoopOnValueComparisonMismatch",
+          "StopOnValueComparisonMismatch",
+          "StrokeColor",
+          "StrokeProperties",
+          "StrokeThickness",
+          "Style",
+          "StyleConversion",
+          "Subcategories",
+          "SubcategoriesDisplayType",
+          "Subgroups",
+          "SubgroupsDisplayType",
+          "SubscreenLink",
+          "SupportDamageDelta",
+          "SupportDebuffEffects",
+          "SupportItemEffects",
+          "SymbolName",
+          "TabContentContainerPath",
+          "TabControlPath",
+          "TabIndicatorPath",
+          "TabItemContainerPath",
+          "TabSelection",
+          "Target",
+          "TargetElement",
+          "TargetPath",
+          "Targets",
+          "Text",
+          "TextBlock",
+          "TextDatabase",
+          "TextSubstitutionType",
+          "Texture",
+          "TextureDictionary",
+          "ThemeName",
+          "TiledTextureId",
+          "TimeoutOverridesTransitionPath",
+          "TokenNarrationMode",
+          "TopMargin",
+          "TrackColor",
+          "TrackProperties",
+          "TriggerOnNextArrangeIfInvalid",
+          "TriggerType",
+          "TrueAnimation",
+          "TruncationType",
+          "TypeKey",
+          "UnitType",
+          "UnlockEvaluator",
+          "UnlockId",
+          "UnlockedInfoPanelPages",
+          "UseRawValues",
+          "UsesCurrentLocation",
+          "VAlign",
+          "Value",
+          "ValueRawText",
+          "VerticalRatio",
+          "VerticalSpeedMax",
+          "VerticalSpeedMin",
+          "VirtualizationThreshold",
+          "Visible",
+          "Wrap",
+          "XOffset",
+          "YOffset",
+          "ZoomInRateAtMax",
+          "ZoomLimitAtMountainCenter",
+          "ZoomMax",
+          "ZoomMin",
+          "ZoomOutRateAtMax",
+          "ZoomTiltNormalizedEnd",
+          "ZoomTiltNormalizedStart",
+          "allowActiveWithOtherPrompts",
+          "assumeCollisionDelay",
+          "cName",
+          "canOverride",
+          "condition",
+          "contexts",
+          "data",
+          "fSubtitleDuration",
+          "fTime",
+          "hideWhenInactive",
+          "highlightBrightness",
+          "highlightSaturation",
+          "highlightWidth",
+          "holdDuration",
+          "holdInputs",
+          "horizontalPivot",
+          "hudAlphaScalar",
+          "iEventArgsIndex",
+          "iEventId",
+          "iObjectId",
+          "inputExclusive",
+          "inputGroup",
+          "inputType",
+          "inputs",
+          "invertCondition",
+          "m_cOptionalActor",
+          "maxSize",
+          "minSize",
+          "minTypingSpeed",
+          "orCullDist",
+          "orDotLength",
+          "orDotOffset",
+          "orDotScale",
+          "orEnabled",
+          "orFadeDist",
+          "orWidthScale",
+          "owDotLength",
+          "owDotScale",
+          "predicate",
+          "size",
+          "sound",
+          "stencilRef",
+          "texWidthScale",
+          "text",
+          "transformationToApply",
+          "translationElements",
+          "trigger",
+          "type",
+          "verticalPivot",
+          "xAxisElements",
+          "xInputType",
+          "yAxisElements",
+          "yInputType"
+        ]
+      },
+      "ItemCreator": {
+        "name": "ItemCreator",
+        "count": 284,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Behaviors",
+          "DefaultType",
+          "TypeConverter"
+        ]
+      },
+      "LayoutParams": {
+        "name": "LayoutParams",
+        "count": 17450,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "bottomMargin",
+          "height",
+          "heightContentMode",
+          "horizontalAlignment",
+          "leftMargin",
+          "maxHeight",
+          "maxWidth",
+          "minHeight",
+          "minWidth",
+          "rightMargin",
+          "topMargin",
+          "verticalAlignment",
+          "width",
+          "widthContentMode"
+        ]
+      },
+      "Link": {
+        "name": "Link",
+        "count": 94,
+        "text_nodes": 94,
+        "kind": "text"
+      },
+      "LinkMap": {
+        "name": "LinkMap",
+        "count": 455,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "LinkRequests": {
+        "name": "LinkRequests",
+        "count": 6627,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "MemberPath": {
+        "name": "MemberPath",
+        "count": 10368,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Path",
+          "PathType"
+        ]
+      },
+      "Message": {
+        "name": "Message",
+        "count": 1040,
+        "text_nodes": 973,
+        "kind": "mixed",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "value"
+        ]
+      },
+      "NarrateOnActivate": {
+        "name": "NarrateOnActivate",
+        "count": 21,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "Sources"
+        ]
+      },
+      "NarrateOnRefresh": {
+        "name": "NarrateOnRefresh",
+        "count": 14,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "Sources"
+        ]
+      },
+      "NavigationFeedbackList": {
+        "name": "NavigationFeedbackList",
+        "count": 26,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "OnFalse": {
+        "name": "OnFalse",
+        "count": 444,
+        "text_nodes": 437,
+        "kind": "mixed",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "Context",
+          "Text",
+          "TextDatabase"
+        ]
+      },
+      "OnTrue": {
+        "name": "OnTrue",
+        "count": 458,
+        "text_nodes": 439,
+        "kind": "mixed",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "FormatString",
+          "Sources",
+          "Text",
+          "TextDatabase"
+        ]
+      },
+      "Op": {
+        "name": "Op",
+        "count": 310,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "Context",
+          "Duration",
+          "DurationId",
+          "EndValue",
+          "Event",
+          "StartValue",
+          "TweenType",
+          "Value"
+        ]
+      },
+      "Options": {
+        "name": "Options",
+        "count": 21,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Precision",
+          "PrecisionValue",
+          "Rounding",
+          "Sign"
+        ]
+      },
+      "Path": {
+        "name": "Path",
+        "count": 24627,
+        "text_nodes": 24327,
+        "kind": "mixed",
+        "children": [
+          "pathElements"
+        ]
+      },
+      "PrefabObject": {
+        "name": "PrefabObject",
+        "count": 473,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "Alpha",
+          "BehaviorSet",
+          "BindingSet",
+          "CheckMeasureBeforeArrange",
+          "Children",
+          "Color",
+          "DependencyLayoutParams",
+          "EnterAnimationName",
+          "ExitAnimationName",
+          "HAlign",
+          "InputContextType",
+          "IsRichText",
+          "LayoutParams",
+          "Name",
+          "NarrateOnActivate",
+          "ReNarrateOnShow",
+          "RegisterAsTopmostNarration",
+          "Screen",
+          "ScrollViewerPath",
+          "ShrinkToFit",
+          "SpecializedLayoutParams",
+          "Style",
+          "TabControlPath",
+          "TabItemContainerPath",
+          "TabSelection",
+          "TextureDictionary",
+          "Visible",
+          "hideWhenInactive"
+        ]
+      },
+      "Profiles": {
+        "name": "Profiles",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "rage__SafeframeProfile"
+        ]
+      },
+      "PropertyKeys": {
+        "name": "PropertyKeys",
+        "count": 206,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "Relationship": {
+        "name": "Relationship",
+        "count": 105,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "connectionMode"
+        ]
+      },
+      "Root": {
+        "name": "Root",
+        "count": 36,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "Children",
+          "Name",
+          "Op",
+          "Target"
+        ]
+      },
+      "Screen": {
+        "name": "Screen",
+        "count": 137,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "ID"
+        ]
+      },
+      "ScriptEventOp": {
+        "name": "ScriptEventOp",
+        "count": 820,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "EventChannel",
+          "HashParameter"
+        ]
+      },
+      "Sources": {
+        "name": "Sources",
+        "count": 229,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "SpecializedLayoutParams": {
+        "name": "SpecializedLayoutParams",
+        "count": 6117,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "ChildrenArrangement",
+          "HighestPriorityAlpha",
+          "OverlappedAlpha",
+          "SelectionMethod",
+          "StartEndDegrees",
+          "Stretch",
+          "allowFreeScrolling",
+          "columns",
+          "hScrollBarVisibility",
+          "orientation",
+          "padding",
+          "reverseContentOrder",
+          "rounding",
+          "rows",
+          "scrollContents",
+          "scrollHorizontally",
+          "scrollVertically",
+          "stretchType",
+          "vScrollBarVisibility",
+          "verticalScrollOrigin"
+        ]
+      },
+      "State": {
+        "name": "State",
+        "count": 510,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "AcceptButton",
+          "AcceptHold",
+          "AcceptLabel",
+          "ActionMode",
+          "ActivityID",
+          "AlwaysFocus",
+          "AlwaysRegisterInput",
+          "AlwaysShow",
+          "AppID",
+          "BackButton",
+          "BackLabel",
+          "Body",
+          "BodyHash",
+          "Channel",
+          "ClearInputOnActivation",
+          "ClearOnExit",
+          "Context",
+          "ContextType",
+          "DefaultBody",
+          "Duration",
+          "DurationId",
+          "EnterAnimation",
+          "EntryPoint",
+          "Event",
+          "EventChannel",
+          "EventData",
+          "ExitAnimation",
+          "FadeAboveTopDraw",
+          "FadeColor",
+          "FadeDirection",
+          "Heading",
+          "HideSceneOnAttachment",
+          "HideSceneOnFocusLost",
+          "HostingMode",
+          "InnerState",
+          "Name",
+          "ParentPath",
+          "RequirePrerequisiteCleanup",
+          "ResetSceneFocusOnFocusLost",
+          "Resources",
+          "RestartInputsOnFocusLoss",
+          "RestartInputsOnRemove",
+          "RestoreApplied",
+          "ResumedAnimation",
+          "SaveOnExit",
+          "Scene",
+          "SceneName",
+          "SceneSet",
+          "SuspendedAnimation",
+          "Timeout",
+          "TitleHash",
+          "TransitionModule",
+          "TransitionWhenFadeCompletes",
+          "TriggerGameRestart",
+          "WaitForClose",
+          "WaitForCompletion",
+          "disableType",
+          "duration"
+        ]
+      },
+      "Styles": {
+        "name": "Styles",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "SubscreenFeedbackList": {
+        "name": "SubscreenFeedbackList",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "TabSelection": {
+        "name": "TabSelection",
+        "count": 22,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Enabled",
+          "HintText",
+          "HintVisible",
+          "Message",
+          "ScriptEventOp"
+        ]
+      },
+      "Target": {
+        "name": "Target",
+        "count": 1835,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "Context",
+          "Path",
+          "PathType",
+          "Property"
+        ]
+      },
+      "TargetValue": {
+        "name": "TargetValue",
+        "count": 1067,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "value"
+        ]
+      },
+      "Topics": {
+        "name": "Topics",
+        "count": 3,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "TransitionModule": {
+        "name": "TransitionModule",
+        "count": 102,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "PlayFocusGainedAnimationOnEnter",
+          "PlayFocusLostAnimationOnExit",
+          "TryToHideOnSuspended"
+        ]
+      },
+      "TriggeredFeedbackList": {
+        "name": "TriggeredFeedbackList",
+        "count": 26,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "UIMovieView": {
+        "name": "UIMovieView",
+        "count": 23,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "BehaviorSet",
+          "BindingSet",
+          "Children",
+          "DrawPriority",
+          "LayoutParams",
+          "MovieFileName",
+          "Name",
+          "Style",
+          "TopDraw"
+        ]
+      },
+      "UIScreen": {
+        "name": "UIScreen",
+        "count": 129,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Alpha",
+          "BehaviorSet",
+          "BindingSet",
+          "Children",
+          "InputContextType",
+          "InputOptions",
+          "LayoutParams",
+          "Name",
+          "NarrateOnActivate",
+          "NarrateOnRefresh",
+          "Screen"
+        ]
+      },
+      "Value": {
+        "name": "Value",
+        "count": 1843,
+        "text_nodes": 1758,
+        "kind": "mixed",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "value"
+        ]
+      },
+      "audio": {
+        "name": "audio",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "audioCues",
+          "discovery"
+        ]
+      },
+      "audioCues": {
+        "name": "audioCues",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "behavior": {
+        "name": "behavior",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "arrivalRadius",
+          "landCheckFreq",
+          "laneCheckFreq",
+          "renderFreq",
+          "renderRadius",
+          "searchRadius",
+          "targetDisplaceRadius",
+          "waterCheckFreq"
+        ]
+      },
+      "columns": {
+        "name": "columns",
+        "count": 1431,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "condition": {
+        "name": "condition",
+        "count": 112,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "type",
+          "value"
+        ],
+        "children": [
+          "context",
+          "data",
+          "name"
+        ]
+      },
+      "data": {
+        "name": "data",
+        "count": 288,
+        "text_nodes": 178,
+        "kind": "mixed",
+        "attributes": [
+          "type"
+        ],
+        "children": [
+          "value"
+        ]
+      },
+      "discovery": {
+        "name": "discovery",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "drawStyles": {
+        "name": "drawStyles",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "labels": {
+        "name": "labels",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "layouts": {
+        "name": "layouts",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "pCutsceneEventArgsList": {
+        "name": "pCutsceneEventArgsList",
+        "count": 88,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "pCutsceneEventList": {
+        "name": "pCutsceneEventList",
+        "count": 88,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "pathElements": {
+        "name": "pathElements",
+        "count": 4037,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "rage__SafeframeConfig": {
+        "name": "rage__SafeframeConfig",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "xmlns:xi"
+        ],
+        "children": [
+          "Profiles"
+        ]
+      },
+      "rage__SafeframeData": {
+        "name": "rage__SafeframeData",
+        "count": 104,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "key",
+          "parentPath"
+        ],
+        "children": [
+          "MaxDisplay",
+          "MinDisplay",
+          "SafeFrameSettingX",
+          "SafeFrameSettingY",
+          "SafeframeX",
+          "SafeframeY"
+        ]
+      },
+      "rage__SafeframeProfile": {
+        "name": "rage__SafeframeProfile",
+        "count": 13,
+        "text_nodes": 0,
+        "kind": "element",
+        "attributes": [
+          "key",
+          "xmlns:xi"
+        ],
+        "children": [
+          "Configurations"
+        ]
+      },
+      "rage__fwuiAnimationNodeGraph": {
+        "name": "rage__fwuiAnimationNodeGraph",
+        "count": 36,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "CompletedRoot",
+          "Flags",
+          "Root",
+          "TimerType"
+        ]
+      },
+      "rage__fwuiCanvas": {
+        "name": "rage__fwuiCanvas",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "BehaviorSet",
+          "BindingSet",
+          "LayoutParams",
+          "Name"
+        ]
+      },
+      "rage__fwuiCoreControlPrefab": {
+        "name": "rage__fwuiCoreControlPrefab",
+        "count": 2,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Id",
+          "PrefabObject",
+          "PropertyKeys"
+        ]
+      },
+      "rage__fwuiFlowBlock": {
+        "name": "rage__fwuiFlowBlock",
+        "count": 42,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "EntryPoints",
+          "ExitPoints",
+          "FlowRoot",
+          "ID"
+        ]
+      },
+      "rage__fwuiGpsDefs": {
+        "name": "rage__fwuiGpsDefs",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "audio",
+          "behavior",
+          "render"
+        ]
+      },
+      "rage__fwuiGrid": {
+        "name": "rage__fwuiGrid",
+        "count": 6,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "BehaviorSet",
+          "BindingSet",
+          "Children",
+          "DependencyLayoutParams",
+          "LayoutParams",
+          "Name",
+          "SpecializedLayoutParams"
+        ]
+      },
+      "rage__fwuiPanel": {
+        "name": "rage__fwuiPanel",
+        "count": 7,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Alpha",
+          "BehaviorSet",
+          "BindingSet",
+          "Children",
+          "LayoutParams",
+          "Name"
+        ]
+      },
+      "rage__fwuiPrefab": {
+        "name": "rage__fwuiPrefab",
+        "count": 457,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Id",
+          "PrefabObject",
+          "PropertyKeys"
+        ]
+      },
+      "rage__fwuiSubscreenPrefab": {
+        "name": "rage__fwuiSubscreenPrefab",
+        "count": 14,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Id",
+          "PrefabObject"
+        ]
+      },
+      "render": {
+        "name": "render",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "drawStyles",
+          "minimapRoadWidthMax",
+          "minimapRoadWidthMin",
+          "minimapRoadWidthOffset",
+          "minimapRoadWidthScalar",
+          "pausemapRoadWidthMax",
+          "pausemapRoadWidthMin",
+          "pausemapRoadWidthOffset",
+          "pausemapRoadWidthScalar"
+        ]
+      },
+      "rows": {
+        "name": "rows",
+        "count": 1212,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Item"
+        ]
+      },
+      "uiFeedbackContext": {
+        "name": "uiFeedbackContext",
+        "count": 26,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "DefaultSoundSet",
+          "ID",
+          "NavigationFeedbackList",
+          "SubscreenFeedbackList",
+          "TriggeredFeedbackList"
+        ]
+      },
+      "uiProgressDataset": {
+        "name": "uiProgressDataset",
+        "count": 3,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Topics"
+        ]
+      },
+      "uiSafezone": {
+        "name": "uiSafezone",
+        "count": 2,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "Children",
+          "LayoutParams",
+          "Name",
+          "Style"
+        ]
+      },
+      "uiSettingsGamepadControlsData": {
+        "name": "uiSettingsGamepadControlsData",
+        "count": 1,
+        "text_nodes": 0,
+        "kind": "element",
+        "children": [
+          "labels",
+          "layouts"
+        ]
+      }
+    },
+    "subtitle_item_leaves": {
+      "cName": {
+        "count": 4181,
+        "text_nodes": 4181,
+        "kind": "text"
+      },
+      "fSubtitleDuration": {
+        "count": 4181,
+        "text_nodes": 4181,
+        "kind": "text"
+      },
+      "m_cOptionalActor": {
+        "count": 4181,
+        "text_nodes": 966,
+        "kind": "text"
+      },
+      "fTime": {
+        "count": 4093,
+        "text_nodes": 4093,
+        "kind": "text"
+      },
+      "iEventArgsIndex": {
+        "count": 4093,
+        "text_nodes": 4093,
+        "kind": "text"
+      },
+      "iEventId": {
+        "count": 4093,
+        "text_nodes": 4093,
+        "kind": "text"
+      },
+      "iObjectId": {
+        "count": 4093,
+        "text_nodes": 4093,
+        "kind": "text"
+      }
+    }
+  },
+  "archives": [
+    {
+      "archive": "appdata0.rpf",
+      "bytes": 8880,
+      "scan_seconds": 0.0,
+      "zlib_pages": 0,
+      "xml_count": 0,
+      "xml_roots": 0,
+      "rbf0_count": 0,
+      "psin_count": 0,
+      "psin_lsch": 0,
+      "psin_pmap": 0,
+      "unique_structs": 0,
+      "unique_members": 0,
+      "unique_enums": 0,
+      "notable_paths": 0,
+      "path_buckets": {}
+    },
+    {
+      "archive": "script.rpf",
+      "bytes": 4358960,
+      "scan_seconds": 1.3,
+      "zlib_pages": 702,
+      "xml_count": 0,
+      "xml_roots": 0,
+      "rbf0_count": 0,
+      "psin_count": 701,
+      "psin_lsch": 701,
+      "psin_pmap": 0,
+      "unique_structs": 4,
+      "unique_members": 19,
+      "unique_enums": 1,
+      "notable_paths": 1,
+      "path_buckets": {
+        "opaque_slash": 1
+      }
+    },
+    {
+      "archive": "anim.rpf",
+      "bytes": 4407626384,
+      "scan_seconds": 3.29,
+      "zlib_pages": 783,
+      "xml_count": 0,
+      "xml_roots": 0,
+      "rbf0_count": 1,
+      "psin_count": 15,
+      "psin_lsch": 13,
+      "psin_pmap": 2,
+      "unique_structs": 216,
+      "unique_members": 1543,
+      "unique_enums": 63,
+      "notable_paths": 414,
+      "path_buckets": {
+        "anim/rigset": 187,
+        "anim/rig": 225,
+        "opaque_slash": 1,
+        "opaque_stem": 1
+      }
+    },
+    {
+      "archive": "packs.rpf",
+      "bytes": 4798213264,
+      "scan_seconds": 11.31,
+      "zlib_pages": 853,
+      "xml_count": 0,
+      "xml_roots": 0,
+      "rbf0_count": 0,
+      "psin_count": 306,
+      "psin_lsch": 305,
+      "psin_pmap": 1,
+      "unique_structs": 2116,
+      "unique_members": 4083,
+      "unique_enums": 385,
+      "notable_paths": 255,
+      "path_buckets": {
+        "opaque_slash": 10,
+        "export/data/transport": 1,
+        "export/data/vehicles": 1,
+        "export/data/weapons": 1,
+        "opaque_stem": 227,
+        "pascal_stem": 15
+      }
+    },
+    {
+      "archive": "audio.rpf",
+      "bytes": 28543454672,
+      "scan_seconds": 11.46,
+      "zlib_pages": 3041,
+      "xml_count": 0,
+      "xml_roots": 0,
+      "rbf0_count": 0,
+      "psin_count": 0,
+      "psin_lsch": 0,
+      "psin_pmap": 0,
+      "unique_structs": 0,
+      "unique_members": 0,
+      "unique_enums": 0,
+      "notable_paths": 0,
+      "path_buckets": {}
+    }
+  ],
+  "psin": {
+    "blobs": 1022,
+    "platform": "0x7A707070",
+    "kinds": {
+      "LSCH": 1019,
+      "PMAP": 3
+    },
+    "section_chains": [
+      {
+        "sections": [
+          "PSIN",
+          "LSCH",
+          "LENM",
+          "LSNS",
+          "LGID",
+          "LRSC",
+          "CHKS"
+        ],
+        "blobs": 1019
+      },
+      {
+        "sections": [
+          "PSIN",
+          "PMAP",
+          "PSCH",
+          "PSIG",
+          "STDN",
+          "STNS",
+          "CHKS"
+        ],
+        "blobs": 3
+      }
+    ],
+    "schema_bytes": {
+      "script.rpf": 2940912,
+      "anim.rpf": 5596248,
+      "packs.rpf": 34188304
+    },
+    "type_names_from": "docs/re-deep/psin-lsch-lenm-1.0.2.1.md width table",
+    "marker_rule": "member name_hash < 0x1000 or marker=true is a schema marker, not an instance field",
+    "by_archive": {
+      "packs.rpf": {
+        "blobs": 306,
+        "kinds": {
+          "LSCH": 305,
+          "PMAP": 1
+        },
+        "struct_rows": 7800,
+        "unique_struct_hashes": 2116,
+        "low_struct_hashes": 24,
+        "marker_rows": 7945,
+        "field_rows": 53870,
+        "unique_field_hashes": 4083,
+        "unique_enums": 385,
+        "enum_value_sum": 9810,
+        "enum_value_max": 1116,
+        "structs_in_10_or_more_blobs": 73,
+        "types": {
+          "named": {
+            "byte": 2061,
+            "u16": 224,
+            "i32": 731,
+            "u32": 1217,
+            "f32": 16084,
+            "vec4": 130,
+            "hash": 18998,
+            "struct_ref": 7253,
+            "array_hdr": 656,
+            "ptr_array": 3923,
+            "enum": 3022,
+            "bitset": 828,
+            "map_hdr": 813
+          },
+          "other_runtime": {
+            "0x4F": 1709,
+            "0x11": 881,
+            "0x33": 631,
+            "0x75": 554,
+            "0x4D": 438,
+            "0x30": 340,
+            "0x53": 334,
+            "0x60": 295,
+            "0x50": 258,
+            "0x10": 121,
+            "0x68": 84,
+            "0x12": 83,
+            "0x08": 72,
+            "0x44": 32,
+            "0x63": 10,
+            "0x73": 7,
+            "0x4B": 6,
+            "0x61": 5,
+            "0x16": 4,
+            "0x17": 4,
+            "0x76": 2,
+            "0x22": 2,
+            "0x34": 1,
+            "0x64": 1,
+            "0x0C": 1
+          }
+        },
+        "largest_structs": [
+          {
+            "name_hash": "0x00C79A03",
+            "byte_size": 2064,
+            "fields": 86,
+            "member_rows": 258,
+            "blobs": 1,
+            "types": [
+              {
+                "type": "map_hdr",
+                "count": 86
+              }
+            ]
+          },
+          {
+            "name_hash": "0x243EFDFB",
+            "byte_size": 1104,
+            "fields": 27,
+            "member_rows": 70,
+            "blobs": 3,
+            "types": [
+              {
+                "type": "map_hdr",
+                "count": 18
+              },
+              {
+                "type": "struct_ref",
+                "count": 4
+              },
+              {
+                "type": "array_hdr",
+                "count": 3
+              },
+              {
+                "type": "0x50",
+                "count": 1
+              },
+              {
+                "type": "0x75",
+                "count": 1
+              }
+            ]
+          },
+          {
+            "name_hash": "0x454C2E3B",
+            "byte_size": 1088,
+            "fields": 113,
+            "member_rows": 122,
+            "blobs": 111,
+            "types": [
+              {
+                "type": "hash",
+                "count": 49
+              },
+              {
+                "type": "f32",
+                "count": 26
+              },
+              {
+                "type": "struct_ref",
+                "count": 17
+              },
+              {
+                "type": "enum",
+                "count": 5
+              },
+              {
+                "type": "ptr_array",
+                "count": 3
+              },
+              {
+                "type": "i32",
+                "count": 2
+              },
+              {
+                "type": "array_hdr",
+                "count": 2
+              },
+              {
+                "type": "bitset",
+                "count": 2
+              },
+              {
+                "type": "0x11",
+                "count": 2
+              },
+              {
+                "type": "u32",
+                "count": 1
+              },
+              {
+                "type": "0x4D",
+                "count": 1
+              },
+              {
+                "type": "vec4",
+                "count": 1
+              },
+              {
+                "type": "0x10",
+                "count": 1
+              },
+              {
+                "type": "map_hdr",
+                "count": 1
+              }
+            ]
+          },
+          {
+            "name_hash": "0xE817281C",
+            "byte_size": 648,
+            "fields": 16,
+            "member_rows": 16,
+            "blobs": 1,
+            "types": [
+              {
+                "type": "struct_ref",
+                "count": 16
+              }
+            ]
+          },
+          {
+            "name_hash": "0xEC4394F0",
+            "byte_size": 616,
+            "fields": 7,
+            "member_rows": 7,
+            "blobs": 1,
+            "types": [
+              {
+                "type": "struct_ref",
+                "count": 6
+              },
+              {
+                "type": "hash",
+                "count": 1
+              }
+            ]
+          },
+          {
+            "name_hash": "0x8619C195",
+            "byte_size": 592,
+            "fields": 81,
+            "member_rows": 82,
+            "blobs": 1,
+            "types": [
+              {
+                "type": "f32",
+                "count": 53
+              },
+              {
+                "type": "hash",
+                "count": 7
+              },
+              {
+                "type": "0x33",
+                "count": 6
+              },
+              {
+                "type": "struct_ref",
+                "count": 5
+              },
+              {
+                "type": "byte",
+                "count": 4
+              },
+              {
+                "type": "i32",
+                "count": 2
+              },
+              {
+                "type": "ptr_array",
+                "count": 1
+              },
+              {
+                "type": "u32",
+                "count": 1
+              },
+              {
+                "type": "0x4D",
+                "count": 1
+              },
+              {
+                "type": "bitset",
+                "count": 1
+              }
+            ]
+          }
+        ]
+      },
+      "anim.rpf": {
+        "blobs": 15,
+        "kinds": {
+          "LSCH": 13,
+          "PMAP": 2
+        },
+        "struct_rows": 253,
+        "unique_struct_hashes": 216,
+        "low_struct_hashes": 4,
+        "marker_rows": 115,
+        "field_rows": 2277,
+        "unique_field_hashes": 1543,
+        "unique_enums": 63,
+        "enum_value_sum": 826,
+        "enum_value_max": 201,
+        "structs_in_10_or_more_blobs": 0,
+        "types": {
+          "named": {
+            "byte": 229,
+            "u16": 17,
+            "i32": 21,
+            "u32": 50,
+            "f32": 1082,
+            "vec4": 12,
+            "hash": 147,
+            "struct_ref": 279,
+            "array_hdr": 10,
+            "ptr_array": 37,
+            "enum": 47,
+            "bitset": 3,
+            "map_hdr": 18
+          },
+          "other_runtime": {
+            "0x63": 115,
+            "0x60": 113,
+            "0x33": 65,
+            "0x64": 44,
+            "0x11": 24,
+            "0x34": 20,
+            "0x68": 19,
+            "0x50": 14,
+            "0x75": 5,
+            "0x4D": 4,
+            "0x30": 4,
+            "0x5A": 3,
+            "0x17": 3,
+            "0x53": 3,
+            "0x20": 2,
+            "0x73": 1,
+            "0x08": 1
+          }
+        },
+        "largest_structs": [
+          {
+            "name_hash": "0xBEC8D5E6",
+            "byte_size": 2544,
+            "fields": 45,
+            "member_rows": 45,
+            "blobs": 1,
+            "types": [
+              {
+                "type": "f32",
+                "count": 19
+              },
+              {
+                "type": "struct_ref",
+                "count": 10
+              },
+              {
+                "type": "byte",
+                "count": 8
+              },
+              {
+                "type": "hash",
+                "count": 3
+              },
+              {
+                "type": "enum",
+                "count": 3
+              },
+              {
+                "type": "0x33",
+                "count": 2
+              }
+            ]
+          },
+          {
+            "name_hash": "0x29718677",
+            "byte_size": 1936,
+            "fields": 64,
+            "member_rows": 64,
+            "blobs": 1,
+            "types": [
+              {
+                "type": "f32",
+                "count": 43
+              },
+              {
+                "type": "struct_ref",
+                "count": 12
+              },
+              {
+                "type": "byte",
+                "count": 5
+              },
+              {
+                "type": "i32",
+                "count": 4
+              }
+            ]
+          },
+          {
+            "name_hash": "0x486AA91D",
+            "byte_size": 1824,
+            "fields": 64,
+            "member_rows": 64,
+            "blobs": 1,
+            "types": [
+              {
+                "type": "f32",
+                "count": 32
+              },
+              {
+                "type": "struct_ref",
+                "count": 17
+              },
+              {
+                "type": "byte",
+                "count": 13
+              },
+              {
+                "type": "u32",
+                "count": 2
+              }
+            ]
+          },
+          {
+            "name_hash": "0x6A4BFB66",
+            "byte_size": 672,
+            "fields": 45,
+            "member_rows": 45,
+            "blobs": 1,
+            "types": [
+              {
+                "type": "f32",
+                "count": 29
+              },
+              {
+                "type": "struct_ref",
+                "count": 6
+              },
+              {
+                "type": "byte",
+                "count": 5
+              },
+              {
+                "type": "0x33",
+                "count": 2
+              },
+              {
+                "type": "hash",
+                "count": 1
+              },
+              {
+                "type": "i32",
+                "count": 1
+              },
+              {
+                "type": "u32",
+                "count": 1
+              }
+            ]
+          },
+          {
+            "name_hash": "0x31D07B11",
+            "byte_size": 528,
+            "fields": 17,
+            "member_rows": 17,
+            "blobs": 1,
+            "types": [
+              {
+                "type": "struct_ref",
+                "count": 9
+              },
+              {
+                "type": "f32",
+                "count": 6
+              },
+              {
+                "type": "hash",
+                "count": 1
+              },
+              {
+                "type": "byte",
+                "count": 1
+              }
+            ]
+          },
+          {
+            "name_hash": "0x825EA30D",
+            "byte_size": 464,
+            "fields": 24,
+            "member_rows": 24,
+            "blobs": 1,
+            "types": [
+              {
+                "type": "f32",
+                "count": 15
+              },
+              {
+                "type": "struct_ref",
+                "count": 7
+              },
+              {
+                "type": "hash",
+                "count": 1
+              },
+              {
+                "type": "byte",
+                "count": 1
+              }
+            ]
+          }
+        ]
+      },
+      "script.rpf": {
+        "blobs": 701,
+        "kinds": {
+          "LSCH": 701
+        },
+        "struct_rows": 2763,
+        "unique_struct_hashes": 4,
+        "low_struct_hashes": 0,
+        "marker_rows": 3505,
+        "field_rows": 14598,
+        "unique_field_hashes": 19,
+        "unique_enums": 1,
+        "enum_value_sum": 6,
+        "enum_value_max": 6,
+        "structs_in_10_or_more_blobs": 4,
+        "types": {
+          "named": {
+            "byte": 1402,
+            "u16": 3505,
+            "i32": 1980,
+            "u32": 701,
+            "hash": 2103,
+            "struct_ref": 2103,
+            "ptr_array": 3505
+          },
+          "other_runtime": {
+            "0x44": 701,
+            "0x16": 701,
+            "0x60": 701,
+            "0x11": 701
+          }
+        },
+        "largest_structs": [
+          {
+            "name_hash": "0xDE396FE2",
+            "byte_size": 80,
+            "fields": 5,
+            "member_rows": 10,
+            "blobs": 701,
+            "types": [
+              {
+                "type": "ptr_array",
+                "count": 5
+              }
+            ]
+          },
+          {
+            "name_hash": "0x01393259",
+            "byte_size": 16,
+            "fields": 8,
+            "member_rows": 8,
+            "blobs": 701,
+            "types": [
+              {
+                "type": "u16",
+                "count": 5
+              },
+              {
+                "type": "hash",
+                "count": 1
+              },
+              {
+                "type": "0x11",
+                "count": 1
+              },
+              {
+                "type": "byte",
+                "count": 1
+              }
+            ]
+          },
+          {
+            "name_hash": "0x85B4C631",
+            "byte_size": 16,
+            "fields": 5,
+            "member_rows": 5,
+            "blobs": 701,
+            "types": [
+              {
+                "type": "hash",
+                "count": 2
+              },
+              {
+                "type": "u32",
+                "count": 1
+              },
+              {
+                "type": "0x60",
+                "count": 1
+              },
+              {
+                "type": "byte",
+                "count": 1
+              }
+            ]
+          },
+          {
+            "name_hash": "0xAEB623D8",
+            "byte_size": 12,
+            "fields": 3,
+            "member_rows": 3,
+            "blobs": 660,
+            "types": [
+              {
+                "type": "i32",
+                "count": 3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "pmap": [
+      {
+        "archive": "anim.rpf",
+        "offset": "0x000106948000",
+        "bytes": 976116,
+        "pmap_count": 1,
+        "pmap_words": 64,
+        "counts": {
+          "structs": 15,
+          "enums": 2,
+          "schemas": 17
+        },
+        "sections": [
+          "PSIN",
+          "PMAP",
+          "PSCH",
+          "PSIG",
+          "STDN",
+          "STNS",
+          "CHKS"
+        ]
+      },
+      {
+        "archive": "anim.rpf",
+        "offset": "0x00010697E000",
+        "bytes": 309376,
+        "pmap_count": 10,
+        "pmap_words": 48,
+        "counts": {
+          "structs": 10,
+          "enums": 1,
+          "schemas": 11
+        },
+        "sections": [
+          "PSIN",
+          "PMAP",
+          "PSCH",
+          "PSIG",
+          "STDN",
+          "STNS",
+          "CHKS"
+        ]
+      },
+      {
+        "archive": "packs.rpf",
+        "offset": "0x00011CC9E000",
+        "bytes": 462852,
+        "pmap_count": 170,
+        "pmap_words": 64,
+        "counts": {
+          "structs": 181,
+          "enums": 43,
+          "schemas": 224
+        },
+        "sections": [
+          "PSIN",
+          "PMAP",
+          "PSCH",
+          "PSIG",
+          "STDN",
+          "STNS",
+          "CHKS"
+        ]
+      }
+    ],
+    "strings": {
+      "rows": 1226,
+      "with_spaces": 0,
+      "used_as_field_names": false
+    }
+  },
+  "entry_points": {
+    "ui_prefab": {
+      "roots": [
+        "rage__fwuiPrefab",
+        "rage__fwuiSubscreenPrefab",
+        "rage__fwuiCoreControlPrefab"
+      ],
+      "files": {
+        "rage__fwuiPrefab": 457,
+        "rage__fwuiSubscreenPrefab": 14,
+        "rage__fwuiCoreControlPrefab": 2
+      },
+      "shared_id_and_prefab_object": 473,
+      "property_keys_blobs": 206,
+      "polymorphic_node": "Item",
+      "item_child_tags": 411,
+      "layout": [
+        "LayoutParams",
+        "DependencyLayoutParams",
+        "SpecializedLayoutParams"
+      ],
+      "bindings": [
+        "BindingSet",
+        "LinkRequests",
+        "BindingSetup",
+        "MemberPath",
+        "Converter"
+      ]
+    },
+    "screens": {
+      "UIScreen": 129,
+      "UIMovieView": 23,
+      "rage__fwuiPanel": 7,
+      "rage__fwuiGrid": 6,
+      "uiSafezone": 2,
+      "rage__fwuiCanvas": 1,
+      "movie_file_field": "MovieFileName"
+    },
+    "flow": {
+      "root": "rage__fwuiFlowBlock",
+      "files": 42,
+      "entry_points_present": 29,
+      "exit_points_present": 39,
+      "flow_root_present": 42,
+      "state_child_tags": 58,
+      "state_count": 510
+    },
+    "animation_graphs": {
+      "root": "rage__fwuiAnimationNodeGraph",
+      "files": 36,
+      "children": [
+        "CompletedRoot",
+        "Flags",
+        "Root",
+        "TimerType"
+      ],
+      "completed_root_count": 4,
+      "timer_type_count": 2
+    },
+    "subtitles": {
+      "root": "CMovieSubtitleContainer",
+      "files": 88,
+      "archive": "data.rpf",
+      "children": [
+        "TextBlockName",
+        "pCutsceneEventArgsList",
+        "pCutsceneEventList"
+      ],
+      "line_like_item_leaves": [
+        "cName",
+        "fSubtitleDuration",
+        "m_cOptionalActor"
+      ],
+      "event_like_item_leaves": [
+        "fTime",
+        "iEventArgsIndex",
+        "iEventId",
+        "iObjectId"
+      ],
+      "ownership": "global Item union; list owner is not stored"
+    },
+    "feedback": {
+      "root": "uiFeedbackContext",
+      "files": 26,
+      "children": [
+        "DefaultSoundSet",
+        "ID",
+        "NavigationFeedbackList",
+        "SubscreenFeedbackList",
+        "TriggeredFeedbackList"
+      ]
+    },
+    "audio_rpf": {
+      "xml": 0,
+      "rbf0": 0,
+      "psin": 0,
+      "zlib_pages": 3041,
+      "bytes": 28543454672,
+      "schema_surface": "none in this extract"
+    },
+    "anim_rpf": {
+      "decoded_rbf0_in_this_catalog": 0,
+      "rbf0_counted": 1,
+      "psin_lsch": 13,
+      "psin_pmap": 2,
+      "path_buckets": {
+        "anim/rigset": 187,
+        "anim/rig": 225,
+        "opaque_slash": 1,
+        "opaque_stem": 1
+      }
+    },
+    "packs_rpf": {
+      "xml": 0,
+      "rbf0": 0,
+      "psin_lsch": 305,
+      "psin_pmap": 1,
+      "hierarchical_paths": [
+        "export/data/transport",
+        "export/data/vehicles",
+        "export/data/weapons"
+      ],
+      "pascal_stems": [
+        "AnimalMot",
+        "AnimalMotionRoot",
+        "POVTuningInfo",
+        "TransportAnimatablePartSetData",
+        "TransportTunablesData",
+        "VehicleEntryPointAnimInfo",
+        "VehicleEntryPointInfo",
+        "VehicleExtraPointsInfo",
+        "VehicleLayoutInfo",
+        "VehicleSeatAnimInfo",
+        "VehicleSeatInfo",
+        "VehicleWeaponAnimInfo",
+        "VehicleWeaponTransitionData",
+        "WWeaponRoot",
+        "WeaponPreMotion"
+      ]
+    }
+  }
+}

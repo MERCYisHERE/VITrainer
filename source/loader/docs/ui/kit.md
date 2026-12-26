@@ -259,9 +259,51 @@ function on a key, which suits a list: it has no screen to open.
 Menu buttons are read through the game's own control actions, so any pad the
 game reads works, PlayStation pads included. The hints show the names for the
 device used last. `UI.input.bind("accept", { "RETURN", "SPACE" })` changes the
-keys of an action. While a screen is open the game's own actions (walking,
-shooting, the phone, the camera ...) are switched off, until the menu buttons
-are let go after it closes.
+keys of an action.
+
+### Blocking the game under a menu
+
+`UI.menu()`, `UI.pause`, `UI.page`, `UI.alert`, `UI.wheel` and `UI.keyboard`
+already switch the game's own actions off while they are open. On the first
+tick with natives, `ui_kit_game` installs a block: each tick `UI.tick` calls
+`UI.input.block_game()`, which calls `PAD::DISABLE_CONTROL_ACTION` on pad 0
+for the gameplay hashes in that file's `BLOCK` list (walk, sprint, jump,
+attack, aim, weapons, phone, camera, vehicle, context and the rest of that
+list). The third argument is `false`. The block stays on after the screen
+closes until every menu button (`accept`, `back`, `alt`, `extra`, the four
+directions, `tab_left`, `tab_right`) has been let go, so the closing press
+does not reach the game.
+
+`UI.busy()` is true while any menu, page or alert is on the stack. It goes
+false as soon as the last one closes, even if the button-release hold is
+still running. To stop an action the list does not cover, call
+`PAD::DISABLE_CONTROL_ACTION(0, hash, true)` every tick while `UI.busy()` is
+true (`true` also disables the related actions; the kit's own list passes
+`false`):
+
+```lua
+vise.on_tick(function(dt)
+    UI.tick(dt)
+    if UI.busy() then
+        vise.native.call("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, hash, true)
+    end
+end)
+```
+
+`PAD::DISABLE_ALL_CONTROL_ACTIONS(0)` locks every control on pad 0, including
+the ones the kit reads. Use it only when your screen reads the keyboard or
+XInput, or turn the menu actions back on the same tick. Call it from your
+tick, after `UI.tick`.
+
+A screen that is not a kit menu calls `UI.input.block_game()` itself, once
+per tick, for as long as it should own those actions. A hold prompt does the
+same only while its button is held, with `block = true`:
+
+```lua
+UI.hold("extra", "Hold to Drop the Cargo", { time = 1.5, block = true, on_done = drop })
+```
+
+`block` does nothing while the prompt is only showing.
 
 Every script has its own copy of the kit. When one opens a screen it says so on
 the `vise.ui_kit.focus` event and the others close theirs: the newest screen
@@ -401,6 +443,19 @@ says where each one is.
   Until then, and wherever VISE can't reach them, the kit draws with its own
   atlas and stand-ins, and logs once why. Nothing from the game is ever
   written to disk or shipped.
+- **Chinese, Japanese, Korean, Cyrillic and other non-Latin text.** The game's
+  Latin atlas holds 122 characters per font. Call `UI.need_text("車庫 價格 ...")`
+  (or `Draw.need_text(...)`) at startup with your localized strings so VISE
+  builds a shared on-demand supplemental Unicode glyph atlas (BMP codepoints up
+  to `U+FFFF`, rasterized from system fonts via `vise.gameui.need_text` /
+  `vise.gameui.glyph_atlas`; see [pictures.md](pictures.md#supplemental-unicode-and-cjk-glyph-atlas)).
+  Any non-Latin character drawn later is also queued automatically, and when
+  another `ui_kit` script expands the shared atlas, peers refresh to the new
+  revision on the next frame. `UI.text_ready(text)` returns `true` once every
+  BMP character in `text` is ready to draw (so a script can stay in English
+  until then), and `UI.text_ready()` with no argument returns `true` when no
+  glyph build is pending. `Draw.measure`, `max_width` truncation, and `wrap`
+  measure supplemental glyphs and wrap space-less CJK lines across characters.
 
 ## Limits
 
@@ -412,7 +467,7 @@ says where each one is.
   missing. The examples need 105 to 351; keep yours in that range. A row
   description or detail body stops drawing at the 360th sprite, so keep it to
   about 200 characters.
-- **Pictures.** `picture_load` holds 16 pictures for all scripts together, up
+- **Pictures.** `picture_load` holds 64 pictures for all scripts together, up
   to 2048 pixels a side. The kit's own atlas takes one and the game atlas
   another. Both are 2048x1024: in game a 2048x2048 picture was refused (the
   game takes a texture's memory as one block), so keep big pictures to that

@@ -63,35 +63,22 @@ fn default_body_root() -> PathBuf {
             // Prefer `plugins/body_studio` so VITrainer's `vitrainer-vfs.asi` never treats
             // JSON preset files under `mods/` as RAGE VFS loose overrides and stays in standby.
             let local_plugins = dir.join("plugins").join("body_studio");
-            if local_plugins.join("presets").is_dir() {
+            if local_plugins.join("presets").is_dir() || dir.join("plugins").join("vitrainer-bbc.asi").is_file() {
                 return local_plugins;
             }
-            let parent_dir = if dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("bin")) {
-                dir.parent()
-            } else {
-                None
-            };
-            if let Some(p) = parent_dir {
-                let parent_plugins = p.join("plugins").join("body_studio");
-                if parent_plugins.join("presets").is_dir() {
-                    return parent_plugins;
+            if dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("bin")) {
+                if let Some(parent) = dir.parent() {
+                    let parent_plugins = parent.join("plugins").join("body_studio");
+                    if parent_plugins.join("presets").is_dir() || parent.join("plugins").join("vitrainer-bbc.asi").is_file() {
+                        return parent_plugins;
+                    }
+                    return parent.join("mods").join("body_studio");
                 }
             }
-            // Fall back to legacy `mods/body_studio` only if user presets already live there.
-            if let Some(p) = parent_dir {
-                let parent_legacy = p.join("mods").join("body_studio");
-                if parent_legacy.join("presets").is_dir() {
-                    return parent_legacy;
-                }
-            }
-            let local_legacy = dir.join("mods").join("body_studio");
-            if local_legacy.join("presets").is_dir() {
-                return local_legacy;
-            }
-            return local_plugins;
+            return dir.join("mods").join("body_studio");
         }
     }
-    PathBuf::from(".").join("plugins").join("body_studio")
+    PathBuf::from(".").join("mods").join("body_studio")
 }
 
 pub fn store_root() -> PathBuf {

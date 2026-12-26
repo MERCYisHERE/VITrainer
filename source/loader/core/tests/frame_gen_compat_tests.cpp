@@ -78,6 +78,15 @@ void test_install_decisions()
         s.in_process_overlay_required = true;
         CHECK(decide_frame_gen_install(s) == FrameGenInstallDecision::hook_shared_vtable);
     }
+    // Streamline can remain loaded even with frame generation disabled in the game.
+    {
+        FrameGenSignals s{};
+        s.module_loaded = true;
+        s.in_process_overlay_required = frame_gen_overlay_required(true, 1u, 1u, 0u);
+        CHECK(decide_frame_gen_install(s) == FrameGenInstallDecision::hook_shared_vtable);
+        s.mode = FrameGenCompatMode::safe;
+        CHECK(decide_frame_gen_install(s) == FrameGenInstallDecision::skip_shared_vtable);
+    }
     // Explicit safe mode skips shared vtable even when ViceHook is loaded.
     {
         FrameGenSignals s{};
@@ -101,6 +110,7 @@ void test_module_and_slot_classification()
 
     CHECK(frame_gen_module_kind("C:\\game\\sl.interposer.dll") ==
           FrameGenModuleKind::streamline_interposer);
+    CHECK(frame_gen_module_kind("sl.dlss_g.dll") == FrameGenModuleKind::dlss_frame_gen);
     CHECK(frame_gen_module_kind("nvngx_dlssg.dll") == FrameGenModuleKind::dlss_frame_gen);
     CHECK(frame_gen_module_kind("nvngx_dlss.dll") == FrameGenModuleKind::none);
     CHECK(frame_gen_module_kind("amd_fidelityfx_dx12.dll") == FrameGenModuleKind::fsr_frame_gen);

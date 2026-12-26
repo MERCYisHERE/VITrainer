@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 
 namespace vise::core {
 
@@ -21,5 +22,7 @@ std::optional<MappedImageMatch> match_mapped_pe_for_profile(
 // the given profile. Returns std::nullopt on non-Windows platforms or when no
 // matching image is currently mapped.
 std::optional<MappedImageMatch> find_mapped_pe_for_profile(const Profile& profile) noexcept;
+
+std::string describe_pe_candidates(const Profile& profile);
 
 } // namespace vise::core

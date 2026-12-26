@@ -1,0 +1,1993 @@
+{
+  "schema": "vise.tuning_meta.v1",
+  "domain": "peds-ai",
+  "title": "Peds and AI",
+  "description": "Decoded GTA VI 1.0.2.1 ped, climb, cover, accuracy, inventory, motivation, speed, flee, and ambient-model schemas from common.rpf XML and data.rpf PSIN.",
+  "files": [
+    {
+      "id": "ctuning-file",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root CTuningFile (6 file(s), 252 observed fields). Showing 28 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root CTuningFile, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "CTuningFile",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/CTuningFile",
+          "summary": "Root tag CTuningFile from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "Tunables/Item/AnimalCriticalRegionsUnlockRank",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/AnimalCriticalRegionsUnlockRank. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..1"
+            },
+            {
+              "name": "Tunables/Item/AnimalFatalRegionsUnlockRank",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/AnimalFatalRegionsUnlockRank. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0"
+            },
+            {
+              "name": "Tunables/Item/AttachmentMinSpeed",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/AttachmentMinSpeed. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3..3"
+            },
+            {
+              "name": "Tunables/Item/AttachmentRadiusSpeed",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/AttachmentRadiusSpeed. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "2..2"
+            },
+            {
+              "name": "Tunables/Item/CoilHandleRadius",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/CoilHandleRadius. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.015..0.015"
+            },
+            {
+              "name": "Tunables/Item/CompressionWeightCoilInterloop",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/CompressionWeightCoilInterloop. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.7..0.7"
+            },
+            {
+              "name": "Tunables/Item/CompressionWeightCoilLoopsInflation",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/CompressionWeightCoilLoopsInflation. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.7..0.7"
+            },
+            {
+              "name": "Tunables/Item/CompressionWeightCoilLoopsInflationHolstered",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/CompressionWeightCoilLoopsInflationHolstered. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.05..0.05"
+            },
+            {
+              "name": "Tunables/Item/CompressionWeightCoilStability",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/CompressionWeightCoilStability. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0"
+            },
+            {
+              "name": "Tunables/Item/CompressionWeightConstraintInflation",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/CompressionWeightConstraintInflation. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.2..0.2"
+            },
+            {
+              "name": "Tunables/Item/CompressionWeightLoopClose",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/CompressionWeightLoopClose. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3..3"
+            },
+            {
+              "name": "Tunables/Item/CompressionWeightLoopInflation",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/CompressionWeightLoopInflation. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.1..0.1"
+            },
+            {
+              "name": "Tunables/Item/ConstraintLengthSpeed",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/ConstraintLengthSpeed. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1.7..1.7"
+            },
+            {
+              "name": "Tunables/Item/ContinueAdvancingClosestThreatDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/ContinueAdvancingClosestThreatDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "30..30"
+            },
+            {
+              "name": "Tunables/Item/ContinueAdvancingClosestThreatLOSTime",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/ContinueAdvancingClosestThreatLOSTime. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..0.5"
+            },
+            {
+              "name": "Tunables/Item/ContinueAdvancingClosestThreatSeesMeTime",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/ContinueAdvancingClosestThreatSeesMeTime. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..0.5"
+            },
+            {
+              "name": "Tunables/Item/ContinueRetreatingClosestThreatDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/ContinueRetreatingClosestThreatDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "15..15"
+            },
+            {
+              "name": "Tunables/Item/ContinueRetreatingClosestThreatETA",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/ContinueRetreatingClosestThreatETA. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "6..6"
+            },
+            {
+              "name": "Tunables/Item/ContinueRetreatingTime",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/ContinueRetreatingTime. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3..3"
+            },
+            {
+              "name": "Tunables/Item/CustomEdgeLengthCoilInterloop",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/CustomEdgeLengthCoilInterloop. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.03..0.03"
+            },
+            {
+              "name": "Tunables/Item/CustomEdgeLengthCoilStability",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/CustomEdgeLengthCoilStability. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.3..0.3"
+            },
+            {
+              "name": "Tunables/Item/DampingFactorDefault",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/DampingFactorDefault. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.05..0.05"
+            },
+            {
+              "name": "Tunables/Item/DampingFactorUnattached",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/DampingFactorUnattached. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.1..0.1"
+            },
+            {
+              "name": "Tunables/Item/DebugTuneables/PursuerInfoDebugTuneables/Categories/AlignmentWithTarget",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/DebugTuneables/PursuerInfoDebugTuneables/Categories/AlignmentWithTarget. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "Tunables/Item/DebugTuneables/PursuerInfoDebugTuneables/Categories/AvailableSpecialMoveCandidates",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/DebugTuneables/PursuerInfoDebugTuneables/Categories/AvailableSpecialMoveCandidates. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "Tunables/Item/DebugTuneables/PursuerInfoDebugTuneables/Categories/BoxInInfo",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/DebugTuneables/PursuerInfoDebugTuneables/Categories/BoxInInfo. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "Tunables/Item/DebugTuneables/PursuerInfoDebugTuneables/Categories/CurrentDistances",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/DebugTuneables/PursuerInfoDebugTuneables/Categories/CurrentDistances. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "Tunables/Item/Test",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CTuningFile/Tunables/Item/Test. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3..3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cclimb-tune-mgr",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root CClimbTuneMgr (1 file(s), 633 observed fields). Showing 32 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root CClimbTuneMgr, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "CClimbTuneMgr",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/CClimbTuneMgr",
+          "summary": "Root tag CClimbTuneMgr from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "aClimbParams/Item/BlockJump/fTestDistOffsetRunning",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/BlockJump/fTestDistOffsetRunning. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1.2..3"
+            },
+            {
+              "name": "aClimbParams/Item/BlockJump/fTestHeightMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/BlockJump/fTestHeightMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "2..3.5"
+            },
+            {
+              "name": "aClimbParams/Item/ComputeMatrix/fManualHeadingCoverDiffMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/ComputeMatrix/fManualHeadingCoverDiffMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..90"
+            },
+            {
+              "name": "aClimbParams/Item/ComputeMatrix/fManualHeadingDiffMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/ComputeMatrix/fManualHeadingDiffMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..5"
+            },
+            {
+              "name": "aClimbParams/Item/DetermineVolume/fMinAngleForObstacle",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/DetermineVolume/fMinAngleForObstacle. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "45..60"
+            },
+            {
+              "name": "aClimbParams/Item/DynamicHeadingDataV2/MaxAngleFar",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/DynamicHeadingDataV2/MaxAngleFar. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..35"
+            },
+            {
+              "name": "aClimbParams/Item/DynamicHeadingDataV2/MaxAngleNear",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/DynamicHeadingDataV2/MaxAngleNear. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "45..75"
+            },
+            {
+              "name": "aClimbParams/Item/DynamicHeadingDataV3/GaitSpeeds/Run",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/DynamicHeadingDataV3/GaitSpeeds/Run. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3.5..5.7"
+            },
+            {
+              "name": "aClimbParams/Item/DynamicHeadingDataV3/Idle/FarDetection/MaxDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/DynamicHeadingDataV3/Idle/FarDetection/MaxDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..5"
+            },
+            {
+              "name": "aClimbParams/Item/DynamicHeadingDataV3/Idle/NearDetection/MaxAngle",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/DynamicHeadingDataV3/Idle/NearDetection/MaxAngle. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..80"
+            },
+            {
+              "name": "aClimbParams/Item/DynamicHeadingDataV3/Idle/NearDetection/MaxDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/DynamicHeadingDataV3/Idle/NearDetection/MaxDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..5"
+            },
+            {
+              "name": "aClimbParams/Item/DynamicHeadingDataV3/Run/NearDetection/MaxAngle",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/DynamicHeadingDataV3/Run/NearDetection/MaxAngle. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..20"
+            },
+            {
+              "name": "aClimbParams/Item/DynamicHeadingDataV3/Run/NearDetection/MaxDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/DynamicHeadingDataV3/Run/NearDetection/MaxDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3..5"
+            },
+            {
+              "name": "aClimbParams/Item/DynamicHeadingDataV3/Sprint/NearDetection/MaxAngle",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/DynamicHeadingDataV3/Sprint/NearDetection/MaxAngle. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..5"
+            },
+            {
+              "name": "aClimbParams/Item/DynamicHeadingDataV3/Sprint/NearDetection/MaxDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/DynamicHeadingDataV3/Sprint/NearDetection/MaxDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3.5..5"
+            },
+            {
+              "name": "aClimbParams/Item/DynamicHeadingDataV3/Walk/FarDetection/MaxAngle",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/DynamicHeadingDataV3/Walk/FarDetection/MaxAngle. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..2"
+            },
+            {
+              "name": "aClimbParams/Item/DynamicHeadingDataV3/Walk/FarDetection/MaxDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/DynamicHeadingDataV3/Walk/FarDetection/MaxDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "2.5..5"
+            },
+            {
+              "name": "aClimbParams/Item/DynamicHeadingDataV3/Walk/NearDetection/MaxAngle",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/DynamicHeadingDataV3/Walk/NearDetection/MaxAngle. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..70"
+            },
+            {
+              "name": "aClimbParams/Item/DynamicHeadingDataV3/Walk/NearDetection/MaxDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/DynamicHeadingDataV3/Walk/NearDetection/MaxDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..5"
+            },
+            {
+              "name": "aClimbParams/Item/HorizontalTest/fDefaultTestDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/HorizontalTest/fDefaultTestDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "6..15"
+            },
+            {
+              "name": "aClimbParams/Item/JumpVault/fJumpVaultDepthThresholdMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/JumpVault/fJumpVaultDepthThresholdMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1.75..1000"
+            },
+            {
+              "name": "aClimbParams/Item/ValidIntersection/fFragMassCanPush",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/ValidIntersection/fFragMassCanPush. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "25..30"
+            },
+            {
+              "name": "aClimbParams/Item/ValidIntersection/fMassCanPush",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/ValidIntersection/fMassCanPush. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "50..800"
+            },
+            {
+              "name": "aClimbParams/Item/ValidIntersection/uAutoVaultVehicleDelay",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/ValidIntersection/uAutoVaultVehicleDelay. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "50..500"
+            },
+            {
+              "name": "aClimbParams/Item/ValidateHandhold/fAutoStepUpLadderTopDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/ValidateHandhold/fAutoStepUpLadderTopDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..2"
+            },
+            {
+              "name": "aClimbParams/Item/ValidateHandhold/fClearForward",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/ValidateHandhold/fClearForward. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3.2..6.5"
+            },
+            {
+              "name": "aClimbParams/Item/ValidateHandhold/fMaxAutoStepUpDropHeightWater",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/ValidateHandhold/fMaxAutoStepUpDropHeightWater. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.75..4"
+            },
+            {
+              "name": "aClimbParams/Item/ValidateHandhold/fMaxAutoVaultDropHeightWater",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/ValidateHandhold/fMaxAutoVaultDropHeightWater. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..4"
+            },
+            {
+              "name": "aClimbParams/Item/ValidateHandhold/fVaultClearanceMinDepth",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/ValidateHandhold/fVaultClearanceMinDepth. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.18..1.8"
+            },
+            {
+              "name": "aClimbParams/Item/fMaxHandholdGroundAngle",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/fMaxHandholdGroundAngle. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "50..65"
+            },
+            {
+              "name": "aClimbParams/Item/fMinAutoVaultClimbAngle",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aClimbParams/Item/fMinAutoVaultClimbAngle. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "15..20"
+            },
+            {
+              "name": "aDropdownDetectorParams/Item/Clearance/ProbeAngle",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CClimbTuneMgr/aDropdownDetectorParams/Item/Clearance/ProbeAngle. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "5..45"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ccover-processor-tuning",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root CCoverProcessorTuning (3 file(s), 214 observed fields). Showing 28 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root CCoverProcessorTuning, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "CCoverProcessorTuning",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/CCoverProcessorTuning",
+          "summary": "Root tag CCoverProcessorTuning from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "fCornerDistanceCheckMaxDistanceToCorner",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fCornerDistanceCheckMaxDistanceToCorner. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.25..1"
+            },
+            {
+              "name": "fCornerDistanceCheckProbeLength",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fCornerDistanceCheckProbeLength. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..2"
+            },
+            {
+              "name": "fCornerTestTestLength",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fCornerTestTestLength. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.9..3"
+            },
+            {
+              "name": "fCornerVantageTestLength",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fCornerVantageTestLength. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.8..4"
+            },
+            {
+              "name": "fCoverLinkCoverHighTestHeight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fCoverLinkCoverHighTestHeight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.8..1.4"
+            },
+            {
+              "name": "fCoverLinkMaxMissingCoverDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fCoverLinkMaxMissingCoverDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.39..1"
+            },
+            {
+              "name": "fCoverPositionAlongCoverDirectionScale",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fCoverPositionAlongCoverDirectionScale. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.4..1"
+            },
+            {
+              "name": "fCoverTestDepth",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fCoverTestDepth. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..3.5"
+            },
+            {
+              "name": "fCoverToCoverMaxGroundDifference",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fCoverToCoverMaxGroundDifference. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..1.25"
+            },
+            {
+              "name": "fCoverToCoverMaxLinkDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fCoverToCoverMaxLinkDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "5..6"
+            },
+            {
+              "name": "fGroundProbeExtendedTestLength",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fGroundProbeExtendedTestLength. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "6..16"
+            },
+            {
+              "name": "fGroundProbeZBuffer",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fGroundProbeZBuffer. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1.5..2.4"
+            },
+            {
+              "name": "fMaxCornerLinkDistanceSq",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fMaxCornerLinkDistanceSq. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..3.24"
+            },
+            {
+              "name": "fMaxLinkDistanceSq",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fMaxLinkDistanceSq. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "9..27"
+            },
+            {
+              "name": "fMaxObjectUprootForce",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fMaxObjectUprootForce. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "75..251"
+            },
+            {
+              "name": "fMaxPolyEdgeSteepnessAngle",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fMaxPolyEdgeSteepnessAngle. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "25..50"
+            },
+            {
+              "name": "fMaxPolySteepnessAngle",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fMaxPolySteepnessAngle. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "25..50"
+            },
+            {
+              "name": "fMaxTreeBoundRadius",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fMaxTreeBoundRadius. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..3"
+            },
+            {
+              "name": "fMaxWindowWidthSq",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fMaxWindowWidthSq. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "9..16"
+            },
+            {
+              "name": "fMinObjectMass",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fMinObjectMass. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "15..100"
+            },
+            {
+              "name": "fMinRockExtent",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fMinRockExtent. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.4..1.1"
+            },
+            {
+              "name": "fPointToCoverDistanceMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fPointToCoverDistanceMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.65..2"
+            },
+            {
+              "name": "fRelaxedCornerRotationDegrees",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fRelaxedCornerRotationDegrees. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..15"
+            },
+            {
+              "name": "fVantagePointAngleIncrement",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fVantagePointAngleIncrement. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "10..15"
+            },
+            {
+              "name": "fVantagePointMinScore",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fVantagePointMinScore. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3.5..5"
+            },
+            {
+              "name": "fVantagePointTestMinViewAngle",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/fVantagePointTestMinViewAngle. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "10..12"
+            },
+            {
+              "name": "iNumCoverTestRowsY",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/iNumCoverTestRowsY. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "10..15"
+            },
+            {
+              "name": "iNumSegmentRowsToUseForUpdatedCoverDirection",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CCoverProcessorTuning/iNumSegmentRowsToUseForUpdatedCoverDirection. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "16..30"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cped-accuracy-manager",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root CPedAccuracyManager (1 file(s), 65 observed fields). Showing 24 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root CPedAccuracyManager, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "CPedAccuracyManager",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/CPedAccuracyManager",
+          "summary": "Root tag CPedAccuracyManager from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "AccuracyModifiers/Item/AI_BLIND_FIRE_MODIFIER",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_BLIND_FIRE_MODIFIER. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.3..0.3"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_BULLET_EVENT_MODIFIER",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_BULLET_EVENT_MODIFIER. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..0.75"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_BULLET_EVENT_MODIFIER_DURATION_MS",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_BULLET_EVENT_MODIFIER_DURATION_MS. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3000..5000"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_COMBAT_STYLE_LOW_ACCURACY_FLOOR",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_COMBAT_STYLE_LOW_ACCURACY_FLOOR. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.1..0.1"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_COVER_FIRE_MODIFIER",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_COVER_FIRE_MODIFIER. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.1..0.1"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_COVER_FIRE_MODIFIER_DURATION_MS",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_COVER_FIRE_MODIFIER_DURATION_MS. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "5000..5000"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_COVER_FIRE_MODIFIER_RANGE",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_COVER_FIRE_MODIFIER_RANGE. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "30..30"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_CRIPPLED_DOMINANT_ARM_MODIFIER",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_CRIPPLED_DOMINANT_ARM_MODIFIER. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..0.5"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_CRIPPLED_DOMINANT_HAND_MODIFIER",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_CRIPPLED_DOMINANT_HAND_MODIFIER. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_CRIPPLED_HEAD_MODIFIER",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_CRIPPLED_HEAD_MODIFIER. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.25..0.25"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_CRIPPLED_OFF_ARM_MODIFIER",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_CRIPPLED_OFF_ARM_MODIFIER. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..0.5"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_CRIPPLED_OFF_HAND_MODIFIER",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_CRIPPLED_OFF_HAND_MODIFIER. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..0.5"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_DISTANCE_FOR_MAX_ACCURACY_BOOST",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_DISTANCE_FOR_MAX_ACCURACY_BOOST. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "4..5"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_DISTANCE_FOR_MIN_ACCURACY_BOOST",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_DISTANCE_FOR_MIN_ACCURACY_BOOST. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "12..18"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_SHOOTER_NOT_VISIBLE_ON_SCREEN_MODIFIER",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_SHOOTER_NOT_VISIBLE_ON_SCREEN_MODIFIER. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.4..0.5"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_SHOOTER_ON_HORSE_MODIFIER",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_SHOOTER_ON_HORSE_MODIFIER. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.75..1"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_SHOOTER_VISIBLE_ON_SCREEN_MODIFIER",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_SHOOTER_VISIBLE_ON_SCREEN_MODIFIER. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..1.15"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_TARGET_LOITERING_TIME_COMBAT_LOITERING",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_TARGET_LOITERING_TIME_COMBAT_LOITERING. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3..6"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_TARGET_LOITERING_TIME_NOT_SHOOTING",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_TARGET_LOITERING_TIME_NOT_SHOOTING. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3..6"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_TARGET_LOITERING_TIME_OUT_OF_COVER",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_TARGET_LOITERING_TIME_OUT_OF_COVER. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "3..6"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_TARGET_MOVEMENT_AWAY_MODIFIER",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_TARGET_MOVEMENT_AWAY_MODIFIER. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.4..0.6"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_TARGET_NOT_VISIBLE_ON_SCREEN_MODIFIER",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_TARGET_NOT_VISIBLE_ON_SCREEN_MODIFIER. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.2..0.3"
+            },
+            {
+              "name": "AccuracyModifiers/Item/AI_TARGET_VISIBLE_ON_SCREEN_MODIFIER",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/AI_TARGET_VISIBLE_ON_SCREEN_MODIFIER. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..1.25"
+            },
+            {
+              "name": "AccuracyModifiers/Item/PLAYER_MIN_FOOT_SPEED",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedAccuracyManager/AccuracyModifiers/Item/PLAYER_MIN_FOOT_SPEED. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "2.5..3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cped-inventory-load-out-manager",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root CPedInventoryLoadOutManager (1 file(s), 40 observed fields). Showing 24 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root CPedInventoryLoadOutManager, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "CPedInventoryLoadOutManager",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/CPedInventoryLoadOutManager",
+          "summary": "Root tag CPedInventoryLoadOutManager from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "LoadOuts/Item/Items/Item/Ammo",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CPedInventoryLoadOutManager/LoadOuts/Item/Items/Item/Ammo. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..9999"
+            },
+            {
+              "name": "LoadOuts/Item/Items/Item/Items/Item/Chance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedInventoryLoadOutManager/LoadOuts/Item/Items/Item/Items/Item/Chance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..90"
+            },
+            {
+              "name": "LoadOuts/Item/Items/Item/Items/Item/Item/Ammo",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CPedInventoryLoadOutManager/LoadOuts/Item/Items/Item/Items/Item/Item/Ammo. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "12..120"
+            },
+            {
+              "name": "LoadOuts/Item/Items/Item/Items/Item/Item/Flags",
+              "type": "bitset",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/LoadOuts/Item/Items/Item/Items/Item/Item/Flags. Observed bitset in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "LoadOuts/Item/Items/Item/Items/Item/Item/Items/Item/Chance",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CPedInventoryLoadOutManager/LoadOuts/Item/Items/Item/Items/Item/Item/Items/Item/Chance. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "50..50"
+            },
+            {
+              "name": "LoadOuts/Item/Items/Item/Items/Item/Item/Name",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/LoadOuts/Item/Items/Item/Items/Item/Item/Name. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "LoadOuts/Item/Items/Item/Items/Item/Item/WeaponPreset",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/LoadOuts/Item/Items/Item/Items/Item/Item/WeaponPreset. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "LoadOuts/Item/Items/Item/Items/Item/Item/WeaponRecipe",
+              "type": "string",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/LoadOuts/Item/Items/Item/Items/Item/Item/WeaponRecipe. Observed string in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "LoadOuts/Item/Items/Item/Name",
+              "type": "string",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/LoadOuts/Item/Items/Item/Name. Observed string in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "LoadOuts/Item/Items/Item/WeaponPreset",
+              "type": "string",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/LoadOuts/Item/Items/Item/WeaponPreset. Observed string in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "LoadOuts/Item/Items/Item/WeaponRecipe",
+              "type": "string",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/LoadOuts/Item/Items/Item/WeaponRecipe. Observed string in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "LoadOuts/Item/Items/Item/WeaponSpec",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/LoadOuts/Item/Items/Item/WeaponSpec. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "LoadOuts/Item/Name",
+              "type": "string",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/LoadOuts/Item/Name. Observed string in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "NamedLoadoutItems/Item/Ammo",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CPedInventoryLoadOutManager/NamedLoadoutItems/Item/Ammo. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "10..60"
+            },
+            {
+              "name": "NamedLoadoutItems/Item/Flags",
+              "type": "bitset",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/NamedLoadoutItems/Item/Flags. Observed bitset in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "NamedLoadoutItems/Item/Items/Item/Chance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedInventoryLoadOutManager/NamedLoadoutItems/Item/Items/Item/Chance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.025..30"
+            },
+            {
+              "name": "NamedLoadoutItems/Item/Items/Item/Item/Ammo",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CPedInventoryLoadOutManager/NamedLoadoutItems/Item/Items/Item/Item/Ammo. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "8..60"
+            },
+            {
+              "name": "NamedLoadoutItems/Item/Items/Item/Item/Condition/Condition/TagId",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/NamedLoadoutItems/Item/Items/Item/Item/Condition/Condition/TagId. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "NamedLoadoutItems/Item/Items/Item/Item/Condition/TagId",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/NamedLoadoutItems/Item/Items/Item/Item/Condition/TagId. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "NamedLoadoutItems/Item/Items/Item/Item/Name",
+              "type": "string",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/NamedLoadoutItems/Item/Items/Item/Item/Name. Observed string in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "NamedLoadoutItems/Item/Items/Item/Item/WeaponPreset",
+              "type": "string",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/NamedLoadoutItems/Item/Items/Item/Item/WeaponPreset. Observed string in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "NamedLoadoutItems/Item/Items/Item/Item/WeaponRecipe",
+              "type": "string",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/NamedLoadoutItems/Item/Items/Item/Item/WeaponRecipe. Observed string in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "NamedLoadoutItems/Item/WeaponPreset",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/NamedLoadoutItems/Item/WeaponPreset. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "NamedLoadoutItems/Item/WeaponRecipe",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /CPedInventoryLoadOutManager/NamedLoadoutItems/Item/WeaponRecipe. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cped-motivation-info-manager",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root CPedMotivationInfoManager (1 file(s), 30 observed fields). Showing 24 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root CPedMotivationInfoManager, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "CPedMotivationInfoManager",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/CPedMotivationInfoManager",
+          "summary": "Root tag CPedMotivationInfoManager from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "EventMotivationImpactProfiles/Item/EventTypes/Item/MotivationImpacts/Item/ImpactParams/Item/ChangeMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/EventMotivationImpactProfiles/Item/EventTypes/Item/MotivationImpacts/Item/ImpactParams/Item/ChangeMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0.6"
+            },
+            {
+              "name": "EventMotivationImpactProfiles/Item/EventTypes/Item/MotivationImpacts/Item/ImpactParams/Item/ChangeMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/EventMotivationImpactProfiles/Item/EventTypes/Item/MotivationImpacts/Item/ImpactParams/Item/ChangeMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.00625..1"
+            },
+            {
+              "name": "EventMotivationImpactProfiles/Item/EventTypes/Item/MotivationImpacts/Item/ImpactParams/Item/DistanceMax",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/EventMotivationImpactProfiles/Item/EventTypes/Item/MotivationImpacts/Item/ImpactParams/Item/DistanceMax. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "10..100"
+            },
+            {
+              "name": "EventMotivationImpactProfiles/Item/EventTypes/Item/MotivationImpacts/Item/ImpactParams/Item/DistanceMin",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/EventMotivationImpactProfiles/Item/EventTypes/Item/MotivationImpacts/Item/ImpactParams/Item/DistanceMin. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..60"
+            },
+            {
+              "name": "PedMotivationDefinitions/Item/DecayRate",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/PedMotivationDefinitions/Item/DecayRate. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.0003..0.033"
+            },
+            {
+              "name": "PedMotivationDefinitions/Item/DefaultState",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/PedMotivationDefinitions/Item/DefaultState. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "PedMotivationDefinitions/Item/Enabled",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/PedMotivationDefinitions/Item/Enabled. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "PedMotivationDefinitions/Item/IsAlerted",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/PedMotivationDefinitions/Item/IsAlerted. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "PedMotivationDefinitions/Item/MinTimeBeforeDecayAfterStateChange",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/PedMotivationDefinitions/Item/MinTimeBeforeDecayAfterStateChange. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..120"
+            },
+            {
+              "name": "PedMotivationDefinitions/Item/PlayerDecayRate",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/PedMotivationDefinitions/Item/PlayerDecayRate. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.003..0.033"
+            },
+            {
+              "name": "PedMotivationDefinitions/Item/PlayerMinTimeBeforeDecayAfterStateChange",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/PedMotivationDefinitions/Item/PlayerMinTimeBeforeDecayAfterStateChange. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "6..180"
+            },
+            {
+              "name": "PedMotivationDefinitions/Item/StartingStateValueMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/PedMotivationDefinitions/Item/StartingStateValueMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.6..0.6"
+            },
+            {
+              "name": "PedMotivationDefinitions/Item/StartingStateValueMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/PedMotivationDefinitions/Item/StartingStateValueMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.4..0.4"
+            },
+            {
+              "name": "aFearResponseProfiles/Item/ApplyDecay",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/aFearResponseProfiles/Item/ApplyDecay. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "aFearResponseProfiles/Item/InitIncrement",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/aFearResponseProfiles/Item/InitIncrement. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0.2"
+            },
+            {
+              "name": "aFearResponseProfiles/Item/Max",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/aFearResponseProfiles/Item/Max. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.5..1"
+            },
+            {
+              "name": "aFearResponseProfiles/Item/MaxDecRate",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/aFearResponseProfiles/Item/MaxDecRate. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "aFearResponseProfiles/Item/MaxDecRateDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/aFearResponseProfiles/Item/MaxDecRateDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..50"
+            },
+            {
+              "name": "aFearResponseProfiles/Item/MaxIncRate",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/aFearResponseProfiles/Item/MaxIncRate. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "aFearResponseProfiles/Item/MaxIncRateDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/aFearResponseProfiles/Item/MaxIncRateDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..5"
+            },
+            {
+              "name": "aFearResponseProfiles/Item/Min",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/aFearResponseProfiles/Item/Min. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0"
+            },
+            {
+              "name": "aFearResponseProfiles/Item/ModulateDecRateByCurrentState",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/aFearResponseProfiles/Item/ModulateDecRateByCurrentState. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "aFearResponseProfiles/Item/Priority",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/aFearResponseProfiles/Item/Priority. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..2"
+            },
+            {
+              "name": "aFearResponseProfiles/Item/ZeroRateDistance",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedMotivationInfoManager/aFearResponseProfiles/Item/ZeroRateDistance. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..20"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cped-speed-data-block",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root CPedSpeedDataBlock (1 file(s), 132 observed fields). Showing 28 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root CPedSpeedDataBlock, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "CPedSpeedDataBlock",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/CPedSpeedDataBlock",
+          "summary": "Root tag CPedSpeedDataBlock from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "Data/Item/Combat/JogMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/Combat/JogMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.4..1"
+            },
+            {
+              "name": "Data/Item/Combat/JogMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/Combat/JogMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0.9"
+            },
+            {
+              "name": "Data/Item/Combat/RunMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/Combat/RunMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.4..1"
+            },
+            {
+              "name": "Data/Item/Combat/RunMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/Combat/RunMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0.9"
+            },
+            {
+              "name": "Data/Item/Combat/SprintMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/Combat/SprintMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0.9"
+            },
+            {
+              "name": "Data/Item/Combat/WalkMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/Combat/WalkMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0.9"
+            },
+            {
+              "name": "Data/Item/Default/JogMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/Default/JogMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "Data/Item/Default/RunMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/Default/RunMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "Data/Item/Default/SprintMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/Default/SprintMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "Data/Item/Default/WalkMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/Default/WalkMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "Data/Item/Flee/JogMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/Flee/JogMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0.9"
+            },
+            {
+              "name": "Data/Item/Flee/RunMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/Flee/RunMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0.9"
+            },
+            {
+              "name": "Data/Item/Flee/SprintMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/Flee/SprintMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0.9"
+            },
+            {
+              "name": "Data/Item/Flee/WalkMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/Flee/WalkMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0.9"
+            },
+            {
+              "name": "Data/Item/WanderSpeeds/GroupWanderSpeed/FallbackSpeed/WanderingGaitMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/WanderSpeeds/GroupWanderSpeed/FallbackSpeed/WanderingGaitMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.4..1.75"
+            },
+            {
+              "name": "Data/Item/WanderSpeeds/GroupWanderSpeed/FallbackSpeed/WanderingGaitMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/WanderSpeeds/GroupWanderSpeed/FallbackSpeed/WanderingGaitMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "Data/Item/WanderSpeeds/GroupWanderSpeed/Options/Item/Chance",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/WanderSpeeds/GroupWanderSpeed/Options/Item/Chance. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1..80"
+            },
+            {
+              "name": "Data/Item/WanderSpeeds/GroupWanderSpeed/Options/Item/Speed/WanderingGaitMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/WanderSpeeds/GroupWanderSpeed/Options/Item/Speed/WanderingGaitMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.1..1.85"
+            },
+            {
+              "name": "Data/Item/WanderSpeeds/GroupWanderSpeed/Options/Item/Speed/WanderingGaitMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/WanderSpeeds/GroupWanderSpeed/Options/Item/Speed/WanderingGaitMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1.1"
+            },
+            {
+              "name": "Data/Item/WanderSpeeds/HurryWanderAway/WanderingGaitMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/WanderSpeeds/HurryWanderAway/WanderingGaitMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.8..1.9"
+            },
+            {
+              "name": "Data/Item/WanderSpeeds/HurryWanderAway/WanderingGaitMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/WanderSpeeds/HurryWanderAway/WanderingGaitMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.4..1.5"
+            },
+            {
+              "name": "Data/Item/WanderSpeeds/WanderAwayFromVehicle/WanderingGaitMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/WanderSpeeds/WanderAwayFromVehicle/WanderingGaitMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.85..1.9"
+            },
+            {
+              "name": "Data/Item/WanderSpeeds/WanderAwayFromVehicle/WanderingGaitMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/WanderSpeeds/WanderAwayFromVehicle/WanderingGaitMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.475..1.7"
+            },
+            {
+              "name": "Data/Item/WanderSpeeds/WanderSpeed/FallbackSpeed/WanderingGaitMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/WanderSpeeds/WanderSpeed/FallbackSpeed/WanderingGaitMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.4..1.8"
+            },
+            {
+              "name": "Data/Item/WanderSpeeds/WanderSpeed/FallbackSpeed/WanderingGaitMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/WanderSpeeds/WanderSpeed/FallbackSpeed/WanderingGaitMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "Data/Item/WanderSpeeds/WanderSpeed/Options/Item/Chance",
+              "type": "int",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/WanderSpeeds/WanderSpeed/Options/Item/Chance. Observed int in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "5..70"
+            },
+            {
+              "name": "Data/Item/WanderSpeeds/WanderSpeed/Options/Item/Speed/WanderingGaitMax",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/WanderSpeeds/WanderSpeed/Options/Item/Speed/WanderingGaitMax. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0.1..1.85"
+            },
+            {
+              "name": "Data/Item/WanderSpeeds/WanderSpeed/Options/Item/Speed/WanderingGaitMin",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CPedSpeedDataBlock/Data/Item/WanderSpeeds/WanderSpeed/Options/Item/Speed/WanderingGaitMin. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1.3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cflee-decision-maker-data",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root CFleeDecisionMakerData (1 file(s), 35 observed fields). Showing 24 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root CFleeDecisionMakerData, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "CFleeDecisionMakerData",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/CFleeDecisionMakerData",
+          "summary": "Root tag CFleeDecisionMakerData from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "Profiles/Item/BurstFly/Weight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/BurstFly/Weight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..10"
+            },
+            {
+              "name": "Profiles/Item/BurstFly/Weights/Item/Dist",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/BurstFly/Weights/Item/Dist. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..6"
+            },
+            {
+              "name": "Profiles/Item/BurstFly/Weights/Item/Weight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/BurstFly/Weights/Item/Weight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "Profiles/Item/ConstrainedAllowDeepWater",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/ConstrainedAllowDeepWater. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "Profiles/Item/ConstrainedAllowDoors",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/ConstrainedAllowDoors. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "Profiles/Item/ConstrainedAllowLadders",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/ConstrainedAllowLadders. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "Profiles/Item/ConstrainedAllowShallowWater",
+              "type": "bool",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/ConstrainedAllowShallowWater. Observed bool in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "Profiles/Item/ConstrainedMaxClimbHeight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/ConstrainedMaxClimbHeight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..5"
+            },
+            {
+              "name": "Profiles/Item/ConstrainedMaxDropHeight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/ConstrainedMaxDropHeight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..10"
+            },
+            {
+              "name": "Profiles/Item/Cower/Weight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/Cower/Weight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "Profiles/Item/CrimeReport/Weight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/CrimeReport/Weight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..10"
+            },
+            {
+              "name": "Profiles/Item/FishFlee/Weight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/FishFlee/Weight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..3"
+            },
+            {
+              "name": "Profiles/Item/Flock/Weight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/Flock/Weight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "Profiles/Item/Fly/Weights",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/Fly/Weights. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..0"
+            },
+            {
+              "name": "Profiles/Item/Hide/Weight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/Hide/Weight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "Profiles/Item/Hide/Weights/Item/Dist",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/Hide/Weights/Item/Dist. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "5..5.01"
+            },
+            {
+              "name": "Profiles/Item/Hide/Weights/Item/Weight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/Hide/Weights/Item/Weight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "Profiles/Item/InTraffic/Weight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/InTraffic/Weight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "Profiles/Item/InteriorCover/Weight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/InteriorCover/Weight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "Profiles/Item/InteriorEscape/Weight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/InteriorEscape/Weight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            },
+            {
+              "name": "Profiles/Item/Penned/Weight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/Penned/Weight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..3"
+            },
+            {
+              "name": "Profiles/Item/Scenario/Weight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/Scenario/Weight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..10"
+            },
+            {
+              "name": "Profiles/Item/TakeVehicle/Weight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/TakeVehicle/Weight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..10"
+            },
+            {
+              "name": "Profiles/Item/Trapped/Weight",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /CFleeDecisionMakerData/Profiles/Item/Trapped/Weight. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "0..1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lost-target-search-tunables",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root LostTargetSearch__Tunables (1 file(s), 6 observed fields). Showing 2 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root LostTargetSearch__Tunables, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "LostTargetSearch__Tunables",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/LostTargetSearch__Tunables",
+          "summary": "Root tag LostTargetSearch__Tunables from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "AssignmentPresetInfo/DefaultPreset",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /LostTargetSearch__Tunables/AssignmentPresetInfo/DefaultPreset. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AssignmentPresetInfo/Presets/Item/Defaults/RoadVehicle",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /LostTargetSearch__Tunables/AssignmentPresetInfo/Presets/Item/Defaults/RoadVehicle. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "respawn-meta-data",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root Respawn__MetaData (1 file(s), 16 observed fields). Showing 5 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root Respawn__MetaData, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "Respawn__MetaData",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/Respawn__MetaData",
+          "summary": "Root tag Respawn__MetaData from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "AnimSceneCollections/Item/Scenes/Item/AnimScene",
+              "type": "string",
+              "attr": "",
+              "description": "XPath /Respawn__MetaData/AnimSceneCollections/Item/Scenes/Item/AnimScene. Observed string in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimSceneCollections/Item/Scenes/Item/Camera/FOV",
+              "type": "float",
+              "attr": "value",
+              "description": "XPath /Respawn__MetaData/AnimSceneCollections/Item/Scenes/Item/Camera/FOV. Observed float in common.rpf plaintext XML.",
+              "verified": true,
+              "range_hint": "1.4..1.4"
+            },
+            {
+              "name": "AnimSceneCollections/Item/Scenes/Item/Condition/Condition/Name",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /Respawn__MetaData/AnimSceneCollections/Item/Scenes/Item/Condition/Condition/Name. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimSceneCollections/Item/Scenes/Item/Condition/Conditions/Condition/Condition/Name",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /Respawn__MetaData/AnimSceneCollections/Item/Scenes/Item/Condition/Conditions/Condition/Condition/Name. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "AnimSceneCollections/Item/Scenes/Item/Condition/Conditions/Condition/Name",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /Respawn__MetaData/AnimSceneCollections/Item/Scenes/Item/Condition/Conditions/Condition/Name. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "relationships-groups-data",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "xml",
+      "status": "verified",
+      "summary": "Decoded common.rpf plaintext XML root Relationships__GroupsData (1 file(s), 4 observed fields). Showing 2 tuning leaves with observed types and numeric ranges. No VFS path is confirmed, so this row is a schema, not a patch target.",
+      "source_notes": "archive: common.rpf (plaintext XML). docs/re-deep/common-xml-schemas-1.0.2.1.json root Relationships__GroupsData, build 1.0.2.1.",
+      "structs": [
+        {
+          "name": "Relationships__GroupsData",
+          "vi_hash": null,
+          "vi_type": "XML",
+          "xpath_root": "/Relationships__GroupsData",
+          "summary": "Root tag Relationships__GroupsData from common.rpf plaintext XML.",
+          "fields": [
+            {
+              "name": "Groups/Item/Flags",
+              "type": "enum",
+              "attr": "",
+              "description": "XPath /Relationships__GroupsData/Groups/Item/Flags. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            },
+            {
+              "name": "Groups/Item/Relationships/Item",
+              "type": "string",
+              "attr": "key",
+              "description": "XPath /Relationships__GroupsData/Groups/Item/Relationships/Item. Observed enum in common.rpf plaintext XML.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cambient-model-sets",
+      "entry_kind": "decoded_schema",
+      "vfs_path": "",
+      "format": "meta",
+      "status": "verified",
+      "summary": "Decoded data.rpf PSIN struct CAmbientModelSets (0x7402A4EC, 32 bytes). Members from D:\\Temp\\gta6-decoded-xmls\\data_rpf_all_schemas.json struct 0x7402A4EC. No confirmed vfs_path, so Copy Hash is used instead of a VISE patch.",
+      "source_notes": "archive: data.rpf (PSIN/LSCH). Members from D:\\Temp\\gta6-decoded-xmls\\data_rpf_all_schemas.json struct 0x7402A4EC.",
+      "structs": [
+        {
+          "name": "CAmbientModelSets",
+          "vi_hash": "0x7402A4EC",
+          "vi_type": "PSIN",
+          "xpath_root": "",
+          "summary": "PSIN struct 0x7402A4EC, size 32 bytes.",
+          "fields": [
+            {
+              "name": "0xFB5701F0",
+              "type": "array",
+              "attr": "",
+              "description": "Hash 0xFB5701F0. data.rpf PSIN member at +0, type map. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            },
+            {
+              "name": "0x07A0526C",
+              "type": "array",
+              "attr": "",
+              "description": "Hash 0x07A0526C. data.rpf PSIN member at +16, type array. Field name is unresolved; the member hash is the identifier.",
+              "verified": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

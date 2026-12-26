@@ -1,10 +1,13 @@
 #include <vicehook/main.h>
+#include <vise/compat/vicehook_v010.h>
 #include <vise/compat/vicehook_host.hpp>
 #include <vise/object_spawn.hpp>
 #include <vise/ped_spawn.hpp>
 #include <vise/story_save_hold.hpp>
 #include <vise/vehicle_create.hpp>
 #include <vise_natives.hpp>
+#include <vise_game.hpp>
+#include "../vicehook/src/vh_vehicle_parts.hpp"
 #include <vise_story.hpp>
 
 #include <array>
@@ -71,6 +74,7 @@ struct State {
     Native iterator{};
     Native next{};
     Native yes{1};
+    Native model{vise::game::model_hash64("emerus")};
     Native slot{0xcafe};
     Native add{};
     Native remove{};
@@ -93,6 +97,7 @@ struct State {
             {script::SCRIPT_THREAD_ITERATOR_RESET, &iterator},
             {script::SCRIPT_THREAD_ITERATOR_GET_NEXT_THREAD_ID, &next},
             {vise::natives::ENTITY::IS_ENTITY_A_VEHICLE, &yes},
+            {vise::natives::ENTITY::GET_ENTITY_MODEL, &model},
             {vehicle::_GET_VEHICLE_MOD_ITEM_SLOT, &slot},
             {vehicle::_ADD_MOD_ITEM_TO_VEHICLE, &add},
             {vehicle::_REMOVE_MOD_ITEM_FROM_VEHICLE, &remove},
@@ -145,7 +150,44 @@ int exercise_flow_and_vehicle(State& state)
     uint32_t parts[]{0, 9};
     CHECK(getVehicleParts({1, 2}, parts, 1) == 2 && parts[0] == 0xaa && parts[1] == 9);
     CHECK(getVehicleParts({1, 2}, nullptr, 0) == 2);
+    CHECK(getVehicleParts({1, 2}, nullptr, 1) == -1);
+    {
+        struct Item { uint32_t pad[8]; uint32_t hash; };
+        const Item a{{}, 0xaa}, b{{}, 0xbb}, c{{}, 0xcc};
+        const auto addr = [](const auto& item) { return reinterpret_cast<uintptr_t>(&item); };
+        const uintptr_t installed[]{addr(a), addr(b), 0, addr(a)};
+        struct Queue { uint32_t pad[3]; uint32_t size; uintptr_t items[2]; };
+        const Queue add{{}, 2, {addr(c), addr(a)}}, remove{{}, 1, {addr(b)}};
+        struct Component {
+            unsigned char pad[0x288];
+            uintptr_t add;
+            uintptr_t remove;
+            unsigned char gap[0x304 - 0x298];
+            uint32_t count;
+            const uintptr_t* table;
+        } mods{{}, addr(add), addr(remove), {}, 4, installed};
+        using vise::compat::vehicle_parts_snapshot;
+        CHECK(vehicle_parts_snapshot(addr(mods), parts, 2) == 2);
+        CHECK(parts[0] == 0xaa && parts[1] == 0xcc);
+        CHECK(vehicle_parts_snapshot(addr(mods), nullptr, 0) == 4);
+        mods.count = 4097;
+        CHECK(vehicle_parts_snapshot(addr(mods), parts, 2) == -1);
+    }
     CHECK(getVehicleParts({}, parts, 2) == -1 && getVehicleParts({1, 2}, parts, -1) == -1);
+    CHECK(getHookFeature("vehicleModFits") == 1);
+    CHECK(vehicleModFits({}, 0xaa) == -1);
+    state.yes.value = 0;
+    CHECK(vehicleModFits({1, 2}, 0xaa) == -1 && !state.model.calls);
+    state.yes.value = 1;
+    for (int retry = 0; retry < 500 && vehicleModFits({1, 2}, 0xaa) < 0; ++retry)
+        Sleep(2);
+    CHECK(state.model.last.args[0] == 1 && state.model.last.args[1] == 2);
+    CHECK(vehicleModFits({1, 2}, 0xaa) == 1);
+    CHECK(vehicleModFits({1, 2}, 0xbb) == 0);
+    CHECK(vehicleModFits({1, 2}, 0xcc) == 1);
+    CHECK(vehicleModFits({1, 2}, 0xdd) == -1 && vehicleModFits({1, 2}, 0xee) == -1);
+    state.model.value = 0;
+    CHECK(vehicleModFits({1, 2}, 0xcc) == -1);
     CHECK(addVehiclePart({1, 2}, 0xaa) == TRUE && removeVehiclePart({1, 2}, 0xaa) == TRUE);
     CHECK(state.add.calls == 1 && state.add.last.arg_count == 4 && state.add.last.args[2] == 0xaa);
     CHECK(state.remove.calls == 1 && state.remove.last.arg_count == 3);
@@ -289,7 +331,7 @@ int test_vicehook_091()
     CHECK(getLayerName(text, 4) == 15 && std::string_view(text) == "Off");
     CHECK(getLogPath(text, sizeof(text)) == 16 && std::string_view(text) == "fixture/vise.log");
     CHECK(getPatterns(text, sizeof(text)) == 16 && std::string_view(text) == "Offline patterns");
-    CHECK(getHookBuild(text, sizeof(text)) > 5 && std::string_view(text).starts_with("0.20.0"));
+    CHECK(getHookBuild(text, sizeof(text)) > 5 && std::string_view(text).starts_with("0.34.0"));
 
     control.record_plugin({"a.asi", 5}, 0);
     control.record_plugin({"b.asi", 5}, ERROR_MOD_NOT_FOUND);
@@ -300,12 +342,19 @@ int test_vicehook_091()
     CHECK(getPluginInfo(2, text, sizeof(text), &error) == -1);
 
     const int prior = getHookKey(VH_KEY_RELOAD);
+    CHECK(prior == VK_SCROLL);
     const int chosen = getHookKey(VH_KEY_CONSOLE) != VK_F12 ? VK_F12 : VK_F11;
     CHECK(getHookKey(-1) == -1 && getHookKey(VH_KEY_COUNT) == -1);
     CHECK(!setHookKey(VH_KEY_COUNT, 0) && !setHookKey(VH_KEY_RELOAD, VK_LBUTTON));
     CHECK(!setHookKey(VH_KEY_RELOAD, VK_GAMEPAD_A) && !setHookKey(VH_KEY_RELOAD, -1));
     CHECK(setHookKey(VH_KEY_RELOAD, chosen) && getHookKey(VH_KEY_RELOAD) == chosen);
     CHECK(!setHookKey(VH_KEY_CONSOLE, chosen));
+    CHECK(getHookKey(VH_KEY_CONSOLE) == 0);
+    CHECK(setHookKey(VH_KEY_CONSOLE, 0));
+    CHECK(!setHookKey(VH_KEY_CONSOLE, VK_OEM_3));
+    CHECK(!setHookKey(VH_KEY_CONSOLE, VK_F9));
+    CHECK(!setHookKey(VH_KEY_RELOAD, VK_OEM_3));
+    CHECK(control.key_blocked(VK_OEM_3) == 0);
     const auto ini = std::filesystem::path(file).parent_path() / L"ViceHook.ini";
     CHECK(GetPrivateProfileIntW(L"keys", L"reload_key", 0, ini.c_str()) == static_cast<UINT>(chosen));
     CHECK(control.key_blocked(static_cast<uint32_t>(chosen)) == 1);

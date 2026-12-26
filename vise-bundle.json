@@ -1,10 +1,10 @@
 {
   "schema": "vise.bundle_manifest.v1",
-  "version": "0.9.1",
+  "version": "1.0.1",
   "platform": "windows-x64",
   "target_build": "1.0.2.1",
-  "abi": "1.10",
-  "vicehook_abi": "0.20.0",
+  "abi": "1.1",
+  "vicehook_abi": "0.34.0",
   "features": [
     "packages"
   ],
@@ -36,7 +36,7 @@
     "tools/discord-rpc/config.json"
   ],
   "trainer": "VITrainer",
-  "trainer_version": "1.0.2",
+  "trainer_version": "1.0.3",
   "compatibility_bootstrap": "mods/vitrainer-bootstrap.dll",
   "bundled_native_mods": [
     "mods/car_wardrobe.dll"

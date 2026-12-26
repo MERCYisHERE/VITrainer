@@ -18,14 +18,14 @@ VISE includes an official, clean-room MIT compatibility layer so existing **Vice
    - the VISE root folder (next to `vise_core.dll`),
    - `<vise_root>/compat/ViceHook.dll`, or
    - `<vise_root>/plugins/ViceHook.dll`.
-2. Drop your ViceHook `.asi` plugin into VISE's `plugins/` folder.
-3. On startup, `vise_core.dll` preloads and binds `ViceHook.dll` to VISE Core ABI 1.6 before scanning `plugins/`, so Windows resolves every `.asi`'s `ViceHook.dll` import table directly to VISE's bridge.
+2. Put ViceHook `.asi` mods in `plugins/`. The startup scan also accepts `.dll` mods that import `ViceHook.dll` directly.
+3. VISE normally binds its bridge before loading mods. If upstream `ViceHook.dll` loaded first, VISE delegates compatible named imports to it and skips mods already resident under the same filename. Check `vise.log` for the provider and any rejected imports. See [provider checks and ordinal compatibility](../compat/vicehook/README.md#loading-with-upstream-vicehook).
 
 ---
 
 ## Offline bundled Kerosene
 
-Windows runner bundles install Kerosene with no GitHub download at runtime. [`packaging/kerosene.json`](../packaging/kerosene.json) pins the tested `ACDevkit/Kerosene` release (`v0.12.1-alpha`, MIT, ViceHook ABI `0.10.1`) and its SHA-256. The release build downloads that asset once, rejects a hash mismatch, strips `ViceHook.dll`, `xinput1_4.dll`, `SDL3.dll`, and the self-updater, and packs the rest as `optional/kerosene.zip` beside `licenses/Kerosene.txt`.
+Windows runner bundles install Kerosene with no GitHub download at runtime. [`packaging/kerosene.json`](../packaging/kerosene.json) pins the tested `ACDevkit/Kerosene` release (`v0.15.0-alpha`, MIT, ViceHook ABI `0.34.0`) and its SHA-256. The release build downloads that asset once, rejects a hash mismatch, strips `ViceHook.dll`, `xinput1_4.dll`, `SDL3.dll`, and the self-updater, and packs the rest as `optional/kerosene.zip` beside `licenses/Kerosene.txt`.
 
 `Install-VISE.cmd` reads only that zip (or a local `-KeroseneZip` path). An `http://` or `https://` Kerosene URL is refused. The trainer picker offers **VISE Menu**, **Kerosene + VISE Menu**, **Kerosene only**, and **None**. Kerosene choices extract `plugins/Kerosene.asi` and `plugins/Kerosene/`, then bind those plugins to VISE's `ViceHook.dll` bridge so the pinned Kerosene build cannot drift ahead of the bridge. The installer writes `ViceHook.ini` with `reload_key=145` (Scroll Lock): Kerosene keeps `F4`, and VISE Menu keeps `Insert` on a fresh install.
 
@@ -68,7 +68,7 @@ Both bridges are implemented from scratch in MIT-licensed C++20. The ViceHook br
 
 ### 1. ViceHook (`ViceHook.dll` + `ViceHook.lib`)
 
-The Windows x64 DLL exports 77 symbols: all 63 names declared in the ViceHook 0.10.1 SDK, `scriptRegisterAdditionalThread`, eight overlay extensions (see [Overlay rendering](#overlay-rendering)), and five VISE host binding functions. All prior ordinals (1–62) retain their signatures and ordinals; the 15 v0.10.0/v0.10.1 exports occupy ordinals 63–77. `getHookVersion` reports `0x000A01`. ViceHook tags 0.6.0 and 0.6.1 each declared 26 functions, 0.9.0 declared 37, 0.9.1 declared 48, and 0.10.1 declared 63.
+The Windows x64 bridge reports `0x001E00` and exports 278 of the 316 ViceHook 0.30.0 SDK functions plus five VISE host bindings. See the [full list of missing functions](../compat/vicehook/README.md#missing-sdk-functions-through-0300) before relying on a newer import.
 
 | Exports | First documented release | Behavior in VISE |
 | :--- | :--- | :--- |
@@ -88,7 +88,7 @@ The Windows x64 DLL exports 77 symbols: all 63 names declared in the ViceHook 0.
 | `getGameBuildName`, `gameStoryKnown`, `getHookBuild` | 0.9.1 | Reports the recognized 1.0.2.1 build and the VISE bridge build identifier. Text getters return the full byte length and NUL-terminate the part that fits. |
 | `getHookKey`, `setHookKey`, `requestPluginReload`, `setPerfLog`, `gameInView` | 0.9.1 | Reads and persists reserved console and reload keys in `ViceHook.ini`, requests reload, logs bridge tick timings and checks foreground process ownership. The reserved keys toggle VISE Console and request a VISE-managed reload. |
 | `keyToText`, `getTextWidth` | 0.10.0 | Translates a Win32 virtual-key press to UTF-8 in the calling thread's keyboard layout without reading Caps Lock or mutating dead-key state; measures font 0 (`drawText`) width in normalized viewport units via DirectWrite (including trailing spaces and the 6 px floor). |
-| `unloadHandlerRegister` | 0.10.0 | Registers per-module unload callbacks invoked once in registration order before script teardown on reload/unload (fault-isolated and reentrancy-safe; `scriptWait` returns immediately and spawning exports return `FALSE` inside handlers). |
+| `unloadHandlerRegister` | 0.10.0 | Registers per-module unload callbacks invoked once in registration order on the game's script thread before script teardown on reload/unload (fault-isolated and reentrancy-safe; natives are allowed while running on the script thread, stalled reloads cancel before teardown can escape the script frame, `scriptWait` returns immediately, and spawning exports return `FALSE` inside handlers). |
 | `nativeWatch` | 0.10.0 | Validates and registers up to four deduplicated watchers per known native (rejecting `PLAYER_PED_ID`, unknown hashes, and off-fiber calls) with automatic cleanup on plugin unload and optional host hook delegation. |
 | `phoneAppAdd`, `phoneAppRemove`, `phoneAppShown` | 0.10.0 | Delegates up to six custom phone home-screen tiles to VISE's `vise_gameui_api_v1` phone app bridge, tracking per-open display counts via `phone_screen_state` / `phone_home_apps` and cleaning up tiles on unload. |
 | `mapMarkerAdd`, `mapMarkerAddForEntity`, `mapMarkerMove`, `mapMarkerRemove`, `mapMarkerName` | 0.10.0 | Delegates coordinate and entity-following blips to `MAP::BLIP_ADD_FOR_COORDS`, `MAP::SET_BLIP_COORDS`, `MAP::REMOVE_BLIP`, `MAP::_BLIP_SET_TEXT_BY_HASH`, `ENTITY::DOES_ENTITY_EXIST`, and `ENTITY::GET_ENTITY_COORDS`, updating followed entities each tick and removing markers on unload. |

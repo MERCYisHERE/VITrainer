@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import os
+import json
+import importlib.util
 import re
 import shutil
 import stat
@@ -96,6 +98,8 @@ class InstallViseShBashTests(unittest.TestCase):
         self.assertIn("--doctor", help_run.stdout)
         self.assertIn("--install", help_run.stdout)
         self.assertIn("LD_PRELOAD", help_run.stdout)
+        self.assertIn("menu-key Home", help_run.stdout)
+        self.assertIn("WINEPREFIX", help_run.stdout)
         self.assertIn("xinput1_4=n,b", help_run.stdout)
 
         unknown = self.run_installer("--not-a-real-flag")
@@ -113,6 +117,32 @@ class InstallViseShBashTests(unittest.TestCase):
         extra = self.run_installer("--doctor", "one", "two")
         self.assertNotEqual(extra.returncode, 0)
         self.assertIn("Unexpected positional argument", extra.stderr)
+
+    def test_autodetect_vodka_from_launcher_config(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            runner = root / "custom runtime"
+            runner.mkdir()
+            (runner / "vodka.exe").touch()
+            config = home / ".config" / "app.skuza.vodka" / "launcher-config.json"
+            config.parent.mkdir(parents=True)
+            config.write_text(json.dumps({"paths": {"larpExe": str(runner / "vodka.exe")}}), encoding="utf-8")
+            bundle = root / "bundle"
+            bundle.mkdir()
+            spec = importlib.util.spec_from_file_location("test_vise_manage", INSTALLER.with_name("test-vise-manage.py"))
+            manage_tests = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(manage_tests)
+            (bundle / "xinput1_4.dll").write_bytes(manage_tests.build_minimal_pe64(["XInputGetState"]))
+            (bundle / "vise_core.dll").write_bytes(manage_tests.build_minimal_pe64(["vise_core_bootstrap"]))
+            result = self.run_installer(
+                "--install", "--bundle", _bash_path(bundle), "--dry-run", "--json", check=True,
+                env={"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config"),
+                     "XDG_DATA_HOME": str(home / ".local" / "share"), "VISE_SKIP_SYSTEM_SCAN": "1",
+                     "PENGVIN_DIR": "", "VISE_LINUX_RUNNERS_DIR": "", "WINEPREFIX": "",
+                     "STEAM_COMPAT_DATA_PATH": "", "APPDATA": "", "LOCALAPPDATA": ""},
+            )
+            self.assertEqual(Path(json.loads(result.stdout)["target"]), runner)
 
     def test_pengvin_mods_manager_drop_and_spaces(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

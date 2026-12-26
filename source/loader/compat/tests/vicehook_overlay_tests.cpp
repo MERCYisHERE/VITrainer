@@ -4,6 +4,7 @@
 
 #include <vicehook/main.h>
 #include <vise/compat/vicehook_host.hpp>
+#include <vise/compat/vicehook_v020.h>
 #include <vise/offline_core.hpp>
 
 #include <array>
@@ -49,6 +50,9 @@ struct Fixture {
     vise::compat::ViceHookHostAttachment attachment{core};
     Layer layer;
     unsigned fallback_rects = 0;
+    unsigned uploads = 0;
+    unsigned images = 0;
+    unsigned destroys = 0;
 
     int hud()
     {
@@ -59,6 +63,27 @@ struct Fixture {
         draw.viewport_height = static_cast<float>(kH);
         draw.draw_rect = [](void* ctx, float, float, float, float, float, float, float, float, float) noexcept {
             ++static_cast<Fixture*>(ctx)->fallback_rects;
+        };
+        draw.create_canvas = [](void*, uint32_t w, uint32_t h) -> uint32_t {
+            return w == 2u && h == 1u ? 7u : 0u;
+        };
+        draw.update_canvas = [](void* ctx, uint32_t id, const uint8_t* rgba, std::size_t len,
+                                uint32_t stride) -> int32_t {
+            if (id != 7u || len != 8u || stride != 8u || rgba[0] != 255 || rgba[1] != 64 ||
+                rgba[2] != 0 || rgba[3] != 128)
+                return 0;
+            ++static_cast<Fixture*>(ctx)->uploads;
+            return 1;
+        };
+        draw.draw_canvas = [](void* ctx, uint32_t id, float, float, float w, float h,
+                              float, float, float, float a) -> int32_t {
+            if (id == 7u && w == 32.0f && h == 16.0f && a == 1.0f)
+                ++static_cast<Fixture*>(ctx)->images;
+            return 1;
+        };
+        draw.destroy_canvas = [](void* ctx, uint32_t id) {
+            if (id == 7u)
+                ++static_cast<Fixture*>(ctx)->destroys;
         };
         return core.dispatch_hud(&draw) == VISE_OK ? 0 : 1;
     }
@@ -84,8 +109,11 @@ bool close_to(std::array<uint8_t, 4> px, int r, int g, int b, int a, int toleran
     const int want[4] = {r, g, b, a};
     for (int i = 0; i < 4; ++i) {
         const int d = static_cast<int>(px[static_cast<std::size_t>(i)]) - want[i];
-        if (d < -tolerance || d > tolerance)
+        if (d < -tolerance || d > tolerance) {
+            std::fprintf(stderr, "RGBA (%d, %d, %d, %d), expected (%d, %d, %d, %d)\n",
+                         px[0], px[1], px[2], px[3], r, g, b, a);
             return false;
+        }
     }
     return true;
 }
@@ -208,6 +236,33 @@ int test_vicehook_overlay_layer()
     CHECK(fx.layer.at(32, 16)[3] == 0u);
     CHECK(close_to(fx.layer.at(2, 1), 255, 0, 255, 255));
 
+    // Kerosene reuses its preview id. Only the pixels change between these frames.
+    std::vector<uint32_t> preview(512u * 256u, 0x80802000u);
+    const int card = createTextureFromPixels(preview.data(), 512, 256);
+    CHECK(card > 0);
+    preview.assign(preview.size(), 0u);
+    const auto draw_card = [card] { drawImage(card, 0.25f, 0.25f, 0.5f, 0.0f, 1.0f); };
+    CHECK(fx.frame(draw_card));
+    CHECK(close_to(fx.layer.at(32, 16), 255, 64, 0, 128));
+    CHECK(fx.layer.at(32, 25)[3] == 0u);
+    const uint32_t replacement[] = {0xFF1234ABu, 0xFF00FF00u};
+    CHECK(setTexturePixels(card, replacement, 2, 1));
+    CHECK(fx.frame(draw_card));
+    CHECK(close_to(fx.layer.at(20, 16), 18, 52, 171, 255));
+    CHECK(fx.frame([card] {
+        drawImagePart(card, 1, 0, 1, 1, 0, 0, 0.5f, 1, 1);
+        drawImageAdd(card, 0.5f, 0, 0.5f, 1, 0xFFFFFF80u);
+    }));
+    CHECK(close_to(fx.layer.at(16, 16), 0, 255, 0, 255, 5));
+    CHECK(close_to(fx.layer.at(58, 16), 0, 255, 0, 255));
+    releaseTexture(card);
+    CHECK(!setTexturePixels(card, replacement, 2, 1));
+    CHECK(fx.frame([&] {
+        draw_card();
+        drawRect(0, 0, 0.1f, 0.1f, 0xFFFFFFFFu);
+    }));
+    CHECK(fx.layer.at(32, 16)[3] == 0u);
+
     // Additive light: a white picture tinted red adds red to black.
     const auto dll_dir = std::filesystem::path(file).parent_path();
     const auto bmp = write_white_bmp(dll_dir);
@@ -271,6 +326,17 @@ int test_vicehook_overlay_layer()
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     CHECK(fx.fallback_rects >= 1u);
+
+    // Refused layers still have the host's RGBA canvas calls.
+    const uint32_t pixels[] = {0x80802000u, 0u};
+    const int fallback = createTextureFromPixels(pixels, 2, 1);
+    CHECK(fallback > 0);
+    drawImage(fallback, 0, 0, 0.5f, 0, 1);
+    drawImage(fallback, 0.5f, 0, 0.5f, 0, 1);
+    CHECK(fx.core.dispatch(0.016) == VISE_OK);
+    CHECK(fx.hud() == 0);
+    CHECK(fx.uploads == 1 && fx.images == 2 && fx.destroys == 1);
+    releaseTexture(fallback);
 
     fx.attachment.detach();
     std::error_code ec;

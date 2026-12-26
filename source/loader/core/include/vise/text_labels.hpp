@@ -44,11 +44,11 @@
 #include <vise/native_registry.hpp>
 #include <vise/profile.hpp>
 
-#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <span>
 #include <string_view>
@@ -97,6 +97,12 @@ struct TextLabelsGame {
 // no step.
 bool text_labels_from_located(const LocatorResult& located, TextLabelsHook& out);
 
+// Fills `out` from a partial locate_code() result that already located
+// text_lock, lock, unlock, and get_words, supplying a separately verified
+// find_entry RVA (used when an external mod hooks words_of or find_entry).
+bool text_labels_from_partial_located(const LocatorResult& located, uint32_t find_entry_rva,
+                                      TextLabelsHook& out);
+
 // Fills `out` with the hook's addresses relative to `image_base`. False when
 // any of them is 0 or lies outside the image.
 bool resolve_text_labels(const TextLabelsHook& hook, uint64_t image_base, uint32_t image_size,
@@ -132,6 +138,8 @@ private:
     std::size_t used_ = 0u;
 };
 
+using TextLabelsLog = void (*)(bool warn, const char* line);
+
 // What the natives need at run time; `user` of both natives.
 struct TextLabelsNative {
     explicit TextLabelsNative(uint32_t max_overrides = text_label_default_overrides,
@@ -145,6 +153,8 @@ struct TextLabelsNative {
     // Optional.
     void (*on_fault)(const char* step, const void* target, const FaultReport& report) noexcept =
         nullptr;
+    // Told once per run when the override pool or word store stays full. Optional.
+    TextLabelsLog log = nullptr;
     // Set after any fault: the natives then refuse every call.
     std::atomic<bool> disabled{false};
 
@@ -158,12 +168,14 @@ struct TextLabelsNative {
     TextLabelWords words;
     std::chrono::steady_clock::time_point last_keep{};
     bool kept_once = false;
+    bool logged_overrides_full = false;
+    bool logged_store_full = false;
 
-    std::span<Override> overrides() noexcept { return {slots_.data(), max_overrides_}; }
+    std::span<Override> overrides() noexcept { return {slots_.get(), slot_count_}; }
 
 private:
-    const uint32_t max_overrides_;
-    std::array<Override, text_label_max_overrides_upper> slots_{};
+    uint32_t slot_count_ = 0u;
+    std::unique_ptr<Override[]> slots_;
 };
 
 vise_status_t text_label_set_native(void* user, NativeCallContext& ctx) noexcept;

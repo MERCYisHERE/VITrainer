@@ -78,6 +78,14 @@ expect(passing "did not finish within 0.5 seconds of game time")
 run_sample(passing 2 --tick 1e-300)
 expect(passing "--tick needs")
 
+# A one-folder package (vise.mod.json) runs as the game runs it; a trailing slash is the same folder.
+foreach(folder packaged packaged/)
+    run_sample("${folder}" 0)
+    expect(packaged "PASS tests/packaged.test.luau > runs the entry with its @/ modules")
+    expect(packaged "PASS tests/packaged.test.luau > tests a package module directly")
+    expect(packaged "2 passed, 0 failed (1 file)")
+endforeach()
+
 run_sample(empty 2)
 expect(empty "no tests found")
 
@@ -128,17 +136,29 @@ if(DEFINED WORK)
     file(REMOVE_RECURSE "${annotations}")
 endif()
 
+run_sample(anim_visualizer 0)
+expect(anim_visualizer "PASS tests/anim_visualizer.test.luau > lays out a four-state machine without overlap")
+expect(anim_visualizer "PASS tests/anim_visualizer.test.luau > records transition traces with event labels")
+expect(anim_visualizer "PASS tests/anim_visualizer.test.luau > watches and mutates bool float and trigger signals")
+expect(anim_visualizer "PASS tests/anim_visualizer.test.luau > serializes a snapshot and publishes it")
+expect(anim_visualizer "PASS tests/anim_visualizer.test.luau > draws through the hud and survives a missing overlay")
+expect(anim_visualizer "PASS tests/anim_visualizer.test.luau > scrubs pose weights and resets them")
+expect(anim_visualizer "PASS tests/anim_visualizer.test.luau > interactive keys jump state and toggle signals")
+expect(anim_visualizer "PASS tests/anim_visualizer.test.luau > reads mounted mrf blackboard values")
+expect(anim_visualizer "8 passed, 0 failed (1 file)")
+
 run_sample(kit2 0)
 expect(kit2 "PASS tests/kit2.test.luau > captures str and buf arguments and applies fake_out_buf")
 expect(kit2 "PASS tests/kit2.test.luau > fake_seq returns scripted values per call and clamps to last")
 expect(kit2 "PASS tests/kit2.test.luau > reload triggers on_unload and preserves vise.hot state")
 expect(kit2 "PASS tests/kit2.test.luau > storage_seed and storage_read inspect persistent storage")
-expect(kit2 "5 passed, 0 failed (1 file)")
+expect(kit2 "PASS tests/kit2.test.luau > takes as many pictures as the game: 64")
+expect(kit2 "6 passed, 0 failed (1 file)")
 
 # Verify --json - (stdout pure JSON) and --json <file> + --junit <file> reporting.
 run_sample(kit2 0 --json -)
 expect(kit2 "\"schema\": \"vise.mod_test_report.v1\"")
-expect(kit2 "\"passed\": 5")
+expect(kit2 "\"passed\": 6")
 expect(kit2 "\"failed\": 0")
 expect_not(kit2 "PASS tests/kit2.test.luau")
 

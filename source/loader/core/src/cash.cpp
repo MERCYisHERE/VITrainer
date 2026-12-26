@@ -3,6 +3,7 @@
 #include <vise/fault_guard.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <limits>
@@ -58,6 +59,12 @@ constexpr uintptr_t bank_free_change_rva = 0x00BFE920u;
 constexpr uintptr_t bank_commit_rva = 0x00DAABA0u;
 constexpr uintptr_t bank_free_rva = 0x04D9C130u;
 constexpr uintptr_t bank_no_item_id_rva = 0x0ABB6900u;
+// BuckMe withdrawals, built like the game's own remove-items transaction (+0x2EC1E50):
+// the stacks that hold the item and how much each gives, then one removal per stack.
+constexpr uintptr_t bank_find_held_rva = 0x02EC22C0u;
+constexpr uintptr_t bank_add_removal_rva = 0x05B66D00u;
+// The reason the game's own removals give (+0x30C33BC, +0x5A1C080).
+constexpr uint32_t remove_reason = 0x3B8F078Au;
 
 constexpr std::size_t inventory_id_offset = 0x0Cu;
 constexpr std::size_t inventory_storage_offset = 0x10u;
@@ -125,6 +132,10 @@ constexpr CodeCheck bank_tx_code_checks[] = {
     {bank_free_change_rva, 12, {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48}},
     {bank_commit_rva, 12, {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x89, 0xD6, 0x49, 0x8B}},
     {bank_free_rva, 12, {0xE9, 0x1B, 0x00, 0x00, 0x00, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC}},
+};
+constexpr CodeCheck bank_debit_code_checks[] = {
+    {bank_find_held_rva, 12, {0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xEC}},
+    {bank_add_removal_rva, 12, {0xE9, 0x8B, 0xBC, 0x21, 0xFC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC, 0xCC}},
 };
 
 bool check_code_at(uintptr_t base, const CodeCheck& check) noexcept
@@ -217,6 +228,7 @@ struct ResolveCall {
     bool has_bank_total = false;
     bool has_hud_notify = false;
     bool has_bank_tx = false;
+    bool has_bank_debit = false;
 };
 
 void resolve_thunk(void* user)
@@ -261,6 +273,13 @@ void resolve_thunk(void* user)
         std::memcpy(probe_id, reinterpret_cast<const void*>(call.base + bank_no_item_id_rva),
                     sizeof(probe_id));
         call.has_bank_tx = true;
+        call.has_bank_debit = true;
+        for (const auto& check : bank_debit_code_checks) {
+            if (!check_code_at(call.base, check)) {
+                call.has_bank_debit = false;
+                break;
+            }
+        }
     }
     call.matches = true;
 }
@@ -773,6 +792,13 @@ const char* resolve_cash(uintptr_t image_base, CashGame& out) noexcept
             image_base + bank_commit_rva);
         out.bank_free = reinterpret_cast<void (*)(void*)>(image_base + bank_free_rva);
     }
+    if (call.has_bank_debit) {
+        out.bank_find_held =
+            reinterpret_cast<uint8_t (*)(uint64_t, uint32_t, int64_t, BankSlotList*, const void*,
+                                         void*)>(image_base + bank_find_held_rva);
+        out.bank_add_removal = reinterpret_cast<uint8_t (*)(uint64_t, BankRemoval*, uint8_t)>(
+            image_base + bank_add_removal_rva);
+    }
     return nullptr;
 }
 
@@ -994,6 +1020,125 @@ void bank_tx_thunk(void* user)
     }
 }
 
+struct BankDebitCall {
+    const CashGame* game = nullptr;
+    int64_t amount = 0;
+    int64_t result = -1;
+    bool pending = false;       // a debit before this one may not be booked yet
+    int64_t booked_at = 0;      // BuckMe's total once it is
+    bool busy = false;          // it is not: this one was refused
+    bool have_total = false;
+    int64_t total_before = 0;   // BuckMe's total before this debit
+};
+
+int64_t now_ms(const CashNative& native)
+{
+    if (native.clock_ms)
+        return native.clock_ms();
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+// Drops a transaction that is not going to be committed, the way the game drops one whose
+// commit it refused: its abort (vtable slot 9), then its deleting destructor (slot 3).
+void discard_transaction(uint64_t tx)
+{
+    using AbortTxFn = void (*)(uint64_t);
+    using DeleteTxFn = void (*)(uint64_t, uint32_t);
+    const void* const* vtable = nullptr;
+    std::memcpy(&vtable, reinterpret_cast<const void*>(static_cast<uintptr_t>(tx)), sizeof(vtable));
+    if (!vtable)
+        return;
+    if (vtable[9])
+        reinterpret_cast<AbortTxFn>(const_cast<void*>(vtable[9]))(tx);
+    if (vtable[3])
+        reinterpret_cast<DeleteTxFn>(const_cast<void*>(vtable[3]))(tx, 1u);
+}
+
+// All or nothing: the stacks are asked for the whole amount first, and nothing is booked
+// unless together they give all of it, and every removal was taken.
+void bank_debit_thunk(void* user)
+{
+    auto& call = *static_cast<BankDebitCall*>(user);
+    const auto& game = *call.game;
+
+    if (game.get_bank_total) {
+        call.total_before = game.get_bank_total();
+        call.have_total = true;
+    }
+    // Without the total, a pending debit holds until its time runs out.
+    if (call.pending && (!call.have_total || call.total_before > call.booked_at)) {
+        call.busy = true;
+        return;
+    }
+
+    void* const inv = game.local_inventory();
+    if (!inv)
+        return;
+    uint32_t inv_id = 0u;
+    uint64_t storage = 0u;
+    uint64_t query = 0u;
+    std::memcpy(&inv_id, static_cast<const uint8_t*>(inv) + inventory_id_offset, sizeof(inv_id));
+    std::memcpy(&storage, static_cast<const uint8_t*>(inv) + inventory_storage_offset,
+                sizeof(storage));
+    std::memcpy(&query, static_cast<const uint8_t*>(inv) + inventory_query_offset, sizeof(query));
+    if (query < 0x10000u || game.inventory_ready(inv_id, storage) == 0u)
+        return;
+    // Reason: given BuckMe's definition the search sees only BuckMe's stacks, never cash in
+    // hand or other accounts (the game's own removal passes none and takes from any).
+    const void* const bank_def = game.item_definition(pathset_bank);
+    if (!bank_def)
+        return;
+
+    BankSlotList slots{};
+    slots.data = slots.own;
+    const bool found =
+        game.bank_find_held(query, currency_cash, call.amount, &slots, bank_def, nullptr) != 0u;
+    int64_t held = 0;
+    for (uint32_t k = 0u; found && slots.data != nullptr && k < slots.count && k < 64u; ++k) {
+        int64_t part = 0;
+        std::memcpy(&part, slots.data + static_cast<std::size_t>(k) * bank_slot_entry_size + 0x20u,
+                    sizeof(part));
+        if (part > 0)
+            held = (held > cash_max_balance - part) ? cash_max_balance : (held + part);
+    }
+    if (held < call.amount) {
+        call.result = 0;
+    } else {
+        const uint32_t none_tx = *game.no_transaction_id;
+        uint32_t tx_id = none_tx;
+        uint64_t tx = game.bank_new_transaction(query, remove_reason, 0u, 0u);
+        if (tx >= 0x10000u) {
+            uint32_t added = 0u;
+            bool refused = false;
+            for (uint32_t k = 0u; !refused && k < slots.count && k < 64u; ++k) {
+                const uint8_t* const slot =
+                    slots.data + static_cast<std::size_t>(k) * bank_slot_entry_size;
+                BankRemoval removal{};
+                removal.reason = remove_reason;
+                removal.item = currency_cash;
+                std::memcpy(removal.instance, slot + 0x10u, sizeof(removal.instance));
+                std::memcpy(&removal.amount, slot + 0x20u, sizeof(removal.amount));
+                if (removal.amount <= 0)
+                    continue;
+                if (game.bank_add_removal(tx, &removal, 0u) == 0u)
+                    refused = true;
+                else
+                    ++added;
+            }
+            if (!refused && added != 0u)
+                game.bank_commit(query, &tx_id, &tx);
+            else
+                discard_transaction(tx);
+        }
+        if (tx_id != none_tx)
+            call.result = call.amount;
+    }
+    if (slots.data != nullptr && slots.data != slots.own)
+        game.bank_free(slots.data);
+}
+
 } // namespace
 
 vise_status_t bank_credit_native(void* user, NativeCallContext& ctx) noexcept
@@ -1012,6 +1157,9 @@ vise_status_t bank_credit_native(void* user, NativeCallContext& ctx) noexcept
         ctx.set_return_i64(-1);
         return VISE_OK;
     }
+    // Reason: held across the credit too, so a debit never reads a total that already has this
+    // credit in it before the pending debit's mark is moved up for it.
+    std::lock_guard<std::mutex> lock(native->debit_mx);
     BankTxCall call{&native->game, amount, true, -1};
     if (invoke_guarded(bank_tx_thunk, &call).faulted) {
         native->bank_tx_faulted.store(true, std::memory_order_release);
@@ -1020,6 +1168,9 @@ vise_status_t bank_credit_native(void* user, NativeCallContext& ctx) noexcept
         ctx.set_return_i64(-1);
         return VISE_OK;
     }
+    // Paid in while a debit waits to be booked: the total it is booked at is that much higher.
+    if (call.result > 0 && native->debit_pending)
+        native->debit_booked_at += call.result;
     ctx.set_return_i64(call.result);
     return VISE_OK;
 }
@@ -1042,6 +1193,44 @@ vise_status_t bank_room_native(void* user, NativeCallContext& ctx) noexcept
             native->log(true, "VISE::_BANK_ROOM: slot query faulted; disabled for session");
         ctx.set_return_i64(-1);
         return VISE_OK;
+    }
+    ctx.set_return_i64(call.result);
+    return VISE_OK;
+}
+
+vise_status_t bank_debit_native(void* user, NativeCallContext& ctx) noexcept
+{
+    if (ctx.arg_count != 1u)
+        return VISE_ERR_INVALID_ARG;
+    auto* const native = static_cast<CashNative*>(user);
+    if (!native || !native->game.has_bank_debit())
+        return VISE_ERR_UNAVAILABLE;
+    const int64_t amount = ctx.arg_i64(0);
+    if (native->bank_tx_faulted.load(std::memory_order_acquire) || amount < 1 ||
+        amount > cash_max_balance) {
+        ctx.set_return_i64(-1);
+        return VISE_OK;
+    }
+    std::lock_guard<std::mutex> lock(native->debit_mx);
+    const int64_t now = now_ms(*native);
+    if (native->debit_pending && now >= native->debit_until_ms)
+        native->debit_pending = false;
+    BankDebitCall call{&native->game, amount, -1};
+    call.pending = native->debit_pending;
+    call.booked_at = native->debit_booked_at;
+    if (invoke_guarded(bank_debit_thunk, &call).faulted) {
+        native->bank_tx_faulted.store(true, std::memory_order_release);
+        if (native->log)
+            native->log(true, "VISE::_BANK_DEBIT: transaction faulted; bank natives disabled for session");
+        ctx.set_return_i64(-1);
+        return VISE_OK;
+    }
+    if (!call.busy)
+        native->debit_pending = false; // the one before is booked (or there was none)
+    if (call.result == amount) {
+        native->debit_pending = true;
+        native->debit_booked_at = call.have_total ? call.total_before - amount : 0;
+        native->debit_until_ms = now + native->debit_hold_ms;
     }
     ctx.set_return_i64(call.result);
     return VISE_OK;

@@ -13,6 +13,7 @@
 #include <limits>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -166,6 +167,8 @@ struct V010Fixture {
     std::vector<int> unload_order;
     bool unload_spawn_refused = false;
     bool unload_marker_removed = false;
+    bool unload_native_allowed_on_script_thread = false;
+    bool unload_native_refused_off_thread = false;
     int unload_marker_id = 0;
 
     // Script fiber stage tracking
@@ -362,9 +365,13 @@ void unload_first()
     Object obj{};
     fx.unload_spawn_refused = (spawnObject(0x1234ull, Vector3{1.f, 2.f, 3.f}, &obj) == FALSE) &&
                               (giveWeapon(Ped{1, 2}, 0x63701876u) == FALSE);
-    // Script-thread exports like mapMarkerRemove work inside unload handlers.
+    // Script-thread exports like mapMarkerRemove and natives work inside unload handlers
+    // when invoked on the script thread (#466).
     if (fx.unload_marker_id != 0)
         fx.unload_marker_removed = (mapMarkerRemove(fx.unload_marker_id) == TRUE);
+    nativeInit(vise::natives::PLAYER::PLAYER_PED_ID);
+    const uint64_t* nat_ret = nativeCall();
+    fx.unload_native_allowed_on_script_thread = (nat_ret != nullptr && nat_ret[0] == 1u);
     // Reentrant registration during unload must not deadlock.
     unloadHandlerRegister(reinterpret_cast<HMODULE>(static_cast<uintptr_t>(0xA101u)), &unload_first);
 }
@@ -383,6 +390,9 @@ void unload_third()
 void unload_other_module()
 {
     g_fx->unload_order.push_back(99);
+    nativeInit(vise::natives::PLAYER::PLAYER_PED_ID);
+    const uint64_t* nat_ret = nativeCall();
+    g_fx->unload_native_refused_off_thread = (nat_ret == nullptr || nat_ret[0] == 0u);
 }
 
 int run_fiber_checks(V010Fixture& fx)
@@ -689,7 +699,7 @@ int test_vicehook_010()
         const auto addr = GetProcAddress(dll, v010_exports[i]);
         CHECK(addr != nullptr && addr == GetProcAddress(dll, MAKEINTRESOURCEA(ordinal)));
     }
-    CHECK(getHookVersion() == 0x001400u);
+    CHECK(getHookVersion() == 0x002200u);
 
     // 2. keyToText edge cases (any thread, no host required).
     {
@@ -844,11 +854,12 @@ int test_vicehook_010()
     // - Removes leftover markers, phone apps, and native watchers owned by mod_a.
     const auto& control = attachment.control();
     CHECK(control.before_unload != nullptr);
-    control.before_unload(mod_a);
+    core.run_in_script_tick([&] { control.before_unload(mod_a); });
 
     CHECK(fx.unload_order == (std::vector<int>{1, 2, 3}));
     CHECK(fx.unload_spawn_refused);
     CHECK(fx.unload_marker_removed);
+    CHECK(fx.unload_native_allowed_on_script_thread);
     // Deferred blip removals queued during off-tick before_unload drain on the next script tick.
     CHECK(core.dispatch(0.016) == VISE_OK);
     // All mod_a markers (41 follow_blip_id, 42 unload_marker_id, 43 leftover_blip_id) removed!
@@ -874,6 +885,14 @@ int test_vicehook_010()
     // Calling before_unload(mod_a) a second time does NOT re-run handlers.
     control.before_unload(mod_a);
     CHECK(fx.unload_order == (std::vector<int>{1, 2, 3}));
+
+    // Off-thread before_unload (e.g. fallback/shutdown) must still refuse natives (#466).
+    {
+        std::thread off_thread([&] { control.before_unload(mod_b); });
+        off_thread.join();
+    }
+    CHECK(fx.unload_order == (std::vector<int>{1, 2, 3, 99}));
+    CHECK(fx.unload_native_refused_off_thread);
 
     // nativeWatch returns FALSE and stores nothing when the host cannot deliver posts.
     // Reconfigure without shutdown so a leaked watcher would show up as a duplicate.

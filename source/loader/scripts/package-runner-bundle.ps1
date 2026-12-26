@@ -204,7 +204,7 @@ function New-SanitizedKerosenePayload {
                 $sub = $Matches[1]
                 if ([string]::IsNullOrWhiteSpace($sub) -or
                     $sub -match '(^|/)(\.data|updater)(/|$)' -or
-                    $sub -imatch '^update\.(bat|sh)$') {
+                    $sub -imatch '(^|/)update\.(bat|sh)$') {
                     continue
                 }
                 $targetRel = "mods/Kerosene/$sub"
@@ -265,11 +265,15 @@ $viseIniText = @(
     'game_tick = frame'
     'log_level = info'
     'enable_luau_watch = true'
+    '# Optional QoL: set any to true to enable.'
+    'hide_cursor = false'
+    'auto_skip_intro = false'
+    'skip_intro_videos = false'
 ) -join "`n"
 $viseIniText += "`n"
 if ($Kelvaroq) {
     # These are normally added by Install-VISE.cmd.
-    $viseIniText += "enable_overlay = true`n`n[luau]`nmax_scripts = 32`n"
+    $viseIniText += "enable_overlay = true`n`n[luau]`nmax_scripts = 64`n"
 }
 $viseIniBytes = $Utf8NoBom.GetBytes($viseIniText)
 
@@ -471,7 +475,7 @@ if ($includeMenuBool) {
         # extra plugins/locales/*.json the user created alone.
         $localeDir = Join-Path $RepoRoot 'plugins/vise-menu/locales'
         $localePacks = @(Get-ChildItem -LiteralPath $localeDir -Filter '*.json' -File | Sort-Object -Property Name)
-        foreach ($requiredLocale in @('de.json', 'es.json', 'fr.json', 'pt-BR.json', 'ru.json', 'tr.json', 'zh-TW.json')) {
+        foreach ($requiredLocale in @('de.json', 'es.json', 'fr.json', 'ko-KR.json', 'pt-BR.json', 'ru.json', 'tr.json', 'vi.json', 'zh-TW.json')) {
             if (@($localePacks | ForEach-Object { $_.Name }) -notcontains $requiredLocale) {
                 throw "Required menu locale pack missing: '$(Join-Path $localeDir $requiredLocale)'."
             }
@@ -744,7 +748,7 @@ $bundleManifestText = @(
     '  "platform": "windows-x64",'
     '  "target_build": "1.0.2.1",'
     '  "abi": "1.1",'
-    '  "vicehook_abi": "0.20.0",'
+    '  "vicehook_abi": "0.34.0",'
     "  `"features`": $featuresJson,"
     if ($Kelvaroq) {
         '  "entry_hook": "vise_kelvaroq_hook.dll",'

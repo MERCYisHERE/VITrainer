@@ -1,4 +1,45 @@
-# VITrainer v1.0.2 — Duffel Bags, Wheel Angle, Multi-Language, Total-Freedom Layering & UI Overhaul
+# VITrainer v1.0.3 — VISE 1.0.1, BBC Mods 0.7.86, TEQUILA Support, Full Emergency/Military/Marine Customization, Weaponized Variants, Motorcycle Stance & Setup Upgrades
+
+### VISE 1.0.1 Runtime & BBC Mods 0.7.86 Upgrade
+- **VISE Script Extender Upgraded (`0.9.1` → `1.0.1`):**
+  - Updated the complete bundled VISE runtime (`vise_core.dll`, `xinput1_4.dll`, `ViceHook.dll`, `vise-luau.asi`, `vise-vfs.asi`, `vise-mnk.asi`, `vise-textures.asi`, `profiles/1.0.2.1.json`, `profiles/1.0.2.1-tequila-native.json`, `profiles/natives.1.0.2.1.json`, Luau libraries, examples, tools, and developer SDK) to **VISE 1.0.1** (VISE ABI `1.1`, ViceHook ABI `0.34.0` with +32 new exports).
+  - Brings native-mode runner support (**TEQUILA Native / HUSTLER2**), hot-path performance improvements, DX12 & Frame Generation overlay stability fixes, external D3D11 HUD fallback under Frame Gen, 64 plugin callback slots, 2 GiB texture budget, and 63 new built-in `VISE::_*` natives.
+  - Cleanly ported all custom VITrainer loader patches forward onto VISE 1.0.1: all 8 `vitrainer_core_*` exports, `vitrainer_plugin_init` / `vitrainer_plugin_shutdown` fallback support, the `vitrainer` Luau global & phone-folder app routing bridge, and `mods/vitrainer-bootstrap.dll`.
+- **BBC Mods Upgraded (`0.7.72` → `0.7.86`):**
+  - Updated `vitrainer-bbc.asi` and bundled assets to **BBC Mods 0.7.86**: **VI CBBE Body Studio 1.5.5**, **VISF 0.1.41** (196 positions across 25 packs + Siren for Lucia), **Lucia Emotes 0.1.2**, **Undress Wheel**, **Mandy & Vicki Wardrobe Tab**, **Chainsaw Weapon**, **Classic Mode**, and **Car Trunk Wardrobe**.
+  - Exported both `vise_plugin_init`/`vise_plugin_shutdown` and `vitrainer_plugin_init`/`vitrainer_plugin_shutdown` from `vitrainer-bbc.asi` so every integrated BBC module loads cleanly under VISE 1.0.1 with zero `"Plugin Not loaded"` errors.
+
+### Full TEQUILA Runner Support (Classic & Native PC)
+- **End-to-End TEQUILA Support:**
+  - Added full detection, installation, updating, uninstallation, and launch-gate support for **TEQUILA** (both Classic translation-layer installs and Native PC `tequila.exe` installs) in `VITrainer-Setup.exe`, `Launch-VITrainer.exe`, `vise_core.dll`, `NativeFirstPerson.asi`, and VITrainer (`zrox-rt` / `zrox-inject`).
+  - Includes the `profiles/1.0.2.1-tequila-native.json` profile, TEQUILA-aware TLS discovery and image matching, and automatic runner chip detection in Setup.
+
+### Expanded Vehicle Customization, Weaponized Spawning & Motorcycle Stance
+- **Full Customization for Emergency, Military, Marine & Aviation Vehicles:**
+  - Expanded **Vehicle Customization** on top of the existing mod-shop menu (without altering or breaking shop-style car customization) so previously non-ownable vehicles—**Police, EMS, Fire, Military, Boats, Planes, Helicopters, and Utility vehicles**—can now be fully customized.
+  - Supports adding/removing **emergency lighting & sirens** on EMS/police/fire vehicles, fitting additional vehicle bodywork (such as **boat tuna towers**, bumpers, racks, and modular fittings), applying **emergency & military liveries**, and browsing all model-compatible non-shop extras and parts.
+- **Weaponized & Alternate Military / Emergency Vehicle Spawning:**
+  - Expanded **Vehicle > Spawn Vehicle** across Military, Police, Emergency, Boats, APCs, Tanks, Helicopters, Aircraft, Trucks, and Cars so both **unarmed/stock** and **weaponized / special variants** are listed and spawn directly with their mounted turrets/weapons working and their matching showroom preview images displayed.
+- **Motorcycle Suspension Adjustment (`Vehicle Customization > Wheels > Stance`):**
+  - Added live suspension height lowering & raising directly inside **Stance** for **every motorcycle** (in addition to cars).
+
+### Mods Phone Folder & Saved Outfit Speed
+- **Automatic Modded App Routing & Launch Fix (`Mods` Phone Folder):**
+  - Every third-party / add-on modded phone app (any non-base-game phone app) is now automatically routed into VITrainer's **Mods** phone folder so modded apps never overflow the phone's single-page home grid.
+  - Fixed routed apps failing to open when selected inside the **Mods** folder—every modded app inside the folder now launches and runs normally.
+- **Much Faster Saved Outfit & Saved Character Loading:**
+  - Optimized outfit and swapped-character restoration to remove redundant per-item polling and roundtrips, making **Saved Outfits** and **Saved Characters** load dramatically faster.
+
+### Installer (`VITrainer-Setup.exe`) Runner Management
+- **Hover `×` to Permanently Remove Detected Runners:**
+  - Hovering over any detected runner chip in `VITrainer-Setup.exe` reveals a matching top-right **`×`** button. Clicking it removes that runner from the list and persists it in `hidden_runners.json` so it stays hidden across sessions unless you manually add it again via **Browse...**.
+- **Live Runner List Refresh Button:**
+  - Added a **Refresh** button next to the runner list so you can re-scan runners and immediately clear "close this runner" warnings once you close a running translation layer, without restarting Setup.
+
+### Installation
+Download **`VITrainer-Setup.exe`** directly (standalone web installer) or extract **`VITrainer-v1.0.3-Windows-x64.zip`** and double-click **`VITrainer-Setup.exe`**. Select your runner (`LMB`, `VODKA`, `TEQUILA`, `Whiskey`, `Larp`, etc.), click **Install now** (or **Update now**), and open the menu in-game with **F4** or **RB + D-pad Left**. [README](README.md) · [Installation and removal](docs/INSTALL.md).
+
+## VITrainer v1.0.2 — Duffel Bags, Wheel Angle, Multi-Language, Total-Freedom Layering & UI Overhaul
 
 ### Character Customization, Duffel Bags & Persistence
 - **Duffel / Stash Bag Customization (`Character Customization > Clothes > Bags`):**

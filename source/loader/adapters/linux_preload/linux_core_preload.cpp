@@ -858,6 +858,7 @@ public:
             return 0;
         }
 
+        log(VISE_LOG_INFO, "Linux preload: no Vulkan overlay or vise-menu support");
         const char* skip_tls = std::getenv("VISE_LINUX_SKIP_TLS_CHECK");
         const bool skip_tls_enabled = (skip_tls != nullptr && std::string_view(skip_tls) == "1");
         g_skip_tls_check.store(skip_tls_enabled, std::memory_order_relaxed);
@@ -1154,6 +1155,10 @@ private:
             const vise::core::Profile* matched_profile = nullptr;
             const auto poll_interval = std::chrono::milliseconds(config.poll_interval_ms);
 
+            // The worker reads mapping bytes through kernel-mediated copies.
+            // Mappings can disappear during discovery without a SIGSEGV handler
+            // in the host's constructor or the poll loop.
+            bool reported_missing = false;
             while (true) {
                 for (const auto& profile : profiles) {
                     auto candidate =
@@ -1167,6 +1172,10 @@ private:
 
                 if (match.has_value())
                     break;
+                if (!reported_missing && !profiles.empty()) {
+                    reported_missing = true;
+                    log(VISE_LOG_INFO, "no " + profiles.front().build + " image in maps yet; waiting");
+                }
 
                 std::unique_lock<std::mutex> lock(wait_mutex_);
                 if (wait_cv_.wait_for(lock, poll_interval,
@@ -1251,7 +1260,11 @@ private:
                     ", pdata_total=" + std::to_string(pdata_discovered.size()) +
                     ", total_registered=" + std::to_string(native_registry.count()));
 
-            vise::offline::Core core(&LinuxCoreRuntime::plugin_log_sink, this, false);
+            // The inline Core tables exceed musl's default worker stack even
+            // before the first maps scan. Keep their lifetime tied to this worker.
+            auto worker_core = std::make_unique<vise::offline::Core>(
+                &LinuxCoreRuntime::plugin_log_sink, this, false);
+            auto& core = *worker_core;
             if (native_registry.count() > 0u) {
                 core.set_native_registry(&native_registry);
                 log(VISE_LOG_INFO,
@@ -1898,6 +1911,26 @@ bool target_comm_rejects(const ProcessNames& names) noexcept
     return true;
 }
 
+// Last resort before the runtime logger is available. Avoid iostreams and
+// allocation during loader initialization.
+void log_preload_failure() noexcept
+{
+    const char* root = std::getenv("VISE_ROOT_DIR");
+    if (!root || !*root)
+        root = ".";
+    char filename[4096]{};
+    const int len = std::snprintf(filename, sizeof(filename), "%s/vise.log", root);
+    if (len <= 0 || static_cast<std::size_t>(len) >= sizeof(filename))
+        return;
+    const int fd = ::open(filename, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd >= 0) {
+        constexpr char message[] = "Linux preload initialization failed; VISE idle\n";
+        const auto written = ::write(fd, message, sizeof(message) - 1u);
+        (void)written;
+        (void)::close(fd);
+    }
+}
+
 void ensure_worker_started() noexcept
 {
     if (g_block_worker != 0 || g_resolving != 0)
@@ -1907,15 +1940,17 @@ void ensure_worker_started() noexcept
     if (!g_worker_gate.try_claim())
         return;
     try {
-        (void)runtime().bootstrap({});
+        if (!runtime().bootstrap({}))
+            log_preload_failure();
     } catch (...) {
+        log_preload_failure();
     }
 }
 
 #endif
 
-__attribute__((constructor, used)) void vise_linux_preload_init()
-{
+__attribute__((constructor, used)) void vise_linux_preload_init() noexcept
+try {
 #if defined(__linux__)
     // No other .init in this DSO starts a thread. offline_core and the Luau
     // host headers only spawn from explicit calls, and libvise-luau.so is
@@ -1955,8 +1990,12 @@ __attribute__((constructor, used)) void vise_linux_preload_init()
     };
     const PreloadBoot mode = decide_preload_boot(boot);
     ++g_block_worker;
-    (void)::pthread_atfork(nullptr, nullptr, &vise_linux_atfork_child_passthrough);
+    const int fork_status = ::pthread_atfork(nullptr, nullptr, &vise_linux_atfork_child_passthrough);
     --g_block_worker;
+    if (fork_status != 0) {
+        log_preload_failure();
+        return;
+    }
     if (mode == PreloadBoot::Disabled)
         return;
     if (mode == PreloadBoot::Deferred) {
@@ -1970,10 +2009,15 @@ __attribute__((constructor, used)) void vise_linux_preload_init()
         return;
     }
 #endif
-    try {
-        (void)runtime().bootstrap({});
-    } catch (...) {
-    }
+    if (runtime().bootstrap({}))
+        return;
+#if defined(__linux__)
+    log_preload_failure();
+#endif
+} catch (...) {
+#if defined(__linux__)
+    log_preload_failure();
+#endif
 }
 
 __attribute__((destructor, used)) void vise_linux_preload_fini()
@@ -2001,7 +2045,7 @@ extern "C" {
 // Chain to libc, then start the deferred worker. dlopen is intentionally not
 // a trigger: NSS and libgcc can dlopen before main, which would spawn the
 // worker before pengvin's unshare(CLONE_NEWUSER).
-VISE_INTERPOSE int unshare(int flags) noexcept
+VISE_INTERPOSE int unshare(int flags) noexcept(noexcept(::unshare(flags)))
 {
     cache_libc_interpose_targets(true);
     UnshareFn real = g_real_unshare.load(std::memory_order_acquire);
@@ -2022,7 +2066,7 @@ VISE_INTERPOSE int unshare(int flags) noexcept
 VISE_INTERPOSE int pthread_create(pthread_t* thread,
                                   const pthread_attr_t* attr,
                                   void* (*start_routine)(void*),
-                                  void* arg) noexcept
+                                  void* arg) noexcept(noexcept(::pthread_create(thread, attr, start_routine, arg)))
 {
     cache_libc_interpose_targets(true);
     PthreadCreateFn real = g_real_pthread_create.load(std::memory_order_acquire);

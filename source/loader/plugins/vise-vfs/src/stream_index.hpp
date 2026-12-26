@@ -34,6 +34,7 @@ inline constexpr uint32_t kInvalidFileTypeId    = 0xFFu;
 inline constexpr uint32_t kInvalidLocalSlot     = 0x3FFFFFu;
 inline constexpr uint32_t kInvalidStrIndex      = 0xFFFFFFFFu;
 inline constexpr uint32_t kGameInvalidStrIndex  = 0x0FFFFFFFu;
+inline constexpr uint32_t kDrawableType           = 0x02u;
 inline constexpr uint32_t kStaticBoundsFileTypeId = 0x06u;
 inline constexpr uint32_t kMapDataFileTypeId    = 0x49u;
 inline constexpr uint32_t kMapTypesFileTypeId   = 0x4Au;
@@ -507,6 +508,30 @@ inline void add_bytes_saturating(std::uintmax_t& total, std::uintmax_t delta) no
            });
 }
 
+// `0x` and 16 hex digits as a file name (`0xeee9f6b752ffb582.zmt`) is the number an
+// archive lists an asset under. It stands for assets no file can be named after, such
+// as the phone's layouts, whose names contain slashes. `stem` is lowercase.
+[[nodiscard]] inline bool parse_entry_number_stem(std::string_view stem, uint64_t& out_number) noexcept {
+    out_number = 0u;
+    if (stem.size() != 18u || stem.substr(0u, 2u) != "0x") {
+        return false;
+    }
+    uint64_t number = 0u;
+    for (const char c : stem.substr(2u)) {
+        uint64_t digit = 0u;
+        if (c >= '0' && c <= '9') {
+            digit = static_cast<uint64_t>(c - '0');
+        } else if (c >= 'a' && c <= 'f') {
+            digit = static_cast<uint64_t>(c - 'a') + 10u;
+        } else {
+            return false;
+        }
+        number = (number << 4u) | digit;
+    }
+    out_number = number;
+    return number != 0u;
+}
+
 // Validates a relative filesystem path inside `mods/stream/` and extracts
 // lowercase ASCII `out_stem` and `out_ext` (without leading dot).
 // Rejects `..` traversal, control characters, empty stems, and extensionless files.
@@ -591,20 +616,157 @@ public:
         return generation_.load(std::memory_order_acquire);
     }
 
-    // Scans `stream_root` recursively and atomically swaps the active entry table.
+    // Scans `stream_root` (loose `mods/stream/` wins) followed by `extra_roots`
+    // (e.g. active `packages/<id>/stream/` in `(load_order, id)` order), and
+    // atomically swaps the active entry table.
     // Newly scanned entries start in `StreamEntryState::Pending` until bound to RawStreamer.
     StreamScanStats scan(const std::filesystem::path& stream_root,
-                         std::size_t max_files = 65536u) {
+                         std::size_t max_files = 65536u,
+                         const std::vector<std::filesystem::path>& extra_roots = {}) {
         StreamScanStats stats{};
+        struct ScannedStream {
+            StreamEntry entry;
+            std::size_t root_order = 0u;
+        };
+        std::vector<ScannedStream> scanned;
         std::vector<StreamEntry> next_entries;
 
-        std::error_code ec;
-        const std::filesystem::path abs_root = std::filesystem::weakly_canonical(stream_root, ec);
-        const std::filesystem::path scan_root = ec ? stream_root : abs_root;
+        std::error_code primary_ec;
+        const std::filesystem::path abs_primary = std::filesystem::weakly_canonical(stream_root, primary_ec);
+        const std::filesystem::path primary_root = primary_ec ? stream_root : abs_primary;
 
-        ec.clear();
-        if (!std::filesystem::exists(scan_root, ec) || ec ||
-            !std::filesystem::is_directory(scan_root, ec) || ec) {
+        auto scan_one_root = [&](const std::filesystem::path& raw_root, std::size_t root_order, bool is_extra) {
+            std::error_code ec;
+            if (is_extra && std::filesystem::is_symlink(raw_root, ec) && !ec) {
+                ++stats.skipped_symlinks;
+                return;
+            }
+            ec.clear();
+            const std::filesystem::path abs_root = std::filesystem::weakly_canonical(raw_root, ec);
+            const std::filesystem::path scan_root = ec ? raw_root : abs_root;
+
+            ec.clear();
+            if (!std::filesystem::exists(scan_root, ec) || ec ||
+                !std::filesystem::is_directory(scan_root, ec) || ec) {
+                return;
+            }
+            stats.root_exists = true;
+
+            std::filesystem::recursive_directory_iterator it(
+                scan_root,
+                std::filesystem::directory_options::skip_permission_denied,
+                ec);
+            const std::filesystem::recursive_directory_iterator end{};
+
+            while (!ec && it != end) {
+                const auto& dir_entry = *it;
+                std::error_code entry_ec;
+
+                if (dir_entry.is_symlink(entry_ec) && !entry_ec) {
+                    ++stats.skipped_symlinks;
+                    it.disable_recursion_pending();
+                    it.increment(ec);
+                    continue;
+                }
+
+                if (dir_entry.is_directory(entry_ec) && !entry_ec) {
+                    const auto u8_dir = dir_entry.path().filename().u8string();
+                    const std::string dir_lower = stream_detail::to_lower_ascii(
+                        std::string_view(reinterpret_cast<const char*>(u8_dir.data()), u8_dir.size()));
+                    if (dir_lower == ".disabled") {
+                        it.disable_recursion_pending();
+                    }
+                    it.increment(ec);
+                    continue;
+                }
+
+                if (dir_entry.is_regular_file(entry_ec) && !entry_ec) {
+                    if (scanned.size() >= max_files) {
+                        stats.hit_file_limit = true;
+                        break;
+                    }
+
+                    const std::filesystem::path full_path = dir_entry.path();
+                    if (!stream_detail::is_path_within_root(full_path, scan_root)) {
+                        ++stats.skipped_symlinks;
+                        it.increment(ec);
+                        continue;
+                    }
+                    std::error_code rel_ec;
+                    const std::filesystem::path rel = std::filesystem::relative(full_path, scan_root, rel_ec);
+                    if (rel_ec || rel.empty()) {
+                        ++stats.skipped_invalid_paths;
+                        it.increment(ec);
+                        continue;
+                    }
+
+                    std::string stem;
+                    std::string ext;
+                    if (!parse_stream_relative_path(rel, stem, ext)) {
+                        // Check if it is an ignored extensionless README vs invalid path
+                        const auto u8_name = full_path.filename().u8string();
+                        const std::string leaf_name(
+                            reinterpret_cast<const char*>(u8_name.data()), u8_name.size());
+                        if (is_ignored_stream_file(leaf_name, "")) {
+                            ++stats.skipped_ignored;
+                        } else {
+                            ++stats.skipped_invalid_paths;
+                        }
+                        it.increment(ec);
+                        continue;
+                    }
+
+                    if (is_ignored_stream_file(stem, ext)) {
+                        ++stats.skipped_ignored;
+                        it.increment(ec);
+                        continue;
+                    }
+
+                    const auto u8_full = full_path.u8string();
+                    std::string utf8_local(
+                        reinterpret_cast<const char*>(u8_full.data()), u8_full.size());
+
+                    if (utf8_local.empty() ||
+                        stream_detail::has_control_chars(utf8_local) ||
+                        stream_detail::has_parent_traversal_segment(utf8_local)) {
+                        ++stats.skipped_invalid_paths;
+                        it.increment(ec);
+                        continue;
+                    }
+
+                    if (utf8_local.size() > kStreamMaxPathBytes) {
+                        ++stats.skipped_long_paths;
+                        it.increment(ec);
+                        continue;
+                    }
+
+                    std::error_code size_ec;
+                    const std::uintmax_t fsize = dir_entry.file_size(size_ec);
+                    const std::uintmax_t valid_size = size_ec ? 0u : fsize;
+
+                    StreamEntry item{};
+                    item.local_utf8_path = std::move(utf8_local);
+                    item.stem = std::move(stem);
+                    item.ext = std::move(ext);
+                    item.file_size = valid_size;
+                    item.state = StreamEntryState::Pending;
+                    scanned.push_back(ScannedStream{std::move(item), root_order});
+                }
+
+                it.increment(ec);
+                if (ec) {
+                    ec.clear();
+                    break;
+                }
+            }
+        };
+
+        scan_one_root(stream_root, 0u, false);
+        for (std::size_t i = 0u; i < extra_roots.size() && !stats.hit_file_limit; ++i) {
+            scan_one_root(extra_roots[i], i + 1u, true);
+        }
+
+        if (!stats.root_exists) {
             std::unique_lock lock(mutex_);
             entries_.clear();
             hash32_map_.clear();
@@ -612,121 +774,28 @@ public:
             bound_count_.store(0u, std::memory_order_release);
             generation_.fetch_add(1u, std::memory_order_acq_rel);
             last_stats_ = stats;
-            stream_root_ = scan_root;
+            stream_root_ = primary_root;
             return stats;
         }
-        stats.root_exists = true;
 
-        std::filesystem::recursive_directory_iterator it(
-            scan_root,
-            std::filesystem::directory_options::skip_permission_denied,
-            ec);
-        const std::filesystem::recursive_directory_iterator end{};
-
-        while (!ec && it != end) {
-            const auto& dir_entry = *it;
-            std::error_code entry_ec;
-
-            if (dir_entry.is_symlink(entry_ec) && !entry_ec) {
-                ++stats.skipped_symlinks;
-                it.disable_recursion_pending();
-                it.increment(ec);
-                continue;
-            }
-
-            if (dir_entry.is_regular_file(entry_ec) && !entry_ec) {
-                if (next_entries.size() >= max_files) {
-                    stats.hit_file_limit = true;
-                    break;
-                }
-
-                const std::filesystem::path full_path = dir_entry.path();
-                if (!stream_detail::is_path_within_root(full_path, scan_root)) {
-                    ++stats.skipped_symlinks;
-                    it.increment(ec);
-                    continue;
-                }
-                std::error_code rel_ec;
-                const std::filesystem::path rel = std::filesystem::relative(full_path, scan_root, rel_ec);
-                if (rel_ec || rel.empty()) {
-                    ++stats.skipped_invalid_paths;
-                    it.increment(ec);
-                    continue;
-                }
-
-                std::string stem;
-                std::string ext;
-                if (!parse_stream_relative_path(rel, stem, ext)) {
-                    // Check if it is an ignored extensionless README vs invalid path
-                    const auto u8_name = full_path.filename().u8string();
-                    const std::string leaf_name(
-                        reinterpret_cast<const char*>(u8_name.data()), u8_name.size());
-                    if (is_ignored_stream_file(leaf_name, "")) {
-                        ++stats.skipped_ignored;
-                    } else {
-                        ++stats.skipped_invalid_paths;
-                    }
-                    it.increment(ec);
-                    continue;
-                }
-
-                if (is_ignored_stream_file(stem, ext)) {
-                    ++stats.skipped_ignored;
-                    it.increment(ec);
-                    continue;
-                }
-
-                const auto u8_full = full_path.u8string();
-                std::string utf8_local(
-                    reinterpret_cast<const char*>(u8_full.data()), u8_full.size());
-
-                if (utf8_local.empty() ||
-                    stream_detail::has_control_chars(utf8_local) ||
-                    stream_detail::has_parent_traversal_segment(utf8_local)) {
-                    ++stats.skipped_invalid_paths;
-                    it.increment(ec);
-                    continue;
-                }
-
-                if (utf8_local.size() > kStreamMaxPathBytes) {
-                    ++stats.skipped_long_paths;
-                    it.increment(ec);
-                    continue;
-                }
-
-                std::error_code size_ec;
-                const std::uintmax_t fsize = dir_entry.file_size(size_ec);
-                const std::uintmax_t valid_size = size_ec ? 0u : fsize;
-
-                StreamEntry item{};
-                item.local_utf8_path = std::move(utf8_local);
-                item.stem = std::move(stem);
-                item.ext = std::move(ext);
-                item.file_size = valid_size;
-                item.state = StreamEntryState::Pending;
-                next_entries.push_back(std::move(item));
-            }
-
-            it.increment(ec);
-            if (ec) {
-                ec.clear();
-                break;
-            }
-        }
-
-        std::sort(next_entries.begin(), next_entries.end(),
-                  [](const StreamEntry& a, const StreamEntry& b) {
-                      return a.local_utf8_path < b.local_utf8_path;
+        // Loose `mods/stream/` wins over packages; earlier packages win over later
+        // packages; lexicographically first path breaks ties within a root.
+        std::sort(scanned.begin(), scanned.end(),
+                  [](const ScannedStream& a, const ScannedStream& b) {
+                      if (a.root_order != b.root_order) {
+                          return a.root_order < b.root_order;
+                      }
+                      return a.entry.local_utf8_path < b.entry.local_utf8_path;
                   });
 
-        // Same lowered stem+ext from two packs (packA/foo.zcd and packB/foo.zcd).
-        // The lexicographically first path wins; the rest are skipped and named.
+        // Same lowered stem+ext from two packs (packA/foo.zcd and packB/foo.zcd) or
+        // loose vs package: highest-precedence path wins; the rest are skipped and named.
         {
             std::unordered_map<std::string, std::size_t> winners;
-            std::vector<StreamEntry> unique;
-            unique.reserve(next_entries.size());
-            winners.reserve(next_entries.size());
-            for (auto& item : next_entries) {
+            next_entries.reserve(scanned.size());
+            winners.reserve(scanned.size());
+            for (auto& row : scanned) {
+                auto& item = row.entry;
                 std::string ident;
                 ident.reserve(item.stem.size() + item.ext.size() + 1u);
                 ident.append(item.stem);
@@ -736,7 +805,7 @@ public:
                 if (found != winners.end()) {
                     ++stats.skipped_stem_collisions;
                     if (stats.stem_collisions.size() < 32u) {
-                        const auto& kept = unique[found->second].local_utf8_path;
+                        const auto& kept = next_entries[found->second].local_utf8_path;
                         std::string note;
                         note.reserve(item.stem.size() + item.ext.size() + kept.size() +
                                      item.local_utf8_path.size() + 24u);
@@ -752,12 +821,18 @@ public:
                     }
                     continue;
                 }
-                winners.emplace(std::move(ident), unique.size());
+                winners.emplace(std::move(ident), next_entries.size());
                 stream_detail::add_bytes_saturating(stats.total_bytes, item.file_size);
-                unique.push_back(std::move(item));
+                next_entries.push_back(std::move(item));
             }
-            next_entries.swap(unique);
         }
+
+        // Keep `entries_` sorted by `local_utf8_path` so pending map-types
+        // lookup via `std::lower_bound` stays valid across rescans.
+        std::sort(next_entries.begin(), next_entries.end(),
+                  [](const StreamEntry& a, const StreamEntry& b) {
+                      return a.local_utf8_path < b.local_utf8_path;
+                  });
 
         stats.file_count = next_entries.size();
 
@@ -790,7 +865,7 @@ public:
             }
             generation_.fetch_add(1u, std::memory_order_acq_rel);
             last_stats_ = stats;
-            stream_root_ = scan_root;
+            stream_root_ = primary_root;
         }
         return stats;
     }
@@ -1146,11 +1221,16 @@ private:
             entry.state = StreamEntryState::BoundToRaw;
         }
 
-        if (hash32 != 0u) {
-            hash32_map_[StreamHash32Key{file_type_id, hash32}] = entry_idx;
-        }
-        if (hash64 != 0u) {
-            hash64_map_[StreamHash64Key{file_type_id, hash64}] = entry_idx;
+        // Mounting registers a file under its own name, so one named after an asset's
+        // number would become a new asset there and the stock one would be missing.
+        // Those files stay out of the mount lookup and wait for the later sync.
+        if (uint64_t number = 0u; !parse_entry_number_stem(entry.stem, number)) {
+            if (hash32 != 0u) {
+                hash32_map_[StreamHash32Key{file_type_id, hash32}] = entry_idx;
+            }
+            if (hash64 != 0u) {
+                hash64_map_[StreamHash64Key{file_type_id, hash64}] = entry_idx;
+            }
         }
         if (!was_bound) {
             bound_count_.fetch_add(1u, std::memory_order_release);
@@ -1223,6 +1303,14 @@ struct StreamAssetMeta {
     bool is_resource = false;
     uint32_t resource_version = 0x100u; // Outside the two-nibble RSC8 version.
 };
+
+inline void apply_entry_number(std::string_view stem, StreamAssetMeta& meta) noexcept {
+    uint64_t number = 0u;
+    if (parse_entry_number_stem(stem, number)) {
+        meta.hash32 = 0u;
+        meta.hash64 = number;
+    }
+}
 
 [[nodiscard]] inline bool matches_map_override(const StreamAssetMeta& stock,
                                                const StreamAssetMeta& loose) noexcept {
@@ -1409,6 +1497,17 @@ public:
                 continue;
             }
 
+            if (uint64_t number = 0u;
+                parse_entry_number_stem(entry.stem, number) && is_mount_only_stream_type(meta.file_type_id)) {
+                index_->mark_entry_state_if_generation(gen, i, StreamEntryState::Failed);
+                index_->record_bind_failure();
+                ++failed;
+                emit_log(StreamEventKind::BindFailed,
+                         entry.local_utf8_path.c_str(),
+                         "maps and bounds are replaced by name only, not by number");
+                continue;
+            }
+            apply_entry_number(entry.stem, meta);
             if (index_->bind_entry_if_generation(
                     gen, i, raw_idx, meta.file_type_id, meta.hash32, meta.hash64, meta.is_resource)) {
                 ++bound;
@@ -1464,10 +1563,11 @@ public:
                     meta.file_type_id < kInvalidFileTypeId) {
                     uint16_t raw_idx = kInvalidRawEntryIndex;
                     if (index_->lookup_override(meta.file_type_id, meta.hash32, meta.hash64,
-                                                &raw_idx, &matched_entry_idx, &matched_path, &matched_gen) &&
+                                                &raw_idx, &matched_entry_idx, &matched_path,
+                                                &matched_gen) &&
                         raw_idx != kInvalidRawEntryIndex) {
                         StreamAssetMeta loose{};
-                        if (!is_mount_only_stream_type(meta.file_type_id) ||
+                        if ((meta.file_type_id != kDrawableType && !is_mount_only_stream_type(meta.file_type_id)) ||
                             (backend_->query_collection_asset(raw_idx, loose) &&
                              matches_map_override(meta, loose))) {
                             effective_handle = raw_idx;
@@ -1543,6 +1643,18 @@ public:
             const StreamSyncPlan plan = plan_stream_sync(local_idx, str_index, loaded);
             if (early_addons_only && plan.action != StreamSyncAction::RegisterAddon) {
                 return false;
+            }
+
+            if (uint64_t number = 0u; plan.action == StreamSyncAction::RegisterAddon &&
+                                      parse_entry_number_stem(entry.stem, number)) {
+                if (early_addons_only) {
+                    return false;
+                }
+                index_->mark_entry_state_if_generation(gen, i, StreamEntryState::Failed);
+                ++summary.failures;
+                emit_log(StreamEventKind::SyncError, entry.local_utf8_path.c_str(),
+                         "no stock asset of this type has this number");
+                return true;
             }
 
             if (plan.action == StreamSyncAction::RegisterAddon) {

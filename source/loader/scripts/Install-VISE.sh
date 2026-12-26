@@ -19,7 +19,7 @@ VISE - VI Script Extender (Linux / SteamOS / PengVIn Installer)
 Usage:
   ./Install-VISE.sh                              Interactive menu (TTY) or auto-detect install
   ./Install-VISE.sh <runner_dir>                 Install / update VISE into <runner_dir>
-  ./Install-VISE.sh --install [runner_dir]       Install / update VISE (auto-detects runner if omitted)
+  ./Install-VISE.sh --install [runner_dir]       Install / update VISE (auto-detects native or Wine/Proton runners if omitted)
   ./Install-VISE.sh --pengvin [runner_dir]       Print the LD_PRELOAD command and write run-with-vise.sh
   ./Install-VISE.sh --doctor <runner_dir>        Verify installation, profiles, plugins, and vise.log
   ./Install-VISE.sh --uninstall <runner_dir>     Cleanly remove VISE files (keeps runner, saves, edits)
@@ -51,7 +51,12 @@ Examples:
 
 Environment:
   PENGVIN_DIR                     Explicit PengVIn directory for automatic runner detection
+  WINEPREFIX / STEAM_COMPAT_DATA_PATH  Additional Wine/Proton prefixes to search
   VISE_LINUX_RUNNERS_DIR          Extra search directory (or colon-separated list) for auto-detection
+
+If PengVIn captures Insert, close the game and change VISE Menu to Home:
+  python3 tools/vise-manage.py menu-key Home --target ~/Games/PengVIn
+  (In a checkout, use scripts/vise-manage.py.)
 USAGE
 }
 

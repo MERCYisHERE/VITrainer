@@ -497,6 +497,14 @@ struct MockLuauState {
 };
 
 MockLuauState* g_mock_luau = nullptr;
+std::atomic<int> g_menu_action_status{VISE_OK};
+
+vise_status_t VISE_CALL mock_menu_dev_action(const char* kind, const char* key)
+{
+    (void)kind;
+    (void)key;
+    return static_cast<vise_status_t>(g_menu_action_status.load());
+}
 
 vise_status_t VISE_CALL mock_luau_list_scripts(char* out_json, size_t out_cap, size_t* out_len)
 {
@@ -595,6 +603,7 @@ bool test_loopback_rejection_and_http_endpoints()
     g_mock_luau = &mock_luau;
     std::atomic<bool> luau_available{false};
     std::atomic<bool> screenshot_available{false};
+    std::atomic<bool> menu_action_available{false};
 
     vise::core::DevBridge bridge{};
     vise::core::DevBridgeConfig cfg{};
@@ -633,6 +642,9 @@ bool test_loopback_rejection_and_http_endpoints()
     };
     cb.get_luau_eval = [&]() -> vise_luau_dev_eval_fn {
         return luau_available.load() ? &mock_luau_eval : nullptr;
+    };
+    cb.get_menu_action = [&]() -> vise_menu_dev_action_fn {
+        return menu_action_available.load() ? &mock_menu_dev_action : nullptr;
     };
     cb.capture_screenshot = [&](uint32_t) {
         vise::core::DevBridgeScreenshot s{};
@@ -723,6 +735,7 @@ bool test_loopback_rejection_and_http_endpoints()
         CHECK(http_request(port, "POST", "/v1/reload").status == 503);
         CHECK(http_request(port, "POST", "/v1/eval", "{\"code\":\"1+1\"}").status == 503);
         CHECK(http_request(port, "GET", "/v1/screenshot").status == 503);
+        CHECK(http_request(port, "POST", "/v1/menu/action", "{\"action\":\"toggle\"}").status == 503);
     }
 
     // Enable Luau + screenshot mocks
@@ -782,6 +795,29 @@ bool test_loopback_rejection_and_http_endpoints()
         CHECK(jbody.find("\"base64\":\"iVBORw0KGgo") != std::string::npos);
     }
 
+    // POST /v1/menu/action
+    {
+        menu_action_available.store(true);
+        g_menu_action_status.store(VISE_OK);
+        const auto ok = http_request(port, "POST", "/v1/menu/action",
+                                     "{\"action\":\"toggle\"}");
+        CHECK(ok.status == 200);
+        CHECK(ok.body_str().find("\"queued\":true") != std::string::npos);
+
+        CHECK(http_request(port, "POST", "/v1/menu/action", "not json").status == 400);
+        CHECK(http_request(port, "POST", "/v1/menu/action", "{}").status == 400);
+        CHECK(http_request(port, "POST", "/v1/menu/action", "{\"action\":\"\"}").status == 400);
+        CHECK(http_request(port, "POST", "/v1/menu/action",
+                           "{\"action\":\"open\\u0000\"}").status == 400);
+
+        g_menu_action_status.store(VISE_ERR_OUT_OF_MEMORY);
+        CHECK(http_request(port, "POST", "/v1/menu/action", "{\"action\":\"open\"}").status == 429);
+        g_menu_action_status.store(VISE_OK);
+
+        CHECK(http_request(port, "GET", "/v1/menu/action").status == 405);
+        menu_action_available.store(false);
+    }
+
     // 405 & 404
     CHECK(http_request(port, "POST", "/v1/health").status == 405);
     CHECK(http_request(port, "GET", "/v1/does_not_exist").status == 404);
@@ -825,6 +861,90 @@ bool test_bearer_auth_401()
     return true;
 }
 
+struct RawHttpResp { bool connected = false; int status = 0; };
+RawHttpResp raw_http_send(uint16_t port, const std::string& raw)
+{
+    RawHttpResp resp{};
+#ifdef _WIN32
+    SOCKET sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (sock == INVALID_SOCKET)
+        return resp;
+#else
+    int sock = socket(AF_INET, SOCK_STREAM, 0);
+    if (sock < 0)
+        return resp;
+#endif
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    if (connect(sock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+#ifdef _WIN32
+        closesocket(sock);
+#else
+        close(sock);
+#endif
+        return resp;
+    }
+    resp.connected = true;
+    send(sock, raw.data(), static_cast<int>(raw.size()), 0);
+    std::string buf;
+    char chunk[1024];
+    for (;;) {
+        const int n = static_cast<int>(recv(sock, chunk, sizeof(chunk), 0));
+        if (n <= 0)
+            break;
+        buf.append(chunk, static_cast<std::size_t>(n));
+    }
+#ifdef _WIN32
+    closesocket(sock);
+#else
+    close(sock);
+#endif
+    const auto sp = buf.find(' ');
+    if (sp != std::string::npos && sp + 4u <= buf.size()) {
+        resp.status = std::atoi(buf.c_str() + sp + 1u);
+    }
+    return resp;
+}
+
+bool test_duplicate_content_length_and_early_auth()
+{
+    vise::core::DevBridge bridge{};
+    vise::core::DevBridgeConfig cfg{};
+    cfg.enabled = true;
+    cfg.bind_address = "127.0.0.1";
+    cfg.port = 0u;
+    cfg.token = "early-auth-secret";
+
+    CHECK(bridge.start(cfg, {}));
+    const uint16_t port = bridge.bound_port();
+    CHECK(port != 0u);
+
+    // Duplicate Content-Length headers must be rejected with 400 Bad Request.
+    const std::string dup_req =
+        "POST /v1/health HTTP/1.1\r\n"
+        "Host: 127.0.0.1\r\n"
+        "Authorization: Bearer early-auth-secret\r\n"
+        "Content-Length: 2\r\n"
+        "Content-Length: 5\r\n"
+        "\r\n{}";
+    const auto dup_resp = raw_http_send(port, dup_req);
+    CHECK(dup_resp.connected && dup_resp.status == 400);
+
+    // Unauthenticated request claiming a huge body must return 401 before body read / 413.
+    const std::string unauth_huge =
+        "POST /v1/health HTTP/1.1\r\n"
+        "Host: 127.0.0.1\r\n"
+        "Content-Length: 9999999\r\n"
+        "\r\n";
+    const auto early_resp = raw_http_send(port, unauth_huge);
+    CHECK(early_resp.connected && early_resp.status == 401);
+
+    bridge.stop();
+    return true;
+}
+
 } // namespace
 
 int main()
@@ -840,7 +960,8 @@ int main()
         test_checksums_and_png_encoder() &&
         test_pixel_conversion_and_downscale() &&
         test_loopback_rejection_and_http_endpoints() &&
-        test_bearer_auth_401();
+        test_bearer_auth_401() &&
+        test_duplicate_content_length_and_early_auth();
 
 #ifdef _WIN32
     WSACleanup();

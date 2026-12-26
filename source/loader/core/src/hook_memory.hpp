@@ -96,6 +96,8 @@ public:
     bool suspend() noexcept;
     bool any_inside(std::uintptr_t lo, std::uintptr_t hi) const noexcept;
     void resume() noexcept;
+    std::size_t skipped_access_denied() const noexcept { return skipped_count_; }
+    DWORD first_skipped_tid() const noexcept { return skipped_count_ ? skipped_ids_[0] : 0u; }
 
 private:
     bool suspend_one(DWORD pid, DWORD id) noexcept;
@@ -106,6 +108,11 @@ private:
     };
     std::array<SuspendedThread, 2048> threads_{};
     std::size_t count_ = 0;
+    // Threads injected by elevated/SYSTEM hooks (e.g. Windhawk) return
+    // ERROR_ACCESS_DENIED from OpenThread; remember them across passes so we
+    // never re-probe them or abort hooking non-elevated game threads (#433).
+    std::array<DWORD, 128> skipped_ids_{};
+    std::size_t skipped_count_ = 0;
     HANDLE lock_ = nullptr;
 };
 

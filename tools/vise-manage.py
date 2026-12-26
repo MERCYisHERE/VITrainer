@@ -18,6 +18,7 @@ import re
 import shutil
 import signal
 import stat
+import string
 import struct
 import subprocess
 import sys
@@ -29,7 +30,7 @@ import zipfile
 import zlib
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 CLI_VERSION = "0.1.0"
@@ -43,11 +44,15 @@ DEFAULT_VISE_INI = (
     "enable_luau_watch = true\n"
     "enable_plugin_watch = false\n"
     "enable_overlay = true\n"
+    "# Optional QoL: set any to true to enable.\n"
+    "hide_cursor = false\n"
+    "auto_skip_intro = false\n"
+    "skip_intro_videos = false\n"
     "profiles_dir = profiles\n"
     "plugins_dir = plugins\n"
     "scripts_dir = scripts\n"
     "\n[luau]\n"
-    "max_scripts = 32\n"
+    "max_scripts = 64\n"
 )
 
 DEFAULT_VICEHOOK_INI = b"[keys]\r\nreload_key=145\r\n"
@@ -65,12 +70,18 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "frame_gen_compat": "auto",
     "enable_save_blob": True,
     "stop_game_watchdog": False,
-    "text_label_max_overrides": 256,
+    "hide_cursor": False,
+    "auto_skip_intro": False,
+    "skip_intro_videos": False,
+    "game_ui_phone": True,
+    "game_ui_text": True,
+    "pause_plugins_submenu": True,
+    "text_label_max_overrides": 1024,
     "text_label_store_kib": 256,
     "profiles_dir": "profiles",
     "plugins_dir": "plugins",
     "scripts_dir": "scripts",
-    "max_scripts": 32,
+    "max_scripts": 64,
     "max_source_bytes": 256 * 1024,
     "max_storage_bytes": 64 * 1024,
     "max_memory_bytes": 16 * 1024 * 1024,
@@ -82,7 +93,7 @@ VALID_FRAME_GEN_MODES = frozenset({"auto", "automatic", "safe", "off"})
 LUAU_MAX_SCRIPT_BYTES = 256 * 1024
 LUAU_MAX_DIRECTORY_ENTRIES = 64
 LUAU_MIN_SCRIPTS = 1
-LUAU_MAX_SCRIPTS_UPPER = 64
+LUAU_MAX_SCRIPTS_UPPER = 256
 LUAU_MIN_SOURCE_BYTES = 4 * 1024
 LUAU_MAX_SOURCE_BYTES_UPPER = 1024 * 1024
 LUAU_MIN_STORAGE_BYTES = 4 * 1024
@@ -111,8 +122,8 @@ CORE_INT_BOUNDS: Dict[str, Tuple[int, int]] = {
     "overlay_init_delay_ms": (0, 120000),
 }
 TEXT_LABEL_LIMIT_BOUNDS: Dict[str, Tuple[int, int]] = {
-    "text_label_max_overrides": (1, 1024),
-    "text_label_store_kib": (64, 1024),
+    "text_label_max_overrides": (1, 4096),
+    "text_label_store_kib": (64, 2048),
 }
 ALL_KNOWN_INI_KEYS: Tuple[str, ...] = (
     "tick_hz",
@@ -127,6 +138,12 @@ ALL_KNOWN_INI_KEYS: Tuple[str, ...] = (
     "frame_gen_compat",
     "enable_save_blob",
     "stop_game_watchdog",
+    "hide_cursor",
+    "auto_skip_intro",
+    "skip_intro_videos",
+    "game_ui_phone",
+    "game_ui_text",
+    "pause_plugins_submenu",
     *TEXT_LABEL_LIMIT_BOUNDS,
     "profiles_dir",
     "plugins_dir",
@@ -180,11 +197,24 @@ VMOD_INSTALL_SCHEMA = "vise.vmod-install.v1"
 VMOD_LIST_SCHEMA = "vise.vmod-list.v1"
 VMOD_VERIFY_SCHEMA = "vise.vmod-verify.v1"
 VMOD_REMOVE_SCHEMA = "vise.vmod-remove.v1"
+NEW_SCAFFOLD_SCHEMA = "vise.new.v1"
+MOD_PACKAGE_SCHEMA = "vise.mod.v1"
+MOD_PACKAGE_MAX_ID_BYTES = 64
+MOD_PACKAGE_RESERVED_IDS = frozenset({"lib", "examples", ".data", ".disabled"})
+MOD_PACKAGE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 TRAINER_PLUGIN = "plugins/vise-menu.asi"
 VODKA_NON_RUNNER_EXES = ("vodka-launcher.exe", "vodka-setup.exe")
 
 WINDOWS_RUNNER_PATTERNS: Tuple[str, ...] = (
     "larp*.exe",
+    "cointosser*.exe",
+    "larpsandwich*.exe",
+    "lmb*.exe",
+    "larpmorebetter*.exe",
+    "coroq*.exe",
+    "cnf*.exe",
+    "inevitable*.exe",
+    "fidelity-hustler*.exe",
     "cnf-larp*.exe",
     "aura*.exe",
     "scarlett*.exe",
@@ -229,6 +259,7 @@ WINDOWS_RUNNER_PATTERNS: Tuple[str, ...] = (
     "ditto.exe",
     "xmem.exe",
     "xmem-win.exe",
+    "hustler*.exe",
     "vice.exe",
 )
 # Downloaded setup programs and uninstallers match the patterns above (vodka-setup.exe) but are
@@ -236,12 +267,12 @@ WINDOWS_RUNNER_PATTERNS: Tuple[str, ...] = (
 NOT_RUNNER_PATTERNS: Tuple[str, ...] = (
     "*setup*", "*install*", "unins*", "*crash*", "*updat*", "*launcher*", "*helper*",
     "vc_redist*", "build-script-*", "game_*", "gta6", "gtavi", "ignition", "xsemu",
-    "revive", "larpgpufixer", "dxc", "cargo", "rustc",
+    "revive", "larpgpufixer", "shadermaker*", "packtool*", "dxc", "cargo", "rustc",
 )
 RUNNER_FOLDER_PATTERNS = (
     "cnf*", "app.skuza.vodka", "cgbj*", "sandbar*", "slaktarnvi*", "whiplash*",
     "smoothlarp*", "darlinglucia*", "delusion*", "project*kovak*", "project*revive*", "revive*", "mandy*",
-    "hitman-v7*", "longroad*", "kilo-nvidia*", "cool_fox*", "oldwolf*", "razda4a*",
+    "hitman-v7*", "longroad*", "kilo-nvidia*", "cool_fox*", "oldwolf*", "razda4a*", "fidelity*",
 ) + tuple(pattern[:-4].rstrip("*") + "*" for pattern in WINDOWS_RUNNER_PATTERNS)
 LAUNCHER_FOLDERS = (
     "americaslauncher", "ignition", "xsemu", "vilauncher", "vicelauncher",
@@ -261,11 +292,15 @@ BOGDY_REINJECTION_WARNING = (
 )
 BOGDY_REINJECTION_FIX = 'Toggle OFF "Bogdy Menu" in the VIctory-Bogdy Launcher Mods tab before clicking Play.'
 RUST_OUTPUT_FOLDERS = ("release", "diag", "dist", "fast")
-RUNNER_MARKERS = ("config.toml", "victory.toml", "larp.toml", "pengvin.toml", ".larp-root")
+RUNNER_MARKERS = (
+    "config.toml", "victory.toml", "larp.toml", "pengvin.toml", ".larp-root",
+    "game-dir.txt", "PLAY.cmd", "START.cmd", "MAKE.cmd", "render.pack", "made.txt",
+)
 RUNNER_ASSET_DIRS = ("game", "larp", "xenon", "scarlett", "xmem", "mods", "shaders")
 LINUX_RUNNER_BINS: Tuple[str, ...] = (
     "pengvin",
     "pengvin-linux",
+    "nativ64",
     "xmem",
     "vesper",
     "victory",
@@ -484,6 +519,41 @@ def _suggest_vise_ini_key(raw_key: str) -> Optional[str]:
     return matches[0] if matches else None
 
 
+def _ascii_lower(text: str) -> str:
+    """Fold A-Z only, as core_config.cpp does. str.lower() also folds e.g. U+212A to 'k'."""
+    return text.translate(str.maketrans(string.ascii_uppercase, string.ascii_lowercase))
+
+
+def _int_in_range(digits: str, min_v: int, max_v: int) -> bool:
+    """Range check that never hands int() an unbounded string (it raises past 4300 digits)."""
+    significant = digits.lstrip("0") or "0"
+    return len(significant) <= len(str(max_v)) and min_v <= int(significant) <= max_v
+
+
+def _dev_bridge_line_problem(key: str, value: str) -> Optional[str]:
+    """Return what core_config.cpp would reject in one [dev_bridge] entry, if anything."""
+    unquoted = value[1:-1] if len(value) >= 2 and value[0] == value[-1] == '"' else value
+    if key == "token":
+        too_long = len(unquoted.encode("utf-8")) > 512
+        if too_long or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in unquoted):
+            return "dev_bridge token contains control characters or exceeds 512 bytes"
+        return None
+    if not value:
+        return f"empty value for key '{key}'"
+    if key == "enabled":
+        if value.lower() not in ("true", "false", "1", "0"):
+            return "dev_bridge enabled must be true, false, 1, or 0"
+    elif key == "port":
+        if not re.fullmatch(r"[0-9]+", value) or not _int_in_range(value, 1, 65535):
+            return "dev_bridge port must be an integer in [1, 65535]"
+    elif key in ("bind", "host"):
+        if unquoted != "127.0.0.1":
+            return "dev_bridge only allows loopback bind address 127.0.0.1"
+    else:
+        return f"unknown key '{key}' in [dev_bridge]"
+    return None
+
+
 def parse_vise_ini_text(text: str) -> ConfigParseResult:
     result = ConfigParseResult(ok=True, file_found=True, config=dict(DEFAULT_CONFIG))
 
@@ -531,16 +601,23 @@ def parse_vise_ini_text(text: str) -> ConfigParseResult:
                 )
                 continue
             section = line[1:-1].strip(" \t\r")
-            if section.lower() in ("vise", "luau"):
-                active_section = section.lower()
+            if line == "[tracer]":
+                # core_dll.cpp reads this section itself (exact spelling only).
+                active_section = "tracer"
+            elif _ascii_lower(section) in ("vise", "luau", "dev_bridge"):
+                active_section = _ascii_lower(section)
             else:
                 _add_error(
                     "unknown_section",
                     line_no,
                     f"unsupported section '[{section}]'",
                     f"Remove unsupported section '[{section}]'. vise.ini accepts [vise] for core "
-                    "settings and [luau] for " + ", ".join(LUAU_LIMIT_BOUNDS) + ".",
+                    "settings, [luau] for " + ", ".join(LUAU_LIMIT_BOUNDS)
+                    + ", [dev_bridge] and [tracer].",
                 )
+            continue
+
+        if active_section == "tracer":
             continue
 
         if "=" not in line:
@@ -563,6 +640,17 @@ def parse_vise_ini_text(text: str) -> ConfigParseResult:
                 "Provide a valid vise.ini key name before '=' or remove the line.",
             )
             continue
+        if active_section == "dev_bridge":
+            problem = _dev_bridge_line_problem(_ascii_lower(raw_key), value)
+            if problem:
+                _add_error(
+                    "dev_bridge",
+                    line_no,
+                    problem,
+                    "Fix or remove this [dev_bridge] line in vise.ini.",
+                    key=_ascii_lower(raw_key),
+                )
+            continue
         if not value:
             _add_error(
                 "empty_value",
@@ -573,7 +661,7 @@ def parse_vise_ini_text(text: str) -> ConfigParseResult:
             )
             continue
 
-        key = raw_key.lower()
+        key = _ascii_lower(raw_key)
         # Same alias as core_config.cpp. Last assignment wins on enable_overlay.
         if key == "overlay_enabled":
             key = "enable_overlay"
@@ -608,8 +696,7 @@ def parse_vise_ini_text(text: str) -> ConfigParseResult:
         if key in CORE_INT_BOUNDS:
             min_v, max_v = CORE_INT_BOUNDS[key]
             if re.fullmatch(r"[+-]?\d+", value):
-                parsed_int = int(value)
-                if not value.isdigit() or not (min_v <= parsed_int <= max_v):
+                if not value.isdigit() or not _int_in_range(value, min_v, max_v):
                     _add_error(
                         "out_of_range",
                         line_no,
@@ -618,7 +705,7 @@ def parse_vise_ini_text(text: str) -> ConfigParseResult:
                         key=key,
                     )
                 else:
-                    result.config[key] = parsed_int
+                    result.config[key] = int(value.lstrip("0") or "0")
             else:
                 _add_error(
                     "invalid_type",
@@ -697,6 +784,12 @@ def parse_vise_ini_text(text: str) -> ConfigParseResult:
             "overlay_defer_until_ready",
             "enable_save_blob",
             "stop_game_watchdog",
+            "hide_cursor",
+            "auto_skip_intro",
+            "skip_intro_videos",
+            "game_ui_phone",
+            "game_ui_text",
+            "pause_plugins_submenu",
         ):
             lower = value.lower()
             if lower in ("true", "1"):
@@ -849,10 +942,15 @@ def apply_install_ini_defaults(raw_bytes: Optional[bytes]) -> bytes:
     if not parse_vise_ini_text(text).ok:
         return DEFAULT_VISE_INI.encode("utf-8")
 
-    defaults = {"[vise]": "enable_overlay = true", "[luau]": "max_scripts = 32"}
+    defaults = {"[vise]": "enable_overlay = true", "[luau]": "max_scripts = 64"}
     written = set()
     lines = []
-    for line in text.splitlines():
+    # Split on newlines only, as the validator and Core do. splitlines() would also
+    # break a value at U+2028 and friends and rewrite it (e.g. empty a token).
+    source = [line.rstrip("\r") for line in text.split("\n")]
+    if source and not source[-1]:
+        source.pop()
+    for line in source:
         content = _strip_inline_comment(line)
         key = content.partition("=")[0].strip().lower()
         if "=" in content and key in ("enable_overlay", "max_scripts"):
@@ -2021,11 +2119,19 @@ _OFFICIAL_LOCALE_FILES = frozenset({
     "plugins/locales/de.json",
     "plugins/locales/es.json",
     "plugins/locales/fr.json",
+    "plugins/locales/ko-kr.json",
     "plugins/locales/pt-br.json",
     "plugins/locales/ru.json",
     "plugins/locales/tr.json",
+    "plugins/locales/vi.json",
     "plugins/locales/zh-tw.json",
     "plugins/locales/readme.txt",
+})
+
+# Packs that players had already added by hand before VISE shipped them.
+_FORMER_COMMUNITY_LOCALES = frozenset({
+    "plugins/locales/ko-kr.json",
+    "plugins/locales/vi.json",
 })
 
 
@@ -2871,18 +2977,19 @@ def cmd_install(args: argparse.Namespace) -> int:
     runner_exes: List[str] = []
     if target_dir.is_dir():
         target_dir, _, _, runner_exes = resolve_runner_dir(str(target_dir))
-        if not runner_exes and _folder_has_bogdy_launcher(target_dir):
+        native_mode = _is_native_runner_dir(target_dir)
+        if not runner_exes and not native_mode and _folder_has_bogdy_launcher(target_dir):
             target_dir, _, _, runner_exes = resolve_runner_dir(str(_resolve_bogdy_launcher_redirect()))
-        if not runner_exes and _is_game_data_folder(target_dir):
+        if not runner_exes and not native_mode and _is_game_data_folder(target_dir):
             raise CliError(
                 f"Raw GTA VI game data folder selected: '{target_dir}'. "
                 "Select the runner folder containing the executable that starts your runner."
             )
-        if not runner_exes and any((target_dir / name).is_file() for name in VODKA_NON_RUNNER_EXES):
+        if not runner_exes and not native_mode and any((target_dir / name).is_file() for name in VODKA_NON_RUNNER_EXES):
             raise CliError(
                 f"Select the folder containing vodka.exe. No VODKA runner was found in '{target_dir}'."
             )
-        if not runner_exes:
+        if not runner_exes and not native_mode:
             exes = [entry for entry in _runner_dir_entries(target_dir) if entry.suffix.lower() == ".exe" and entry.is_file()]
             if exes and all(_is_non_runner_exe(entry.name) for entry in exes):
                 raise CliError(f"No runner executable was found in '{target_dir}'. Select the runner folder.")
@@ -2991,7 +3098,7 @@ def cmd_install(args: argparse.Namespace) -> int:
             {
                 "action": act,
                 "path": "vise.ini",
-                "detail": "enable_overlay=true and max_scripts=32",
+                "detail": "enable_overlay=true and max_scripts=64",
             }
         )
         if act != "unchanged":
@@ -3134,7 +3241,7 @@ def cmd_install(args: argparse.Namespace) -> int:
             })
             actions.append({
                 "action": "remove", "path": "plugins/ViceHook.dll",
-                "detail": "using the bundled ViceHook 0.9.1 / Kerosene-compatible bridge at the runner root",
+                "detail": "using the bundled ViceHook 0.34.0 / Kerosene-compatible bridge at the runner root",
             })
 
     for rel, payload in sorted(selected.items()):
@@ -3147,12 +3254,18 @@ def cmd_install(args: argparse.Namespace) -> int:
             actions.append({"action": "create", "path": rel, "detail": f"{len(payload)} bytes"})
             continue
         current = sha256_file(dest)
+        previous = installed.get(rel.lower() if platform == "windows" else rel)
+        # A community pack can predate official support. Even identical
+        # bytes do not establish ownership for a later uninstall.
+        if rel.lower() in _FORMER_COMMUNITY_LOCALES and current != previous:
+            selected.pop(rel)
+            actions.append({"action": "keep", "path": rel, "detail": "preserved custom translation"})
+            continue
         if current == sha256_bytes(payload):
             unchanged.add(rel)
             actions.append({"action": "unchanged", "path": rel, "detail": f"already up to date{note}"})
             continue
         is_script = rel.lower().startswith("scripts/")
-        previous = installed.get(rel.lower() if platform == "windows" else rel)
         changed_since_install = previous is not None and current != previous
         if is_script and previous is not None and changed_since_install:
             kept[rel] = previous
@@ -3174,7 +3287,7 @@ def cmd_install(args: argparse.Namespace) -> int:
             backups.append((dest, backup, current))
             detail = f"existing {dest.name} -> {backup.name}"
             if rel == "ViceHook.dll" and not inspect_binary_file(dest).exports_vise_vicehook_bind:
-                detail = (f"replacing standalone ViceHook.dll with the bundled ViceHook 0.9.1 / "
+                detail = (f"replacing standalone ViceHook.dll with the bundled ViceHook 0.34.0 / "
                           f"Kerosene-compatible bridge; uninstall restores {backup.name}")
             actions.append({"action": "backup", "path": rel, "detail": detail})
         actions.append({"action": "update", "path": rel, "detail": f"{len(payload)} bytes{note}"})
@@ -3368,6 +3481,9 @@ def cmd_install(args: argparse.Namespace) -> int:
             scripts_dir = target_dir / "scripts"
             if platform == "windows":
                 print(f"Drop .asi mods into {plugins_dir}{os.sep}")
+                if (plugins_dir / "vise-menu.asi").is_file():
+                    print("If Insert conflicts with your runner, close the game and run "
+                          f'vise-manage menu-key Home --target "{target_dir}".')
                 print("Keep VISE's xinput1_4.dll in place. Another loader's xinput1_4.dll would replace it.")
                 if xinput_orig_payload is not None:
                     print(
@@ -3738,6 +3854,17 @@ def _is_game_data_folder(directory: Path) -> bool:
             or (directory.name.lower() == "bin" and _has_raw_game_files(directory.parent)))
 
 
+def _is_native_runner_dir(directory: Path) -> bool:
+    if not directory.is_dir() or _is_reparse_path(directory):
+        return False
+    if any((directory / name).is_file() for name in ("hustler_game.dll", "darner_native.dll", "render.pack")):
+        return True
+    if directory.name.lower() == "bin" and not _has_raw_game_files(directory.parent):
+        if any((directory.parent / name).is_file() for name in ("PLAY.cmd", "START.cmd", "MAKE.cmd")):
+            return True
+    return False
+
+
 def _has_runner_markers(directory: Path) -> bool:
     if any((directory / name).is_file() for name in RUNNER_MARKERS):
         return True
@@ -3745,7 +3872,7 @@ def _has_runner_markers(directory: Path) -> bool:
         return True
     return any(
         entry.is_file() and entry.suffix.lower() == ".dll"
-        and entry.name.lower().startswith(("xinput", "d3d12", "xenon", "scarlett", "xmem"))
+        and entry.name.lower().startswith(("xinput", "d3d12", "xenon", "scarlett", "xmem", "hustler_game", "darner_native"))
         for entry in _runner_dir_entries(directory)
     )
 
@@ -3791,7 +3918,7 @@ def _is_linux_runner_bin(entry: Path) -> bool:
     low = entry.name.lower()
     if _is_non_runner_exe(low):
         return False
-    return low in LINUX_RUNNER_BINS or fnmatchcase(low, "pengvin*")
+    return low in LINUX_RUNNER_BINS or fnmatchcase(low, "pengvin*") or fnmatchcase(low, "vodka-linux*")
 
 
 def _find_runner_executables(
@@ -3810,7 +3937,7 @@ def _find_runner_executables(
     if known:
         return sorted(known.values(), key=str.lower)
     if len(windows_exes) == 1 and not _has_raw_game_files(directory):
-        if _is_americas_build(directory) or (
+        if _is_native_runner_dir(directory) or _is_americas_build(directory) or (
             directory.name.lower() == "bin" and not _has_raw_game_files(directory.parent)
             and (_has_runner_markers(directory) or _has_runner_markers(directory.parent))
         ):
@@ -3820,33 +3947,55 @@ def _find_runner_executables(
     return []
 
 
-def _configured_vodka_exe() -> Optional[Path]:
+def _vodka_config_paths() -> Iterable[Tuple[Path, Optional[Path]]]:
     appdata = os.environ.get("APPDATA")
-    if not appdata:
-        return None
-    config_path = Path(appdata) / "app.skuza.vodka" / "launcher-config.json"
-    try:
-        config = json.loads(config_path.read_text(encoding="utf-8-sig"))
-        paths = config.get("paths") if isinstance(config, dict) else None
-        raw_exe = paths.get("larpExe") if isinstance(paths, dict) else None
-        if isinstance(raw_exe, str) and raw_exe:
-            exe = Path(raw_exe)
-            if exe.is_absolute() and exe.suffix.lower() == ".exe" and "\0" not in raw_exe:
-                return exe
-    except (OSError, ValueError, RecursionError):
-        pass
-    return None
+    if appdata:
+        yield Path(appdata) / "app.skuza.vodka" / "launcher-config.json", None
+    for root in _linux_vodka_config_roots():
+        yield root / "app.skuza.vodka" / "launcher-config.json", None
+    for prefix in _wine_prefixes():
+        for user in _runner_dir_entries(prefix / "drive_c" / "users"):
+            yield user / "AppData" / "Roaming" / "app.skuza.vodka" / "launcher-config.json", prefix
 
 
-def _configured_vodka_runner() -> Optional[Path]:
-    exe = _configured_vodka_exe()
-    if exe is not None and fnmatchcase(exe.name.lower(), "vodka*.exe") and not _is_non_runner_exe(exe.name):
+def _configured_vodka_exes() -> Iterable[Path]:
+    for config_path, prefix in _vodka_config_paths():
         try:
-            if exe.is_file():
-                return exe.parent.resolve()
+            config = json.loads(config_path.read_text(encoding="utf-8-sig"))
+            paths = config.get("paths") if isinstance(config, dict) else None
+            raw_exe = paths.get("larpExe") if isinstance(paths, dict) else None
+            if not isinstance(raw_exe, str) or not raw_exe or "\0" in raw_exe:
+                continue
+            exe = Path(raw_exe)
+            if prefix is not None:
+                windows_path = PureWindowsPath(raw_exe)
+                if windows_path.is_absolute():
+                    drive = windows_path.drive.lower()
+                    if drive == "c:":
+                        exe = prefix / "drive_c" / Path(*windows_path.parts[1:])
+                    elif drive == "z:" and os.name != "nt":
+                        exe = Path("/") / Path(*windows_path.parts[1:])
+            if exe.is_absolute() and (
+                exe.suffix.lower() == ".exe" or exe.name.lower() == "vodka"
+                or fnmatchcase(exe.name.lower(), "vodka-linux*")
+            ):
+                yield exe
+        except (OSError, ValueError, RecursionError):
+            continue
+
+
+def _configured_vodka_exe() -> Optional[Path]:
+    return next(iter(_configured_vodka_exes()), None)
+
+
+def _configured_vodka_runners(*, linux_only: bool) -> Iterable[Path]:
+    for exe in _configured_vodka_exes():
+        try:
+            windows_runner = fnmatchcase(exe.name.lower(), "vodka*.exe") and not _is_non_runner_exe(exe.name)
+            if exe.is_file() and (_is_linux_runner_bin(exe) if linux_only else windows_runner):
+                yield exe.parent.resolve()
         except (OSError, ValueError, RuntimeError):
-            pass
-    return None
+            continue
 
 
 def _appdata_roots() -> Iterable[Path]:
@@ -3860,7 +4009,7 @@ def _runner_folders(root: Path) -> Iterable[Path]:
     """Try the package itself, then release package and Rust output directories."""
     if root.is_dir():
         yield root
-        for subdir in ("bin", "engine", "runtime", "nightly", "stable", *RUST_OUTPUT_FOLDERS):
+        for subdir in ("bin", "native", "engine", "runtime", "nightly", "stable", *RUST_OUTPUT_FOLDERS):
             yield root / subdir
         # PengVIn nightlies and launcher version trees keep the ELF under
         # launcher/versions/<ver>/bin or versions/<ver>, not next to the root.
@@ -3914,6 +4063,11 @@ def _runner_packages(root: Path) -> Iterable[Path]:
     if launcher == "americaslauncher":
         for sources in _americas_sources(root):
             yield from (path for path in _runner_dir_entries(sources) if path.is_dir())
+    elif root.name.lower() in ("app.skuza.vodka", "vodka", "vodka launcher", "vodka-launcher"):
+        for subdir in ("runners", "builds", "runtime"):
+            container = root / subdir
+            yield container
+            yield from (child for child in _runner_dir_entries(container) if child.is_dir())
     elif launcher in ("xsemu", "vilauncher", "vicelauncher", "minixs-launcher"):
         subdir = {"xsemu": "runners", "vilauncher": "target", "vicelauncher": "ports", "minixs-launcher": "builds"}[launcher]
         containers = [root / subdir]
@@ -3948,7 +4102,7 @@ def _runner_locations(root: Path, *, linux_only: bool = False) -> Iterable[Tuple
         for nested in packages:
             for folder in _runner_folders(nested):
                 exes = _find_runner_executables(folder, primary_only=not linux_only, linux_only=linux_only)
-                if exes:
+                if exes or (not linux_only and _is_native_runner_dir(folder)):
                     yield folder, exes
 
 
@@ -3969,6 +4123,39 @@ def _bundle_platform_hint(bundle: Optional[str]) -> Optional[str]:
         if has_win and not has_linux:
             return "windows"
     return None
+
+
+def _linux_vodka_config_roots() -> Iterable[Path]:
+    if os.environ.get("XDG_CONFIG_HOME"):
+        yield Path(os.environ["XDG_CONFIG_HOME"])
+    if os.environ.get("HOME"):
+        home = Path(os.environ["HOME"])
+        yield home / ".config"
+        yield home / ".var" / "app" / "app.skuza.vodka" / "config"
+
+
+def _steam_roots(home: Path) -> Iterable[Path]:
+    yield home / ".local" / "share" / "Steam"
+    yield home / ".steam" / "steam"
+    yield home / ".var" / "app" / "com.valvesoftware.Steam" / "data" / "Steam"
+
+
+def _wine_prefixes() -> Iterable[Path]:
+    wineprefix = os.environ.get("WINEPREFIX")
+    if wineprefix:
+        yield Path(wineprefix)
+    compat = os.environ.get("STEAM_COMPAT_DATA_PATH")
+    if compat:
+        yield Path(compat) / "pfx"
+    home_env = os.environ.get("HOME")
+    if not home_env:
+        return
+    home = Path(home_env)
+    yield home / ".wine"
+    for steam in _steam_roots(home):
+        for app in _runner_dir_entries(steam / "steamapps" / "compatdata"):
+            if app.name.isdigit() and app.is_dir():
+                yield app / "pfx"
 
 
 def _linux_runner_search_roots() -> Iterable[Tuple[Path, bool]]:
@@ -4021,11 +4208,14 @@ def _linux_runner_search_roots() -> Iterable[Tuple[Path, bool]]:
                 home,
                 home / "Games",
                 home / "games",
+                home / "Downloads",
                 home / "opt",
                 home / ".local" / "share",
                 home / ".local" / "opt",
+                home / ".var" / "app" / "app.skuza.vodka" / "data",
             ]
         )
+        containers.extend(steam / "steamapps" / "common" for steam in _steam_roots(home))
         for candidate in (home / "pengvin", home / "PengVIn"):
             item = _emit(candidate, True)
             if item is not None:
@@ -4045,11 +4235,27 @@ def _linux_runner_search_roots() -> Iterable[Tuple[Path, bool]]:
     if os.name != "nt" and not os.environ.get("VISE_SKIP_SYSTEM_SCAN"):
         containers.append(Path("/opt"))
 
+    # VODKA launcher data, native installs and Wine/Proton's Windows directories.
+    for config_root in _linux_vodka_config_roots():
+        containers.append(config_root)
+    for prefix in _wine_prefixes():
+        drive = prefix / "drive_c"
+        containers.extend((drive, drive / "Games", drive / "Program Files", drive / "Program Files (x86)"))
+        for user in _runner_dir_entries(drive / "users"):
+            if user.is_dir():
+                containers.extend((user / "Games", user / "Downloads", user / "AppData" / "Local",
+                                   user / "AppData" / "Local" / "Programs", user / "AppData" / "Roaming"))
     for container in containers:
         if not container.is_dir():
             continue
+        item = _emit(container, True)
+        if item is not None:
+            yield item
         for child in _runner_dir_entries(container):
-            if child.is_dir() and (child.name.lower() in LAUNCHER_FOLDERS or _is_runner_folder_name(child.name)):
+            name = child.name.lower()
+            if child.is_dir() and (
+                name in LAUNCHER_FOLDERS or name.startswith("nativ64") or _is_runner_folder_name(name)
+            ):
                 item = _emit(child, False)
                 if item is not None:
                     yield item
@@ -4142,9 +4348,7 @@ def _detect_install_runner(platform: str, bundle: Optional[str] = None) -> Path:
     )
     found: set[Path] = set()
     if effective_platform != "linux":
-        vodka_runner = _configured_vodka_runner()
-        if vodka_runner is not None:
-            found.add(vodka_runner)
+        found.update(_configured_vodka_runners(linux_only=False))
         xsemu_runners = Path(os.environ.get("XSEMU_RUNNERS_DIR", ""))
         if xsemu_runners.is_absolute():
             for package in _runner_dir_entries(xsemu_runners):
@@ -4159,6 +4363,10 @@ def _detect_install_runner(platform: str, bundle: Optional[str] = None) -> Path:
             os.name != "nt"
             or os.environ.get("PENGVIN_DIR")
             or os.environ.get("VISE_LINUX_RUNNERS_DIR")
+            or os.environ.get("XDG_DATA_HOME")
+            or os.environ.get("XDG_CONFIG_HOME")
+            or os.environ.get("WINEPREFIX")
+            or os.environ.get("STEAM_COMPAT_DATA_PATH")
         ):
             for root, _ in _linux_runner_search_roots():
                 found.update(folder.resolve() for folder, _ in _runner_locations(root, linux_only=False))
@@ -4171,8 +4379,13 @@ def _detect_install_runner(platform: str, bundle: Optional[str] = None) -> Path:
             for root in roots:
                 found.update(folder.resolve() for folder, _ in _runner_locations(root))
     else:
+        found.update(_configured_vodka_runners(linux_only=True))
         for root, _ in _linux_runner_search_roots():
             found.update(folder.resolve() for folder, _ in _runner_locations(root, linux_only=True))
+        if platform == "auto" and _bundle_platform_hint(bundle) is None:
+            found.update(_configured_vodka_runners(linux_only=False))
+            for root, _ in _linux_runner_search_roots():
+                found.update(folder.resolve() for folder, _ in _runner_locations(root))
         if not found:
             roots = {Path.cwd()}
             if bundle:
@@ -4181,6 +4394,8 @@ def _detect_install_runner(platform: str, bundle: Optional[str] = None) -> Path:
                     roots.add(bundle_path.resolve().parent)
             for root in roots:
                 found.update(folder.resolve() for folder, _ in _runner_locations(root, linux_only=True))
+                if platform == "auto" and _bundle_platform_hint(bundle) is None:
+                    found.update(folder.resolve() for folder, _ in _runner_locations(root))
     candidates = sorted(found)
     if len(candidates) == 1:
         return candidates[0]
@@ -8296,6 +8511,453 @@ def cmd_new_mod(args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------------
+# new Subcommand (1-Command VISE Mod Scaffolder: package | luau | cpp)
+# ---------------------------------------------------------------------------
+
+
+def validate_scaffold_id(raw_name: str) -> str:
+    """Validate a VISE mod/package ID against mod_package.hpp & slug rules."""
+    if not isinstance(raw_name, str) or not raw_name:
+        raise CliError("Invalid mod name: name must not be empty.")
+    if raw_name != raw_name.strip():
+        raise CliError(f"Invalid mod name '{raw_name}': leading or trailing whitespace is not allowed.")
+    if "\x00" in raw_name or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in raw_name):
+        raise CliError(f"Invalid mod name '{raw_name}': control characters are not allowed.")
+    if "/" in raw_name or "\\" in raw_name or ":" in raw_name or ".." in raw_name:
+        raise CliError(
+            f"Invalid mod name '{raw_name}': path separators, drive letters, and traversal segments are not allowed."
+        )
+    if len(raw_name.encode("utf-8")) > MOD_PACKAGE_MAX_ID_BYTES:
+        raise CliError(
+            f"Invalid mod name '{raw_name}': exceeds maximum length of {MOD_PACKAGE_MAX_ID_BYTES} bytes."
+        )
+    if not MOD_PACKAGE_ID_RE.fullmatch(raw_name):
+        raise CliError(
+            f"Invalid mod name '{raw_name}': must be a lowercase slug matching "
+            "'[a-z0-9][a-z0-9_-]*' (start with a-z or 0-9, only lowercase letters, digits, '_' and '-')."
+        )
+    if raw_name in MOD_PACKAGE_RESERVED_IDS:
+        raise CliError(f"Invalid mod name '{raw_name}': reserved VISE loader directory name.")
+    if raw_name in WINDOWS_RESERVED_NAMES:
+        raise CliError(f"Invalid mod name '{raw_name}': Windows reserved device name.")
+    return raw_name
+
+
+def _sanitize_scaffold_text(raw: Optional[str], fallback: str, field_label: str) -> str:
+    if raw is None:
+        return fallback
+    cleaned = raw.strip()
+    if not cleaned:
+        return fallback
+    if "\x00" in cleaned or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in cleaned):
+        raise CliError(f"Invalid {field_label}: control characters are not allowed.")
+    return cleaned
+
+
+def _default_title_from_id(mod_id: str) -> str:
+    parts = [part for part in re.split(r"[_-]+", mod_id) if part]
+    return " ".join(part.capitalize() for part in parts) or mod_id
+
+
+def _escape_luau_string(text: str) -> str:
+    return text.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _escape_cpp_string(text: str) -> str:
+    return text.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _scaffold_luau_entry(mod_id: str, title: str, author: str, *, is_package: bool) -> str:
+    safe_title = _escape_luau_string(title)
+    safe_author = _escape_luau_string(author)
+    header_kind = f"packages/{mod_id}/scripts/main.luau" if is_package else f"{mod_id}.luau"
+    mod_identity_block = (
+        "local mod_id = if vise.mod ~= nil then vise.mod.id else \"" + mod_id + "\"\n"
+        if is_package
+        else f'local mod_id = "{mod_id}"\n'
+    )
+    return (
+        f"--!strict\n"
+        f"-- {title} ({header_kind})\n"
+        f"-- Author: {author}\n"
+        f"--\n"
+        f"-- Hot-reload safe VISE Luau mod template using vise.hot, vise.storage,\n"
+        f"-- vise.events, vise.on_tick, and vise.on_unload.\n"
+        f"\n"
+        f'local MOD_TITLE = "{safe_title}"\n'
+        f'local MOD_AUTHOR = "{safe_author}"\n'
+        f"{mod_identity_block}"
+        f"\n"
+        f"type ModState = {{\n"
+        f"    ticks: number,\n"
+        f"    elapsed_seconds: number,\n"
+        f"    pings: number,\n"
+        f"}}\n"
+        f"\n"
+        f"local restored = vise.hot.take()\n"
+        f"local saved_pings = vise.storage.get(\"pings\")\n"
+        f"local state: ModState = if type(restored) == \"table\"\n"
+        f"    then {{\n"
+        f"        ticks = if type(restored.ticks) == \"number\" then restored.ticks else 0,\n"
+        f"        elapsed_seconds = if type(restored.elapsed_seconds) == \"number\" then restored.elapsed_seconds else 0.0,\n"
+        f"        pings = if type(restored.pings) == \"number\" then restored.pings else 0,\n"
+        f"    }}\n"
+        f"    else {{\n"
+        f"        ticks = 0,\n"
+        f"        elapsed_seconds = 0.0,\n"
+        f"        pings = if type(saved_pings) == \"number\" then saved_pings else 0,\n"
+        f"    }}\n"
+        f"\n"
+        f"vise.hot.keep(function()\n"
+        f"    return state\n"
+        f"end)\n"
+        f"\n"
+        f"vise.events.on(mod_id .. \":ping\", function(payload)\n"
+        f"    state.pings += 1\n"
+        f"    vise.storage.set(\"pings\", state.pings)\n"
+        f"    vise.log(\"[\" .. mod_id .. \"] ping #\" .. tostring(state.pings))\n"
+        f"    vise.events.emit(mod_id .. \":pong\", {{\n"
+        f"        id = mod_id,\n"
+        f"        pings = state.pings,\n"
+        f"        payload = payload,\n"
+        f"    }})\n"
+        f"end)\n"
+        f"\n"
+        f"vise.on_tick(function(dt: number)\n"
+        f"    if dt > 0 then\n"
+        f"        state.ticks += 1\n"
+        f"        state.elapsed_seconds += dt\n"
+        f"    end\n"
+        f"end)\n"
+        f"\n"
+        f"vise.on_unload(function(reason)\n"
+        f"    vise.storage.set(\"pings\", state.pings)\n"
+        f"    vise.log(\"[\" .. mod_id .. \"] unloaded (\" .. tostring(reason) .. \")\")\n"
+        f"end)\n"
+        f"\n"
+        f"vise.log(\"[\" .. mod_id .. \"] \" .. MOD_TITLE .. \" by \" .. MOD_AUTHOR .. \" ready\")\n"
+    )
+
+
+def _scaffold_luau_test(mod_id: str) -> str:
+    return (
+        f"--!strict\n"
+        f"-- Offline tests for {mod_id} (run with `vise-manage test .`).\n"
+        f"\n"
+        f'local T = require("vise_test")\n'
+        f"\n"
+        f'T.test("logs ready message on load", function()\n'
+        f'    T.truthy(T.logged("[{mod_id}]"))\n'
+        f"end)\n"
+        f"\n"
+        f'T.test("responds to ping event and persists count in storage", function()\n'
+        f"    T.clear_events()\n"
+        f'    vise.events.emit("{mod_id}:ping", {{ source = "test" }})\n'
+        f'    local pongs = T.events("{mod_id}:pong")\n'
+        f"    T.equal(#pongs, 1)\n"
+        f"    T.equal(pongs[1].payload.pings, 1)\n"
+        f"\n"
+        f'    local stored, exists = T.storage_read("{mod_id}")\n'
+        f"    T.truthy(exists)\n"
+        f"    T.equal(stored.pings, 1)\n"
+        f"end)\n"
+        f"\n"
+        f'T.test("ticks cleanly without script errors", function()\n'
+        f"    T.wait(250)\n"
+        f'    T.truthy(T.logged("ready"))\n'
+        f"end)\n"
+    )
+
+
+def _scaffold_vscode_settings() -> str:
+    settings_doc = {
+        "files.associations": {
+            "*.luau": "luau",
+        },
+        "luau-lsp.platform.type": "standard",
+        "luau-lsp.types.definitionFiles": [
+            "sdk/luau/vise.d.luau",
+        ],
+        "luau-lsp.types.disabledGlobals": [
+            "os",
+            "coroutine",
+            "utf8",
+            "debug",
+            "print",
+        ],
+        "luau-lsp.diagnostics.workspace": True,
+        "luau-lsp.diagnostics.strictDatamodelTypes": True,
+        "luau-lsp.diagnostics.includeDependents": True,
+        "luau-lsp.completion.enabled": True,
+        "luau-lsp.completion.autocompleteEnd": True,
+        "luau-lsp.completion.suggestImports": False,
+        "luau-lsp.hover.enabled": True,
+        "luau-lsp.hover.showTableKinds": True,
+        "luau-lsp.hover.strictDatamodelTypes": True,
+        "luau-lsp.inlayHints.functionReturnTypes": True,
+        "luau-lsp.inlayHints.parameterNames": "literals",
+    }
+    return json.dumps(settings_doc, indent=2) + "\n"
+
+
+def _scaffold_github_mod_tests_workflow() -> str:
+    return (
+        "name: Mod tests\n"
+        "\n"
+        "on:\n"
+        "  push:\n"
+        "  pull_request:\n"
+        "\n"
+        "permissions:\n"
+        "  contents: read\n"
+        "\n"
+        "jobs:\n"
+        "  test:\n"
+        "    runs-on: ubuntu-latest\n"
+        "    timeout-minutes: 20\n"
+        "    steps:\n"
+        "      - uses: actions/checkout@v4\n"
+        "        with:\n"
+        "          persist-credentials: false\n"
+        "      - uses: letilav0/VISE/.github/actions/mod-test@main\n"
+        "        with:\n"
+        "          path: .\n"
+    )
+
+
+def _scaffold_cpp_cmakelists(mod_id: str) -> str:
+    return (
+        "cmake_minimum_required(VERSION 3.24)\n"
+        f"project({mod_id} LANGUAGES CXX)\n"
+        "\n"
+        "find_package(VISE CONFIG REQUIRED)\n"
+        "\n"
+        f"add_library({mod_id} MODULE src/plugin.cpp)\n"
+        f"target_link_libraries({mod_id} PRIVATE vise::sdk_cpp)\n"
+        f"target_compile_features({mod_id} PRIVATE cxx_std_20)\n"
+        "\n"
+        "if(WIN32)\n"
+        f"    set_target_properties({mod_id} PROPERTIES PREFIX \"\" SUFFIX \".asi\")\n"
+        "else()\n"
+        f"    set_target_properties({mod_id} PROPERTIES PREFIX \"lib\" SUFFIX \".so\")\n"
+        "endif()\n"
+    )
+
+
+def _scaffold_cpp_plugin(mod_id: str, title: str, author: str) -> str:
+    safe_id = _escape_cpp_string(mod_id)
+    safe_title = _escape_cpp_string(title)
+    safe_author = _escape_cpp_string(author)
+    return (
+        "#include <vise.hpp>\n"
+        "#include <vise_builtins.hpp>\n"
+        "\n"
+        "#include <cstdint>\n"
+        "\n"
+        "namespace {\n"
+        "\n"
+        "vise::Host g_host(nullptr);\n"
+        "vise_handle_t g_tick{};\n"
+        "std::uint64_t g_ticks = 0;\n"
+        "bool g_greeted = false;\n"
+        "\n"
+        "void VISE_CALL on_tick(void*, double dt_seconds)\n"
+        "{\n"
+        "    if (dt_seconds <= 0.0)\n"
+        "        return;\n"
+        "\n"
+        "    ++g_ticks;\n"
+        "    if (!g_greeted) {\n"
+        "        g_greeted = true;\n"
+        f"        g_host.log(VISE_LOG_INFO, \"[{safe_id}] first tick\");\n"
+        "        if (g_host.has_natives()) {\n"
+        f"            (void)vise::subtitle::show(g_host, \"{safe_title} loaded\", 2500);\n"
+        "        }\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "} // namespace\n"
+        "\n"
+        "VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)\n"
+        "{\n"
+        "    const vise::Host api(host);\n"
+        "    if (const auto st = api.check(); st != VISE_OK)\n"
+        "        return st;\n"
+        "    if (g_host)\n"
+        "        return VISE_ERR_ALREADY_REGISTERED;\n"
+        "    if (!host->unregister_tick || !api.has_capability(\"script_tick\"))\n"
+        "        return VISE_ERR_NOT_SUPPORTED;\n"
+        f"    if (const auto st = vise::fill_info(info, \"{safe_id}\", \"0.1.0\", \"{safe_author}\"); st != VISE_OK)\n"
+        "        return st;\n"
+        "    if (const auto st = api.register_tick(on_tick, nullptr, &g_tick); st != VISE_OK)\n"
+        "        return st;\n"
+        "\n"
+        "    g_host = api;\n"
+        "    g_ticks = 0;\n"
+        "    g_greeted = false;\n"
+        f"    g_host.log(VISE_LOG_INFO, \"[{safe_id}] {safe_title} initialized\");\n"
+        "    return VISE_OK;\n"
+        "}\n"
+        "\n"
+        "VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host)\n"
+        "{\n"
+        "    if (g_host.get() != host)\n"
+        "        return;\n"
+        "    (void)g_host.unregister_tick(g_tick);\n"
+        f"    g_host.log(VISE_LOG_INFO, \"[{safe_id}] shutdown\");\n"
+        "    g_host = vise::Host(nullptr);\n"
+        "}\n"
+    )
+
+
+def _scaffold_readme(mod_id: str, title: str, author: str, mod_type: str) -> str:
+    if mod_type == "package":
+        return (
+            f"# {title}\n"
+            f"\n"
+            f"VISE one-folder mod package (`{mod_id}`) by {author}.\n"
+            f"\n"
+            f"## Layout\n"
+            f"\n"
+            f"- `vise.mod.json` — package manifest (`vise.mod.v1`)\n"
+            f"- `scripts/main.luau` — hot-reload safe Luau entry script\n"
+            f"- `tests/mod.test.luau` — offline tests using `lib/vise_test`\n"
+            f"- `.vscode/settings.json` — Luau-LSP configuration\n"
+            f"- `.github/workflows/mod-tests.yml` — CI test workflow\n"
+            f"\n"
+            f"## Install\n"
+            f"\n"
+            f"Copy this folder to `<runner>/packages/{mod_id}/`.\n"
+            f"\n"
+            f"## Validate & Test Offline\n"
+            f"\n"
+            f"```bash\n"
+            f"python3 path/to/VISE/scripts/vise-manage.py validate scripts/main.luau --strict\n"
+            f"python3 path/to/VISE/scripts/vise-manage.py test .\n"
+            f"```\n"
+        )
+    if mod_type == "luau":
+        return (
+            f"# {title}\n"
+            f"\n"
+            f"Standalone VISE Luau script (`{mod_id}.luau`) by {author}.\n"
+            f"\n"
+            f"## Install\n"
+            f"\n"
+            f"Copy `{mod_id}.luau` into `<runner>/scripts/`.\n"
+            f"\n"
+            f"## Validate & Test Offline\n"
+            f"\n"
+            f"```bash\n"
+            f"python3 path/to/VISE/scripts/vise-manage.py validate {mod_id}.luau --strict\n"
+            f"python3 path/to/VISE/scripts/vise-manage.py test .\n"
+            f"```\n"
+        )
+    return (
+        f"# {title}\n"
+        f"\n"
+        f"Native C++20 VISE plugin (`{mod_id}`) by {author}.\n"
+        f"\n"
+        f"## Build & Offline Smoke Test\n"
+        f"\n"
+        f"```powershell\n"
+        f'cmake -S . -B build -A x64 "-DCMAKE_PREFIX_PATH=<path-to-VISE-SDK>"\n'
+        f"cmake --build build --config Release\n"
+        f"& '<path-to-VISE-SDK>\\bin\\vise-sdk-host.exe' .\\build\\Release\\{mod_id}.asi\n"
+        f"```\n"
+        f"\n"
+        f"## Install\n"
+        f"\n"
+        f"Copy `build/Release/{mod_id}.asi` into `<runner>/plugins/`.\n"
+    )
+
+
+def _build_scaffold_files(
+    mod_id: str,
+    title: str,
+    author: str,
+    mod_type: str,
+) -> Dict[str, str]:
+    if mod_type == "package":
+        manifest = {
+            "schema": MOD_PACKAGE_SCHEMA,
+            "id": mod_id,
+            "name": title,
+            "version": "0.1.0",
+            "author": author,
+            "entry": "scripts/main.luau",
+            "plugins": [],
+            "load_order": 0,
+        }
+        return {
+            "vise.mod.json": json.dumps(manifest, indent=2) + "\n",
+            "scripts/main.luau": _scaffold_luau_entry(mod_id, title, author, is_package=True),
+            "tests/mod.test.luau": _scaffold_luau_test(mod_id),
+            ".vscode/settings.json": _scaffold_vscode_settings(),
+            ".github/workflows/mod-tests.yml": _scaffold_github_mod_tests_workflow(),
+            "README.md": _scaffold_readme(mod_id, title, author, "package"),
+        }
+    if mod_type == "luau":
+        return {
+            f"{mod_id}.luau": _scaffold_luau_entry(mod_id, title, author, is_package=False),
+            f"tests/{mod_id}.test.luau": _scaffold_luau_test(mod_id),
+            "README.md": _scaffold_readme(mod_id, title, author, "luau"),
+        }
+    if mod_type == "cpp":
+        return {
+            "CMakeLists.txt": _scaffold_cpp_cmakelists(mod_id),
+            "src/plugin.cpp": _scaffold_cpp_plugin(mod_id, title, author),
+            "README.md": _scaffold_readme(mod_id, title, author, "cpp"),
+        }
+    raise CliError(f"Unsupported scaffold type '{mod_type}'.")
+
+
+def cmd_new(args: argparse.Namespace) -> int:
+    mod_id = validate_scaffold_id(args.name)
+    mod_type = str(args.type)
+    author = _sanitize_scaffold_text(args.author, "Author", "author")
+    title = _sanitize_scaffold_text(args.title, _default_title_from_id(mod_id), "title")
+
+    out_dir = Path(args.out) if args.out else Path.cwd() / mod_id
+    if out_dir.is_symlink():
+        raise CliError(f"Refusing to write into symlinked output path: '{out_dir}'.")
+    if out_dir.exists():
+        if not out_dir.is_dir():
+            raise CliError(f"Output path exists and is not a directory: '{out_dir}'.")
+        if any(out_dir.iterdir()) and not args.force:
+            raise CliError(
+                f"Output directory '{out_dir}' is not empty. Re-run with --force to overwrite."
+            )
+    else:
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+    files_map = _build_scaffold_files(mod_id, title, author, mod_type)
+    written_rel: List[str] = []
+    for rel_path in sorted(files_map):
+        dest = ensure_safe_write_target(out_dir, out_dir / rel_path)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(files_map[rel_path], encoding="utf-8", newline="\n")
+        written_rel.append(rel_path)
+
+    payload: Dict[str, Any] = {
+        "schema": NEW_SCAFFOLD_SCHEMA,
+        "id": mod_id,
+        "title": title,
+        "author": author,
+        "type": mod_type,
+        "out_dir": str(out_dir.resolve()),
+        "files": written_rel,
+    }
+    if args.json:
+        print(json.dumps(payload, indent=2))
+    else:
+        print(f"Created VISE {mod_type} mod '{mod_id}' ({title}) in {out_dir.resolve()}:")
+        for rel_path in written_rel:
+            print(f"  {rel_path}")
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # mods Subcommand (Layer 1 Loose Overrides & Layer 2 Streaming Assets)
 # ---------------------------------------------------------------------------
 
@@ -8793,6 +9455,35 @@ def _serialize_mnk_ini(cfg: Dict[str, Any]) -> str:
         f"mouse_wheel_enabled = {'1' if clamped_cfg['mouse_wheel_enabled'] else '0'}",
     ]
     return "\n".join(lines) + "\n"
+
+
+MENU_TOGGLE_KEYS = {"insert": 45, "f4": 115, "f5": 116, "f8": 119, "f9": 120, "home": 36}
+
+
+def cmd_menu_key(args: argparse.Namespace) -> int:
+    target_dir, _, _, _ = resolve_runner_dir(_extract_runner_dir_arg(args))
+    plugins_dir, _ = _resolve_managed_dirs(target_dir, "plugins_dir", "plugins")
+    path = ensure_safe_write_target(plugins_dir, plugins_dir / "vise-menu-settings.json")
+    settings: Dict[str, Any] = {"version": 1, "ui": {}}
+    if path.exists():
+        try:
+            settings = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (ValueError, UnicodeError) as exc:
+            raise CliError(f"Invalid menu settings '{path}': {exc}") from exc
+        if not isinstance(settings, dict) or ("ui" in settings and not isinstance(settings["ui"], dict)):
+            raise CliError(f"Invalid menu settings object in '{path}'.")
+    # Legacy settings store UI fields at the root; preserve their layout.
+    ui = settings.get("ui", settings)
+    ui["toggle_vk"] = MENU_TOGGLE_KEYS[args.key]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _atomic_write(path, (json.dumps(settings, indent=2, ensure_ascii=False) + "\n").encode("utf-8"))
+    if args.json:
+        print(json.dumps({"path": str(path), "toggle_vk": ui["toggle_vk"]}))
+    else:
+        print(f"VISE Menu toggle set to {args.key.upper()} in '{path}'. Launch the game to use it.")
+        if args.key == "f4":
+            print("F4 also keeps Insert active; choose Home, F5, F8 or F9 to avoid Insert.")
+    return 0
 
 
 def cmd_mnk(args: argparse.Namespace) -> int:
@@ -9990,7 +10681,7 @@ def build_parser() -> argparse.ArgumentParser:
         "install",
         help="Install or update VISE runtime, profiles, plugins, and config into a runner directory.",
     )
-    p_install.add_argument("--target", help="Runner directory. If omitted, detect a Windows runner or launcher build.")
+    p_install.add_argument("--target", help="Runner directory. If omitted, detect a native or Windows runner or launcher build.")
     _add_pengvin_dir_aliases(p_install)
     p_install.add_argument(
         "--no-trainer", "--without-menu",
@@ -10039,6 +10730,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_install.add_argument("--json", action="store_true", help="Output machine-readable JSON.")
     p_install.set_defaults(func=cmd_install)
+
+    p_menu_key = sub.add_parser("menu-key", help="Change the VISE Menu toggle key while the game is closed.")
+    p_menu_key.add_argument("key", type=str.lower, choices=tuple(MENU_TOGGLE_KEYS))
+    p_menu_key.add_argument("--target", help="Runner directory containing the VISE Menu settings.")
+    _add_pengvin_dir_aliases(p_menu_key)
+    p_menu_key.add_argument("--json", action="store_true", help="Output machine-readable JSON.")
+    p_menu_key.set_defaults(func=cmd_menu_key)
 
     p_pengvin = sub.add_parser(
         "pengvin",
@@ -10186,6 +10884,41 @@ def build_parser() -> argparse.ArgumentParser:
     p_scripts.add_argument("--force", action="store_true", help="Overwrite if destination already exists.")
     p_scripts.add_argument("--json", action="store_true", help="Output machine-readable JSON.")
     p_scripts.set_defaults(func=cmd_scripts)
+
+    # new
+    p_scaffold = sub.add_parser(
+        "new",
+        help="Scaffold a new VISE mod project (one-folder package, standalone Luau script, or C++20 plugin).",
+    )
+    p_scaffold.add_argument("name", help="Lowercase mod/package ID slug (e.g. my_mod).")
+    p_scaffold.add_argument(
+        "--type",
+        choices=("luau", "package", "cpp"),
+        default="package",
+        help="Scaffold type: package (default, packages/<id>/), luau (standalone script), or cpp (CMake C++20 plugin).",
+    )
+    p_scaffold.add_argument(
+        "--out",
+        default=None,
+        help="Output directory (default: ./<id>).",
+    )
+    p_scaffold.add_argument(
+        "--author",
+        default="Author",
+        help="Author name embedded in project metadata (default: Author).",
+    )
+    p_scaffold.add_argument(
+        "--title",
+        default=None,
+        help="Display name for the mod (default: title-cased <name>).",
+    )
+    p_scaffold.add_argument(
+        "--force",
+        action="store_true",
+        help="Allow overwriting files in a non-empty target directory.",
+    )
+    p_scaffold.add_argument("--json", action="store_true", help="Output machine-readable JSON.")
+    p_scaffold.set_defaults(func=cmd_new)
 
     # new-mod
     p_new = sub.add_parser(

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ped_attributes.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -77,13 +79,11 @@ static_assert(kArenaScanBudgetBytes % kArenaChunkBytes == 0u,
 inline constexpr int kTopRegularLevel = 3;
 inline constexpr int kRewardPerLevel  = 10; // +10 max health per regular strength level, +10 max stamina per cardio level
 
-// Verified 1.0.2.1 character attribute indices (queried/written via
-// 0x0CDE8ACB5D22736D / 0x5BEA2E0B99571F5A / 0xC9441974E6FA0BD7 and ATTRIBUTE::).
-inline constexpr int32_t kAttrWeight     = 14;
-inline constexpr int32_t kAttrMuscle     = 29;
-inline constexpr int32_t kAttrMaxHealth  = 30;
-inline constexpr int32_t kAttrMaxStamina = 31;
-inline constexpr int32_t kAttrMaxRank    = 1000;
+using attributes::kAttrWeight;
+using attributes::kAttrMuscle;
+using attributes::kAttrMaxHealth;
+using attributes::kAttrMaxStamina;
+using attributes::kAttrMaxRank;
 
 struct SkillValue {
     int32_t level = 0;    // 0-based in the VM record
@@ -415,10 +415,7 @@ struct FitnessAttributes {
 }
 
 [[nodiscard]] constexpr int32_t clamp_fitness_attr(int32_t attr_idx, int32_t rank) noexcept {
-    if (attr_idx == kAttrMuscle || attr_idx == kAttrWeight) {
-        return std::clamp(rank, 0, 100);
-    }
-    return std::clamp(rank, 1, kAttrMaxRank);
+    return attributes::clamp_rank(attr_idx, rank);
 }
 
 [[nodiscard]] constexpr SkillValue extract_skill_value(const Record& r, Skill skill) noexcept {

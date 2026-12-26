@@ -1,8 +1,10 @@
 #include <vise/text_labels.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <limits>
+#include <new>
 #include <utility>
 
 #if defined(_WIN32)
@@ -129,7 +131,7 @@ void lock_thunk(void* user)
     call.fn(call.lock);
 }
 
-enum class Op { set, clear, keep, get };
+enum class Op { set, clear, keep, get, exists };
 
 struct Work {
     TextLabelsNative* native = nullptr;
@@ -245,6 +247,9 @@ void work_thunk(void* user)
             }
         }
         return;
+    case Op::exists:
+        work.result = find(game, work.label) != nullptr;
+        return;
     }
 }
 
@@ -296,9 +301,13 @@ TextLabelWords::TextLabelWords(uint32_t store_kib) noexcept
 }
 
 TextLabelsNative::TextLabelsNative(uint32_t max_overrides, uint32_t store_kib) noexcept
-    : words(store_kib),
-      max_overrides_(std::clamp(max_overrides, text_label_min_overrides, text_label_max_overrides_upper))
+    : words(store_kib)
 {
+    const uint32_t clamped =
+        std::clamp(max_overrides, text_label_min_overrides, text_label_max_overrides_upper);
+    slots_.reset(new (std::nothrow) Override[clamped]{});
+    if (slots_)
+        slot_count_ = clamped;
 }
 
 TextLabelWords::~TextLabelWords() noexcept
@@ -383,26 +392,68 @@ vise_status_t text_label_set_native(void* user, NativeCallContext& ctx) noexcept
     if (!native->thread_ready())
         return VISE_ERR_UNAVAILABLE;
 
-    std::lock_guard<std::mutex> guard(native->mutex);
-    if (native->disabled.load(std::memory_order_acquire))
-        return VISE_ERR_UNAVAILABLE;
-    if (!slot_of(*native, label) && !free_slot(*native)) {
-        ctx.set_return_u64(0u); // no free override slot
-        return VISE_OK;
+    const char* notice = nullptr;
+    vise_status_t status = VISE_OK;
+    {
+        std::lock_guard<std::mutex> guard(native->mutex);
+        if (native->disabled.load(std::memory_order_acquire))
+            return VISE_ERR_UNAVAILABLE;
+        if (native->overrides().empty()) {
+            ctx.set_return_u64(0u);
+            return VISE_OK;
+        }
+
+        const bool overrides_full = !slot_of(*native, label) && !free_slot(*native);
+        const std::size_t used_before = native->words.used();
+        Work work{native, Op::set, label, nullptr, false};
+        bool store_full = false;
+        if (!overrides_full) {
+            work.ours = native->words.keep(std::string_view(text.bytes.data(), text.length));
+            if (!work.ours) {
+                // Valid words fail keep() either because the store is full or
+                // because its first allocation failed; only the former is full.
+                store_full = text.length + 1u > native->words.capacity() - native->words.used();
+            }
+        }
+        if (overrides_full || store_full) {
+            // Only a label that is really loaded warns, and only once per run.
+            Work lookup{native, Op::exists, label, nullptr, false};
+            status = run_locked(*native, lookup);
+            if (status == VISE_OK) {
+                if (lookup.result) {
+                    if (overrides_full) {
+                        if (native->log && !native->logged_overrides_full) {
+                            native->logged_overrides_full = true;
+                            notice = native->overrides().size() >= text_label_max_overrides_upper
+                                         ? "VISE::_SET_TEXT_LABEL: text_label_max_overrides is at "
+                                           "its maximum; use fewer overrides"
+                                         : "VISE::_SET_TEXT_LABEL: override slots are full; "
+                                           "raise text_label_max_overrides in vise.ini";
+                        }
+                    } else if (native->log && !native->logged_store_full) {
+                        native->logged_store_full = true;
+                        notice = native->words.capacity() / 1024u >= text_label_max_store_kib
+                                     ? "VISE::_SET_TEXT_LABEL: text_label_store_kib is at its "
+                                       "maximum; use fewer words"
+                                     : "VISE::_SET_TEXT_LABEL: word store is full; "
+                                       "raise text_label_store_kib in vise.ini";
+                    }
+                }
+                ctx.set_return_u64(0u);
+            }
+        } else if (!work.ours) {
+            ctx.set_return_u64(0u); // first allocation failed: not a full store
+        } else {
+            status = run_locked(*native, work);
+            if (status == VISE_OK) {
+                if (!work.result)
+                    native->words.rewind(used_before);
+                ctx.set_return_u64(work.result ? 1u : 0u);
+            }
+        }
     }
-    const std::size_t used_before = native->words.used();
-    Work work{native, Op::set, label, nullptr, false};
-    work.ours = native->words.keep(std::string_view(text.bytes.data(), text.length));
-    if (!work.ours) {
-        ctx.set_return_u64(0u); // no room for more words
-        return VISE_OK;
-    }
-    const vise_status_t status = run_locked(*native, work);
-    if (status == VISE_OK) {
-        if (!work.result)
-            native->words.rewind(used_before);
-        ctx.set_return_u64(work.result ? 1u : 0u);
-    }
+    if (notice)
+        native->log(true, notice);
     return status;
 }
 
@@ -515,6 +566,33 @@ bool text_labels_from_located(const LocatorResult& located, TextLabelsHook& out)
             return false;
         hook.*field.member = *rva;
     }
+    out = std::move(hook);
+    return true;
+}
+
+bool text_labels_from_partial_located(const LocatorResult& located, uint32_t find_entry_rva,
+                                      TextLabelsHook& out)
+{
+    if (find_entry_rva == 0u)
+        return false;
+    struct Field {
+        std::string_view name;
+        uint32_t TextLabelsHook::*member;
+    };
+    static constexpr Field fields[] = {
+        {"text_lock", &TextLabelsHook::text_lock},
+        {"lock", &TextLabelsHook::lock},
+        {"unlock", &TextLabelsHook::unlock},
+        {"get_words", &TextLabelsHook::get_words},
+    };
+    TextLabelsHook hook{};
+    for (const auto& field : fields) {
+        const auto rva = located.rva(field.name);
+        if (!rva.has_value())
+            return false;
+        hook.*field.member = *rva;
+    }
+    hook.find_entry = find_entry_rva;
     out = std::move(hook);
     return true;
 }

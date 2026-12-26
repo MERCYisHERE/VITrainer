@@ -1,0 +1,1317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VISE Anim Studio</title>
+<style>
+  :root {
+    --bay: #12141c;
+    --panel: #1b1f2c;
+    --inset: #10131b;
+    --film: #e6d4b4;
+    --film-dim: #b7a78a;
+    --tally: #e36a45;
+    --phosphor: #79c7c1;
+    --ink: #f4eee4;
+    --mute: #9c9488;
+    --wire: #667088;
+    --line: #31384a;
+    --hot: #f0c36a;
+    --danger: #d4544a;
+    --shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    --display: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --body: "Segoe UI", "Avenir Next", "Trebuchet MS", sans-serif;
+    --mono: "Cascadia Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background:
+      radial-gradient(1200px 500px at 10% -10%, rgba(227, 106, 69, 0.14), transparent 55%),
+      radial-gradient(900px 420px at 100% 0%, rgba(121, 199, 193, 0.1), transparent 50%),
+      var(--bay);
+    color: var(--ink);
+    font: 14px/1.45 var(--body);
+  }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--phosphor);
+    outline-offset: 2px;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+    background: rgba(16, 19, 27, 0.92);
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
+  .mark {
+    display: flex;
+    flex-direction: column;
+    min-width: 168px;
+    line-height: 1;
+  }
+  .mark b {
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: 22px;
+    letter-spacing: -0.03em;
+  }
+  .mark span {
+    margin-top: 3px;
+    color: var(--film-dim);
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex: 1; }
+  .tools select, .tools input[type="text"] {
+    background: var(--inset);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 6px 8px;
+    min-width: 0;
+  }
+  .tools input[type="text"] { width: 180px; }
+  button.btn, label.btn {
+    background: transparent;
+    border: 1px solid var(--line);
+    color: var(--film);
+    border-radius: 999px;
+    padding: 6px 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  button.btn:hover, label.btn:hover { border-color: var(--film-dim); }
+  button.btn.primary {
+    background: var(--tally);
+    border-color: var(--tally);
+    color: #1a0d0a;
+    font-weight: 650;
+  }
+  button.btn.on {
+    background: var(--phosphor);
+    border-color: var(--phosphor);
+    color: #06211f;
+    font-weight: 650;
+  }
+  .pill {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    padding: 6px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    color: var(--mute);
+  }
+  .pill.live { color: #06211f; background: var(--phosphor); border-color: var(--phosphor); }
+  .pill.wait { color: var(--hot); border-color: #6d5a32; }
+  .app {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr) 300px;
+    min-height: calc(100vh - 168px);
+  }
+  aside, .drawer { background: var(--panel); }
+  .rail, .inspector {
+    border-right: 1px solid var(--line);
+    padding: 14px;
+    overflow: auto;
+    max-height: calc(100vh - 168px);
+  }
+  .inspector { border-right: 0; border-left: 1px solid var(--line); }
+  h2 {
+    margin: 0 0 8px;
+    font-family: var(--display);
+    font-size: 18px;
+    font-weight: 600;
+  }
+  .hint { color: var(--mute); font-size: 12px; margin: 0 0 12px; }
+  .param, .clip-card, .field { margin-bottom: 10px; }
+  .param {
+    background: var(--inset);
+    border: 1px solid var(--line);
+    padding: 8px;
+    border-radius: 6px;
+  }
+  .param header, .clip-card header {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    align-items: baseline;
+    margin-bottom: 6px;
+  }
+  .kicker {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--phosphor);
+  }
+  .param input[type="range"] { width: 100%; accent-color: var(--tally); }
+  .row { display: flex; gap: 6px; align-items: center; }
+  .row > * { flex: 1; }
+  input[type="number"], input[type="text"], select, textarea {
+    width: 100%;
+    background: var(--inset);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 6px 8px;
+  }
+  textarea { min-height: 88px; resize: vertical; font-family: var(--mono); font-size: 12px; }
+  .clip-card {
+    border-top: 1px solid var(--line);
+    padding-top: 8px;
+  }
+  .bones { font-family: var(--mono); font-size: 11px; color: var(--film-dim); word-break: break-all; }
+  #stage {
+    position: relative;
+    overflow: auto;
+    background:
+      linear-gradient(transparent 23px, rgba(49, 56, 74, 0.45) 24px),
+      linear-gradient(90deg, transparent 23px, rgba(49, 56, 74, 0.45) 24px),
+      var(--bay);
+    background-size: 24px 24px;
+    min-height: 520px;
+  }
+  #world { position: relative; min-width: 1280px; min-height: 760px; }
+  #wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  #wires path { fill: none; stroke: var(--wire); stroke-width: 1.6; }
+  #wires path.hit { stroke: transparent; stroke-width: 14; }
+  #wires path.hot { stroke: var(--hot); stroke-width: 2.4; }
+  #wires path.pick { stroke: var(--film); }
+  #wires text { fill: var(--film); font-family: var(--mono); font-size: 10px; cursor: pointer; }
+  .node {
+    position: absolute;
+    width: 214px;
+    background: #232838;
+    color: var(--ink);
+    border-radius: 8px 8px 8px 3px;
+    box-shadow: var(--shadow);
+    border: 1px solid #3c445c;
+    user-select: none;
+  }
+  .node::before {
+    content: "";
+    position: absolute;
+    left: 0; top: 8px; bottom: 8px; width: 12px;
+    background:
+      radial-gradient(circle at 6px 6px, var(--bay) 3px, transparent 3.5px) 0 0 / 12px 14px;
+    opacity: 0.9;
+  }
+  .node header {
+    position: static;
+    background: transparent;
+    border: 0;
+    padding: 8px 10px 0 20px;
+    cursor: grab;
+    font-family: var(--display);
+    font-size: 18px;
+  }
+  .node .body { padding: 4px 10px 10px 20px; }
+  .node .clipname { color: var(--film); font-size: 12px; }
+  .node .meta { color: var(--mute); font-family: var(--mono); font-size: 11px; margin-top: 4px; }
+  .blend {
+    margin-top: 8px;
+    height: 5px;
+    background: #12151e;
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .blend i {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: linear-gradient(90deg, var(--tally), var(--hot), var(--phosphor));
+  }
+  .node.pick { border-color: var(--film); }
+  .node.simhot { border-color: var(--phosphor); box-shadow: 0 0 0 1px var(--phosphor), var(--shadow); }
+  .node.livehot { outline: 2px dashed var(--tally); outline-offset: 3px; }
+  .port {
+    position: absolute;
+    top: 50%;
+    width: 14px; height: 14px;
+    margin-top: -7px;
+    border-radius: 50%;
+    border: 2px solid var(--film);
+    background: var(--bay);
+    padding: 0;
+  }
+  .port.in { left: -8px; }
+  .port.out { right: -8px; background: var(--tally); border-color: var(--tally); }
+  .empty {
+    position: absolute;
+    left: 48px; top: 48px;
+    max-width: 360px;
+    color: var(--film-dim);
+    font-family: var(--display);
+    font-size: 28px;
+    line-height: 1.15;
+  }
+  .empty p { font-family: var(--body); font-size: 14px; color: var(--mute); }
+  .field label { display: block; color: var(--mute); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 4px; }
+  .check { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+  .cond { display: grid; grid-template-columns: 1fr 64px 1fr auto; gap: 4px; margin-bottom: 4px; }
+  .drawer {
+    border-top: 1px solid var(--line);
+    padding: 10px 14px 16px;
+  }
+  .drawer header { position: static; background: transparent; border: 0; padding: 0 0 8px; display: flex; gap: 8px; align-items: center; }
+  pre {
+    margin: 0;
+    max-height: 240px;
+    overflow: auto;
+    background: var(--inset);
+    border: 1px solid var(--line);
+    padding: 12px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--film);
+  }
+  .c-com { color: #7d8798; }
+  .c-str { color: var(--hot); }
+  .c-key { color: var(--phosphor); }
+  .c-num { color: #f0a48a; }
+  .warn { color: var(--hot); font-size: 12px; margin: 6px 0 0; }
+  .toast {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    max-width: 360px;
+    background: #2a1b1b;
+    border: 1px solid var(--danger);
+    color: var(--ink);
+    padding: 10px 12px;
+    border-radius: 8px;
+    box-shadow: var(--shadow);
+    display: none;
+    z-index: 9;
+  }
+  @media (max-width: 980px) {
+    header { flex-wrap: wrap; align-items: flex-start; }
+    .mark, .tools { width: 100%; }
+    .app { grid-template-columns: 1fr; }
+    .rail, .inspector { max-height: none; border: 0; border-bottom: 1px solid var(--line); }
+    .pill { margin-left: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .blend i { transition: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="mark">
+    <b>Anim Studio</b>
+    <span>VISE · MoVE v19</span>
+  </div>
+  <div class="tools">
+    <select id="preset" aria-label="Starter preset"></select>
+    <label class="btn">Import .mrf<input id="file-mrf" type="file" accept=".mrf" hidden></label>
+    <label class="btn">Import .zcd<input id="file-zcd" type="file" accept=".zcd" hidden></label>
+    <input id="local-path" type="text" placeholder="Local .mrf or .zcd path" aria-label="Local file path">
+    <button class="btn" id="load-path" type="button">Load path</button>
+    <button class="btn" id="add-state" type="button">Add state</button>
+    <button class="btn" id="sim" type="button">Simulate</button>
+    <button class="btn" id="live" type="button">Live</button>
+    <button class="btn primary" id="export" type="button">Export Luau</button>
+    <div class="pill" id="pill">devbridge offline</div>
+  </div>
+</header>
+<div class="app">
+  <aside class="rail">
+    <h2>Signals</h2>
+    <p class="hint">Bool, float, int, hash, and event. Sliders drive the simulator. Live pushes them onto the player ped blackboard.</p>
+    <div id="signals"></div>
+    <div class="row">
+      <input id="new-param" type="text" placeholder="signal name" aria-label="New signal name">
+      <select id="new-param-type" aria-label="New signal type">
+        <option value="bool">bool</option>
+        <option value="float">float</option>
+        <option value="int">int</option>
+        <option value="hash">hash</option>
+        <option value="event">event</option>
+      </select>
+    </div>
+    <button class="btn" id="add-param" type="button">Add signal</button>
+    <h2 style="margin-top:22px">Clip bin</h2>
+    <p class="hint">Imported .zcd clips. Duration, track count, bone ids.</p>
+    <div id="clips"><p class="hint">No dictionary loaded.</p></div>
+  </aside>
+  <main>
+    <div id="stage">
+      <div id="world">
+        <svg id="wires"></svg>
+        <div id="nodes"></div>
+        <div class="empty" id="empty">
+          Drop a state machine on the bench.
+          <p>Load a preset, import a .mrf, or add a state. Drag the tally dot to wire a transition.</p>
+        </div>
+      </div>
+    </div>
+  </main>
+  <aside class="inspector" id="inspector">
+    <h2>Inspector</h2>
+    <p class="hint">Select a clip card or a wire.</p>
+  </aside>
+</div>
+<section class="drawer">
+  <header>
+    <h2 style="margin:0">anim_graph.luau</h2>
+    <button class="btn" id="copy" type="button">Copy</button>
+    <button class="btn" id="download" type="button">Download</button>
+    <span class="hint" id="export-note" style="margin:0"></span>
+  </header>
+  <pre id="preview">Export writes a module that requires anim_graph. The server checks it. Offline, this page still builds the module.</pre>
+  <div id="warnings"></div>
+  <div class="field" style="margin-top:10px">
+    <label for="eval-box">Live eval</label>
+    <textarea id="eval-box" spellcheck="false" placeholder="return vise.anim.graph.list()"></textarea>
+    <button class="btn" id="run-eval" type="button" style="margin-top:6px">Run on DevBridge</button>
+    <pre id="eval-out" style="margin-top:8px; max-height:120px"></pre>
+  </div>
+</section>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const EASES = ["linear", "ease_in", "ease_out", "smoothstep", "ease_in_out"];
+const OPS = ["==", "~=", "<", "<=", ">", ">="];
+const BUILTIN = [
+  {
+    id: "wave_salute",
+    title: "Wave / Salute",
+    graph: {
+      name: "wave_salute", dict: "vise_anim_smoke", default: "idle",
+      params: [
+        { name: "do_wave", type: "event" },
+        { name: "saluting", type: "bool", default: false },
+        { name: "energy", type: "float", default: 0 }
+      ],
+      states: [
+        { name: "idle", x: 80, y: 180, dict: "vise_anim_smoke", clip: "static_pose", speed: 1, loop: true, upper_body: false, secondary: false, blend_in: 0.25, blend_out: 0.25, ease: "linear", pose_scale: 1, duration: 1 },
+        { name: "wave", x: 430, y: 70, dict: "vise_anim_smoke", clip: "wave_test", speed: 1, loop: false, upper_body: true, secondary: true, blend_in: 0.2, blend_out: 0.25, ease: "ease_out", pose_scale: 1, duration: 2 },
+        { name: "salute", x: 430, y: 310, dict: "vise_anim_smoke", clip: "salute_test", speed: 0.6, loop: true, upper_body: true, secondary: true, blend_in: 0.3, blend_out: 0.25, ease: "smoothstep", pose_scale: 1, duration: 1.3 }
+      ],
+      transitions: [
+        { from: "idle", to: "wave", trigger: "do_wave", conditions: [], blend: 0.2, interruptible: true, priority: 10 },
+        { from: "wave", to: "idle", conditions: [], blend: 0.25, interruptible: false, priority: 0, exit_time: 0.95 },
+        { from: "*", to: "salute", conditions: [{ param: "saluting", op: "==", value: true }, { param: "energy", op: ">=", value: 0.5 }], blend: 0.3, interruptible: true, priority: 20 },
+        { from: "salute", to: "idle", conditions: [{ param: "saluting", op: "==", value: false }], blend: 0.25, interruptible: true, priority: 0 }
+      ]
+    }
+  },
+  {
+    id: "locomotion",
+    title: "Locomotion",
+    graph: {
+      name: "locomotion", dict: "custom@loco", default: "idle",
+      params: [
+        { name: "move", type: "float", default: 0 },
+        { name: "sprint", type: "bool", default: false },
+        { name: "act", type: "event" }
+      ],
+      states: [
+        { name: "idle", x: 70, y: 190, dict: "custom@loco", clip: "idle", speed: 1, loop: true, duration: 1.2, blend_in: 0.2, blend_out: 0.2, ease: "linear", upper_body: false, secondary: false, pose_scale: 1 },
+        { name: "walk", x: 390, y: 190, dict: "custom@loco", clip: "walk", speed: 1, loop: true, duration: 0.9, blend_in: 0.2, blend_out: 0.15, ease: "ease_in_out", upper_body: false, secondary: false, pose_scale: 1 },
+        { name: "run", x: 710, y: 70, dict: "custom@loco", clip: "run", speed: 1, loop: true, duration: 0.6, blend_in: 0.15, blend_out: 0.15, ease: "ease_out", upper_body: false, secondary: false, pose_scale: 1 },
+        { name: "action", x: 710, y: 320, dict: "custom@loco", clip: "action", speed: 1, loop: false, duration: 1.1, blend_in: 0.1, blend_out: 0.2, ease: "ease_in", upper_body: true, secondary: true, pose_scale: 1 }
+      ],
+      transitions: [
+        { from: "idle", to: "walk", conditions: [{ param: "move", op: ">=", value: 0.15 }], blend: 0.2, interruptible: true, priority: 0 },
+        { from: "walk", to: "idle", conditions: [{ param: "move", op: "<", value: 0.15 }], blend: 0.2, interruptible: true, priority: 0 },
+        { from: "walk", to: "run", conditions: [{ param: "sprint", op: "==", value: true }, { param: "move", op: ">=", value: 0.6 }], blend: 0.15, interruptible: true, priority: 5 },
+        { from: "run", to: "walk", conditions: [{ param: "sprint", op: "==", value: false }], blend: 0.15, interruptible: true, priority: 0 },
+        { from: "*", to: "action", trigger: "act", conditions: [], blend: 0.1, interruptible: true, priority: 20 },
+        { from: "action", to: "idle", conditions: [], blend: 0.2, interruptible: false, priority: 0, exit_time: 0.9 }
+      ]
+    }
+  }
+];
+
+let presets = BUILTIN.map(clone);
+let graph = null;
+let clips = [];
+let clipDict = "";
+let selection = null;
+let drag = null;
+let link = null;
+let currentLuau = "";
+let currentFile = "anim_graph.luau";
+const sim = { running: false, current: null, elapsed: 0, phase: 0, blend: 1, triggers: {} };
+const live = { on: false, reachable: false, playing: {} };
+
+function clone(v) { return JSON.parse(JSON.stringify(v)); }
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { el.style.display = "none"; }, 4200);
+}
+function api(path, opts) {
+  const options = opts || {};
+  options.headers = Object.assign({ "X-Vise-Studio": "1" }, options.headers || {});
+  return fetch(path, options);
+}
+function stateByName(name) { return (graph.states || []).find((s) => s.name === name); }
+function paramByName(name) { return (graph.params || []).find((p) => p.name === name); }
+function paramValue(p) {
+  if (p.type === "event") return !!sim.triggers[p.name];
+  if (p.value === undefined || p.value === null) return p.default;
+  return p.value;
+}
+
+function setGraph(next) {
+  graph = clone(next);
+  graph.params = graph.params || [];
+  graph.states = graph.states || [];
+  graph.transitions = graph.transitions || [];
+  graph.params.forEach((p) => {
+    if (p.type !== "event" && (p.value === undefined || p.value === null)) p.value = p.default;
+  });
+  selection = graph.states[0] ? { kind: "state", name: graph.states[0].name } : null;
+  sim.current = graph.default || (graph.states[0] && graph.states[0].name) || null;
+  sim.elapsed = 0;
+  sim.phase = 0;
+  sim.blend = 1;
+  sim.triggers = {};
+  live.playing = {};
+  renderAll();
+}
+
+function markCustom() {
+  const sel = document.getElementById("preset");
+  if (![...sel.options].some((opt) => opt.value === "")) {
+    sel.insertAdjacentHTML("afterbegin", '<option value="">Custom</option>');
+  }
+  sel.value = "";
+}
+function fillPresets() {
+  const sel = document.getElementById("preset");
+  const current = sel.value;
+  sel.innerHTML = presets.map((p) => `<option value="${esc(p.id)}">${esc(p.title)}</option>`).join("");
+  if (current && presets.some((p) => p.id === current)) sel.value = current;
+}
+
+function ease(t, name) {
+  const u = Math.max(0, Math.min(1, t));
+  if (name === "ease_in") return u * u;
+  if (name === "ease_out") return 1 - (1 - u) * (1 - u);
+  if (name === "smoothstep" || name === "ease_in_out") return u * u * (3 - 2 * u);
+  return u;
+}
+function condMatch(cond) {
+  const param = paramByName(cond.param);
+  if (!param) return false;
+  const value = param.type === "bool" ? !!paramValue(param) : Number(paramValue(param));
+  const expect = param.type === "bool" ? !!cond.value : Number(cond.value);
+  switch (cond.op || "==") {
+    case "~=": return value !== expect;
+    case "<": return value < expect;
+    case "<=": return value <= expect;
+    case ">": return value > expect;
+    case ">=": return value >= expect;
+    default: return value === expect;
+  }
+}
+function stepSim(dt) {
+  if (!graph || !sim.current) return;
+  const state = stateByName(sim.current);
+  if (!state) return;
+  const speed = Math.max(0.05, Number(state.speed) || 1);
+  const dur = Math.max(0.05, (Number(state.duration) || 1) / speed);
+  sim.elapsed += dt;
+  sim.phase = state.loop ? (sim.elapsed % dur) / dur : Math.min(1, sim.elapsed / dur);
+  const blendDur = Math.max(0.0001, Number(state.blend_in) || 0);
+  sim.blend = ease(Math.min(1, sim.elapsed / blendDur), state.ease);
+  const list = graph.transitions.map((edge, index) => ({ edge, index })).filter(({ edge }) => edge.from === sim.current || edge.from === "*");
+  list.sort((a, b) => (Number(b.edge.priority) || 0) - (Number(a.edge.priority) || 0) || (a.edge.from === "*") - (b.edge.from === "*") || a.index - b.index);
+  for (const item of list) {
+    const edge = item.edge;
+    if (edge.to === sim.current || !stateByName(edge.to)) continue;
+    const gate = edge.exit_time == null ? null : Number(edge.exit_time);
+    if (edge.interruptible === false && sim.phase < (gate == null ? 1 : gate)) continue;
+    if (gate != null && edge.interruptible !== false && sim.phase < gate) continue;
+    if ((edge.conditions || []).some((cond) => !condMatch(cond))) continue;
+    if (edge.trigger && !sim.triggers[edge.trigger]) continue;
+    if (edge.trigger) sim.triggers[edge.trigger] = false;
+    sim.current = edge.to;
+    sim.elapsed = 0;
+    sim.phase = 0;
+    sim.blend = 0;
+    break;
+  }
+}
+
+function renderAll() {
+  renderSignals();
+  renderClips();
+  renderNodes();
+  renderWires();
+  renderInspector();
+  document.getElementById("empty").style.display = graph && graph.states.length ? "none" : "block";
+}
+function renderSignals() {
+  const root = document.getElementById("signals");
+  if (!graph) { root.innerHTML = ""; return; }
+  root.innerHTML = graph.params.map((p) => {
+    const kind = esc(p.type);
+    let control = "";
+    if (p.type === "bool") {
+      control = `<label class="check"><input type="checkbox" data-param="${esc(p.name)}" ${paramValue(p) ? "checked" : ""}> ${paramValue(p) ? "true" : "false"}</label>`;
+    } else if (p.type === "event") {
+      control = `<button class="btn" type="button" data-fire="${esc(p.name)}">Fire</button>`;
+    } else if (p.type === "float") {
+      const v = Number(paramValue(p) || 0);
+      control = `<input data-param="${esc(p.name)}" type="range" min="0" max="1" step="0.01" value="${v}">
+        <input data-param="${esc(p.name)}" type="number" step="0.01" value="${v}">`;
+    } else {
+      control = `<input data-param="${esc(p.name)}" type="number" step="1" value="${Number(paramValue(p) || 0)}">`;
+    }
+    return `<div class="param"><header><strong>${esc(p.name)}</strong><span class="kicker">${kind}</span></header>${control}</div>`;
+  }).join("");
+}
+function renderClips() {
+  const root = document.getElementById("clips");
+  if (!clips.length) { root.innerHTML = `<p class="hint">No dictionary loaded.</p>`; return; }
+  root.innerHTML = clips.map((clip, index) => {
+    const bones = (clip.bone_ids_hex || []).slice(0, 8).join(" ");
+    return `<article class="clip-card">
+      <header><strong>${esc(clip.name)}</strong><span class="kicker">${Number(clip.duration || 0).toFixed(3)}s</span></header>
+      <div class="meta">${clip.track_count || 0} tracks</div>
+      <div class="bones">${esc(bones || "no bones")}</div>
+      <div class="row" style="margin-top:6px">
+        <button class="btn" type="button" data-use-clip="${index}">Use on selection</button>
+        <button class="btn" type="button" data-new-clip="${index}">New state</button>
+      </div>
+    </article>`;
+  }).join("");
+}
+function renderNodes() {
+  const root = document.getElementById("nodes");
+  const world = document.getElementById("world");
+  if (!graph) { root.innerHTML = ""; return; }
+  let maxX = 1200, maxY = 700;
+  root.innerHTML = graph.states.map((s) => {
+    maxX = Math.max(maxX, s.x + 280);
+    maxY = Math.max(maxY, s.y + 180);
+    const tags = [s.loop ? "loop" : "once", s.upper_body ? "upper" : "full", `${s.speed}x`].join(" · ");
+    return `<article class="node" data-name="${esc(s.name)}" style="left:${Number(s.x)}px;top:${Number(s.y)}px">
+      <button class="port in" type="button" data-port="in" aria-label="Transition into ${esc(s.name)}"></button>
+      <header>${esc(s.name)}</header>
+      <div class="body">
+        <div class="clipname">${esc(s.dict)} / ${esc(s.clip)}</div>
+        <div class="meta">${esc(tags)} · ${esc(s.ease)}</div>
+        <div class="blend" aria-hidden="true"><i></i></div>
+      </div>
+      <button class="port out" type="button" data-port="out" aria-label="Transition out of ${esc(s.name)}"></button>
+    </article>`;
+  }).join("");
+  world.style.minWidth = maxX + "px";
+  world.style.minHeight = maxY + "px";
+  paintSim();
+}
+function paintSim() {
+  document.querySelectorAll(".node").forEach((el) => {
+    const name = el.dataset.name;
+    el.classList.toggle("pick", selection && selection.kind === "state" && selection.name === name);
+    el.classList.toggle("simhot", sim.running && sim.current === name);
+    el.classList.toggle("livehot", !!(live.playing && live.playing[name]));
+    const bar = el.querySelector(".blend i");
+    if (!bar) return;
+    if (sim.running && sim.current === name) bar.style.width = Math.round(sim.blend * 100) + "%";
+    else if (name === sim.current) bar.style.width = "100%";
+    else bar.style.width = "0";
+  });
+}
+function renderWires() {
+  const svg = document.getElementById("wires");
+  const world = document.getElementById("world");
+  const wr = world.getBoundingClientRect();
+  const parts = [];
+  function center(el) {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2 - wr.left, y: r.top + r.height / 2 - wr.top };
+  }
+  if (graph) {
+    graph.transitions.forEach((edge, index) => {
+      const to = document.querySelector(`.node[data-name="${CSS.escape(edge.to)}"] .port.in`);
+      if (!to) return;
+      const b = center(to);
+      let a;
+      if (edge.from === "*") {
+        a = { x: Math.max(24, b.x - 170), y: b.y - 28 };
+      } else {
+        const from = document.querySelector(`.node[data-name="${CSS.escape(edge.from)}"] .port.out`);
+        if (!from) return;
+        a = center(from);
+      }
+      const dx = Math.max(48, Math.abs(b.x - a.x) * 0.45);
+      const picked = selection && selection.kind === "edge" && selection.index === index;
+      const hot = sim.running && edge.from === sim.current;
+      const label = edge.trigger || (edge.conditions && edge.conditions[0] ? edge.conditions[0].param : "auto");
+      const d = `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
+      parts.push(`<path class="hit" data-edge="${index}" d="${d}"></path>`);
+      parts.push(`<path data-edge="${index}" class="${picked ? "pick" : ""} ${hot ? "hot" : ""}" d="${d}" marker-end="url(#arrow)"></path>`);
+      const lx = a.x + (b.x - a.x) * 0.42;
+      const ly = a.y + (b.y - a.y) * 0.42 - 10;
+      parts.push(`<text data-edge="${index}" x="${lx}" y="${ly}">${esc(label)}</text>`);
+    });
+  }
+  if (link && link.el) {
+    const a = center(link.el);
+    const b = { x: link.x, y: link.y };
+    parts.push(`<path class="pick" d="M ${a.x} ${a.y} L ${b.x} ${b.y}"></path>`);
+  }
+  svg.innerHTML = `<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M 0 0 L 8 4 L 0 8 z" fill="#e6d4b4"></path></marker></defs>${parts.join("")}`;
+}
+function renderInspector() {
+  const root = document.getElementById("inspector");
+  if (!graph || !selection) {
+    root.innerHTML = `<h2>Inspector</h2><p class="hint">Select a clip card or a wire. Delete removes the selection.</p>`;
+    return;
+  }
+  if (selection.kind === "state") {
+    const s = stateByName(selection.name);
+    if (!s) { root.innerHTML = `<h2>Inspector</h2>`; return; }
+    root.innerHTML = `<h2>${esc(s.name)}</h2>
+      <div class="field"><label>Name</label><input id="f-name" type="text" value="${esc(s.name)}"></div>
+      <div class="field"><label>Dictionary</label><input id="f-dict" type="text" value="${esc(s.dict)}"></div>
+      <div class="field"><label>Clip</label><input id="f-clip" type="text" value="${esc(s.clip)}"></div>
+      <div class="row">
+        <div class="field"><label>Speed</label><input id="f-speed" type="number" min="0.05" max="8" step="0.05" value="${s.speed}"></div>
+        <div class="field"><label>Duration</label><input id="f-duration" type="number" min="0.05" step="0.05" value="${s.duration}"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Blend in</label><input id="f-bin" type="number" min="0" max="1" step="0.05" value="${s.blend_in}"></div>
+        <div class="field"><label>Blend out</label><input id="f-bout" type="number" min="0" max="1" step="0.05" value="${s.blend_out}"></div>
+      </div>
+      <div class="field"><label>Ease</label><select id="f-ease">${EASES.map((e) => `<option ${e === s.ease ? "selected" : ""}>${e}</option>`).join("")}</select></div>
+      <div class="field"><label>Pose scale</label><input id="f-scale" type="number" step="0.05" value="${s.pose_scale}"></div>
+      <label class="check"><input id="f-loop" type="checkbox" ${s.loop ? "checked" : ""}> Loop</label>
+      <label class="check"><input id="f-upper" type="checkbox" ${s.upper_body ? "checked" : ""}> Upper body</label>
+      <label class="check"><input id="f-sec" type="checkbox" ${s.secondary ? "checked" : ""}> Secondary</label>
+      <label class="check"><input id="f-default" type="checkbox" ${graph.default === s.name ? "checked" : ""}> Default state</label>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="apply-state" type="button">Apply</button>
+        <button class="btn" id="test-state" type="button">Test in game</button>
+      </div>`;
+    return;
+  }
+  const edge = graph.transitions[selection.index];
+  if (!edge) { root.innerHTML = `<h2>Inspector</h2>`; return; }
+  const names = graph.states.map((s) => `<option ${s.name === edge.from ? "selected" : ""}>${esc(s.name)}</option>`).join("");
+  const tos = graph.states.map((s) => `<option ${s.name === edge.to ? "selected" : ""}>${esc(s.name)}</option>`).join("");
+  const events = graph.params.filter((p) => p.type === "event").map((p) => `<option ${p.name === edge.trigger ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+  const conds = (edge.conditions || []).map((c, i) => `<div class="cond">
+      <input data-c="${i}" data-k="param" value="${esc(c.param)}">
+      <select data-c="${i}" data-k="op">${OPS.map((op) => `<option ${op === c.op ? "selected" : ""}>${op}</option>`).join("")}</select>
+      <input data-c="${i}" data-k="value" value="${esc(c.value)}">
+      <button class="btn" type="button" data-del-cond="${i}">x</button>
+    </div>`).join("");
+  root.innerHTML = `<h2>Transition</h2>
+    <div class="field"><label>From</label><select id="e-from"><option ${edge.from === "*" ? "selected" : ""}>*</option>${names}</select></div>
+    <div class="field"><label>To</label><select id="e-to">${tos}</select></div>
+    <div class="field"><label>Event</label><select id="e-trigger"><option value="">none</option>${events}</select></div>
+    <div class="field"><label>Guards</label>${conds}<button class="btn" id="add-cond" type="button">Add guard</button></div>
+    <div class="row">
+      <div class="field"><label>Blend</label><input id="e-blend" type="number" min="0" max="1" step="0.05" value="${edge.blend}"></div>
+      <div class="field"><label>Priority</label><input id="e-pri" type="number" step="1" value="${edge.priority || 0}"></div>
+    </div>
+    <div class="field"><label>Exit time</label><input id="e-exit" type="number" min="0" max="1" step="0.05" value="${edge.exit_time == null ? "" : edge.exit_time}" placeholder="optional"></div>
+    <label class="check"><input id="e-int" type="checkbox" ${edge.interruptible !== false ? "checked" : ""}> Interruptible</label>
+    <div class="row">
+      <button class="btn" id="apply-edge" type="button">Apply</button>
+      <button class="btn" id="test-edge" type="button">Test in game</button>
+    </div>`;
+}
+
+function worldPoint(ev) {
+  const wr = document.getElementById("world").getBoundingClientRect();
+  return { x: ev.clientX - wr.left, y: ev.clientY - wr.top };
+}
+function bindStage() {
+  const stage = document.getElementById("stage");
+  stage.addEventListener("pointerdown", (ev) => {
+    const port = ev.target.closest(".port");
+    const node = ev.target.closest(".node");
+    if (port && port.dataset.port === "out" && node) {
+      link = { from: node.dataset.name, el: port, x: 0, y: 0 };
+      const p = worldPoint(ev);
+      link.x = p.x; link.y = p.y;
+      port.setPointerCapture(ev.pointerId);
+      ev.preventDefault();
+      return;
+    }
+    if (node && ev.target.closest("header")) {
+      const st = stateByName(node.dataset.name);
+      drag = { name: st.name, el: node, cx: ev.clientX, cy: ev.clientY, ox: st.x, oy: st.y };
+      node.setPointerCapture(ev.pointerId);
+      selection = { kind: "state", name: st.name };
+      renderInspector();
+      paintSim();
+    }
+  });
+  stage.addEventListener("pointermove", (ev) => {
+    if (drag) {
+      const st = stateByName(drag.name);
+      st.x = Math.round(drag.ox + ev.clientX - drag.cx);
+      st.y = Math.round(drag.oy + ev.clientY - drag.cy);
+      drag.el.style.left = st.x + "px";
+      drag.el.style.top = st.y + "px";
+      renderWires();
+    } else if (link) {
+      const p = worldPoint(ev);
+      link.x = p.x; link.y = p.y;
+      renderWires();
+    }
+  });
+  stage.addEventListener("pointerup", (ev) => {
+    if (link) {
+      const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+      const port = hit && hit.closest ? hit.closest(".port.in") : null;
+      const node = port && port.closest(".node");
+      if (node && node.dataset.name !== link.from) {
+        graph.transitions.push({
+          from: link.from, to: node.dataset.name, conditions: [],
+          blend: 0.25, interruptible: true, priority: 0
+        });
+        selection = { kind: "edge", index: graph.transitions.length - 1 };
+        renderAll();
+      } else renderWires();
+      link = null;
+    }
+    drag = null;
+  });
+  stage.addEventListener("click", (ev) => {
+    const edge = ev.target.closest ? ev.target.closest("[data-edge]") : null;
+    if (edge) {
+      selection = { kind: "edge", index: Number(edge.dataset.edge) };
+      renderInspector();
+      renderWires();
+      return;
+    }
+    const node = ev.target.closest ? ev.target.closest(".node") : null;
+    if (node) {
+      selection = { kind: "state", name: node.dataset.name };
+      renderInspector();
+      paintSim();
+      return;
+    }
+    if (ev.target.id === "stage" || ev.target.id === "world" || ev.target.id === "wires") {
+      selection = null;
+      renderInspector();
+      paintSim();
+    }
+  });
+  stage.addEventListener("dblclick", (ev) => {
+    if (ev.target.closest && ev.target.closest(".node")) return;
+    const p = worldPoint(ev);
+    addState(Math.round(p.x), Math.round(p.y));
+  });
+}
+
+function addState(x, y) {
+  if (!graph) {
+    graph = { name: "anim_graph", dict: "custom_dict", default: "idle", params: [], states: [], transitions: [] };
+  }
+  let name = "state";
+  let n = 1;
+  while (stateByName(name)) { n += 1; name = "state_" + n; }
+  graph.states.push({
+    name, x: x || 120, y: y || 160, dict: graph.dict || "custom_dict", clip: name,
+    speed: 1, loop: false, upper_body: false, secondary: false,
+    blend_in: 0.25, blend_out: 0.25, ease: "linear", pose_scale: 1, duration: 1
+  });
+  if (!graph.default) graph.default = name;
+  selection = { kind: "state", name };
+  renderAll();
+}
+
+function applyState() {
+  const s = stateByName(selection.name);
+  if (!s) return;
+  const next = document.getElementById("f-name").value.trim();
+  if (!next) { toast("State name is required."); return; }
+  if (next !== s.name && stateByName(next)) { toast("That state name is already on the bench."); return; }
+  const prev = s.name;
+  s.name = next;
+  s.dict = document.getElementById("f-dict").value.trim() || s.dict;
+  s.clip = document.getElementById("f-clip").value.trim() || s.clip;
+  s.speed = Number(document.getElementById("f-speed").value);
+  s.duration = Number(document.getElementById("f-duration").value);
+  s.blend_in = Number(document.getElementById("f-bin").value);
+  s.blend_out = Number(document.getElementById("f-bout").value);
+  s.ease = document.getElementById("f-ease").value;
+  s.pose_scale = Number(document.getElementById("f-scale").value);
+  s.loop = document.getElementById("f-loop").checked;
+  s.upper_body = document.getElementById("f-upper").checked;
+  s.secondary = document.getElementById("f-sec").checked;
+  graph.transitions.forEach((edge) => {
+    if (edge.from === prev) edge.from = next;
+    if (edge.to === prev) edge.to = next;
+  });
+  if (document.getElementById("f-default").checked || graph.default === prev) {
+    if (document.getElementById("f-default").checked) graph.default = next;
+    else if (graph.default === prev) graph.default = next;
+  }
+  if (sim.current === prev) sim.current = next;
+  selection.name = next;
+  graph.dict = s.dict;
+  renderAll();
+}
+function applyEdge() {
+  const edge = graph.transitions[selection.index];
+  if (!edge) return;
+  edge.from = document.getElementById("e-from").value;
+  edge.to = document.getElementById("e-to").value;
+  const trig = document.getElementById("e-trigger").value;
+  if (trig) edge.trigger = trig; else delete edge.trigger;
+  edge.blend = Number(document.getElementById("e-blend").value);
+  edge.priority = Number(document.getElementById("e-pri").value);
+  edge.interruptible = document.getElementById("e-int").checked;
+  const exit = document.getElementById("e-exit").value;
+  if (exit === "") delete edge.exit_time; else edge.exit_time = Number(exit);
+  document.querySelectorAll(".cond").forEach((row) => {
+    const index = Number(row.querySelector("[data-c]").dataset.c);
+    row.querySelectorAll("[data-k]").forEach((input) => {
+      const key = input.dataset.k;
+      edge.conditions[index][key] = key === "value" && input.value !== "" && !Number.isNaN(Number(input.value)) && input.value !== "true" && input.value !== "false"
+        ? Number(input.value) : (input.value === "true" ? true : input.value === "false" ? false : input.value);
+    });
+  });
+  renderAll();
+}
+
+async function pushLive(type, name, value) {
+  if (!live.on) return;
+  try {
+    const res = await api("/api/live/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: type === "event" ? "event" : "set", type, name, value })
+    });
+    const data = await res.json();
+    if (!res.ok || data.ok === false) toast((data.error || "DevBridge refused the signal."));
+  } catch (err) {
+    toast("DevBridge is not reachable.");
+  }
+}
+async function testTransition(stateName) {
+  const state = stateByName(stateName);
+  try {
+    const res = await api("/api/live/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "transition", state: stateName, clip_state: state })
+    });
+    const data = await res.json();
+    document.getElementById("eval-out").textContent = JSON.stringify(data.result || data, null, 2);
+    if (!res.ok) toast(data.error || "Test transition failed.");
+  } catch (err) {
+    toast("DevBridge is not reachable.");
+  }
+}
+
+function highlight(src) {
+  const shown = src.split("\n").filter((line) => !line.startsWith("-- studio-graph ")).join("\n");
+  const re = /(--[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:local|function|return|end|then|do|if|elseif|else|true|false|nil|and|or|not)\b|\b\d+(?:\.\d+)?\b)/g;
+  let out = "";
+  let last = 0;
+  let match;
+  while ((match = re.exec(shown))) {
+    out += esc(shown.slice(last, match.index));
+    const token = match[0];
+    const cls = token.startsWith("--") ? "c-com" : token[0] === '"' || token[0] === "'" ? "c-str" : /^\d/.test(token) ? "c-num" : "c-key";
+    out += `<span class="${cls}">${esc(token)}</span>`;
+    last = match.index + token.length;
+  }
+  out += esc(shown.slice(last));
+  return out;
+}
+function showLuau(text, warnings, filename, note) {
+  currentLuau = text || "";
+  currentFile = filename || "anim_graph.luau";
+  document.getElementById("preview").innerHTML = currentLuau ? highlight(currentLuau) : "Nothing exported yet.";
+  document.getElementById("warnings").innerHTML = (warnings || []).map((w) => `<p class="warn">${esc(w)}</p>`).join("");
+  document.getElementById("export-note").textContent = note || "";
+}
+function luaString(text) {
+  return '"' + String(text).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+}
+function luaKey(name) { return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ? name : "[" + luaString(name) + "]"; }
+function localExport(g) {
+  const pad = "    ";
+  const lines = [
+    "--!strict",
+    "-- VISE Anim Studio export.",
+    "-- Requires scripts/lib/anim_graph.luau.",
+    'local AnimGraph = require("anim_graph")',
+    "",
+    "local graph = AnimGraph.new({",
+    pad + "name = " + luaString(g.name || "anim_graph") + ",",
+    pad + "default = " + luaString(g.default || (g.states[0] && g.states[0].name) || "state") + ",",
+    pad + "params = {"
+  ];
+  const types = { bool: "boolean", float: "number", int: "number", hash: "number", event: "trigger" };
+  (g.params || []).forEach((p) => {
+    lines.push(pad + pad + "-- kind=" + p.type);
+    if (p.type === "event") lines.push(pad + pad + luaKey(p.name) + ' = { type = "trigger" },');
+    else if (p.type === "bool") lines.push(pad + pad + luaKey(p.name) + " = { type = \"boolean\", default = " + (p.default ? "true" : "false") + " },");
+    else lines.push(pad + pad + luaKey(p.name) + " = { type = \"" + types[p.type] + "\", default = " + Number(p.default || 0) + " },");
+  });
+  lines.push(pad + "},", pad + "states = {");
+  (g.states || []).forEach((s) => {
+    lines.push(
+      pad + pad + "-- @x=" + s.x + " @y=" + s.y,
+      pad + pad + luaKey(s.name) + " = {",
+      pad + pad + "    clip = { dict = " + luaString(s.dict) + ", name = " + luaString(s.clip) + " },",
+      pad + pad + "    loop = " + (s.loop ? "true" : "false") + ",",
+      pad + pad + "    rate = " + Number(s.speed) + ",",
+      pad + pad + "    duration = " + Number(s.duration) + ",",
+      pad + pad + "    blend_in = " + Number(s.blend_in) + ",",
+      pad + pad + "    blend_out = " + Number(s.blend_out) + ",",
+      pad + pad + "    ease = " + luaString(s.ease || "linear") + ",",
+      pad + pad + "    upper_body = " + (s.upper_body ? "true" : "false") + ",",
+      pad + pad + "    secondary = " + (s.secondary ? "true" : "false") + ",",
+      pad + pad + "    pose_scale = " + Number(s.pose_scale) + ",",
+      pad + pad + "},"
+    );
+  });
+  lines.push(pad + "},", pad + "transitions = {");
+  (g.transitions || []).forEach((e) => {
+    lines.push(pad + pad + "{", pad + pad + "    from = " + luaString(e.from) + ",", pad + pad + "    to = " + luaString(e.to) + ",");
+    if (e.trigger) lines.push(pad + pad + "    trigger = " + luaString(e.trigger) + ",");
+    if (e.conditions && e.conditions.length) {
+      lines.push(pad + pad + "    when = {");
+      e.conditions.forEach((c) => {
+        const value = typeof c.value === "string" ? luaString(c.value) : String(c.value);
+        lines.push(pad + pad + "        { param = " + luaString(c.param) + ", op = " + luaString(c.op || "==") + ", value = " + value + " },");
+      });
+      lines.push(pad + pad + "    },");
+    }
+    lines.push(
+      pad + pad + "    priority = " + Number(e.priority || 0) + ",",
+      pad + pad + "    blend = " + Number(e.blend == null ? 0.25 : e.blend) + ",",
+      pad + pad + "    interruptible = " + (e.interruptible === false ? "false" : "true") + ","
+    );
+    if (e.exit_time != null) lines.push(pad + pad + "    has_exit_time = true,", pad + pad + "    exit_time = " + Number(e.exit_time) + ",");
+    lines.push(pad + pad + "},");
+  });
+  lines.push(pad + "},", "})", "", "return graph", "");
+  return lines.join("\n");
+}
+async function exportLuau() {
+  if (!graph || !graph.states.length) { toast("Add a state before exporting."); return; }
+  try {
+    const res = await api("/api/export-luau", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(graph)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "export failed");
+    showLuau(data.luau, data.warnings, data.filename, "Checked by the studio server.");
+  } catch (err) {
+    const safe = (graph.name || "anim_graph").replace(/[^A-Za-z0-9_]+/g, "_");
+    showLuau(localExport(graph), ["Offline export. The studio server was not used."], safe + ".luau", "Offline module.");
+  }
+}
+
+async function importFile(kind, file) {
+  const body = new FormData();
+  body.append("file", file, file.name);
+  const res = await api(kind === "zcd" ? "/api/inspect-zcd" : "/api/inspect-mrf", { method: "POST", body });
+  const data = await res.json();
+  if (!res.ok || data.valid === false) {
+    toast((data.errors && data.errors.join(" ")) || data.error || "Could not read that file.");
+    return;
+  }
+  if (kind === "mrf") {
+    if (!data.graph) { toast((data.warnings && data.warnings.join(" ")) || "Header is valid. No state machine was found."); return; }
+    setGraph(data.graph);
+    markCustom();
+    toast("Loaded " + (data.states || []).length + " states from the MoVE network.");
+  } else {
+    clips = data.clips || [];
+    clipDict = data.dict_name || clipDict;
+    renderClips();
+    toast((data.dict_name || "dictionary") + " · " + clips.length + " clips");
+  }
+}
+async function importPath() {
+  const path = document.getElementById("local-path").value.trim();
+  if (!path) { toast("Type a .mrf or .zcd path."); return; }
+  const kind = path.toLowerCase().endsWith(".zcd") ? "zcd" : "mrf";
+  const res = await api(kind === "zcd" ? "/api/inspect-zcd" : "/api/inspect-mrf", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ path })
+  });
+  const data = await res.json();
+  if (!res.ok || data.valid === false) {
+    toast((data.errors && data.errors.join(" ")) || data.error || "Could not read that path.");
+    return;
+  }
+  if (kind === "mrf" && data.graph) { setGraph(data.graph); markCustom(); }
+  if (kind === "zcd") {
+    clips = data.clips || [];
+    clipDict = data.dict_name || clipDict;
+    renderClips();
+    toast((data.dict_name || "dictionary") + " · " + clips.length + " clips");
+  }
+}
+
+function useClip(index, makeNew) {
+  const clip = clips[index];
+  if (!clip) return;
+  if (!graph) {
+    setGraph({
+      name: clipDict || "clips",
+      dict: clipDict || "custom_dict",
+      default: clip.name,
+      params: [],
+      states: [],
+      transitions: []
+    });
+  }
+  if (makeNew || !selection || selection.kind !== "state") {
+    addState(140 + graph.states.length * 40, 180);
+    const created = stateByName(selection.name);
+    if (clip.name && created && !stateByName(clip.name)) {
+      const prev = created.name;
+      created.name = clip.name;
+      if (graph.default === prev) graph.default = clip.name;
+      if (sim.current === prev) sim.current = clip.name;
+      selection = { kind: "state", name: clip.name };
+    }
+  }
+  const state = stateByName(selection.name);
+  state.clip = clip.name;
+  if (clip.duration) state.duration = clip.duration;
+  if (clipDict) {
+    state.dict = clipDict;
+    graph.dict = clipDict;
+  }
+  renderAll();
+}
+
+document.getElementById("signals").addEventListener("input", (ev) => {
+  const name = ev.target.dataset.param;
+  if (!name) return;
+  const param = paramByName(name);
+  if (!param) return;
+  if (ev.target.type === "checkbox") param.value = ev.target.checked;
+  else param.value = ev.target.type === "number" || ev.target.type === "range" ? Number(ev.target.value) : ev.target.value;
+  if (live.on) pushLive(param.type, param.name, param.value);
+});
+document.getElementById("signals").addEventListener("click", (ev) => {
+  const name = ev.target.dataset.fire;
+  if (!name) return;
+  sim.triggers[name] = true;
+  if (live.on) pushLive("event", name);
+});
+document.getElementById("clips").addEventListener("click", (ev) => {
+  if (ev.target.dataset.useClip != null) useClip(Number(ev.target.dataset.useClip), false);
+  if (ev.target.dataset.newClip != null) useClip(Number(ev.target.dataset.newClip), true);
+});
+document.getElementById("inspector").addEventListener("click", (ev) => {
+  if (ev.target.id === "apply-state") applyState();
+  if (ev.target.id === "apply-edge") applyEdge();
+  if (ev.target.id === "test-state" && selection) testTransition(selection.name);
+  if (ev.target.id === "test-edge" && selection && graph.transitions[selection.index]) testTransition(graph.transitions[selection.index].to);
+  if (ev.target.id === "add-cond" && selection && selection.kind === "edge") {
+    const edge = graph.transitions[selection.index];
+    edge.conditions = edge.conditions || [];
+    const first = (graph.params[0] && graph.params[0].name) || "flag";
+    edge.conditions.push({ param: first, op: "==", value: true });
+    renderInspector();
+  }
+  const del = ev.target.dataset.delCond;
+  if (del != null && selection && selection.kind === "edge") {
+    graph.transitions[selection.index].conditions.splice(Number(del), 1);
+    renderInspector();
+  }
+});
+document.getElementById("preset").addEventListener("change", () => {
+  const found = presets.find((p) => p.id === document.getElementById("preset").value);
+  if (found) setGraph(found.graph);
+});
+document.getElementById("file-mrf").addEventListener("change", (ev) => {
+  if (ev.target.files[0]) importFile("mrf", ev.target.files[0]).catch((err) => toast(String(err)));
+});
+document.getElementById("file-zcd").addEventListener("change", (ev) => {
+  if (ev.target.files[0]) importFile("zcd", ev.target.files[0]).catch((err) => toast(String(err)));
+});
+document.getElementById("load-path").addEventListener("click", () => importPath().catch((err) => toast(String(err))));
+document.getElementById("add-state").addEventListener("click", () => addState(120 + (graph ? graph.states.length : 0) * 30, 160));
+document.getElementById("add-param").addEventListener("click", () => {
+  if (!graph) setGraph(BUILTIN[0].graph);
+  const name = document.getElementById("new-param").value.trim();
+  const type = document.getElementById("new-param-type").value;
+  if (!name) { toast("Name the signal first."); return; }
+  if (paramByName(name)) { toast("That signal already exists."); return; }
+  const param = { name, type };
+  if (type === "bool") param.default = false;
+  if (type === "float") param.default = 0;
+  if (type === "int" || type === "hash") param.default = 0;
+  param.value = param.default;
+  graph.params.push(param);
+  document.getElementById("new-param").value = "";
+  renderSignals();
+});
+document.getElementById("sim").addEventListener("click", () => {
+  sim.running = !sim.running;
+  document.getElementById("sim").classList.toggle("on", sim.running);
+  document.getElementById("sim").textContent = sim.running ? "Simulating" : "Simulate";
+  if (sim.running) {
+    if (!sim.current && graph) sim.current = graph.default;
+    let last = performance.now();
+    const frame = (now) => {
+      if (!sim.running) return;
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      stepSim(dt);
+      paintSim();
+      renderWires();
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  } else paintSim();
+});
+document.getElementById("live").addEventListener("click", () => {
+  live.on = !live.on;
+  document.getElementById("live").classList.toggle("on", live.on);
+});
+document.getElementById("export").addEventListener("click", () => exportLuau());
+document.getElementById("copy").addEventListener("click", async () => {
+  if (!currentLuau) { toast("Export first."); return; }
+  try {
+    await navigator.clipboard.writeText(currentLuau);
+    toast("Copied " + currentFile);
+  } catch (err) {
+    const area = document.createElement("textarea");
+    area.value = currentLuau;
+    document.body.appendChild(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+    toast("Copied " + currentFile);
+  }
+});
+document.getElementById("download").addEventListener("click", () => {
+  if (!currentLuau) { toast("Export first."); return; }
+  const blob = new Blob([currentLuau], { type: "text/plain" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = currentFile;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+document.getElementById("run-eval").addEventListener("click", async () => {
+  const code = document.getElementById("eval-box").value;
+  if (!code.trim()) { toast("Write a Luau chunk first."); return; }
+  try {
+    const res = await api("/api/live/eval", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, timeout_ms: 2000 })
+    });
+    const data = await res.json();
+    document.getElementById("eval-out").textContent = JSON.stringify(data.result || data, null, 2);
+    if (!res.ok) toast(data.error || "Eval failed.");
+  } catch (err) {
+    toast("DevBridge is not reachable.");
+  }
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Delete" && ev.key !== "Backspace") return;
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (!graph || !selection) return;
+  if (selection.kind === "state") {
+    const name = selection.name;
+    graph.states = graph.states.filter((s) => s.name !== name);
+    graph.transitions = graph.transitions.filter((e) => e.from !== name && e.to !== name);
+    if (graph.default === name) graph.default = graph.states[0] ? graph.states[0].name : null;
+    if (sim.current === name) sim.current = graph.default;
+    selection = null;
+  } else if (selection.kind === "edge") {
+    graph.transitions.splice(selection.index, 1);
+    selection = null;
+  }
+  renderAll();
+});
+
+async function refreshStatus() {
+  const pill = document.getElementById("pill");
+  try {
+    const res = await api("/api/live/status");
+    const data = await res.json();
+    live.reachable = !!data.reachable;
+    if (data.reachable) {
+      const fps = data.health && data.health.fps != null ? Number(data.health.fps).toFixed(0) + " fps" : "online";
+      pill.textContent = "devbridge " + fps;
+      pill.className = "pill live";
+    } else {
+      pill.textContent = "devbridge offline";
+      pill.className = "pill";
+    }
+  } catch (err) {
+    live.reachable = false;
+    pill.textContent = "studio file";
+    pill.className = "pill wait";
+  }
+}
+async function refreshPlaying() {
+  if (!live.on || !live.reachable || !graph) return;
+  try {
+    const res = await api("/api/live/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "read", graph, timeout_ms: 1500 })
+    });
+    const data = await res.json();
+    const result = data.result && data.result.result;
+    if (result && result.playing) {
+      live.playing = result.playing;
+      paintSim();
+    }
+  } catch (err) {
+    live.playing = {};
+  }
+}
+async function loadServerPresets() {
+  try {
+    const res = await api("/api/presets");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.presets && data.presets.length) {
+      presets = data.presets;
+      fillPresets();
+    }
+  } catch (err) { /* offline file */ }
+}
+
+bindStage();
+fillPresets();
+setGraph(presets[0].graph);
+loadServerPresets();
+refreshStatus();
+setInterval(refreshStatus, 2000);
+setInterval(refreshPlaying, 1200);
+</script>
+</body>
+</html>

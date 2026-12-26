@@ -1,0 +1,96 @@
+{
+  "schema": "vise.re_vehicle_part_params.v1",
+  "build": "1.0.2.1",
+  "platform": "Xbox Series (Scarlett)",
+  "binary": "game_scarlett_master.exe",
+  "image_base": "0x140000000",
+  "size_of_image": "0x0B06D000",
+  "joaat_dict": "D:\\Temp\\gta6-decoded-xmls\\joaat_dict.json",
+  "joaat_dict_exact_entries": 294094,
+  "summary": "SET/GET_VEHICLE_PART_PARAMETER take a per-model part hash and a runtime parameter hash. The u64 is a pointer to a typed box, not a raw float. Seat-position and steering-wheel ids are not immediates in the exe.",
+  "natives": [
+    {
+      "name": "VEHICLE::_SET_VEHICLE_PART_PARAMETER",
+      "hash": "0x610E49FFC0081A6C",
+      "stub_rva": "0x02B79600",
+      "impl_rva": "0x05AD72B0",
+      "writer_rva": "0x05AD7410",
+      "type_dispatch_rva": "0x05AD7540",
+      "signature": "h,u32,u32,u64->b",
+      "return": "bool, zero-extended into the script result cell",
+      "args": [
+        {"cell": "+0x00", "size": 16, "name": "vehicle", "type": "scrGuid", "notes": "resolved by 0x00D35050"},
+        {"cell": "+0x10", "size": 4, "name": "part_id", "type": "u32", "notes": "hash matched by 0x014498F0 against archetype+0x150 stride 0x20"},
+        {"cell": "+0x18", "size": 4, "name": "parameter_id", "type": "u32", "notes": "key in hash map count 0x0A020CE0 buckets 0x0A020CD8"},
+        {"cell": "+0x20", "size": 8, "name": "box", "type": "u64 pointer", "notes": "pointer to {typeObject, payload at +0x08}; null fails the call"}
+      ]
+    },
+    {
+      "name": "VEHICLE::_GET_VEHICLE_PART_PARAMETER",
+      "hash": "0x3A3276E85EA2736E",
+      "stub_rva": "0x02B78EA0",
+      "impl_rva": "0x02B7B080",
+      "unpack_rva": "0x02B7B1E0",
+      "signature": "h,i32,u32->u64",
+      "return": "u64 pointer to a freshly allocated typed box, or 0",
+      "args": [
+        {"cell": "+0x00", "size": 16, "name": "vehicle", "type": "scrGuid"},
+        {"cell": "+0x10", "size": 4, "name": "part_id", "type": "i32/u32"},
+        {"cell": "+0x18", "size": 4, "name": "parameter_id", "type": "u32"}
+      ]
+    },
+    {
+      "name": "VEHICLE::_SET_VEHICLE_PARAMETER_TO_DEFAULT",
+      "hash": "0xD525D75318B2353C",
+      "stub_rva": "0x02B791F0",
+      "impl_rva": "0x02B79F40",
+      "signature": "h,u32,u32->b",
+      "return": "bool",
+      "notes": "same part lookup and parameter map; calls 0x012CC0E0 on descriptor+8"
+    }
+  ],
+  "parameter_hash_map": {
+    "count_rva": "0x0A020CE0",
+    "buckets_rva": "0x0A020CD8",
+    "static_count": 0,
+    "node_key_offset": "0x00",
+    "node_descriptor_offset": "0x08",
+    "node_next_offset": "0x30",
+    "readers": ["0x05AD735C", "0x02B7B0D0", "0x02B79FE2"]
+  },
+  "part_table": {
+    "lookup_rva": "0x014498F0",
+    "archetype_count_offset": "0x14C",
+    "archetype_array_offset": "0x150",
+    "record_stride": "0x20",
+    "match": "dword at *record == part_id",
+    "vehicle_model_index_offset": "0x9C"
+  },
+  "value_types": [
+    {"tag": 1, "payload": "bool byte", "type_object_rva": "0x0ABC45B8", "setter": "0x01FC6D00", "getter_block": "0x02B7B28C"},
+    {"tag": 2, "payload": "f32", "type_object_rva": "0x0ABC44A8", "setter": "0x05AD75E0", "getter_block": "0x02B7B2FD"},
+    {"tag": 3, "payload": "dword via separate writer", "type_object_rva": "0x0ABC4288", "setter": "0x05CEEBC0", "getter_block": "0x02B7B218"},
+    {"tag": 4, "payload": "i32", "type_object_rva": "0x0ABC4288", "setter": "0x02B796D0", "getter_block": "0x02B7B218"}
+  ],
+  "getter_jump_table_rva": "0x0675278C",
+  "par_struct_hashes_in_registrars": [
+    {"hash": "0x5411E15C", "name": "building", "registrar_rva": "0x05AD8E40"},
+    {"hash": "0x39958261", "name": "object", "registrar_rva": "0x05AD8EC0"},
+    {"hash": "0x529485A1", "name": "interiorproxy", "registrar_rva": "0x05AD81C0"},
+    {"hash": "0x4D6735AE", "name": "ptfxsortedentity", "registrar_rva": "0x05AD7E90"},
+    {"hash": "0x5E047C3E", "name": "vehicleglasscomponententity", "registrar_rva": "0x05AD7F00"},
+    {"hash": "0xB7ED840D", "name": "cevent", "registrar_rva": "0x05ADA400"},
+    {"hash": "0xDFFC5283", "name": "ctask", "registrar_rva": "0x05ADA360"}
+  ],
+  "seat_and_steering_joaat_not_in_text": [
+    {"name": "m_SeatOffsetDistX", "hash": "0x4AF07CD2"},
+    {"name": "m_SeatOffsetDistY", "hash": "0xF0A84843"},
+    {"name": "m_SeatOffsetDistZ", "hash": "0xDF5A25A7"},
+    {"name": "m_SteeringLock", "hash": "0x13CCBF98"},
+    {"name": "CSeatManager", "hash": "0x2BBC44A9"},
+    {"name": "CVehicleLockAndSeatComponent", "hash": "0xCC833C1B"},
+    {"name": "seat_position", "hash": "0x5EFD8232"},
+    {"name": "steering_wheel", "hash": "0x6534D728"}
+  ],
+  "id_conclusion": "No closed seat-position, steering-wheel, or adjustable-part id enum is present in game_scarlett_master.exe 1.0.2.1. part_id comes from the vehicle archetype part array. parameter_id comes from the runtime hash map."
+}

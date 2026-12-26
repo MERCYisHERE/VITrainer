@@ -37,10 +37,10 @@ const ENTRY_REQUEST_LOOK_ASYNC: &[u8] = &[
 ];
 const RVA_CLOTH_LOCK: usize = 0x0789_5AB8;
 const RVA_REQ_ALLOC: usize = 0x01AD_8D40;
-const RVA_REQ_RELEASE: usize = 0x01AD_8A70;
-const RVA_REQ_CLEAR: usize = 0x0277_50B0;
+pub(crate) const RVA_REQ_RELEASE: usize = 0x01AD_8A70;
+pub(crate) const RVA_REQ_CLEAR: usize = 0x0277_50B0;
 const RVA_REQ_ADD_LOOK: usize = 0x0277_5560;
-const RVA_REQ_GET: usize = 0x0277_2490;
+pub(crate) const RVA_REQ_GET: usize = 0x0277_2490;
 const RECORD_WARDROBE_OFF: usize = 0x21C;
 
 // Verified slot hashes (`joaat` / `hair_makeup.rs` / `body_details.rs`).
@@ -558,7 +558,7 @@ pub fn auto_body_skin_shade(slot: CharacterSlot) -> BodySkinShade {
     BodySkinShade::from_u8(ACTIVE_FACE_BODY_SHADE[si].load(Ordering::Acquire))
 }
 
-/// Maps a live GTA 6 `CSkinTone` chromophore `[melanin, melanin_blend, hemoglobin]` to the
+/// Maps a live `CSkinTone` chromophore `[melanin, melanin_blend, hemoglobin]` to the
 /// pixel-verified neck-matched retail `BodySkinShade` tier (calibrated directly against
 /// `HeadEthnicity::default_skin_tone_item()` / `default_body_skin_shade()`).
 #[inline]
@@ -1006,7 +1006,7 @@ pub fn clear_character_hair_selection(slot: CharacterSlot) {
 }
 
 /// Clears all per-session streaming state and extracted `ItemDef` caches on save reload.
-/// GTA 6 unloads dynamic `packs.rpf` packs across save reloads, so cached item hashes MUST be
+/// The game unloads dynamic `packs.rpf` packs across save reloads, so cached item hashes MUST be
 /// invalidated and freshly re-streamed before any piece is applied to the reloaded player ped.
 pub fn on_save_reloaded() {
     if let Ok(mut cache) = PREVIEW_PLANS.lock() {
@@ -1247,6 +1247,16 @@ fn queue_stream_look(
     } else {
         false
     }
+}
+
+/// Re-request the ped's own wardrobe pack when worn items have lost their
+/// definitions. Only stream assets here. OBody restores the saved pieces,
+/// never the model's default outfit.
+pub(crate) fn queue_own_wardrobe(ped: usize, now_ms: u64) {
+    let Some(key) = rva::ped_model_key64(ped) else { return };
+    let Some((model, record)) = rva::lookup_model(key) else { return };
+    let Some((_, filed)) = model_gender_and_wardrobe(record) else { return };
+    queue_stream_look(model, key, model, filed, 0, now_ms);
 }
 
 /// Evicts any cached stream-attempt throttle for `src_key` so an evicted pack can be freshly
@@ -2274,7 +2284,7 @@ fn resolve_channel_pieces(
 
     // HARD PRE-FLIGHT SAFETY INVARIANT (Rule 20 — Zero Invisible Faces):
     // Verify EVERY piece in `out` exists in the live `ItemDef` table with a valid variant right
-    // now. If GTA 6 unloaded the pack (e.g., save reload or streaming eviction), evict the stale
+    // now. If the game unloaded the pack (e.g., save reload or streaming eviction), evict the stale
     // cache entry, re-queue `look_0`, and return `Ok(None)` without touching the ped!
     let mut all_resident = true;
     for &mut (it, ref mut vr, _sl) in &mut out {
