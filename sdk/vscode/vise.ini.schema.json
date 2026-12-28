@@ -207,9 +207,16 @@
     },
     "luau": {
       "type": "object",
-      "description": "Optional [luau] section overrides for script limits (values are clamped to safe bounds).",
+      "description": "Optional [luau] section for script limits and the shared Mods key.",
       "additionalProperties": false,
       "properties": {
+        "mods_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "default": "F7",
+          "description": "Keyboard default for the UI kit's shared Mods page. Use a single key unused by menu controls or other mods. The default is F7."
+        },
         "max_scripts": {
           "type": "integer",
           "minimum": 1,

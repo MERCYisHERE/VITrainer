@@ -104,12 +104,14 @@ public:
             // Prefer VISE proxy's unmasked raw state reader when available so masking
             // menu-navigation buttons from the game never blocks vise-menu itself.
             get_state_ = reinterpret_cast<GetStateFn>(GetProcAddress(mod_, "vise_xinput_get_raw_state"));
-            if (!get_state_) {
+            // Only mask the host when our own reader bypasses the proxy mask.
+            if (get_state_) {
+                set_suppress_mask_ = reinterpret_cast<SetSuppressMaskFn>(
+                    GetProcAddress(mod_, "vise_xinput_set_suppress_mask"));
+            } else {
                 get_state_ = reinterpret_cast<GetStateFn>(GetProcAddress(mod_, "XInputGetState"));
             }
             set_state_ = reinterpret_cast<SetStateFn>(GetProcAddress(mod_, "XInputSetState"));
-            set_suppress_mask_ = reinterpret_cast<SetSuppressMaskFn>(
-                GetProcAddress(mod_, "vise_xinput_set_suppress_mask"));
             if (get_state_) {
                 break;
             }
@@ -1191,13 +1193,16 @@ bool file_exists_ansi(const char* path) noexcept {
     return (attrs != INVALID_FILE_ATTRIBUTES) && ((attrs & FILE_ATTRIBUTE_DIRECTORY) == 0);
 }
 
-ImFont* load_first_font(ImGuiIO& io, const char* const* candidates, std::size_t count, float size_px) {
+ImFont* load_first_font(ImGuiIO& io, const char* const* candidates, std::size_t count, float size_px,
+                        float density) {
     static_assert(std::is_same_v<ImWchar, std::uint16_t>);
 
     ImFontConfig cfg{};
-    cfg.OversampleH = 2;
+    cfg.OversampleH = density < 2.0f ? 2 : 1;
     cfg.OversampleV = 1;
-    cfg.PixelSnapH = true;
+    // Snapping rounds advances to whole units of size_px: uneven spacing at high density.
+    cfg.PixelSnapH = density < 1.5f;
+    cfg.RasterizerDensity = density;
 
     for (std::size_t i = 0; i < count; ++i) {
         if (file_exists_ansi(candidates[i])) {
@@ -1211,16 +1216,18 @@ ImFont* load_first_font(ImGuiIO& io, const char* const* candidates, std::size_t 
 
 // Banner wordmark only. Rasterize at the size draw_vise_banner actually paints
 // (up to ~75px) so VISE is not a 30px atlas scaled up on 1080p/1440p/4K.
-ImFont* load_title_font(ImGuiIO& io, const char* const* candidates, std::size_t count, float size_px) {
+ImFont* load_title_font(ImGuiIO& io, const char* const* candidates, std::size_t count, float size_px,
+                        float density) {
     static constexpr ImWchar kTitleAsciiRanges[] = {
         0x0020, 0x007E,
         0,
     };
 
     ImFontConfig cfg{};
-    cfg.OversampleH = 2;
-    cfg.OversampleV = 2;
+    cfg.OversampleH = density < 2.0f ? 2 : 1;
+    cfg.OversampleV = density < 2.0f ? 2 : 1;
     cfg.PixelSnapH = false;
+    cfg.RasterizerDensity = density;
 
     for (std::size_t i = 0; i < count; ++i) {
         if (file_exists_ansi(candidates[i])) {
@@ -1236,6 +1243,7 @@ void merge_cjk_fallback_font(ImGuiIO& io,
                              const char* const* candidates,
                              std::size_t count,
                              float size_px,
+                             float density,
                              const ImWchar* glyph_ranges) {
     if (!glyph_ranges || glyph_ranges[0] == 0) {
         return;
@@ -1245,7 +1253,8 @@ void merge_cjk_fallback_font(ImGuiIO& io,
     // OversampleH = 1 prevents dropped thin Hanzi strokes in high-density CJK atlases.
     cfg.OversampleH = 1;
     cfg.OversampleV = 1;
-    cfg.PixelSnapH = true;
+    cfg.PixelSnapH = density < 1.5f;
+    cfg.RasterizerDensity = density;
 
     for (std::size_t i = 0; i < count; ++i) {
         if (file_exists_ansi(candidates[i])) {
@@ -1257,13 +1266,15 @@ void merge_cjk_fallback_font(ImGuiIO& io,
 }
 
 void build_d3d11_overlay_fonts(ImGuiIO& io,
+                               float density,
                                bool include_full_cjk,
                                ImVector<ImWchar>& cjk_ranges,
                                ImFont*& body_font,
                                ImFont*& bold_font,
                                ImFont*& title_font) {
     io.Fonts->Clear();
-    io.Fonts->TexDesiredWidth = include_full_cjk ? 4096 : 2048;
+    io.Fonts->Flags |= ImFontAtlasFlags_NoPowerOfTwoHeight;
+    io.Fonts->TexDesiredWidth = include_full_cjk || density > 1.5f ? 4096 : 2048;
 
     static constexpr const char* kBodyFonts[] = {
         "C:\\Windows\\Fonts\\segoeui.ttf",
@@ -1329,28 +1340,28 @@ void build_d3d11_overlay_fonts(ImGuiIO& io,
     builder.BuildRanges(&cjk_ranges);
     const ImWchar* ranges_ptr = cjk_ranges.empty() ? nullptr : cjk_ranges.Data;
 
-    body_font = load_first_font(io, kBodyFonts, 2, 17.0f);
+    body_font = load_first_font(io, kBodyFonts, 2, kMenuFontPx, density);
     if (!body_font) {
         body_font = io.Fonts->AddFontDefault();
     }
     if (body_font && ranges_ptr) {
-        merge_cjk_fallback_font(io, kCjkBodyFonts, 4, 17.5f, ranges_ptr);
+        merge_cjk_fallback_font(io, kCjkBodyFonts, 4, 17.5f, density, ranges_ptr);
         if (has_hangul) {
-            merge_cjk_fallback_font(io, kKoreanBodyFonts, 1, 17.5f, ranges_ptr);
+            merge_cjk_fallback_font(io, kKoreanBodyFonts, 1, 17.5f, density, ranges_ptr);
         }
     }
 
-    bold_font = load_first_font(io, kBoldFonts, 2, 17.0f);
+    bold_font = load_first_font(io, kBoldFonts, 2, kMenuFontPx, density);
     if (bold_font && ranges_ptr) {
-        merge_cjk_fallback_font(io, kCjkBoldFonts, 4, 17.5f, ranges_ptr);
+        merge_cjk_fallback_font(io, kCjkBoldFonts, 4, 17.5f, density, ranges_ptr);
         if (has_hangul) {
-            merge_cjk_fallback_font(io, kKoreanBoldFonts, 2, 17.5f, ranges_ptr);
+            merge_cjk_fallback_font(io, kKoreanBoldFonts, 2, 17.5f, density, ranges_ptr);
         }
     } else if (!bold_font) {
         bold_font = body_font;
     }
 
-    title_font = load_title_font(io, kTitleFonts, 3, 72.0f);
+    title_font = load_title_font(io, kTitleFonts, 3, 72.0f, density);
     if (!title_font) {
         title_font = bold_font;
     }
@@ -1956,6 +1967,7 @@ void OverlayD3D11::thread_main() {
     ImVector<ImWchar> cjk_ranges;
     std::uint64_t loaded_i18n_rev = 0u;
     bool loaded_full_cjk = false;
+    float loaded_font_density = 1.0f;
     bool imgui_win32_inited = false;
     bool imgui_dx11_inited = false;
 
@@ -1976,7 +1988,8 @@ void OverlayD3D11::thread_main() {
 
         loaded_full_cjk = global_menu_i18n().active_language_needs_cjk();
         loaded_i18n_rev = global_menu_i18n().revision();
-        build_d3d11_overlay_fonts(io, loaded_full_cjk, cjk_ranges, body_font, bold_font, title_font);
+        build_d3d11_overlay_fonts(
+            io, loaded_font_density, loaded_full_cjk, cjk_ranges, body_font, bold_font, title_font);
         return true;
     };
 
@@ -2312,7 +2325,7 @@ void OverlayD3D11::thread_main() {
         });
         const bool menu_open_now = ui_->is_open();
         host_key_guard.update(menu_open_now, menu_open_now && ui_->is_filter_active());
-        xinput.set_suppress_mask(menu_open_now ? kXInputMenuSuppressMask : 0u);
+        xinput.set_suppress_mask(gamepad_suppress_mask(menu_open_now, ui_->settings().lock_game_input));
         const bool hud_poll_due =
             (last_hud_poll == Clock::time_point{}) ||
             menu_open_now || prev_menu_open || last_any_content ||
@@ -2345,6 +2358,10 @@ void OverlayD3D11::thread_main() {
             graphics_ready || (now - first_target_ready_time) >= std::chrono::milliseconds(1500);
         const bool should_show = overlay_hwnd_should_show(
             ui_->is_open(), any_content, ready_for_passive, hwnd_fallback, popup_suppressed);
+
+        if (!graphics_ready) {
+            (void)boot_wait.settled();
+        }
 
         if (!should_show) {
             if (overlay_visible && hwnd) {
@@ -2510,12 +2527,16 @@ void OverlayD3D11::thread_main() {
         const bool ui_render_ok = run_guarded_phase("frame.ui_render", [&]() {
             const std::uint64_t cur_i18n_rev = global_menu_i18n().revision();
             const bool need_full_cjk = global_menu_i18n().active_language_needs_cjk();
-            if (cur_i18n_rev != loaded_i18n_rev && (need_full_cjk || loaded_full_cjk)) {
+            const float want_density = menu_font_density(
+                ui_->settings(), static_cast<float>(target_w), static_cast<float>(target_h), need_full_cjk);
+            if ((cur_i18n_rev != loaded_i18n_rev && (need_full_cjk || loaded_full_cjk)) ||
+                std::fabs(want_density - loaded_font_density) > 0.01f) {
                 ImGui_ImplDX11_InvalidateDeviceObjects();
                 build_d3d11_overlay_fonts(
-                    ImGui::GetIO(), need_full_cjk, cjk_ranges, body_font, bold_font, title_font);
+                    ImGui::GetIO(), want_density, need_full_cjk, cjk_ranges, body_font, bold_font, title_font);
                 ImGui_ImplDX11_CreateDeviceObjects();
                 loaded_full_cjk = need_full_cjk;
+                loaded_font_density = want_density;
                 loaded_i18n_rev = cur_i18n_rev;
             } else {
                 loaded_i18n_rev = cur_i18n_rev;

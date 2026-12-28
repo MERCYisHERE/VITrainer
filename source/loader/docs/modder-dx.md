@@ -29,7 +29,7 @@ end
 Copy `scripts/examples/perf_hud.luau` into your `scripts/` folder alongside `scripts/lib/ui_kit*.luau`:
 
 - **F8** (or **LB + View**) toggles the live top-right profiler HUD panel.
-- **F10** (or **LB + RB**) opens the shared Mods menu -> **Perf Profiler** to reset peaks, adjust visible script count, or change the frame-budget warning threshold.
+- [**F7** by default](ui/kit.md#one-mods-menu-for-every-mod) or **LB + RB** opens the shared Mods menu -> **Perf Profiler** to reset peaks, adjust visible script count, or change the frame-budget warning threshold.
 
 ### C++ Core Plugin Tick Stats
 

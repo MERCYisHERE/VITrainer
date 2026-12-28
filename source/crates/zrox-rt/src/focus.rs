@@ -33,8 +33,7 @@ fn local_focus(meter: usize) -> bool {
     let base = crate::hooks::game_base();
     let Some(object) = meter.checked_sub(VTABLE_FROM_METER) else { return false };
     let Some(end) = meter.checked_add(OWNER_IN_METER + size_of::<usize>()) else { return false };
-    if local == 0 || base == 0 || !crate::sys::query(object)
-        .is_some_and(|region| region.readable() && end <= region.base.saturating_add(region.size))
+    if local == 0 || base == 0 || !crate::sys::can_read(object, end - object)
     {
         return false;
     }

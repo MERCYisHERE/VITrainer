@@ -98,6 +98,9 @@ void set_native_text_publish(NativeTextPublish publish) noexcept;
 // Call on the game script thread each tick; at most once a second it puts
 // cloned UI data back if the game reloaded its item UI table.
 void keep_native_items() noexcept;
+// Installs the hooks new items and their names need, which the first item would
+// otherwise do: each stops the game for about 50 ms. Script thread only.
+void prepare_native_items() noexcept;
 void shutdown_native_items() noexcept;
 bool native_mod_item_known(uint32_t hash) noexcept;
 bool native_items_info_ready() noexcept;
@@ -113,18 +116,20 @@ int32_t native_wardrobe_items(uint32_t* out, int32_t cap) noexcept;
 // data (both as _ITEM_INFO_ADD would), swaps the 64-bit stock icon key
 // `template_icon_key` for `icon_key` inside the cloned UI raw records when both
 // are non-zero (reporting the replacement count), and gives the item's name
-// labels the words `label` through text hash joaat("vise_item_<hex>").
+// labels the words `label` through text hash joaat("vise_item_<hex>"). A
+// `description` (1 to 255 bytes) takes the place of the template's.
 // Returns 1 on success; 0 not ready/refused, -2 template not loaded, -4 text
 // lookup refused, other negatives: the UI data clone result (see
 // native_items.cpp). Out pointers may be null.
 int32_t native_item_register_labeled(uint32_t hash, uint32_t template_hash, const char* label,
                                      uint64_t template_icon_key, uint64_t icon_key,
-                                     uint32_t* out_label_text, uint32_t* out_icon_swapped) noexcept;
+                                     uint32_t* out_label_text, uint32_t* out_icon_swapped,
+                                     const char* description = nullptr) noexcept;
 
 void restore_native_clothing_arrays(bool discard = true) noexcept;
-// Frees our copies of the game's item UI, tint and cost tables about ten
-// seconds after newer ones replaced them. Call on the game script thread each
-// tick.
+// Frees our copies of the game's item UI, tint, cost and vehicle mod item
+// tables about ten seconds after newer ones replaced them. Call on the game
+// script thread each tick.
 void free_replaced_item_tables() noexcept;
 
 } // namespace vise::core

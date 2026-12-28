@@ -9,6 +9,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <vise/text_messages.hpp>
 #endif
 
 #include <algorithm>
@@ -73,39 +74,65 @@ bool win32_replace_bytes(void* /*ctx*/, std::uintptr_t addr, const void* before,
            WriteProcessMemory(GetCurrentProcess(), dest, after, n, &got) != 0 && got == n;
 }
 
-ArenaBounds win32_query_arena(void* /*ctx*/) noexcept {
-    const std::uintptr_t image = scarlett::game_image_base();
-    std::uintptr_t base = 0u;
-    std::size_t size = 0u;
-    ArenaBounds candidate{};
-    if (image != 0u &&
-        win32_read_bytes(nullptr, image + kArenaBaseRva, &base, sizeof(base)) &&
-        win32_read_bytes(nullptr, image + kArenaSizeRva, &size, sizeof(size))) {
-        candidate = ArenaBounds{base, size, image + kMapTypeRva};
+// A scan may straddle a reserved run. Zero just that part of the search
+// buffer. A real read failure still invalidates the entire pass.
+bool win32_scan_bytes(void*, std::uintptr_t addr, void* out, std::size_t n) noexcept {
+    auto* dest = static_cast<unsigned char*>(out);
+    while (n != 0u) {
+        bool writable = false;
+        const auto step = live_arena_query_cache().run_length(addr, n, writable);
+        if (!step) return false;
+        if (writable) {
+            if (!win32_read_bytes(nullptr, addr, dest, step)) return false;
+        } else {
+            std::memset(dest, 0, step);
+        }
+        addr += step;
+        dest += step;
+        n -= step;
     }
-    // Region boundaries are cached for kRecheckMs. Each call probes at most
-    // kQueryBudgetBytes of new address space, so a 30 ms / 500 ms poll does
-    // not VirtualQuery the whole arena again.
+    return true;
+}
+
+bool win32_read_record(void*, std::uintptr_t addr, void* out, std::size_t n) noexcept {
+    std::size_t checked = 0u;
+    while (checked < n) {
+        bool writable = false;
+        const auto step = live_arena_query_cache().run_length(addr + checked, n - checked, writable);
+        if (!step || !writable) return false;
+        checked += step;
+    }
+    return win32_read_bytes(nullptr, addr, out, n);
+}
+
+ArenaBounds win32_query_arena(void*) noexcept {
+    namespace heap = vise::core::script_heap;
+    const auto image = scarlett::game_image_base();
+    std::uintptr_t young = 0u, old = 0u;
+    ArenaBounds candidate{};
+    if (image &&
+        win32_read_bytes(nullptr, image + kYoungHeapRva, &young, sizeof(young)) &&
+        win32_read_bytes(nullptr, image + kOldHeapRva, &old, sizeof(old)) &&
+        young >= 0x10000u && old >= 0x10000u && ((young | old) & 7u) == 0u) {
+        candidate = heap_bounds({young, heap::young_last + 1u, image + kMapTypeRva},
+                                {old, heap::span, image + kMapTypeRva});
+    }
     try {
         return live_arena_query_cache().poll(
-            candidate, GetTickCount64(), [](std::uintptr_t cursor) noexcept {
-                ArenaRegionProbe probe{};
+            candidate, GetTickCount64(), [=](std::uintptr_t cursor) noexcept {
                 MEMORY_BASIC_INFORMATION region{};
-                if (VirtualQuery(reinterpret_cast<const void*>(cursor), &region, sizeof(region)) == 0 ||
-                    region.State != MEM_COMMIT ||
-                    (region.Type != MEM_PRIVATE && region.Type != MEM_MAPPED) ||
-                    (region.Protect != PAGE_READWRITE && region.Protect != PAGE_WRITECOPY)) {
-                    return probe;
-                }
+                if (!VirtualQuery(reinterpret_cast<const void*>(cursor), &region, sizeof(region)))
+                    return ArenaRegionProbe{};
                 const auto begin = reinterpret_cast<std::uintptr_t>(region.BaseAddress);
-                const auto next = begin + static_cast<std::uintptr_t>(region.RegionSize);
-                if (next <= cursor || begin > cursor) {
-                    return probe;
-                }
-                probe.acceptable = true;
-                probe.begin = begin;
-                probe.end = next;
-                return probe;
+                const auto allocation = reinterpret_cast<std::uintptr_t>(region.AllocationBase);
+                // Never follow the fixed GC window into an unrelated allocation.
+                const bool belongs = (allocation <= young && young <= cursor && cursor - young <= heap::young_last) ||
+                                     (allocation <= old && old <= cursor && cursor - old < heap::span);
+                const bool writable = belongs && region.State == MEM_COMMIT &&
+                    (region.Type == MEM_PRIVATE || region.Type == MEM_MAPPED) &&
+                    !(region.Protect & (PAGE_GUARD | PAGE_NOACCESS)) &&
+                    (region.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE)) != 0u;
+                return ArenaRegionProbe{true, begin, begin + region.RegionSize, writable};
             });
     } catch (...) {
         live_arena_query_cache().invalidate();
@@ -116,7 +143,8 @@ ArenaBounds win32_query_arena(void* /*ctx*/) noexcept {
 ArenaOps make_live_arena_ops() noexcept {
     ArenaOps ops{};
     ops.query_arena = &win32_query_arena;
-    ops.read_bytes = &win32_read_bytes;
+    ops.read_bytes = &win32_read_record;
+    ops.scan_bytes = &win32_scan_bytes;
     ops.replace_bytes = &win32_replace_bytes;
     return ops;
 }
@@ -291,6 +319,10 @@ void Trainer::apply_training_levels_tick(vise::NativeHandle ped, double dt) {
                 training_state_.page_watch_mask = 0u;
             }
         }
+        // A cached page can stay open beyond the snapshot request's TTL.
+        if (open_menu_page_ == "self_training") watch_mask |= 3u;
+        if (open_menu_page_ == "self_training_jason") watch_mask |= 1u;
+        if (open_menu_page_ == "self_training_lucia") watch_mask |= 2u;
         locks = training_state_.locks;
         lock_mask = locked_character_mask(training_state_);
     }
@@ -337,7 +369,8 @@ void Trainer::apply_training_levels_tick(vise::NativeHandle ped, double dt) {
                 const std::size_t si = static_cast<std::size_t>(skill_index(skill));
                 SkillValue cur{};
                 if (!training_rt_.scanner.read_skill(who, skill, cur, ops)) {
-                    continue;
+                    next_snaps[wi].vm_ready = false;
+                    break;
                 }
                 if (locks[wi][si].locked && !(cur == locks[wi][si].target)) {
                     if (write_skill_and_sync(inv_, ped, training_rt_.scanner, ops, who, skill, locks[wi][si].target)) {

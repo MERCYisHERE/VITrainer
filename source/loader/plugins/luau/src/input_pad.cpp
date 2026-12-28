@@ -1,6 +1,7 @@
 #include "input_pad.hpp"
 
 #include <vise/game_input_pad.hpp>
+#include <vise/sony_pad.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -947,6 +948,8 @@ std::string_view pad_backend_name(PadBackendKind backend) noexcept
         return "evdev";
     case PadBackendKind::GameInput:
         return "gameinput";
+    case PadBackendKind::Hid:
+        return "hid";
     case PadBackendKind::None:
         return "none";
     }
@@ -1054,6 +1057,24 @@ PadState make_pad_state(std::uint16_t buttons, std::uint8_t left_trigger,
     state.type = PadType::Xbox;
     state.backend = PadBackendKind::XInput;
     assign_pad_name(state, "XInput Controller");
+    return state;
+}
+
+PadState make_sony_pad_state(const vise::core::SonyPadState& raw) noexcept
+{
+    if (!raw.connected)
+        return PadState{};
+    PadState state = make_pad_state(static_cast<std::uint16_t>(raw.buttons), raw.left_trigger,
+                                    raw.right_trigger, raw.left_x, raw.left_y, raw.right_x,
+                                    raw.right_y);
+    if ((raw.buttons & vise::core::sony_pad_guide) != 0u)
+        state.buttons |= pad_guide;
+    if ((raw.buttons & vise::core::sony_pad_touchpad) != 0u)
+        state.buttons |= pad_touchpad;
+    state.type = raw.model == vise::core::SonyPadModel::dualsense ? PadType::DualSense
+                                                                  : PadType::DualShock;
+    state.backend = PadBackendKind::Hid;
+    assign_pad_name(state, default_name_for_type(state.type));
     return state;
 }
 
@@ -1183,6 +1204,13 @@ void poll_pad_backend() noexcept
         return;
     }
 
+    vise::core::SonyPadState sony_state{};
+    if (vise::core::read_sony_pad(sony_state)) {
+        g_pad.state = make_sony_pad_state(sony_state);
+        g_pad.last_used_sdl3 = false;
+        return;
+    }
+
     g_pad.state = PadState{};
     g_pad.last_used_sdl3 = false;
 }
@@ -1262,6 +1290,7 @@ void shutdown_pad_backend() noexcept
 {
     release_sdl3_runtime(g_pad.sdl3);
     vise::core::release_game_input_runtime();
+    vise::core::release_sony_pad();
     g_pad = PadBackend{};
 }
 

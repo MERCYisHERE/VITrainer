@@ -2,6 +2,8 @@
 
 #include "natives.hpp"
 
+#include <vise/story_script.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -278,6 +280,8 @@ enum class MissionLaunchBlockReason {
     KnownCrashBlocked,
     ScriptNotInStore,
     RequiresManagedLaunchDescriptor,
+    PayloadSizeMismatch,
+    InvalidLaunchType,
 };
 
 struct MissionGuardInput {
@@ -289,6 +293,10 @@ struct MissionGuardInput {
     bool            script_exists_in_store = true;
     uint32_t        entry_arg_count = 0u;
     bool            has_managed_launch_descriptor = false;
+    // Passed through story_launch_allowed. Zero matches a descriptor-less replay.
+    uint32_t        entry_flags = 0u;
+    std::size_t     payload_bytes = 0u;
+    uint16_t        type_size = 0u;
 };
 
 struct MissionGuardResult {
@@ -334,12 +342,26 @@ struct MissionGuardResult {
             "Mission script hash was not found in the 1.0.2.1 streaming script store."
         };
     }
-    if (in.entry_arg_count >= 1u && !in.has_managed_launch_descriptor) {
+    switch (vise::core::story_launch_allowed(in.entry_arg_count, in.has_managed_launch_descriptor,
+                                            in.entry_flags, in.payload_bytes, in.type_size)) {
+    case vise::core::StoryLaunchDecision::need_descriptor:
         return {
             MissionLaunchBlockReason::RequiresManagedLaunchDescriptor,
             "Safe Guard: Script entry requires a same-session RAGE GC launch descriptor (0xD1BA5181F20C7C5C). "
             "Refusing null/unmanaged call to prevent crash; use 'Warp to Mission Start' to trigger it naturally."
         };
+    case vise::core::StoryLaunchDecision::size_mismatch:
+        return {
+            MissionLaunchBlockReason::PayloadSizeMismatch,
+            "Safe Guard: Script entry payload size mismatch. The bytes do not fit the program type."
+        };
+    case vise::core::StoryLaunchDecision::invalid_type:
+        return {
+            MissionLaunchBlockReason::InvalidLaunchType,
+            "Safe Guard: Script entry type is not a single plain launch argument."
+        };
+    case vise::core::StoryLaunchDecision::allow:
+        break;
     }
     return {MissionLaunchBlockReason::Allowed, "OK"};
 }

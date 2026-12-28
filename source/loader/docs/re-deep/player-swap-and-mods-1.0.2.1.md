@@ -271,6 +271,7 @@ Component getters (taking `uint32_t ecsHandle = *(uint32_t*)(vehPtr + 0x9C)`):
 | `CVehicleModComponent` | `+0x288` | `CPendingModList*` | Pending-add queue (`+0x08 cap`, `+0x0C count`, `+0x10 CModItemInfo*[]`) | `0x03D1E490` (`ApplyVehicleModItem`) |
 | `CVehicleModComponent` | `+0x290` | `CPendingModList*` | Pending-remove queue (`+0x08 cap`, `+0x0C count`, `+0x10 CModItemInfo*[]`) | `0x03D1E200` (`RemoveVehicleModItem`) |
 | `CVehicleModComponent` | `+0x2E0` | `u32` | `fittedModKitHash` (key into `g_ModKitCatalog` `0x0A922F20`) | `0x04AB0104`, `0x03816DE1` |
+| `CVehicleModComponent` | `+0x2E4` | `u32` | Last applied preset when available. Zero is valid for a vehicle with installed parts. | 2026-12-26, offline 1.0.2.1, LMB 0.9.1. After applying `0xD6B5257B` on `gauntlet4`, garage readback returned that hash and kit `0x90680C90`. `emerus` returned zero with kit `0xFC517ACC`. See [Kerosene vehicle research](https://kerosene.gg/research/vehicles/models-and-variants/). |
 | `CVehicleModComponent` | `+0x304` | `u32` | `installedModCount` | `0x01244DC0`, `0x035E16D5`, `0x04AB050A` |
 | `CVehicleModComponent` | `+0x308` | `CModItemInfo**` | `installedMods` array | `0x01244DC0`, `0x035E16DB`, `0x04E68290` |
 | `CVehicleModComponent` | `+0x324` | `u32` | `activeSlotCount` (stride `0x0C` entries) | `0x00049790`, `0x04E6810F` |
@@ -483,6 +484,16 @@ namespace gta6_mods {
     }
 }
 ```
+
+### 2.7 Custom Full Kits (In Game)
+
+Kits added with `VISE::_VEHICLE_KIT_ADD` ([vehicle-kits.md](../vehicle-kits.md)), five of them for `emerus` at shop type 2.
+
+| Date | Seen | How |
+| :--- | :--- | :--- |
+| 2026-12-23 | The shop lists all five with their names and prices, a kit can be bought, and the car then has its look. | seen on screen |
+| 2026-12-23 | A bought kit still shows as applied after leaving the shop and coming back, once parts for the eight slots the game resets are left out of it (`0x75939B79`, `0xFDE34AD2`, `0x2A69584D`, `0x542B6530`, `0x369585AA`, `0x2C29EA96`, `0x082BEB2B`, `0x18824E6B`). With them it shows as not applied. | seen on screen; the car's parts read with `_GET_MOD_ITEMS_ON_VEHICLE` |
+| 2026-12-23 | Adding a kit again with other parts changes the kit on sale, without a restart. | seen on screen |
 
 ---
 

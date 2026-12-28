@@ -138,6 +138,34 @@ struct GameUiGame {
     void (*settings_row_refresh)(void* row) = nullptr;
     bool (*settings_row_visibility)(void* row) = nullptr;
 
+    // Native Settings Pages (tabs, sections, switches, sliders, lists, actions).
+    void (*settings_fill_tabs)(void* screen) = nullptr;
+    void (*settings_fill_rows)(void* rows, const uint32_t* tab) = nullptr;
+    void (*settings_press_a)(void* screen) = nullptr;
+    void (*settings_value_changed)(void* value) = nullptr;
+    void (*settings_restore_all)(void* screen) = nullptr;
+    void (*settings_restore_one)(void* screen) = nullptr;
+    void (*settings_to_text)(void* list, void* to, uint64_t size, uint32_t type, void* rule,
+                             const void* from, uint64_t from_size, uint8_t from_type,
+                             void* from_rule) = nullptr;
+    void (*settings_update)(void* screen) = nullptr;
+    void (*settings_clear_tabs)(void* tabs) = nullptr;
+    void* (*settings_bind_with)() = nullptr;
+    void (*settings_bind)(void* current, int index, void* with, void* bind, uint32_t* key) = nullptr;
+    void (*settings_add_tab)(void* screen, const uint32_t* tab_key, uint32_t token,
+                             uint32_t label_hash, uint32_t style) = nullptr;
+    void (*settings_add_row)(void* group, uint32_t label_hash, uint32_t help_hash,
+                             uint32_t flags) = nullptr;
+    uint32_t (*settings_group_shown)(void* group) = nullptr;
+    void (*settings_rows_count)(void* rows, uint32_t count) = nullptr;
+    void (*settings_rows_changed)(void* rows_plus_228, uint32_t shown, uint32_t flags) = nullptr;
+    void (*settings_row_at)(void* rows, uint32_t focus, uint32_t* out_kind,
+                            uint32_t* out_value) = nullptr;
+    bool (*settings_widget_at)(void* rows, uint32_t focus, void** out_widget, int32_t* out_sec,
+                               int32_t* out_row) = nullptr;
+    void (*settings_tell)(void* flag, uint8_t value, void* where, uint32_t name) = nullptr;
+    void (*settings_tell_number)(void* number, uint32_t value, void* where, uint32_t name) = nullptr;
+
     // Radio registry (audRadioAudioEntity, byte-checked before use). The
     // wheel reads this table; the parsed StationList is not the draw source.
     void** radio_manager_global = nullptr;
@@ -363,7 +391,8 @@ bool init_game_ui(
     void* log_user,
     uint32_t& out_hud_verified,
     uint32_t& out_hud_missing,
-    vise_log_level_t min_log_level = VISE_LOG_INFO) noexcept;
+    vise_log_level_t min_log_level = VISE_LOG_INFO,
+    uint32_t coff_timestamp = 0u) noexcept;
 
 // Reserved synthetic id for the automatic multipage switcher tile.
 inline constexpr uint32_t phone_pager_app_id = 0x4C415000u;
@@ -392,8 +421,20 @@ struct GameUiRuntime {
     bool picture_override_symbols_ok = false;
     std::atomic<bool> picture_override{false}; // asset override + picture gate installed
     bool page_symbols_ok = false;
+    bool page_tick_symbol_ok = false;
     std::atomic<bool> text_ready{false}; // text lookup hook + text_exists
     std::atomic<bool> page_ready{false}; // symbols + text hook
+    struct PendingPageOp {
+        enum class Kind : uint8_t { close = 0, update = 1, update_buttons = 2 };
+        Kind kind = Kind::close;
+        uint64_t handle = 0u;
+        uint32_t heading_hash = 0u; // 0 keeps the page's current heading
+        std::string body;
+        uint32_t button_labels[5]{};
+    };
+    std::mutex page_ops_mutex;
+    std::vector<PendingPageOp> pending_page_ops;
+    std::atomic<bool> has_pending_page_ops{false};
     bool radio_symbols_ok = false;
     std::atomic<bool> radio_ready{false};
     std::atomic<bool> radio_disabled{false};
@@ -403,6 +444,9 @@ struct GameUiRuntime {
     std::atomic<bool> pause_close_disabled{false};
     bool settings_symbols_ok = false;
     std::atomic<bool> settings_ready{false}; // symbols + the two Settings detours
+    bool settings_pages_symbols_ok = false;
+    std::atomic<bool> settings_pages_ready{false}; // symbols + the eight Settings Page detours
+    std::atomic<bool> settings_pages_disabled{false};
     std::atomic<bool> hud_disabled{false};
     std::atomic<bool> prompt_disabled{false};
     std::atomic<bool> prompt_stack_ready{false};
@@ -466,6 +510,7 @@ struct GameUiRuntime {
     // An Accept never arms this; only a focus delivery does.
     int32_t pause_focus_arm = -1;
     void* pause_router = nullptr; // original router delivering focus, never an Accept guess
+    void* pause_last_router = nullptr; // survives Pause->Settings->Pause without rebuilding menu
     std::array<uint32_t, 3> pause_router_counts{};
     // Focus came inside the router's dispatch: restamp its counts when it returns.
     bool pause_router_stamp_pending = false;
@@ -483,6 +528,92 @@ struct GameUiRuntime {
     std::string settings_section_name;
     uint32_t next_settings_id = 0x4C415300u; // outside the text hash range
     uint32_t next_pause_id = 0x4C415200u;
+
+    // Native Settings Pages (multi-mod custom tabs, sections, switches, sliders, lists, actions).
+    static constexpr std::size_t max_settings_pages = 16u;
+    static constexpr std::size_t max_settings_tabs = 64u;
+    static constexpr std::size_t max_settings_sections = 128u;
+    static constexpr std::size_t max_settings_page_rows = 512u;
+
+    struct SettingsPageEntry {
+        bool active = false;
+        uint32_t id = 0u;
+        uint32_t title_hash = 0u;
+        std::string title;
+    };
+    struct SettingsTabEntry {
+        bool active = false;
+        uint32_t id = 0u;
+        uint32_t page_id = 0u;
+        uint32_t tab_key = 0u; // unique 0x4C415500u + slot
+        uint32_t label_hash = 0u;
+        std::string label;
+    };
+    struct SettingsSectionEntry {
+        bool active = false;
+        uint32_t id = 0u;
+        uint32_t tab_id = 0u;
+        uint32_t label_hash = 0u;
+        std::string label;
+    };
+    struct SettingsPageRowEntry {
+        bool active = false;
+        uint32_t id = 0u;
+        uint32_t section_id = 0u;
+        uint32_t page_id = 0u;
+        uint32_t kind = VISE_SETTINGS_ROW_BOOL;
+        uint32_t label_hash = 0u;
+        uint32_t help_hash = 0u;
+        uint32_t dynamic_help_hash = 0u; // dedicated per-row slot for live help updates
+        int32_t int_min = 0;
+        int32_t int_max = 1;
+        int32_t int_step = 1;
+        int32_t int_default = 0;
+        float float_min = 0.0f;
+        float float_max = 1.0f;
+        float float_step = 0.1f;
+        float float_default = 0.0f;
+        int32_t list_base = 0;
+        std::vector<uint32_t> option_hashes;
+        bool changed = false;
+        int32_t action_count = 0;
+        // Cached widget pointer from the active tab for in-place shadow invalidation
+        // before GTA VI's native screen[0x1B8C] redraw; cleared on fill_rows/close.
+        void* live_widget = nullptr;
+        bool live_dirty = false;
+        uint32_t live_vt_kind = 0u; // 0=switch, 1=int, 2=float, 3=list, 4=action
+    };
+    std::mutex settings_pages_mutex;
+    std::array<SettingsPageEntry, max_settings_pages> settings_pages{};
+    std::array<SettingsTabEntry, max_settings_tabs> settings_tabs{};
+    std::array<SettingsSectionEntry, max_settings_sections> settings_sections{};
+    std::array<SettingsPageRowEntry, max_settings_page_rows> settings_page_rows{};
+    // Stable backing addresses referenced directly by the game's Settings row widgets (+0x50).
+    std::array<int32_t, max_settings_page_rows> settings_page_int_values{};
+    std::array<float, max_settings_page_rows> settings_page_float_values{};
+    uint32_t settings_page_pending_id = 0u;
+    uint64_t settings_page_pending_ms = 0u;
+    uint32_t settings_page_active_id = 0u;
+    void* settings_page_active_screen = nullptr;
+    uint64_t settings_page_active_last_ms = 0u;
+    bool settings_page_rendered = false;
+    std::atomic<bool> settings_page_redraw{false};
+    std::atomic<bool> settings_page_refresh_widgets{false};
+    std::atomic<bool> settings_page_route_passthrough{false};
+    uint32_t settings_page_pending_tab_page_id = 0u;
+    int32_t settings_page_pending_tab_index = -1;
+    std::array<uint32_t, max_settings_page_rows> settings_page_shown_slots{};
+    uint32_t settings_page_shown_count = 0u;
+    uint32_t settings_page_next_list_base = 6200000u;
+    uint32_t settings_page_next_text_hash = 0x4C416000u;
+    std::vector<std::pair<uint32_t, std::string>> settings_page_texts;
+    uint32_t next_settings_page_id = 1u;
+    uint32_t next_settings_tab_id = 1u;
+    uint32_t next_settings_section_id = 1u;
+    uint32_t next_settings_page_row_id = 1u;
+    void (*settings_page_on_change)(void* user, uint32_t page_id, uint32_t row_id) noexcept = nullptr;
+    void* settings_page_on_change_user = nullptr;
+    std::atomic<uint32_t> settings_page_cb_in_flight{0u};
 
     // Phone: the home object found by its _REGISTER_OBJECT name, the picture
     // key to keep writing into home+0x50, and our tracked grid apps.
@@ -1190,10 +1321,26 @@ struct GameUiRuntime {
     uint32_t status_phone_verified = 0u;
     uint32_t status_pause_verified = 0u;
     uint32_t status_settings_verified = 0u;
+    uint32_t status_settings_pages_verified = 0u;
     uint32_t status_map_verified = 0u;
     uint32_t status_map_sprites_verified = 0u;
     uint32_t status_map_rows_verified = 0u;
     vise_gameui_api_v1 api{};
+
+    // Last good software-raster uploads. The pixel buffer is reused so a
+    // 512x1024 frame does not allocate every tick.
+    struct RasterFrameSlot {
+        std::string name;
+        uint32_t width = 0u;
+        uint32_t height = 0u;
+        uint64_t hash = 0u;
+        uint64_t key = 0u;
+        bool good = false;
+    };
+    std::vector<RasterFrameSlot> raster_frames;
+    std::vector<uint8_t> raster_pixels;
+    std::vector<uint8_t> raster_game_alpha;
+    std::vector<uint8_t> raster_unicode_alpha;
 
     GameUiRuntime() = default;
     ~GameUiRuntime() noexcept;
@@ -1255,6 +1402,8 @@ void* game_ui_text_lookup_entry(uint32_t hash) noexcept;
 bool game_ui_text_is_ours(uint32_t hash) noexcept;
 void game_ui_text_reset() noexcept;
 std::atomic<void*>& game_ui_text_original() noexcept;
+std::atomic<void*>& game_ui_button_original() noexcept;
+std::atomic<void*>& game_ui_alert_tick_original() noexcept;
 // Asked on every LocalizedText lookup: the hash whose set text stands in for
 // `hash` right now, or 0 for none. Any thread. Null turns it off.
 using GameUiTextRedirect = uint32_t (*)(uint32_t hash) noexcept;
@@ -1264,6 +1413,7 @@ void game_ui_button_hook_install(void* original) noexcept;
 void game_ui_set_override_ready(GameUiRuntime& runtime, bool ready) noexcept;
 void game_ui_set_text_ready(GameUiRuntime& runtime, bool ready) noexcept;
 void game_ui_set_pages_ready(GameUiRuntime& runtime, bool text_hook_active) noexcept;
+void game_ui_drain_pending_page_ops(GameUiRuntime& runtime, bool check_alert_mutex = false) noexcept;
 void game_ui_radio_hook_install(void* original) noexcept;
 // The full name the game finds a file of an archive by: the archive's folder
 // (its path up to its file name; descriptor +0x38 path, +0x0E name offset,
@@ -1293,6 +1443,11 @@ bool game_ui_archive_watch_start(GameUiRuntime& runtime, uint64_t image_base,
 void game_ui_set_radio_ready(GameUiRuntime& runtime, bool hook_installed) noexcept;
 void game_ui_set_pause_ready(GameUiRuntime& runtime, bool ready) noexcept;
 void game_ui_set_settings_ready(GameUiRuntime& runtime, bool ready) noexcept;
+void game_ui_set_settings_pages_ready(GameUiRuntime& runtime, bool ready) noexcept;
+void game_ui_set_settings_page_change_callback(
+    GameUiRuntime& runtime,
+    void (*on_change)(void* user, uint32_t page_id, uint32_t row_id) noexcept,
+    void* user) noexcept;
 vise_status_t game_ui_pause_plugin_row_add(
     GameUiRuntime& runtime, std::string_view label, uint32_t* out_id) noexcept;
 vise_status_t game_ui_pause_plugin_row_add_ex(
@@ -1319,6 +1474,22 @@ GameUiPauseTrampolines& game_ui_pause_trampolines() noexcept;
 std::atomic<void*>& game_ui_settings_count_original() noexcept;
 std::atomic<void*>& game_ui_settings_change_original() noexcept;
 void game_ui_settings_hook_install(void* count_original, void* change_original) noexcept;
+struct GameUiSettingsPagesTrampolines {
+    std::atomic<void*> fill_tabs{nullptr};
+    std::atomic<void*> fill_rows{nullptr};
+    std::atomic<void*> press_a{nullptr};
+    std::atomic<void*> value_changed{nullptr};
+    std::atomic<void*> restore_all{nullptr};
+    std::atomic<void*> restore_one{nullptr};
+    std::atomic<void*> to_text{nullptr};
+    std::atomic<void*> update{nullptr};
+};
+GameUiSettingsPagesTrampolines& game_ui_settings_pages_trampolines() noexcept;
+uint32_t game_ui_settings_page_word_text(GameUiRuntime& runtime, int32_t value) noexcept;
+struct GameUiPhoneTrampolines {
+    std::atomic<void*> register_object{}, unregister_object{}, field{}, cleared{}, text{};
+};
+GameUiPhoneTrampolines& game_ui_phone_trampolines() noexcept;
 void game_ui_phone_hook_install(
     void* register_original,
     void* unregister_original,
@@ -1414,6 +1585,16 @@ extern "C" int VISE_CALL game_ui_settings_section_count(
     void* rows, uint32_t* count) noexcept;
 extern "C" void VISE_CALL game_ui_settings_value_change(
     void* page, void* address) noexcept;
+extern "C" void VISE_CALL game_ui_settings_fill_tabs(void* screen) noexcept;
+extern "C" void VISE_CALL game_ui_settings_fill_rows(void* rows, const uint32_t* tab) noexcept;
+extern "C" void VISE_CALL game_ui_settings_press_a(void* screen) noexcept;
+extern "C" void VISE_CALL game_ui_settings_value_changed(void* value) noexcept;
+extern "C" void VISE_CALL game_ui_settings_restore_all(void* screen) noexcept;
+extern "C" void VISE_CALL game_ui_settings_restore_one(void* screen) noexcept;
+extern "C" void VISE_CALL game_ui_settings_to_text(
+    void* list, void* to, uint64_t size, uint32_t type, void* rule,
+    const void* from, uint64_t from_size, uint8_t from_type, void* from_rule) noexcept;
+extern "C" void VISE_CALL game_ui_settings_update(void* screen) noexcept;
 
 struct GameUiPictureTrampolines {
     std::atomic<void*> asset{nullptr};
@@ -1440,6 +1621,7 @@ extern "C" void* VISE_CALL game_ui_text_lookup(
     uint8_t exact,
     void* table_found) noexcept;
 extern "C" void VISE_CALL game_ui_button_event(void* manager, void* payload) noexcept;
+extern "C" void VISE_CALL game_ui_alert_tick(void* manager) noexcept;
 extern "C" void VISE_CALL game_ui_phone_register_object(void* cell, void* context) noexcept;
 extern "C" void VISE_CALL game_ui_phone_unregister_object(void* cell, void* context) noexcept;
 extern "C" void VISE_CALL game_ui_phone_field_changed(void* cell, void* context) noexcept;
@@ -1514,6 +1696,8 @@ extern "C" void VISE_CALL game_ui_map_row_event_deliver(
 extern "C" void VISE_CALL game_ui_map_row_invoke(void* call) noexcept;
 
 void game_ui_set_prompt_stack_ready(GameUiRuntime& runtime, bool ready) noexcept;
+bool game_ui_any_settings_page_active(GameUiRuntime& runtime) noexcept;
+bool game_ui_any_settings_page_pending_or_active(GameUiRuntime& runtime) noexcept;
 // Caller holds prompt_stack_mutex across a complete sample.
 void game_ui_record_observed_prompt(
     GameUiRuntime& runtime, uint32_t hash, uint64_t now_ms) noexcept;

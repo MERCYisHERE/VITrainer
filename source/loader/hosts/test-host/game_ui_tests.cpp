@@ -9,6 +9,7 @@
 #include <vise/game_ui_runtime.hpp>
 #include <vise/text_messages.hpp>
 #include <vise/jump_hook.hpp>
+#include <vise/inline_hook.hpp>
 
 #include <algorithm>
 #include <array>
@@ -1425,6 +1426,19 @@ bool test_picture_rgba()
     CHECK(rgba("", 1, 2, 8) == VISE_ERR_INVALID_ARG);
     CHECK(rgba("chart", 0, 2, 8) == VISE_ERR_INVALID_ARG);
     CHECK(rgba("chart", 1, 4097, 8) == VISE_ERR_INVALID_ARG);
+    CHECK(api->raster_frame != nullptr && api->sprite_budget != nullptr);
+    CHECK(api->size >= offsetof(vise_gameui_api_v1, raster_frame) + sizeof(api->raster_frame));
+    {
+        vise_gameui_api_v1 old_gate = *api;
+        old_gate.size = static_cast<uint32_t>(offsetof(vise_gameui_api_v1, raster_frame));
+        CHECK(old_gate.size < offsetof(vise_gameui_api_v1, raster_frame) + sizeof(old_gate.raster_frame));
+        uint64_t raster_key = 0u;
+        int32_t skipped = 0;
+        CHECK(api->raster_frame(api->ctx, "chart", 0u, 2u, nullptr, 0u, nullptr, 0u, &raster_key,
+                                &skipped) == VISE_ERR_INVALID_ARG);
+        CHECK(api->raster_frame(api->ctx, "chart", 513u, 2u, nullptr, 0u, nullptr, 0u, &raster_key,
+                                &skipped) == VISE_ERR_INVALID_ARG);
+    }
     CHECK(rgba("chart", UINT32_MAX, UINT32_MAX, SIZE_MAX) == VISE_ERR_INVALID_ARG);
     CHECK(rgba("chart", 1, 2, 7) == VISE_ERR_INVALID_ARG);
     CHECK(api->picture_rgba(api->ctx, "chart", 1, 2, nullptr, 8, &key) == VISE_ERR_INVALID_ARG);
@@ -1457,6 +1471,25 @@ bool test_picture_rgba()
     CHECK(api->picture_release(api->ctx, chart) == VISE_ERR_NOT_FOUND);
     CHECK(g_fake.remove_calls == 1);
     CHECK(rgba("chart", 1, 2, 8) == VISE_OK && key == chart);
+    {
+        uint64_t raster_key = 0u;
+        int32_t skipped = 0;
+        const int uploads = g_fake.create_calls;
+        CHECK(api->raster_frame(api->ctx, "raster", 2u, 2u, nullptr, 0u, nullptr, 0u, &raster_key,
+                                &skipped) == VISE_OK);
+        CHECK(raster_key != 0u && skipped == 0 && g_fake.create_calls == uploads + 1);
+        CHECK(api->raster_frame(api->ctx, "raster", 2u, 2u, nullptr, 0u, nullptr, 0u, &raster_key,
+                                &skipped) == VISE_OK);
+        CHECK(skipped == 1 && g_fake.create_calls == uploads + 1);
+        uint8_t bad[1] = {0};
+        CHECK(api->raster_frame(api->ctx, "raster", 2u, 2u, bad, 1u, nullptr, 0u, &raster_key,
+                                &skipped) == VISE_OK);
+        CHECK(skipped == 2 && raster_key != 0u);
+        vise_gameui_sprite_budget_v1 budget{};
+        budget.size = sizeof(budget);
+        CHECK(api->sprite_budget(api->ctx, &budget) == VISE_OK);
+        CHECK(budget.cap == 400u && budget.warn_at == 360u);
+    }
     game_ui_shutdown(runtime);
     CHECK(api->picture_release(api->ctx, chart) == VISE_ERR_NOT_SUPPORTED);
     CHECK(g_fake.remove_calls == 1);
@@ -2433,7 +2466,7 @@ bool test_texture_sets_go_back_on_the_game_thread()
 // as large as the game's, with only the written pages in memory.
 class TestImage {
 public:
-    static constexpr std::size_t size = 0x0AB44000u;
+    static constexpr std::size_t size = 184995840u;
 
     TestImage()
     {
@@ -2622,6 +2655,297 @@ bool test_prompt_stack_observer()
     return true;
 }
 
+#if VISE_TEST_WIN64
+constexpr std::array<uint8_t, 46> text_code = {
+        0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53,
+        0x48, 0x83, 0xEC, 0x78, 0xC5, 0xF9, 0x7F, 0x74, 0x24, 0x60, 0x4C, 0x89,
+        0xCE, 0x44, 0x89, 0xC5, 0x89, 0xD3, 0x48, 0x89, 0xCF, 0x4D, 0x85, 0xC9,
+        0x74, 0x08, 0x48, 0x89, 0xF1, 0xE8, 0xB2, 0xB0, 0x25, 0xFD
+};
+constexpr std::array<uint8_t, 46> size_code = {
+        0x56, 0x48, 0x83, 0xEC, 0x20, 0x48, 0xC7, 0x01, 0x00, 0x00, 0x00, 0x00,
+        0x48, 0x85, 0xD2, 0x74, 0x55, 0x48, 0x89, 0xCE, 0x48, 0x89, 0xD1, 0xE8,
+        0xE4, 0x7F, 0x9A, 0x03, 0x48, 0x85, 0xC0, 0x74, 0x45, 0x0F, 0xB7, 0x50,
+        0x06, 0x48, 0x8B, 0x0D, 0x7C, 0xF7, 0x67, 0x08, 0xC1, 0xE2
+};
+
+std::atomic<void*> shared_original{};
+int shared_calls = 0;
+using SharedFn = int (*)(void*, int, int, void*);
+
+int shared_detour(void* table, int hash, int exact, void* found)
+{
+    ++shared_calls;
+    return 100 + reinterpret_cast<SharedFn>(shared_original.load())(table, hash, exact, found);
+}
+
+bool test_shared_ui_hooks()
+{
+    hook_test::CodePage page;
+    CHECK(page.allocate());
+    auto* entry = page.bytes;
+    auto* relay = entry + 128;
+    const auto call = reinterpret_cast<SharedFn>(entry);
+    const auto target = reinterpret_cast<uintptr_t>(relay);
+    constexpr uint32_t text = 0x37580D0u;
+    constexpr uint32_t peek = 0x44CCBA0u;
+    constexpr std::array<uint8_t, 46> peek_code = {
+        0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89,
+        0xCE, 0x78, 0x35, 0x48, 0x8D, 0x3D, 0x2A, 0x79, 0x60, 0x06, 0x48, 0x89,
+        0xF9, 0xE8, 0x82, 0x7F, 0xB3, 0xFB, 0x48, 0x8B, 0x06, 0x48, 0x8B, 0x50,
+        0x08, 0x8B, 0x08, 0xE8, 0x64, 0x45, 0x00, 0x00, 0x48, 0x8B
+    };
+    std::string error;
+    // R9 == null takes the short branch to +46. Return the hash saved in
+    // EBX and undo the title frame. The foreign relay increments EDX first.
+    constexpr uint8_t epilogue[] = {
+        0x89, 0xD8, 0x48, 0x83, 0xC4, 0x78, 0x5B, 0x5D, 0x5F, 0x5E,
+        0x41, 0x5C, 0x41, 0x5D, 0x41, 0x5E, 0x41, 0x5F, 0xC3,
+    };
+    for (int mode = 0; mode <= 3; ++mode) {
+        std::copy(text_code.begin(), text_code.end(), entry);
+        std::memcpy(entry + text_code.size(), epilogue, sizeof(epilogue));
+        relay[0] = 0xFF;
+        relay[1] = 0xC2;
+        std::copy_n(text_code.begin(), 16u, relay + 2);
+        relay[18] = 0xE9;
+        const int32_t back = 16 - (128 + 23);
+        std::memcpy(relay + 19, &back, sizeof(back));
+        if (mode == 1) {
+            entry[0] = 0xE9;
+            const int32_t disp = 128 - 5;
+            std::memcpy(entry + 1, &disp, sizeof(disp));
+            std::fill(entry + 5, entry + 16, uint8_t{0x90});
+        } else if (mode >= 2) {
+            entry[0] = 0xFF;
+            entry[1] = 0x25;
+            const int32_t disp = mode == 2 ? 0 : 250;
+            std::memcpy(entry + 2, &disp, sizeof(disp));
+            std::memcpy(entry + 6 + disp, &target, sizeof(target));
+        }
+        CHECK(FlushInstructionCache(GetCurrentProcess(), entry, 264u));
+        const int result = mode == 0 ? 7 : 8;
+        CHECK(call(nullptr, 7, 0, nullptr) == result);
+        auto before = text_code;
+        std::copy_n(entry, before.size(), before.begin());
+        CHECK(GameUiHook::matches(entry, text));
+        CHECK(!GameUiHook::matches(entry, peek));
+        GameUiHook hook;
+        shared_calls = 0;
+        CHECK(hook.install(entry, text, reinterpret_cast<void*>(&shared_detour), shared_original, error));
+        CHECK(std::equal(before.begin(), before.begin() + 25, entry));
+        CHECK(call(nullptr, 7, 0, nullptr) == result + 100 && shared_calls == 1);
+        CHECK(hook.uninstall());
+        CHECK(std::equal(before.begin(), before.end(), entry));
+        CHECK(call(nullptr, 7, 0, nullptr) == result);
+    }
+    // Natural size writes through RCX and branches before our hook for key zero.
+    // Both the stock entry and the relocated original must take that branch.
+    std::copy(size_code.begin(), size_code.end(), entry);
+    constexpr uint8_t finish[] = {0x48, 0x83, 0xC4, 0x20, 0x5E, 0xC3};
+    std::memcpy(entry + 0x66, finish, sizeof(finish));
+    CHECK(FlushInstructionCache(GetCurrentProcess(), entry, 0x66u + sizeof(finish)));
+    {
+        GameUiHook size_hook;
+        const auto size_detour = +[](uint64_t* out, uint64_t key) { *out = key; };
+        CHECK(size_hook.install(entry, 0x15BE960u, reinterpret_cast<void*>(size_detour),
+                                shared_original, error));
+        uint64_t out = 1;
+        using SizeFn = void (*)(uint64_t*, uint64_t);
+        reinterpret_cast<SizeFn>(entry)(&out, 7u);
+        CHECK(out == 7u);
+        reinterpret_cast<SizeFn>(entry)(&out, 0u);
+        CHECK(out == 0u);
+        out = 2;
+        reinterpret_cast<SizeFn>(shared_original.load())(&out, 0u);
+        CHECK(out == 0u && size_hook.uninstall());
+    }
+    // A near-style hook passes its published original slot as context.
+    std::copy(peek_code.begin(), peek_code.end(), entry);
+    entry[0] = 0xFF;
+    entry[1] = 0x25;
+    std::fill(entry + 2, entry + 14, uint8_t{0});
+    CHECK(!GameUiHook::matches(entry, peek)); // null target
+    std::memcpy(entry + 6, &target, sizeof(target));
+    relay[0] = 0x8D; relay[1] = 0x41; relay[2] = 0x01; relay[3] = 0xC3; // eax = ecx+1
+    CHECK(FlushInstructionCache(GetCurrentProcess(), entry, 132u));
+    const auto peek_detour = +[](int value, std::atomic<void*>* slot) {
+        return slot == &shared_original ? 10 + reinterpret_cast<int (*)(int)>(slot->load())(value) : -1;
+    };
+    GameUiHook hook;
+    entry[27] ^= 1u;
+    CHECK(!hook.install(entry, peek, reinterpret_cast<void*>(peek_detour), shared_original, error));
+    entry[27] ^= 1u;
+    CHECK(hook.install(entry, peek, reinterpret_cast<void*>(peek_detour), shared_original, error));
+    CHECK(reinterpret_cast<int (*)(int)>(entry)(2) == 13);
+    const auto prior = entry[1];
+    entry[1] ^= 1u;
+    CHECK(!hook.uninstall() && entry[1] != prior);
+    entry[1] = prior;
+    CHECK(hook.uninstall());
+    CHECK(reinterpret_cast<int (*)(int)>(entry)(2) == 3);
+    return true;
+}
+
+// LMB 0.9.1 native import relays on GameUiHook sites (both body-hook sites like
+// text.lookup 0x37580D0, entry-hook sites like settings.change 0x23A7A20, and
+// RDX-slot sites like phone.peek 0x44CCBA0) must hook via the IAT pointer with
+// zero code modifications and activate only when game_ui_game_thread_tick runs.
+bool test_native_relay_ui_hooks()
+{
+    using namespace vise::core;
+    reset_native_relays_for_test();
+    CHECK(!native_relays_armed());
+
+    constexpr std::array<uint8_t, 46> settings_code = {
+        0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53,
+        0x48, 0x81, 0xEC, 0x38, 0x07, 0x00, 0x00, 0x48, 0x8D, 0x59, 0x10, 0x48,
+        0x89, 0xD7, 0x48, 0x89, 0xCE, 0x48, 0x8D, 0xA9, 0xE8, 0x02, 0x00, 0x00,
+        0x48, 0x89, 0x5C, 0x24, 0x20, 0x48, 0x39, 0xD5, 0x0F, 0x84
+    };
+    constexpr std::array<uint8_t, 46> peek_code = {
+        0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x83, 0x79, 0x10, 0x00, 0x48, 0x89,
+        0xCE, 0x78, 0x35, 0x48, 0x8D, 0x3D, 0x2A, 0x79, 0x60, 0x06, 0x48, 0x89,
+        0xF9, 0xE8, 0x82, 0x7F, 0xB3, 0xFB, 0x48, 0x8B, 0x06, 0x48, 0x8B, 0x50,
+        0x08, 0x8B, 0x08, 0xE8, 0x64, 0x45, 0x00, 0x00, 0x48, 0x8B
+    };
+
+    hook_test::CodePage page;
+    CHECK(page.allocate());
+    const auto build_relay = [&](std::size_t entry_off, std::size_t stub_off, std::size_t slot_off,
+                                 std::size_t body_off, const std::array<uint8_t, 46>& stock,
+                                 std::span<const uint8_t> body) {
+        auto* const e = page.bytes + entry_off;
+        auto* const s = page.bytes + stub_off;
+        auto* const slot = page.bytes + slot_off;
+        auto* const b = page.bytes + body_off;
+        std::copy(stock.begin(), stock.end(), e);
+        e[0] = 0xE9u;
+        const auto d1 = static_cast<int32_t>(stub_off - (entry_off + 5u));
+        std::memcpy(e + 1u, &d1, sizeof(d1));
+        std::memset(s, 0xCC, 16u);
+        s[0] = 0xFFu;
+        s[1] = 0x25u;
+        const auto d2 = static_cast<int32_t>(slot_off - (stub_off + 6u));
+        std::memcpy(s + 2u, &d2, sizeof(d2));
+        std::memcpy(b, body.data(), body.size());
+        void* const target = b;
+        std::memcpy(slot, &target, sizeof(target));
+    };
+
+    // text.lookup relay body: returns edx + 3
+    constexpr uint8_t text_body[] = {0x8D, 0x42, 0x03, 0xC3};
+    // settings.change relay body: adds 5 to *(int*)rcx
+    constexpr uint8_t settings_body[] = {0x83, 0x01, 0x05, 0xC3};
+    // phone.peek relay body: returns ecx + 1
+    constexpr uint8_t peek_body[] = {0x8D, 0x41, 0x01, 0xC3};
+
+    build_relay(0x000u, 0x100u, 0x200u, 0x300u, text_code, text_body);
+    build_relay(0x400u, 0x500u, 0x600u, 0x700u, settings_code, settings_body);
+    build_relay(0x800u, 0x900u, 0xA00u, 0xB00u, peek_code, peek_body);
+    CHECK(page.protect(0u, hook_test::CodePage::size, PAGE_EXECUTE_READ));
+
+    std::array<uint8_t, 46> text_before{};
+    std::array<uint8_t, 46> settings_before{};
+    std::array<uint8_t, 46> peek_before{};
+    std::memcpy(text_before.data(), page.bytes + 0x000u, 46u);
+    std::memcpy(settings_before.data(), page.bytes + 0x400u, 46u);
+    std::memcpy(peek_before.data(), page.bytes + 0x800u, 46u);
+    void* text_iat_before = nullptr;
+    void* settings_iat_before = nullptr;
+    void* peek_iat_before = nullptr;
+    std::memcpy(&text_iat_before, page.bytes + 0x200u, sizeof(void*));
+    std::memcpy(&settings_iat_before, page.bytes + 0x600u, sizeof(void*));
+    std::memcpy(&peek_iat_before, page.bytes + 0xA00u, sizeof(void*));
+
+    static std::atomic<void*> settings_orig{nullptr};
+    static std::atomic<void*> peek_orig{nullptr};
+    settings_orig.store(nullptr);
+    peek_orig.store(nullptr);
+    shared_original.store(nullptr);
+    shared_calls = 0;
+
+    const auto settings_detour = +[](int* value, void* arg) {
+        *value += 50;
+        reinterpret_cast<void (*)(int*, void*)>(settings_orig.load())(value, arg);
+    };
+    const auto peek_detour = +[](int value, std::atomic<void*>* slot) {
+        return slot == &peek_orig ? 20 + reinterpret_cast<int (*)(int)>(slot->load())(value) : -1;
+    };
+
+    GameUiHook text_hook;
+    GameUiHook settings_hook;
+    GameUiHook peek_hook;
+    std::string error;
+    CHECK(text_hook.install(page.bytes + 0x000u, 0x37580D0u,
+                            reinterpret_cast<void*>(&shared_detour), shared_original, error));
+    CHECK(settings_hook.install(page.bytes + 0x400u, 0x23A7A20u,
+                                reinterpret_cast<void*>(settings_detour), settings_orig, error));
+    CHECK(peek_hook.install(page.bytes + 0x800u, 0x44CCBA0u,
+                            reinterpret_cast<void*>(peek_detour), peek_orig, error));
+
+    // Neither code bytes nor IAT slots are touched before the first script tick.
+    CHECK(std::memcmp(page.bytes + 0x000u, text_before.data(), 46u) == 0);
+    CHECK(std::memcmp(page.bytes + 0x400u, settings_before.data(), 46u) == 0);
+    CHECK(std::memcmp(page.bytes + 0x800u, peek_before.data(), 46u) == 0);
+    void* held = nullptr;
+    std::memcpy(&held, page.bytes + 0x200u, sizeof(void*));
+    CHECK(held == text_iat_before);
+    std::memcpy(&held, page.bytes + 0x600u, sizeof(void*));
+    CHECK(held == settings_iat_before);
+    std::memcpy(&held, page.bytes + 0xA00u, sizeof(void*));
+    CHECK(held == peek_iat_before);
+    // Originals are immediately callable even before arming.
+    CHECK(reinterpret_cast<SharedFn>(shared_original.load())(nullptr, 7, 0, nullptr) == 10);
+    int v = 1;
+    reinterpret_cast<void (*)(int*, void*)>(settings_orig.load())(&v, nullptr);
+    CHECK(v == 6);
+    CHECK(reinterpret_cast<int (*)(int)>(peek_orig.load())(4) == 5);
+    // Live entry calls still hit LMB directly until the first real game script tick.
+    CHECK(reinterpret_cast<SharedFn>(page.bytes + 0x000u)(nullptr, 7, 0, nullptr) == 10);
+    CHECK(shared_calls == 0);
+
+    // First game script tick arms every queued native relay hook.
+    GameUiRuntime rt{};
+    std::string logged;
+    rt.log_user = &logged;
+    rt.log = [](void* user, const char* msg) noexcept {
+        *static_cast<std::string*>(user) = msg ? msg : "";
+    };
+    game_ui_game_thread_tick(rt);
+    CHECK(native_relays_armed());
+    CHECK(logged.find("armed=3 failed=0") != std::string::npos);
+
+    // Code bytes STILL untouched; IAT slots now route through our detours.
+    CHECK(std::memcmp(page.bytes + 0x000u, text_before.data(), 46u) == 0);
+    CHECK(std::memcmp(page.bytes + 0x400u, settings_before.data(), 46u) == 0);
+    CHECK(std::memcmp(page.bytes + 0x800u, peek_before.data(), 46u) == 0);
+    CHECK(reinterpret_cast<SharedFn>(page.bytes + 0x000u)(nullptr, 7, 0, nullptr) == 110);
+    CHECK(shared_calls == 1);
+    v = 1;
+    reinterpret_cast<void (*)(int*, void*)>(page.bytes + 0x400u)(&v, nullptr);
+    CHECK(v == 56); // +50 detour, +5 original
+    CHECK(reinterpret_cast<int (*)(int)>(page.bytes + 0x800u)(4) == 25); // +20 detour, +1 original
+
+    // Uninstall restores all IAT pointers and leaves code bytes untouched.
+    CHECK(text_hook.uninstall());
+    CHECK(settings_hook.uninstall());
+    CHECK(peek_hook.uninstall());
+    std::memcpy(&held, page.bytes + 0x200u, sizeof(void*));
+    CHECK(held == text_iat_before);
+    std::memcpy(&held, page.bytes + 0x600u, sizeof(void*));
+    CHECK(held == settings_iat_before);
+    std::memcpy(&held, page.bytes + 0xA00u, sizeof(void*));
+    CHECK(held == peek_iat_before);
+    CHECK(reinterpret_cast<SharedFn>(page.bytes + 0x000u)(nullptr, 7, 0, nullptr) == 10);
+    v = 1;
+    reinterpret_cast<void (*)(int*, void*)>(page.bytes + 0x400u)(&v, nullptr);
+    CHECK(v == 6);
+    CHECK(reinterpret_cast<int (*)(int)>(page.bytes + 0x800u)(4) == 5);
+    return true;
+}
+#endif
+
 bool test_lmb_symbol_verification()
 {
     using namespace vise::core;
@@ -2658,18 +2982,124 @@ bool test_lmb_symbol_verification()
         const uint64_t value = image.base() + check.value;
         CHECK(image.write(check.rva, &value, sizeof(value)));
     }
-    const auto initialize = [&](GameUiRuntime& runtime) {
+    const auto initialize = [&](GameUiRuntime& runtime, uint32_t timestamp = 0u) {
         uint32_t verified = 0u;
         uint32_t missing = 0u;
         return init_game_ui(runtime, image.base(), static_cast<uint32_t>(TestImage::size),
                             "1.0.2.1", {}, {}, nullptr, &fake_thread_ready,
-                            &fake_script_ready, nullptr, nullptr, verified, missing);
+                            &fake_script_ready, nullptr, nullptr, verified, missing, VISE_LOG_INFO, timestamp);
     };
     GameUiRuntime runtime;
     CHECK(initialize(runtime));
     CHECK(runtime.page_symbols_ok && runtime.status_page_verified == 6u);
     CHECK(runtime.settings_symbols_ok && runtime.status_settings_verified == 7u);
     game_ui_shutdown(runtime);
+#if VISE_TEST_WIN64
+    CHECK(test_shared_ui_hooks());
+    CHECK(test_native_relay_ui_hooks());
+    // LMB 0.9.1 native import relays on non-hooked symbols (0x4B40 lock and
+    // 0x34BEB0 picture.create_texture) plus hooked sites verify without
+    // requiring cooperative mode, while corrupted tail bytes still fail.
+    {
+        const auto write_native_relay = [&](uint32_t rva, std::span<const uint8_t> stock,
+                                            uint32_t stub_rva, uint32_t slot_rva) {
+            std::vector<uint8_t> patched(stock.begin(), stock.end());
+            patched[0] = 0xE9u;
+            const auto d1 = static_cast<int32_t>(
+                static_cast<int64_t>(stub_rva) - static_cast<int64_t>(rva + 5u));
+            std::memcpy(patched.data() + 1u, &d1, sizeof(d1));
+            std::array<uint8_t, 16> stub{};
+            stub.fill(0xCCu);
+            stub[0] = 0xFFu;
+            stub[1] = 0x25u;
+            const auto d2 = static_cast<int32_t>(
+                static_cast<int64_t>(slot_rva) - static_cast<int64_t>(stub_rva + 6u));
+            std::memcpy(stub.data() + 2u, &d2, sizeof(d2));
+            const uint8_t ret = 0xC3u;
+            const uint64_t target = image.base() + 0x7000300u;
+            return image.write(0x7000300u, &ret, 1u) &&
+                   image.write(slot_rva, &target, sizeof(target)) &&
+                   image.write(stub_rva, stub.data(), stub.size()) &&
+                   image.write(rva, patched.data(), patched.size());
+        };
+        const std::array<Prologue, 15> hud_all = {{
+            {0x1390610u, {0x48, 0x8B, 0x05, 0, 0, 0, 0, 0xC3}},
+            {0x1CA1CD0u, {0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x38, 0x4C, 0x89, 0xC6, 0x45, 0x8B, 0x40, 0x34}},
+            {0x4F97130u, {0xBA, 0x10, 0x00, 0x00, 0x00, 0xE9}},
+            {0x0C1B970u, {0x56, 0x57, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x89, 0xCE, 0x48, 0x89, 0xD1, 0xBA, 0xFF, 0xFF, 0xFF, 0xFF}},
+            {0x0004B40u, {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x28, 0x8B, 0x69, 0x1C}},
+            {0x4D9DAB0u, {0x48, 0x8B, 0x01, 0xFF, 0x49, 0x10, 0x75, 0x2A, 0x49, 0xB8, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF}},
+            {0x587B1A0u, {0x56, 0x48, 0x83, 0xEC, 0x20, 0x31, 0xD2, 0x48, 0x89, 0xCE, 0xE8}},
+            {0x237E6E0u, {0x56, 0x48, 0x83, 0xEC, 0x20, 0xBA, 0x01, 0x00, 0x00, 0x00, 0x48, 0x89, 0xCE, 0xE8}},
+            {0x237F7D0u, {0x56, 0x48, 0x83, 0xEC, 0x20, 0xBA, 0x03, 0x00, 0x00, 0x00, 0x48, 0x89, 0xCE, 0xE8}},
+            {0x237EA50u, {0x56, 0x48, 0x83, 0xEC, 0x20, 0xBA, 0x04, 0x00, 0x00, 0x00, 0x48, 0x89, 0xCE, 0xE8}},
+            {0x237F6F0u, {0x56, 0x48, 0x83, 0xEC, 0x20, 0xBA, 0x06, 0x00, 0x00, 0x00, 0x48, 0x89, 0xCE, 0xE8}},
+            {0x237F610u, {0x56, 0x48, 0x83, 0xEC, 0x20, 0xBA, 0x07, 0x00, 0x00, 0x00, 0x48, 0x89, 0xCE, 0xE8}},
+            {0x237E7D0u, {0x56, 0x48, 0x83, 0xEC, 0x20, 0xBA, 0x08, 0x00, 0x00, 0x00, 0x48, 0x89, 0xCE, 0xE8}},
+            {0x5A7A130u, {0x56, 0x48, 0x83, 0xEC, 0x20, 0xBA, 0x0B, 0x00, 0x00, 0x00, 0x48, 0x89, 0xCE, 0xE8}},
+            {0x237F0E0u, {0x56, 0x48, 0x83, 0xEC, 0x20, 0xBA, 0x0C, 0x00, 0x00, 0x00, 0x48, 0x89, 0xCE, 0xE8}},
+        }};
+        for (const auto& spec : hud_all)
+            CHECK(image.write(spec.rva, spec.bytes.data(), spec.bytes.size()));
+        const std::array<uint8_t, 16> create_tex = {
+            0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54,
+            0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x68
+        };
+        CHECK(write_native_relay(0x0004B40u, hud_all[4].bytes, 0x7001000u, 0x7002000u));
+        CHECK(write_native_relay(0x034BEB0u, create_tex, 0x7001020u, 0x7002008u));
+        CHECK(write_native_relay(0x37580D0u, prologues[0].bytes, 0x7001040u, 0x7002010u));
+        CHECK(write_native_relay(0x23A7A20u, prologues[10].bytes, 0x7001060u, 0x7002018u));
+        CHECK(initialize(runtime));
+        CHECK(runtime.hud_ready && runtime.status_hud_verified == 15u);
+        CHECK(runtime.status_picture_verified >= 1u);
+        CHECK(runtime.page_symbols_ok && runtime.status_page_verified == 6u);
+        CHECK(runtime.settings_symbols_ok && runtime.status_settings_verified == 7u);
+        game_ui_shutdown(runtime);
+        // Corrupting byte 6 of 0x4B40 must still fail HUD verification.
+        const uint8_t bad_byte = 0x00u;
+        CHECK(image.write(0x0004B46u, &bad_byte, 1u));
+        CHECK(initialize(runtime));
+        CHECK(!runtime.hud_ready && runtime.status_hud_verified == 14u);
+        game_ui_shutdown(runtime);
+        // Restore stock prologues for the remaining checks in this test.
+        CHECK(image.write(0x37580D0u, prologues[0].bytes.data(), prologues[0].bytes.size()));
+        CHECK(image.write(0x23A7A20u, prologues[10].bytes.data(), prologues[10].bytes.size()));
+    }
+    // Model the two failed groups from #520. Other image checks remain mandatory.
+    const std::array<Prologue, 11> pictures = {{
+        {0x1A2FED0u, {0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x60}},
+        {0x1A2FFF8u, {0xE8, 0x23, 0x6F, 0x60, 0x02}},
+        {0x4036F20u, {0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x60}},
+        {0x13B8A20u, {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30}},
+        {0x13B88D7u, {0xE8, 0x44, 0x01, 0x00, 0x00}}, {0x22CAD03u, {0xE8, 0x18, 0xDD, 0x0E, 0xFF}},
+        {0x15BE764u, {0xE8, 0xF7, 0x01, 0x00, 0x00}}, {0x173CB25u, {0xE8, 0xF6, 0xBE, 0xC7, 0xFF}},
+        {0x13B89C7u, {0xE8, 0x04, 0x10, 0x5B, 0x00}},
+        {0x1CD5270u, {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x8D, 0x3D, 0, 0, 0, 0,
+                      0x89, 0xCE, 0x48, 0x89, 0xF9, 0xE8, 0, 0, 0, 0}},
+        {0x7000300u, {0xC3}},
+    }};
+    for (const auto& spec : pictures)
+        CHECK(image.write(spec.rva, spec.bytes.data(), spec.bytes.size()));
+    auto text = text_code;
+    text[0] = 0xE9;
+    const int32_t disp = 0x7000300 - 0x37580D5;
+    std::memcpy(text.data() + 1, &disp, sizeof(disp));
+    auto size = size_code;
+    size[0] = 0xFF;
+    size[1] = 0x25;
+    std::fill_n(size.begin() + 2, 4, uint8_t{0});
+    const auto foreign = image.base() + 0x7000300u;
+    std::memcpy(size.data() + 6, &foreign, sizeof(foreign));
+    CHECK(image.write(0x37580D0u, text.data(), text.size()));
+    CHECK(image.write(0x15BE960u, size.data(), size.size()));
+    CHECK(initialize(runtime));
+    CHECK(runtime.status_page_verified == 5u && !runtime.picture_override_symbols_ok);
+    game_ui_shutdown(runtime);
+    CHECK(initialize(runtime, 0x6AF783D4u));
+    CHECK(runtime.page_symbols_ok && runtime.status_page_verified == 6u);
+    CHECK(runtime.picture_override_symbols_ok && runtime.game.text_exists);
+    game_ui_shutdown(runtime);
+#endif
     const auto relay_for = [&](const Prologue& spec, uint32_t relay_rva) {
         const auto length = spec.bytes.size();
         std::array<uint8_t, 19> entry{};
@@ -3514,7 +3944,11 @@ bool test_page()
     CHECK(g_fake.page_update_calls == 1);
     CHECK(g_fake.page_heading == game_ui_text_add("New heading"));
     const char* updated[] = {"Continue", "Cancel", "More"};
-    CHECK(api->page_update_buttons(api->ctx, handle, nullptr, "Next", updated, 0u) == VISE_ERR_INVALID_ARG);
+    const char* six[] = {"1", "2", "3", "4", "5", "6"};
+    CHECK(api->page_update_buttons(api->ctx, handle, nullptr, "Next", nullptr, 1u) ==
+          VISE_ERR_INVALID_ARG);
+    CHECK(api->page_update_buttons(api->ctx, handle, nullptr, "Next", six, 6u) ==
+          VISE_ERR_INVALID_ARG);
     ++g_fake.page_handle;
     CHECK(api->page_update_buttons(api->ctx, handle, nullptr, "Next", updated, 3u) == VISE_OK);
     CHECK(g_fake.page_heading == game_ui_text_add("New heading"));
@@ -3525,6 +3959,29 @@ bool test_page()
     payload.handle = g_fake.page_handle;
     game_ui_button_event(nullptr, &payload);
     CHECK(api->page_poll(api->ctx, handle, &slot) == VISE_OK && slot == 1);
+
+    // Off-thread poll reads VISE's mutex-guarded table without needing title TLS.
+    payload.action = 0x946F81F8u; // B -> slot 2
+    game_ui_button_event(nullptr, &payload);
+    g_fake.thread_ok = false;
+    CHECK(api->page_poll(api->ctx, handle, &slot) == VISE_OK && slot == 2);
+    CHECK(api->page_poll(api->ctx, handle, &slot) == VISE_OK && slot == 0);
+    g_fake.thread_ok = true;
+
+    // Replacing with 0 buttons (NULL or non-NULL pointer) clears buttons while keeping handle.
+    ++g_fake.page_handle;
+    CHECK(api->page_update_buttons(api->ctx, handle, nullptr, "Saving...", nullptr, 0u) == VISE_OK);
+    CHECK(g_fake.page_heading == game_ui_text_add("New heading"));
+    CHECK(g_fake.page_body == "Saving...");
+    CHECK(g_fake.page_label_count == 0u);
+    CHECK(g_fake.page_priority == 3u && g_fake.page_background == 0x750CBA04u);
+    CHECK(g_fake.page_remove_calls == 2);
+
+    ++g_fake.page_handle;
+    CHECK(api->page_update_buttons(api->ctx, handle, nullptr, "Backdrop", updated, 0u) == VISE_OK);
+    CHECK(g_fake.page_body == "Backdrop");
+    CHECK(g_fake.page_label_count == 0u);
+    CHECK(g_fake.page_remove_calls == 3);
     g_fake.page_remove_calls = 0;
 
     CHECK(api->page_close(api->ctx, handle) == VISE_OK);
@@ -3535,9 +3992,29 @@ bool test_page()
     CHECK(api->page_close(api->ctx, handle) == VISE_OK);
     CHECK(g_fake.page_remove_calls == 2);
 
+    // Buttonless page_show (NULL or non-NULL buttons with button_count == 0).
+    ++g_fake.page_handle;
+    uint64_t buttonless = 0u;
+    CHECK(api->page_show(api->ctx, "Exiting", "Saving game...", nullptr, 0u, 1u, 4u,
+                         &buttonless) == VISE_OK);
+    CHECK(buttonless == g_fake.page_handle);
+    CHECK(g_fake.page_heading == game_ui_text_add("Exiting"));
+    CHECK(g_fake.page_body == "Saving game...");
+    CHECK(g_fake.page_label_count == 0u);
+    CHECK(g_fake.page_priority == 1u && g_fake.page_background == 0x5F9E8F30u);
+    CHECK(api->page_poll(api->ctx, buttonless, &slot) == VISE_OK && slot == 0);
+    CHECK(api->page_close(api->ctx, buttonless) == VISE_OK);
+
+    ++g_fake.page_handle;
+    CHECK(api->page_show(api->ctx, "Exiting", "Still saving...", buttons, 0u, 0u, 0u,
+                         &buttonless) == VISE_OK);
+    CHECK(g_fake.page_label_count == 0u);
+    CHECK(api->page_close(api->ctx, buttonless) == VISE_OK);
+
     CHECK(api->page_show(api->ctx, "", "Body", buttons, 1u, 0u, 0u, &handle) ==
           VISE_ERR_INVALID_ARG);
-    const char* six[] = {"1", "2", "3", "4", "5", "6"};
+    CHECK(api->page_show(api->ctx, "H", "B", nullptr, 1u, 0u, 0u, &handle) ==
+          VISE_ERR_INVALID_ARG);
     CHECK(api->page_show(api->ctx, "H", "B", six, 6u, 0u, 0u, &handle) ==
           VISE_ERR_INVALID_ARG);
     CHECK(api->page_show(api->ctx, "H", "B", buttons, 2u, 0u, 7u, &handle) ==
@@ -8697,6 +9174,7 @@ bool test_null_ctx_and_out_param_zeroing()
     CHECK(api->page_show(nullptr, "h", "b", nullptr, 0u, 0u, 0u, &handle) == VISE_ERR_INVALID_ARG);
     CHECK(api->page_close(nullptr, 1u) == VISE_ERR_INVALID_ARG);
     CHECK(api->page_update(nullptr, 1u, "h", "b") == VISE_ERR_INVALID_ARG);
+    CHECK(api->page_update_buttons(nullptr, 1u, "h", "b", nullptr, 0u) == VISE_ERR_INVALID_ARG);
     CHECK(api->page_poll(nullptr, 1u, &out_i) == VISE_ERR_INVALID_ARG);
     CHECK(api->pause_row_add(nullptr, "r", &id) == VISE_ERR_INVALID_ARG);
     CHECK(api->pause_row_remove(nullptr, 1u) == VISE_ERR_INVALID_ARG);
@@ -8860,7 +9338,15 @@ bool test_thread_gate_all_surfaces()
     uint64_t key = 0u;
     CHECK(api->group_close(api->ctx, 1u) == VISE_ERR_UNAVAILABLE);
     CHECK(api->hud_poll(api->ctx, 1u, &out_i) == VISE_ERR_UNAVAILABLE);
-    CHECK(api->page_poll(api->ctx, 1u, &out_i) == VISE_ERR_UNAVAILABLE);
+    CHECK(api->page_show(api->ctx, "H", "B", nullptr, 0u, 0u, 0u, &key) == VISE_ERR_UNAVAILABLE);
+    // page_update / page_update_buttons / page_close are thread-safe: unknown
+    // handles return VISE_ERR_NOT_FOUND immediately and valid operations queue
+    // for the next title-thread drain instead of returning VISE_ERR_UNAVAILABLE.
+    CHECK(api->page_update(api->ctx, 1u, "H", "B") == VISE_ERR_NOT_FOUND);
+    CHECK(api->page_update_buttons(api->ctx, 1u, "H", "B", nullptr, 0u) == VISE_ERR_NOT_FOUND);
+    CHECK(api->page_close(api->ctx, 1u) == VISE_OK);
+    // page_poll reads VISE's own mutex-guarded table and does not require title TLS.
+    CHECK(api->page_poll(api->ctx, 1u, &out_i) == VISE_ERR_NOT_FOUND);
     CHECK(api->pause_row_remove(api->ctx, 1u) == VISE_ERR_UNAVAILABLE);
     CHECK(api->settings_row_poll(api->ctx, 1u, &out_i, &out_c) == VISE_ERR_UNAVAILABLE);
     CHECK(api->radio_station_add(api->ctx, "R", 0u, &id) == VISE_ERR_UNAVAILABLE);
@@ -8869,6 +9355,57 @@ bool test_thread_gate_all_surfaces()
     CHECK(api->picture_load(api->ctx, "x.png", "x", &key) == VISE_ERR_UNAVAILABLE);
     CHECK(api->picture_release(api->ctx, 1u) == VISE_ERR_UNAVAILABLE);
     CHECK(api->picture_bind(api->ctx, 1u, 1u) == VISE_ERR_UNAVAILABLE);
+    return true;
+}
+
+bool test_page_off_thread_queue()
+{
+    reset_fake();
+    GameUiRuntime runtime{};
+    configure_runtime(runtime, nullptr);
+    runtime.page_symbols_ok = true;
+    game_ui_set_pages_ready(runtime, true);
+    const auto* api = make_game_ui_api(runtime);
+
+    // Open on title thread.
+    g_fake.thread_ok = true;
+    uint64_t handle = 0u;
+    CHECK(api->page_show(api->ctx, "Quit Game", "Save first?", nullptr, 0u, 0u, 1u, &handle) ==
+          VISE_OK);
+    CHECK(handle != 0u);
+    CHECK(g_fake.page_push_calls == 1);
+
+    // Off-thread update_buttons queues without touching the title alert manager yet.
+    g_fake.thread_ok = false;
+    CHECK(api->page_update_buttons(api->ctx, handle, "Exiting", "Saving...", nullptr, 0u) ==
+          VISE_OK);
+    CHECK(g_fake.page_push_calls == 1);
+    CHECK(runtime.has_pending_page_ops.load(std::memory_order_acquire));
+
+    // Draining on a title thread applies the replacement atomically (push + remove old).
+    g_fake.page_handle = handle + 1u;
+    g_fake.thread_ok = true;
+    game_ui_drain_pending_page_ops(runtime, false);
+    CHECK(!runtime.has_pending_page_ops.load(std::memory_order_acquire));
+    CHECK(g_fake.page_push_calls == 2);
+    CHECK(g_fake.page_remove_calls == 1);
+    CHECK(g_fake.page_body == "Saving...");
+
+    // Off-thread update followed by off-thread close collapses into a single close.
+    g_fake.thread_ok = false;
+    CHECK(api->page_update(api->ctx, handle, "Still", "Working") == VISE_OK);
+    CHECK(api->page_close(api->ctx, handle) == VISE_OK);
+    CHECK(g_fake.page_remove_calls == 1);
+
+    g_fake.thread_ok = true;
+    game_ui_drain_pending_page_ops(runtime, false);
+    CHECK(g_fake.page_update_calls == 0);
+    CHECK(g_fake.page_remove_calls == 2);
+
+    // Unknown handle off-thread reports VISE_ERR_NOT_FOUND so callers can probe safely.
+    g_fake.thread_ok = false;
+    CHECK(api->page_update_buttons(api->ctx, ~uint64_t{0}, "", "", nullptr, 0u) ==
+          VISE_ERR_NOT_FOUND);
     return true;
 }
 
@@ -13004,6 +13541,178 @@ bool test_phone_home_gc_relocation_and_tagged_headers()
     return true;
 }
 
+bool test_settings_pages_api()
+{
+    reset_fake();
+    game_ui_text_reset();
+    GameUiRuntime runtime{};
+    configure_runtime(runtime, nullptr);
+    runtime.settings_pages_symbols_ok = true;
+    runtime.image_base = 0x140000000ull;
+    game_ui_set_settings_pages_ready(runtime, true);
+    const auto* api = make_game_ui_api(runtime);
+    CHECK(api->settings_page_create != nullptr);
+    CHECK(api->settings_page_destroy != nullptr);
+    CHECK(api->settings_page_tab_add != nullptr);
+    CHECK(api->settings_page_section_add != nullptr);
+    CHECK(api->settings_page_row_add != nullptr);
+    CHECK(api->settings_page_row_set_int != nullptr);
+    CHECK(api->settings_page_row_set_float != nullptr);
+    CHECK(api->settings_page_row_set_range != nullptr);
+    CHECK(api->settings_page_row_poll != nullptr);
+    CHECK(api->settings_page_open != nullptr);
+    CHECK(api->settings_page_is_open != nullptr);
+
+    // Invalid argument checks
+    uint32_t page = 99u;
+    CHECK(api->settings_page_create(api->ctx, nullptr, &page) == VISE_ERR_INVALID_ARG);
+    CHECK(page == 0u);
+    CHECK(api->settings_page_create(api->ctx, "Test Page", &page) == VISE_OK);
+    CHECK(page != 0u);
+
+    uint32_t tab = 0u;
+    CHECK(api->settings_page_tab_add(api->ctx, page, "General", &tab) == VISE_OK);
+    CHECK(tab != 0u);
+    uint32_t sec = 0u;
+    CHECK(api->settings_page_section_add(api->ctx, tab, "Camera", &sec) == VISE_OK);
+    CHECK(sec != 0u);
+
+    // BOOL row
+    vise_gameui_settings_row_desc_v1 bool_desc{};
+    bool_desc.size = sizeof(bool_desc);
+    bool_desc.kind = VISE_SETTINGS_ROW_BOOL;
+    bool_desc.label = "Enable Feature";
+    bool_desc.help = "Turns the feature on or off.";
+    bool_desc.int_default = 1;
+    bool_desc.int_value = 0;
+    uint32_t row_bool = 0u;
+    CHECK(api->settings_page_row_add(api->ctx, sec, &bool_desc, &row_bool) == VISE_OK);
+    CHECK(row_bool != 0u);
+
+    // INT slider row
+    vise_gameui_settings_row_desc_v1 int_desc{};
+    int_desc.size = sizeof(int_desc);
+    int_desc.kind = VISE_SETTINGS_ROW_INT;
+    int_desc.label = "FOV";
+    int_desc.int_min = 70;
+    int_desc.int_max = 120;
+    int_desc.int_step = 1;
+    int_desc.int_default = 90;
+    int_desc.int_value = 105;
+    uint32_t row_int = 0u;
+    CHECK(api->settings_page_row_add(api->ctx, sec, &int_desc, &row_int) == VISE_OK);
+
+    // FLOAT slider row
+    vise_gameui_settings_row_desc_v1 flt_desc{};
+    flt_desc.size = sizeof(flt_desc);
+    flt_desc.kind = VISE_SETTINGS_ROW_FLOAT;
+    flt_desc.label = "Scale";
+    flt_desc.float_min = 0.5f;
+    flt_desc.float_max = 2.0f;
+    flt_desc.float_step = 0.05f;
+    flt_desc.float_default = 1.0f;
+    flt_desc.float_value = 1.35f;
+    uint32_t row_flt = 0u;
+    CHECK(api->settings_page_row_add(api->ctx, sec, &flt_desc, &row_flt) == VISE_OK);
+
+    // LIST choice row
+    const char* choices[] = {"Off", "Sport", "Full"};
+    vise_gameui_settings_row_desc_v1 list_desc{};
+    list_desc.size = sizeof(list_desc);
+    list_desc.kind = VISE_SETTINGS_ROW_LIST;
+    list_desc.label = "Traction Control";
+    list_desc.options = choices;
+    list_desc.option_count = 3u;
+    list_desc.int_default = 0;
+    list_desc.int_value = 1;
+    uint32_t row_list = 0u;
+    CHECK(api->settings_page_row_add(api->ctx, sec, &list_desc, &row_list) == VISE_OK);
+
+    // ACTION row
+    vise_gameui_settings_row_desc_v1 act_desc{};
+    act_desc.size = sizeof(act_desc);
+    act_desc.kind = VISE_SETTINGS_ROW_ACTION;
+    act_desc.label = "Reset Defaults";
+    const char* act_labels[] = {"Reset"};
+    act_desc.options = act_labels;
+    act_desc.option_count = 1u;
+    uint32_t row_act = 0u;
+    CHECK(api->settings_page_row_add(api->ctx, sec, &act_desc, &row_act) == VISE_OK);
+
+    // Verify initial values via poll (changed == 0)
+    int32_t iv = -1;
+    float fv = -1.f;
+    int32_t ch = -1;
+    CHECK(api->settings_page_row_poll(api->ctx, row_bool, &iv, nullptr, &ch) == VISE_OK);
+    CHECK(iv == 0 && ch == 0);
+    CHECK(api->settings_page_row_poll(api->ctx, row_int, &iv, nullptr, &ch) == VISE_OK);
+    CHECK(iv == 105 && ch == 0);
+    CHECK(api->settings_page_row_poll(api->ctx, row_flt, nullptr, &fv, &ch) == VISE_OK);
+    CHECK(std::fabs(fv - 1.35f) < 0.001f && ch == 0);
+    CHECK(api->settings_page_row_poll(api->ctx, row_list, &iv, nullptr, &ch) == VISE_OK);
+    CHECK(iv == 1 && ch == 0);
+
+    // Dynamic range expansion & shrinking clamps current value
+    CHECK(api->settings_page_row_set_range(api->ctx, row_int, 70, 150, 1, 0.f, 0.f, 0.f) == VISE_OK);
+    CHECK(api->settings_page_row_set_int(api->ctx, row_int, 140) == VISE_OK);
+    CHECK(api->settings_page_row_poll(api->ctx, row_int, &iv, nullptr, &ch) == VISE_OK);
+    CHECK(iv == 140 && ch == 0);
+    CHECK(api->settings_page_row_set_range(api->ctx, row_int, 70, 120, 1, 0.f, 0.f, 0.f) == VISE_OK);
+    CHECK(api->settings_page_row_poll(api->ctx, row_int, &iv, nullptr, &ch) == VISE_OK);
+    CHECK(iv == 120 && ch == 0);
+
+    // Simulate game writing to bool value pointer & firing settings_value_change
+    game_ui_settings_hook_install(
+        nullptr,
+        reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(&fake_settings_value_change)));
+    uint32_t changed_page = 0u;
+    uint32_t changed_row = 0u;
+    runtime.settings_page_on_change = [](void* u, uint32_t pid, uint32_t rid) noexcept {
+        auto* pair = static_cast<std::pair<uint32_t*, uint32_t*>*>(u);
+        *pair->first = pid;
+        *pair->second = rid;
+    };
+    std::pair<uint32_t*, uint32_t*> cb_ctx{&changed_page, &changed_row};
+    runtime.settings_page_on_change_user = &cb_ctx;
+
+    runtime.settings_page_int_values[0] = 1;
+    game_ui_settings_value_change(nullptr, &runtime.settings_page_int_values[0]);
+    CHECK(g_ps.settings_original_changes == 0);
+    game_ui_settings_value_changed(&runtime.settings_page_int_values[0]);
+    CHECK(changed_page == page && changed_row == row_bool);
+    CHECK(api->settings_page_row_poll(api->ctx, row_bool, &iv, nullptr, &ch) == VISE_OK);
+    CHECK(iv == 1 && ch == 1);
+    CHECK(api->settings_page_row_poll(api->ctx, row_bool, &iv, nullptr, &ch) == VISE_OK);
+    CHECK(iv == 1 && ch == 0);
+
+    // Page open status starts closed; focused row is 0 when closed; live help & select_tab work.
+    CHECK(api->settings_page_row_set_help != nullptr);
+    CHECK(api->settings_page_get_focused_row != nullptr);
+    CHECK(api->settings_page_select_tab != nullptr);
+    CHECK(api->settings_page_row_set_help(api->ctx, row_bool, "Hold ~LBLIP_31~ + ~LBLIP_32~.") ==
+          VISE_OK);
+    CHECK(api->settings_page_row_set_help(api->ctx, row_bool, "Updated ~LBLIP_36~.") == VISE_OK);
+    uint32_t focused_row = 99u;
+    CHECK(api->settings_page_get_focused_row(api->ctx, page, &focused_row) == VISE_OK);
+    CHECK(focused_row == 0u);
+    CHECK(api->settings_page_select_tab(api->ctx, page, tab) == VISE_OK);
+    CHECK(runtime.settings_page_pending_tab_page_id == page);
+    CHECK(runtime.settings_page_pending_tab_index == 0);
+    int32_t is_open = -1;
+    CHECK(api->settings_page_is_open(api->ctx, page, &is_open) == VISE_OK);
+    CHECK(is_open == 0);
+
+    // Destroy page cleans up rows and pending tab selection
+    CHECK(api->settings_page_destroy(api->ctx, page) == VISE_OK);
+    CHECK(runtime.settings_page_pending_tab_page_id == 0u);
+    CHECK(runtime.settings_page_pending_tab_index == -1);
+    CHECK(api->settings_page_row_poll(api->ctx, row_bool, &iv, nullptr, &ch) == VISE_ERR_NOT_FOUND);
+    CHECK(api->settings_page_destroy(api->ctx, page) == VISE_ERR_NOT_FOUND);
+
+    game_ui_set_settings_pages_ready(runtime, false);
+    return true;
+}
+
 int main(int argc, char** argv)
 {
     if (argc == 2 && std::string_view(argv[1]) == "--map-sprite-variants")
@@ -13057,6 +13766,7 @@ int main(int argc, char** argv)
         !test_prompt() ||
         !test_prompt_action_and_picture_source() || !test_prompt_without_natives() || !test_notice_refusal_frees() ||
         !test_pause_settings_validation() || !test_settings_value_change() ||
+        !test_settings_pages_api() ||
         !test_settings_display(1, 8) || !test_settings_display(2, 8) ||
         !test_settings_display(3, 8) || !test_settings_display(8, 8) ||
         !test_settings_display(3, 2) || !test_settings_display(3, 0) ||
@@ -13069,7 +13779,8 @@ int main(int argc, char** argv)
         !test_mission_flag_get() ||
         !test_null_ctx_and_out_param_zeroing() ||
         !test_notice_seconds_and_text_bounds() || !test_notice_cancel_preserves_prompts_on_failure() ||
-        !test_thread_gate_all_surfaces() || !test_group_capacity_no_prompt_leak() ||
+        !test_thread_gate_all_surfaces() || !test_page_off_thread_queue() ||
+        !test_group_capacity_no_prompt_leak() ||
         !test_text_hook_fixed_double_buffer_and_no_slot_leaks() ||
         !test_page_body_control_chars_and_newlines() ||
         !test_radio_hardening_null_storage_rollback_and_disabled() ||

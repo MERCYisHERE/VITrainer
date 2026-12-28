@@ -1,7 +1,13 @@
-﻿use crate::models::{
+use crate::models::{
     env_value, is_accepted_bundle_schema, EnvMap, InstalledBundle, LaunchTarget, RunnerInstall,
     ViseError, ViseResult,
 };
+mod game;
+mod launch;
+use launch::*;
+pub(crate) use launch::configured_data_dir;
+pub use game::{discover_installs, valid_game_dir};
+use game::*;
 use sha2::{Digest, Sha256};
 use std::collections::{HashSet, VecDeque};
 use std::fs;
@@ -49,11 +55,13 @@ const RUNNER_EXE_PATTERNS: &[&str] = &[
     "jaxe*.exe",
     "sousa*.exe",
     "vodka*.exe",
+    "tequila*.exe",
     "gimzzy*.exe",
     "gimmzy*.exe",
     "minixs*.exe",
     "minivi*.exe",
     "darner*.exe",
+    "anachronic.exe",
     "victory*.exe",
     "oceandrive*.exe",
     "revictory*.exe",
@@ -124,6 +132,8 @@ const GUI_WRAPPER_EXE_PATTERNS: &[&str] = &[
     "cnf - inevitable build.exe",
     "larpslop.exe",
     "vibox.exe",
+    "anachronic.exe",
+    "larpsandwich.exe",
 ];
 
 /// Names that match the patterns above but are not runnable game runners.
@@ -154,11 +164,18 @@ const NON_RUNNER_EXE_PATTERNS: &[&str] = &[
     "*trainer*",
     "probe",
     "larp-pack",
+    "larp-convert",
+    "larp-baker",
+    "larp-shader-baker",
+    "darner-native",
+    "make-pack",
     "sixm-server*",
     "buildengine*",
     "play-series-*",
     "play-ps5-*",
     "quicksilver*",
+    // Tequila's native\tequila-native.exe starts its optional native version; tequila.exe is the runner.
+    "tequila-native*",
 ];
 
 /// Subfolders an external runner folder may use for the actual runner directory.
@@ -171,7 +188,8 @@ const OBVIOUS_RUNNER_SUBDIRS: &[&[&str]] = &[
     &["engine"],
     &["runtime"],
     &["target", "release"],
-    &["target", "diag"],
+    &["vesper"],
+    &["LARPSLOP"],
 ];
 
 const LAUNCH_CMD_NAMES: &[&str] = &["play.cmd", "start.cmd"];
@@ -181,13 +199,14 @@ const SECONDARY_CMD_NAMES: &[&str] = &[
     "series-x.cmd",
     "series-s.cmd",
 ];
-const SECONDARY_PS1_NAMES: &[&str] = &["play.ps1", "start.ps1"];
+const SECONDARY_PS1_NAMES: &[&str] = &["play.ps1", "start.ps1", "launch.ps1"];
 const GAME_DIR_FILES: &[&str] = &["game-dir.txt", "game-folder.txt", "play.txt"];
 
 const CURATED_GUI_EXES: &[&str] = &[
     "larpslop.exe",
     "larp-launcher.exe",
     "vespera-launcher.exe",
+    "vesperlauncher.exe",
     "funk-launcher.exe",
     "jhxlauncher.exe",
     "off-record-launcher.exe",
@@ -213,11 +232,20 @@ const CURATED_GUI_EXES: &[&str] = &[
     "unvitect.exe",
     "cnf - inevitable build.exe",
     "leonida larp city.exe",
+    "anachronic.exe",
+    "larpsandwich.exe",
 ];
 
 const CLI_RUN_EXES: &[&str] = &["larp.exe", "off-record.exe", "vcrr.exe"];
 const NESTED_HOST_DIR_NAMES: &[&str] = &["bin", "engine", "runtime", "native", "amd"];
 
+const LMB_NATIVE_DLLS: &[&str] = &[
+    "lmb_native.dll",
+    "larp_native.dll",
+    "larpmorebetter_native.dll",
+    "lmb_game.dll",
+    "larp_game.dll",
+];
 const NATIVE_MODE_DLLS: &[&str] = &["hustler_game.dll", "darner_native.dll", "render.pack"];
 const NATIVE_MODE_LAUNCHERS: &[&str] = &["PLAY.cmd", "START.cmd", "MAKE.cmd"];
 const KELVAROQ_HOOK_NAME: &str = "vise_kelvaroq_hook.dll";
@@ -265,6 +293,8 @@ const KNOWN_LAUNCHERS: &[(&str, &str)] = &[
     ("xsemu", "XSEmu"),
     ("vilauncher", "VILauncher"),
     ("vicelauncher", "ViceLauncher"),
+    ("larp-more-better", "LMB"),
+    ("larp more better", "LMB"),
     ("larplauncher", "LarpLauncher"),
     ("larp-launcher", "LarpLauncher"),
     ("darner", "Darner"),
@@ -278,8 +308,9 @@ const KNOWN_LAUNCHERS: &[(&str, &str)] = &[
     ("larp-dilih", "DILIH"),
     ("fidelity-hustler", "Fidelity-Hustler"),
     ("fidelity", "Fidelity"),
+    ("anachronic", "Anachronic"),
     ("hustler", "Hustler"),
-    ("cointosser", "Hustler"),
+    ("cointosser", "CoinTosser"),
     ("lmb", "LMB"),
     ("larpmorebetter", "LMB"),
     ("cnf-kittygasm", "KittyGasm"),
@@ -296,6 +327,8 @@ const KNOWN_LAUNCHERS: &[(&str, &str)] = &[
     ("delusion", "Delusion"),
     ("sludgemu", "sludgemu"),
     ("vespera", "Vespera"),
+    ("vesper", "Vesper"),
+    ("larpcity", "LarpCity"),
     ("vcrr", "VCRR"),
     ("jhx", "JHX"),
     ("dilih", "DILIH"),
@@ -492,21 +525,16 @@ fn path_stem_lower(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn is_reparse_meta(path: &Path, meta: &fs::Metadata) -> bool {
+fn is_reparse_meta(_path: &Path, meta: &fs::Metadata) -> bool {
     if meta.file_type().is_symlink() {
         return true;
     }
     #[cfg(windows)]
     {
         if (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0
-            && fs::read_link(path).is_ok()
         {
             return true;
         }
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = path;
     }
     false
 }
@@ -596,7 +624,11 @@ fn named_file(folder: &Path, filename: &str) -> Option<PathBuf> {
     if !safe_dir(folder) {
         return None;
     }
+    #[cfg(windows)]
+    return safe_file(&folder.join(filename)).then(|| resolve_path(&folder.join(filename)));
+    #[cfg(not(windows))]
     let want = filename.to_lowercase();
+    #[cfg(not(windows))]
     for entry in iter_files(folder) {
         if path_name_lower(&entry) != want {
             continue;
@@ -605,7 +637,8 @@ fn named_file(folder: &Path, filename: &str) -> Option<PathBuf> {
             return Some(resolve_path(&entry));
         }
     }
-    None
+    #[cfg(not(windows))]
+    { None }
 }
 
 fn dedupe_dirs(folders: Vec<PathBuf>) -> Vec<PathBuf> {
@@ -673,9 +706,16 @@ fn appdata_children(base: &Path) -> Vec<PathBuf> {
 // Runner executable / directory recognition
 // ---------------------------------------------------------------------------
 
+fn is_development_exe(path: &Path) -> bool {
+    let stem = path_stem_lower(path);
+    ["-test", "_test", "-debug", "_debug", "-bench", "_bench"]
+        .iter()
+        .any(|suffix| stem.ends_with(suffix))
+}
+
 fn is_non_runner_exe(name: &str) -> bool {
     let stem = path_stem_lower(Path::new(name));
-    if stem.contains("victory-bogdy-launcher") {
+    if is_development_exe(Path::new(name)) || stem.contains("victory-bogdy-launcher") {
         return true;
     }
     NON_RUNNER_EXE_PATTERNS
@@ -731,7 +771,7 @@ fn dir_script_hook_host(directory: &Path) -> Option<&'static str> {
         if COROQ_MARKER_DLLS.iter().any(|&dll| dll == low) {
             return Some("Coroq");
         }
-        if path_ext_lower(&entry) == ".exe" {
+        if path_ext_lower(&entry) == ".exe" && !is_development_exe(&entry) {
             let stem = path_stem_lower(&entry);
             if glob_match(&stem, "coroq*") {
                 return Some("Coroq");
@@ -769,7 +809,7 @@ pub fn detect_script_hook_host(path: &Path) -> Option<&'static str> {
         if COROQ_MARKER_DLLS.iter().any(|&dll| dll == low) {
             return Some("Coroq");
         }
-        if path_ext_lower(path) == ".exe" {
+        if path_ext_lower(path) == ".exe" && !is_development_exe(path) {
             let stem = path_stem_lower(path);
             if glob_match(&stem, "coroq*") {
                 return Some("Coroq");
@@ -824,30 +864,10 @@ Kelvaroq's Mods tab (Add a script hook.) instead of installing xinput1_4.dll her
         .to_string()
 }
 
-/// Locate `Coroq*.exe` or `Kelvaroq*.exe` directly inside `directory` (or common subdirs).
+/// Only the public GUI reads the registered hook list.
 pub fn find_script_hook_exe(directory: &Path) -> Option<PathBuf> {
-    if !safe_dir(directory) {
-        return None;
-    }
-    let mut dirs = vec![directory.to_path_buf()];
-    for parts in OBVIOUS_RUNNER_SUBDIRS {
-        let sub = join_parts(directory, parts);
-        if safe_dir(&sub) {
-            dirs.push(sub);
-        }
-    }
-    for dir in dirs {
-        for entry in iter_files(&dir) {
-            if path_ext_lower(&entry) != ".exe" {
-                continue;
-            }
-            let stem = path_stem_lower(&entry);
-            if glob_match(&stem, "coroq*") || glob_match(&stem, "kelvaroq*") {
-                return Some(resolve_path(&entry));
-            }
-        }
-    }
-    None
+    ["Kelvaroq.exe", "Coroq.exe", "kelvaroq-launcher.exe", "coroq-launcher.exe"]
+        .iter().find_map(|name| named_file(directory, name))
 }
 
 /// Return true if `directory` directly hosts a Coroq or Kelvaroq app installation
@@ -861,7 +881,7 @@ pub fn dir_is_script_hook_app_root(directory: &Path) -> Option<&'static str> {
         if COROQ_MARKER_DLLS.iter().any(|&dll| dll == low) {
             return Some("Coroq");
         }
-        if path_ext_lower(&entry) == ".exe" {
+        if path_ext_lower(&entry) == ".exe" && !is_development_exe(&entry) {
             let stem = path_stem_lower(&entry);
             if glob_match(&stem, "coroq*") {
                 return Some("Coroq");
@@ -905,6 +925,11 @@ fn build_script_hook_install(
         source_path.clone()
     };
 
+    if path_name_lower(&base_dir) == "native" {
+        if let Some(parent) = base_dir.parent().filter(|p| find_script_hook_exe(p).is_some()) {
+            base_dir = parent.to_owned();
+        }
+    }
     let base_low = path_name_lower(&base_dir);
     if (base_low == "mods" || base_low == "settings")
         && base_dir
@@ -996,7 +1021,10 @@ fn has_raw_game_files(directory: &Path) -> bool {
 
 /// Best-effort lookup of the runner executable directly inside `runner_dir`.
 pub fn find_runner_exe(runner_dir: &Path) -> Option<PathBuf> {
-    if !runner_dir.is_dir() || dir_script_hook_host(runner_dir).is_some() {
+    if !safe_dir(runner_dir) || dir_script_hook_host(runner_dir).is_some()
+        || runner_dir.ancestors().any(|d| matches!(path_name_lower(d).as_str(), "diag" | "debug")
+            && d.parent().is_some_and(|p| path_name_lower(p) == "target"))
+        || orphaned_darner(runner_dir) {
         return None;
     }
     let files: Vec<PathBuf> = iter_files(runner_dir)
@@ -1013,10 +1041,16 @@ pub fn find_runner_exe(runner_dir: &Path) -> Option<PathBuf> {
                 .file_name()
                 .map(|s| s.to_string_lossy().to_string())
                 .unwrap_or_default();
-            !is_non_runner_exe(&name)
+            safe_file(entry) && !is_non_runner_exe(&name)
         })
         .collect();
 
+    // The canonical runtime takes priority over wildcard builds in the same package.
+    for preferred in ["darner.exe", "larpslop.exe", "vodka-continued.exe", "vodka.exe", "tequila.exe", "larp.exe"] {
+        if let Some(exe) = eligible.iter().find(|exe| path_name_lower(exe) == preferred) {
+            return Some(resolve_path(exe));
+        }
+    }
     for &pattern in RUNNER_EXE_PATTERNS {
         for entry in &eligible {
             if glob_match(&path_name_lower(entry), pattern) {
@@ -1030,20 +1064,128 @@ pub fn find_runner_exe(runner_dir: &Path) -> Option<PathBuf> {
     None
 }
 
+fn launcher_family(name: &str) -> Option<&'static str> {
+    KNOWN_LAUNCHERS
+        .iter()
+        .find_map(|&(prefix, label)| name.starts_with(prefix).then_some(label))
+}
+
+fn has_lmb_native_dll(dir: &Path) -> bool {
+    LMB_NATIVE_DLLS
+        .iter()
+        .any(|name| safe_file(&dir.join(name)))
+}
+
+fn is_lmb_runtime(name: &str) -> bool {
+    matches!(launcher_family(name), Some("Larp" | "LMB"))
+}
+
+fn is_native_lmb_root(dir: &Path) -> bool {
+    is_native_lmb_layout(dir, find_runner_exe(dir).as_deref())
+}
+
+fn is_native_lmb_layout(dir: &Path, exe: Option<&Path>) -> bool {
+    if path_name_lower(dir) == "bin" {
+        return false;
+    }
+    let lmb_package = launcher_family(&path_name_lower(dir)) == Some("LMB");
+    let Some(exe) = exe else { return false };
+    let name = path_name_lower(exe);
+    is_lmb_runtime(&name)
+        && (has_lmb_native_dll(dir)
+            || launcher_family(&name) == Some("LMB")
+            || lmb_package || name.contains("native")
+            || ["larp-launcher.exe", "game_scarlett_master.exe", "larp-manifest.json",
+                "moonshot-setup.json", "larp-game-dir.txt", "native-vi-game-dir.txt"]
+                .iter().any(|file| safe_file(&dir.join(file)))
+            || (safe_file(&dir.join("larp_runtime.dll")) && safe_file(&dir.join("larp_hal.dll"))))
+}
+
+fn lmb_setup(dir: &Path) -> bool {
+    safe_file(&dir.join("larp-launcher.exe")) && !safe_file(&dir.join("bin/larp.exe"))
+}
+
+fn orphaned_darner(dir: &Path) -> bool {
+    path_name_lower(dir) == "native" && safe_file(&dir.join("darner-native.exe"))
+        && !dir.parent().is_some_and(|p| safe_file(&p.join("darner.exe")))
+}
+
+fn darner_root(dir: &Path) -> Option<&Path> {
+    if path_name_lower(dir) == "native" {
+        if let Some(p) = dir.parent().filter(|p| safe_file(&p.join("darner.exe"))) {
+            return Some(p);
+        }
+    }
+    (safe_file(&dir.join("darner.exe")) && !orphaned_darner(dir)).then_some(dir)
+}
+
+fn darner_bundle(root: &Path) -> PathBuf {
+    let native = root.join("native");
+    // The generated child only explicitly loads root XInput when native XInput
+    // is absent. Keep a disabled native installation together across rescans.
+    if safe_dir(&native) && (safe_file(&native.join(PROXY_ENABLED_NAME))
+        || (safe_file(&native.join(PROXY_DISABLED_NAME)) && !safe_file(&root.join(PROXY_ENABLED_NAME)))) {
+        native
+    } else { root.to_owned() }
+}
+
+fn macko_runtime(root: &Path) -> Option<PathBuf> {
+    let amd = root.join("amd");
+    (safe_dir(&amd)
+        && (safe_file(&amd.join("hustler.exe")) || safe_file(&amd.join("hustler_game.dll")))
+        && (safe_file(&amd.join("launch.cmd")) || small_text(&root.join("PLAY.cmd"))
+            .is_some_and(|s| s.to_lowercase().replace('/', "\\").contains("amd\\"))))
+        .then_some(amd)
+}
+
+pub fn layout_warning(dir: &Path) -> Option<String> {
+    if let Some(root) = darner_root(dir) {
+        if has_vise_markers(root) && has_vise_markers(&root.join("native")) {
+            return Some(format!("Darner has competing VISE copies. Managing only {}. Native XInput takes precedence when enabled.", dir.display()));
+        }
+    }
+    if is_native_lmb_root(dir) && has_vise_markers(&dir.join("bin")) {
+        return Some("Moonshot uses the root runtime. A stale VISE installation remains in bin.".into());
+    }
+    if dir.parent().is_some_and(|p| p.join("Anachronic.exe").is_file()) {
+        return Some("Anachronic manages loose mods in its root mods folder. VISE plugins belong in bin\\plugins.".into());
+    }
+    None
+}
+
+/// Re-evaluate saved paths after an upgrade, even if the old bin was removed.
+pub(crate) fn current_runner_path(path: &Path) -> PathBuf {
+    let dir = if path.is_file() { path.parent().unwrap_or(path) } else { path };
+    if let Some(root) = darner_root(dir) { return darner_bundle(root); }
+    if path_name_lower(dir) == "bin" {
+        if let Some(parent) = dir.parent() {
+            if is_native_lmb_root(parent) { return parent.to_owned(); }
+            if let Some(amd) = macko_runtime(parent) { return amd; }
+        }
+    }
+    resolve_runner_dir(dir).unwrap_or_else(|| dir.to_owned())
+}
+
 /// Return true when `runner_dir` contains native-build runtime markers.
 pub fn is_native_mode_dir(runner_dir: &Path) -> bool {
     if !runner_dir.is_dir() {
         return false;
     }
-    if NATIVE_MODE_DLLS
-        .iter()
-        .any(|&name| has_file_ci(runner_dir, name))
+    is_native_lmb_root(runner_dir) || has_native_markers(runner_dir)
+}
+
+fn has_native_markers(runner_dir: &Path) -> bool {
+    if (path_name_lower(runner_dir) == "native" && runner_dir.join("darner.exe").is_file())
+        || NATIVE_MODE_DLLS
+            .iter()
+            .any(|name| safe_file(&runner_dir.join(name)))
     {
         return true;
     }
     if path_name_lower(runner_dir) == "bin" {
         if let Some(parent) = runner_dir.parent() {
-            if !has_raw_game_files(parent)
+            if !parent.join("larp-launcher.exe").is_file()
+                && !has_raw_game_files(parent)
                 && NATIVE_MODE_LAUNCHERS
                     .iter()
                     .any(|&name| has_file_ci(parent, name))
@@ -1219,7 +1361,8 @@ fn find_nested_runtime_dir(root: &Path) -> Option<PathBuf> {
     }
     for parts in OBVIOUS_RUNNER_SUBDIRS {
         let sub = join_parts(root, parts);
-        if !safe_dir(&sub) || dir_script_hook_host(&sub).is_some() {
+        if !safe_dir(&sub) || dir_script_hook_host(&sub).is_some() || orphaned_darner(&sub)
+            || (path_name_lower(&sub) == "native" && has_vodka_exe(&sub)) {
             continue;
         }
         if find_runner_exe(&sub).is_none()
@@ -1265,6 +1408,9 @@ fn has_victory_exe(directory: &Path) -> bool {
     })
 }
 
+/// Runner executables of VODKA and of its fork Tequila, which keeps VODKA's launcher settings layout.
+const VODKA_FAMILY_EXE_PATTERNS: &[&str] = &["vodka*.exe", "tequila*.exe"];
+
 fn has_vodka_exe(directory: &Path) -> bool {
     iter_files(directory).into_iter().any(|entry| {
         let name = entry
@@ -1272,7 +1418,11 @@ fn has_vodka_exe(directory: &Path) -> bool {
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_default();
         let low = name.to_lowercase();
-        low.ends_with(".exe") && glob_match(&low, "vodka*.exe") && !is_non_runner_exe(&name)
+        low.ends_with(".exe")
+            && VODKA_FAMILY_EXE_PATTERNS
+                .iter()
+                .any(|&pattern| glob_match(&low, pattern))
+            && !is_non_runner_exe(&name)
     })
 }
 
@@ -1562,7 +1712,8 @@ fn vodka_layout_roots(env: Option<&EnvMap>) -> Vec<PathBuf> {
     for base_path in [local, roaming].into_iter().flatten() {
         for container in [base_path.clone(), base_path.join("Programs")] {
             for child in appdata_children(&container) {
-                if !path_name_lower(&child).contains("vodka") {
+                let low = path_name_lower(&child);
+                if !(low.contains("vodka") || low.contains("tequila")) {
                     continue;
                 }
                 let key = norm_path_key(&child);
@@ -1581,6 +1732,7 @@ fn candidate_vodka_dirs(root: &Path) -> Vec<PathBuf> {
         candidates.push(root.to_path_buf());
     }
     for parts in OBVIOUS_RUNNER_SUBDIRS {
+        if parts == &["native"] { continue; }
         let candidate = join_parts(root, parts);
         if safe_dir(&candidate) {
             candidates.push(candidate);
@@ -1589,7 +1741,7 @@ fn candidate_vodka_dirs(root: &Path) -> Vec<PathBuf> {
     candidates
 }
 
-fn detect_vodka(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
+fn vodka_configs(env: Option<&EnvMap>) -> Vec<PathBuf> {
     let (local, roaming) = env_appdata_dirs(env);
     let mut configs = Vec::new();
     if let Some(ref r) = roaming {
@@ -1599,6 +1751,7 @@ fn detect_vodka(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
                 .join("launcher-config.json"),
         );
         configs.push(r.join("vodka-continued").join("launcher-config.json"));
+        configs.push(r.join("app.tequila.launcher").join("launcher-config.json"));
     }
     if let Some(ref l) = local {
         for name in [
@@ -1606,18 +1759,26 @@ fn detect_vodka(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
             "app.skuza.vodka",
             "app.vglalala.vodka-rdna",
             "vodka-continued",
+            "app.tequila.launcher",
         ] {
             configs.push(l.join(name).join("launcher-config.json"));
         }
     }
 
+    if env.is_none() { configs.push(PathBuf::from("F:/UserData/larp-launcher/launcher-config.json")); }
+    configs
+}
+
+fn detect_vodka(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
+    let mut configs = vodka_configs(env);
+    configs.extend(vodka_layout_roots(env).iter().map(|root| root.join("launcher-config.json")));
     let mut candidates: Vec<(PathBuf, PathBuf)> = Vec::new();
     let mut seen_dirs = HashSet::new();
 
     for config_path in configs {
         if let Some(exe) = read_vodka_exe(&config_path) {
             if let Some(parent) = exe.parent() {
-                if safe_dir(parent) && dir_script_hook_host(parent).is_none() {
+                if path_name_lower(parent) != "native" && safe_dir(parent) && dir_script_hook_host(parent).is_none() {
                     let exe_exists = exe.is_file();
                     let runner_exe = find_runner_exe(parent);
                     if exe_exists
@@ -1656,12 +1817,8 @@ fn detect_vodka(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
 
     let single = candidates.len() == 1;
     let mut installs = Vec::new();
-    for (index, (runner_dir, source_path)) in candidates.into_iter().enumerate() {
-        let install_id = if index == 0 {
-            "vodka".to_string()
-        } else {
-            format!("vodka-{}", short_path_hash(&runner_dir))
-        };
+    let mut seen_id_bases = HashSet::new();
+    for (runner_dir, source_path) in candidates {
         let origin = format!(
             "{} {}",
             source_path.to_string_lossy(),
@@ -1670,8 +1827,20 @@ fn detect_vodka(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
         .to_lowercase();
         let brand = if origin.contains("vodka-rdna") {
             "VODKA-RDNA"
+        } else if origin.contains("app.tequila.launcher")
+            || find_runner_exe(&runner_dir)
+                .is_some_and(|exe| path_name_lower(&exe).starts_with("tequila"))
+        {
+            "Tequila"
         } else {
             "VODKA"
+        };
+        // The first install of VODKA and the first of Tequila keep the plain id.
+        let id_base = if brand == "Tequila" { "tequila" } else { "vodka" };
+        let install_id = if seen_id_bases.insert(id_base) {
+            id_base.to_string()
+        } else {
+            format!("{}-{}", id_base, short_path_hash(&runner_dir))
         };
         let dir_name = runner_dir
             .file_name()
@@ -1741,11 +1910,6 @@ fn iter_scan_dirs(root: &Path, max_depth: usize, max_dirs: usize) -> Vec<PathBuf
 fn revictory_brand(root: &Path) -> &'static str {
     if path_name_lower(root).contains("rodrion") {
         return "Rodrion";
-    }
-    for directory in iter_scan_dirs(root, 2, 40) {
-        if directory.join("victory.toml").is_file() {
-            return "Rodrion";
-        }
     }
     "ReVictory"
 }
@@ -2002,6 +2166,133 @@ fn detect_vikit(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
     installs
 }
 
+/// Infer the family of a manually selected package, including its wrapper and runtime.
+fn runner_family(root: &Path, dir: &Path, exe: Option<&Path>) -> Option<String> {
+    let root_family = launcher_family(&path_name_lower(root));
+    let name = exe.map(path_name_lower).unwrap_or_default();
+    let family = if root.join("Anachronic.exe").is_file()
+        || (name.starts_with("vodka") && (root_family == Some("Anachronic") || root.join("Update my Vodka.cmd").is_file())) {
+        "Anachronic"
+    } else if name.starts_with("darner") || dir.join("darner_native.dll").is_file() {
+        "Darner"
+    } else if path_name_lower(root).starts_with("cointosser") {
+        "CoinTosser"
+    } else if lmb_setup(dir) || is_native_lmb_layout(dir, exe)
+        || (is_lmb_runtime(&name) && root.join("larp-launcher.exe").is_file())
+    {
+        "LMB"
+    } else if let Some(wrapper) = iter_files(root).into_iter().find_map(|entry| {
+        let name = path_name_lower(&entry);
+        (is_gui_wrapper_exe(&name) && !is_development_exe(&entry))
+            .then(|| launcher_family(&name))
+            .flatten()
+    }) {
+        wrapper
+    } else if let Some(brand) =
+        root_family.filter(|_| name.is_empty() || launcher_family(&name) == Some("Larp"))
+    {
+        brand
+    } else if name.starts_with("tequila") || root.join("tequila-launcher.exe").is_file() {
+        "Tequila"
+    } else if name.starts_with("vodka-rdna") || path_name_lower(root).contains("vodka-rdna") {
+        "VODKA-RDNA"
+    } else if name.starts_with("vodka") || root.join("vodka-launcher.exe").is_file() {
+        "VODKA"
+    } else if name.starts_with("revictory") || path_name_lower(root).starts_with("revictory") || root.join("Launch-ReVIctory.bat").is_file() {
+        "ReVictory"
+    } else if name.starts_with("victory") && is_bogdy_launcher_root(root) {
+        "Bogdy"
+    } else if name.starts_with("victory") && path_name_lower(root).contains("rodrion") {
+        "Rodrion"
+    } else if name.starts_with("victory") {
+        "VIctory"
+    } else if let Some(brand) = launcher_family(&name).or(root_family) {
+        brand
+    } else if dir.join("hustler_game.dll").is_file() {
+        "Hustler"
+    } else if matches_known_runner_pattern(&name) {
+        // Retain the actual spelling of recognized forks without a curated brand.
+        return exe?.file_stem()?.to_str().map(str::to_owned);
+    } else {
+        return None;
+    };
+    Some(family.to_string())
+}
+
+// Treat launcher history as hints only. Resolve a real Darner runtime on disk,
+// including when a stale entry names a development build.
+fn configured_darner_dirs(root: &Path) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    for filename in ["launcher-config.json", "config.json", "settings.json"] {
+        let path = root.join(filename);
+        if !safe_file(&path) || !fs::metadata(&path).is_ok_and(|m| m.len() <= 1024 * 1024) {
+            continue;
+        }
+        let Some(config) = read_text_utf8_sig(&path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        else {
+            continue;
+        };
+        for section in [&config, &config["paths"]] {
+            for key in [
+                "darnerExe",
+                "darner_exe",
+                "larpExe",
+                "exePath",
+                "runnerPath",
+                "installDir",
+                "recentPaths",
+                "recent_paths",
+                "recent",
+            ] {
+                let value = &section[key];
+                let paths = value
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or(std::slice::from_ref(value));
+                for raw in paths.iter().take(32).filter_map(|v| v.as_str()) {
+                    let path = Path::new(raw.trim());
+                    if !path.is_absolute() || raw.contains('\0') {
+                        continue;
+                    }
+                    let dir = if path_ext_lower(path) == ".exe" {
+                        path.parent().unwrap_or(path)
+                    } else {
+                        path
+                    };
+                    if safe_dir(dir)
+                        && (safe_file(&dir.join("darner.exe"))
+                            || safe_file(&dir.join("native/darner.exe")))
+                    {
+                        dirs.push(dir.to_path_buf());
+                    }
+                }
+            }
+        }
+    }
+    dirs
+}
+
+fn darner_search_dirs(env: Option<&EnvMap>) -> Vec<PathBuf> {
+    let mut containers = Vec::new();
+    if let Some(profile) = env_value(env, "USERPROFILE") {
+        for sub in ["Games", "Desktop", "Downloads", "Documents"] {
+            containers.push(Path::new(&profile).join(sub));
+        }
+    }
+    for key in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(path) = env_value(env, key) {
+            containers.push(PathBuf::from(path));
+        }
+    }
+    containers
+        .iter()
+        .flat_map(|base| appdata_children(base))
+        .filter(|path| path_name_lower(path).contains("darner") && safe_dir(path))
+        .collect()
+}
+
 fn detect_other_runners(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
     let (local, roaming) = env_appdata_dirs(env);
     let mut roots: Vec<(PathBuf, &'static str)> = Vec::new();
@@ -2012,6 +2303,7 @@ fn detect_other_runners(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
             for child in appdata_children(&container) {
                 let low = path_name_lower(&child);
                 if low.contains("vodka")
+                    || low.contains("tequila")
                     || low.contains("bogdy")
                     || low.starts_with("revictory")
                     || low.starts_with("victory")
@@ -2020,14 +2312,9 @@ fn detect_other_runners(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
                 {
                     continue;
                 }
-                let mut matched_label = None;
-                for &(prefix, label) in KNOWN_LAUNCHERS {
-                    if low.starts_with(prefix) {
-                        matched_label = Some(label);
-                        break;
-                    }
-                }
-                let Some(label) = matched_label else {
+                let Some(label) =
+                    launcher_family(&low).or_else(|| low.contains("darner").then_some("Darner"))
+                else {
                     continue;
                 };
                 let key = norm_path_key(&child);
@@ -2038,15 +2325,66 @@ fn detect_other_runners(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
         }
     }
 
+    for dir in darner_search_dirs(env) {
+        if seen_roots.insert(norm_path_key(&dir)) {
+            roots.push((dir, "Darner"));
+        }
+    }
+
+    let configured: Vec<_> = roots
+        .iter()
+        .filter(|(_, label)| *label == "Darner")
+        .flat_map(|(root, _)| configured_darner_dirs(root))
+        .collect();
+    for dir in configured {
+        if seen_roots.insert(norm_path_key(&dir)) {
+            roots.push((dir, "Darner"));
+        }
+    }
+
     let mut installs = Vec::new();
     let mut seen_ids = HashSet::new();
-    for (root, launcher_name) in roots {
+    for (root, root_label) in roots {
         let root_resolved = resolve_path(&root);
+        let mut native_packages = HashSet::new();
         for directory in iter_scan_dirs(&root, 3, 120) {
+            if directory.ancestors().take_while(|p| *p != root).any(|d| {
+                let name = path_name_lower(d);
+                name == "tools" || (name == "native" && (orphaned_darner(d)
+                    || d.parent().is_some_and(|p| safe_file(&p.join("darner.exe")))))
+                    || (name == "bin" && d.parent().and_then(macko_runtime).is_some())
+            }) { continue; }
+            if safe_file(&directory.join("darner.exe")) || lmb_setup(&directory)
+                || macko_runtime(&directory).is_some() {
+                if let Ok(mut item) = add_custom_runner(&directory) {
+                    item.is_custom = false;
+                    item.detected_by = "launcher-scan".into();
+                    installs.push(item);
+                }
+                native_packages.insert(directory.clone());
+                continue;
+            }
+            // Scan order is parent first, including packages nested under a launcher.
+            if !native_packages.is_empty()
+                && directory.ancestors().any(|path| {
+                    path_name_lower(path) == "bin"
+                        && path
+                            .parent()
+                            .is_some_and(|parent| native_packages.contains(parent))
+                })
+            {
+                continue;
+            }
             if dir_script_hook_host(&directory).is_some() {
                 continue;
             }
-            if outer_shadowed_by_nested(&directory) {
+            let exe = find_runner_exe(&directory);
+            let native_lmb = is_native_lmb_layout(&directory, exe.as_deref());
+            if native_lmb {
+                native_packages.insert(directory.clone());
+            } else if outer_shadowed_by_nested(&directory)
+                || (directory.join("bin").is_dir() && ["Anachronic.exe", "LarpSandwich.exe"]
+                    .iter().any(|name| directory.join(name).is_file())) {
                 continue;
             }
             if path_name_lower(&directory) == "bin" {
@@ -2058,8 +2396,7 @@ fn detect_other_runners(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
                     continue;
                 }
             }
-            let exe = find_runner_exe(&directory);
-            let native_mode = is_native_mode_dir(&directory);
+            let native_mode = native_lmb || has_native_markers(&directory);
             let dilih_sidecar =
                 is_dilih_sidecar_dir(&directory) && dilih_sidecar_initialized(&directory);
             if exe.is_none() && !native_mode && !dilih_sidecar {
@@ -2067,6 +2404,20 @@ fn detect_other_runners(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
             }
             let resolved = resolve_path(&directory);
             let digest = short_path_hash(&resolved);
+            let darner = directory.join("darner_native.dll").is_file()
+                || exe
+                    .as_deref()
+                    .is_some_and(|path| path_name_lower(path).starts_with("darner"));
+            if root_label == "Darner" && !darner {
+                continue;
+            }
+            let launcher_name = if native_lmb {
+                "LMB"
+            } else if darner {
+                "Darner"
+            } else {
+                root_label
+            };
             let slug = slug_token(launcher_name);
             let install_id = if native_mode {
                 format!("{}-native-{}", slug, digest)
@@ -2156,9 +2507,13 @@ fn detect_script_hook_hosts(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
 
 /// Auto-detect VISE runner installs using `env` (or OS environment when `None`).
 ///
-/// Order is deterministic: Bogdy (selected first), VODKA, VIKit, ReVictory/Rodrion,
+/// Order is deterministic: Bogdy (selected first), VODKA and Tequila, VIKit, ReVictory/Rodrion,
 /// other launcher folders, then Coroq/Kelvaroq script-hook hosts. Deduplicated by normalized `runner_dir`.
 pub fn detect_runners(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
+    discover_installs(env, &[], Path::new("")).0
+}
+
+fn detect_base(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
     let mut installs = Vec::new();
     let mut seen = HashSet::new();
 
@@ -2188,8 +2543,34 @@ pub fn detect_runners(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
 // ---------------------------------------------------------------------------
 
 fn resolve_runner_dir(root: &Path) -> Option<PathBuf> {
-    let nested = find_nested_runtime_dir(root);
+    if !safe_dir(root) {
+        return None;
+    }
+    if let Some(outer) = darner_root(root) { return Some(darner_bundle(outer)); }
+    if orphaned_darner(root) { return None; }
+    if let Some(amd) = macko_runtime(root) { return Some(amd); }
+    if path_name_lower(root) == "bin" {
+        if let Some(parent) = root.parent() {
+            if let Some(amd) = macko_runtime(parent) { return Some(amd); }
+            if is_native_lmb_root(parent) { return Some(parent.to_owned()); }
+        }
+    }
+    if safe_file(&root.join("larp-launcher.exe")) && !is_native_lmb_layout(root,find_runner_exe(root).as_deref())
+        && safe_file(&root.join("bin/larp.exe")) { return Some(root.join("bin")); }
+    if lmb_setup(root) { return Some(root.to_owned()); }
+    if (safe_file(&root.join("LarpSandwich.exe")) || safe_file(&root.join("Anachronic.exe")))
+        && safe_dir(&root.join("bin")) { return Some(root.join("bin")); }
     let root_exe = find_runner_exe(root);
+    if is_native_lmb_layout(root, root_exe.as_deref()) {
+        return Some(root.to_path_buf());
+    }
+    if !root.join("darner.exe").is_file() {
+        let native = root.join("native");
+        if safe_dir(&native) && !orphaned_darner(&native) && safe_file(&native.join("darner.exe")) {
+            return Some(native);
+        }
+    }
+    let nested = find_nested_runtime_dir(root);
     if let Some(ref nested_dir) = nested {
         if !has_vise_markers(root) {
             let shadowed = match root_exe {
@@ -2225,7 +2606,7 @@ fn resolve_runner_dir(root: &Path) -> Option<PathBuf> {
 /// Validate and wrap a user-supplied runner folder or executable as a `RunnerInstall`.
 ///
 /// Resolves outer wrapper folders to nested `bin/`, `Larp/bin/`, `native/`, `amd/`,
-/// `bin/vise/`, etc., rejects script-hook hosts (Coroq/Kelvaroq) with hook-mode guidance,
+/// `bin/vise/`, etc., routes Coroq/Kelvaroq to dedicated script-hook installs,
 /// and refuses raw GTA VI game data folders (`data/ttdb`, `game_scarlett_master.exe`, `*.rpf`).
 pub fn add_custom_runner(folder: &Path) -> ViseResult<RunnerInstall> {
     if folder.as_os_str().is_empty() || folder.to_string_lossy().trim().is_empty() {
@@ -2270,8 +2651,12 @@ pub fn add_custom_runner(folder: &Path) -> ViseResult<RunnerInstall> {
         )));
     }
 
-    let Some(resolved_root) = resolve_runner_dir(&candidate_root) else {
-        if has_raw_game_files(&candidate_root) {
+    let candidate_root = candidate_root.as_path();
+    if orphaned_darner(candidate_root) || orphaned_darner(&candidate_root.join("native")) {
+        return Err(ViseError::runner("Darner bootstrap missing. Restore the outer darner.exe."));
+    }
+    let Some(resolved_root) = resolve_runner_dir(candidate_root) else {
+        if has_raw_game_files(candidate_root) {
             return Err(ViseError::runner(format!(
                 "'{}' looks like a raw GTA VI game data folder, not a VISE runner folder \
 (select your runner/launcher folder instead).",
@@ -2287,35 +2672,38 @@ pub fn add_custom_runner(folder: &Path) -> ViseResult<RunnerInstall> {
 
     let runner_dir = resolve_path(&resolved_root);
     let digest = short_path_hash(&runner_dir);
-    let launcher_dir = if folder.is_dir() {
-        resolve_path(folder)
-    } else {
-        folder
+    let launcher_dir = if is_dilih_sidecar_dir(candidate_root) {
+        candidate_root
             .parent()
-            .map(resolve_path)
-            .unwrap_or_else(|| runner_dir.clone())
-    };
-    let source_path = resolve_path(folder);
-    let native_mode = is_native_mode_dir(&runner_dir);
-    let base_name = runner_dir
-        .file_name()
-        .map(|s| s.to_string_lossy().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| runner_dir.to_string_lossy().to_string());
-    let label = if native_mode {
-        format!("Custom Runner ({}) (Native mode)", base_name)
+            .and_then(Path::parent)
+            .unwrap_or(candidate_root)
+    } else if NESTED_HOST_DIR_NAMES.contains(&path_name_lower(candidate_root).as_str()) {
+        candidate_root.parent().unwrap_or(candidate_root)
     } else {
-        format!("Custom Runner ({})", base_name)
+        candidate_root
     };
-    let runner_exe = find_runner_exe(&runner_dir);
+    let launcher_dir = resolve_path(launcher_dir);
+    let source_path = resolve_path(folder);
+    let runner_exe = darner_root(&runner_dir).map(|r| r.join("darner.exe"))
+        .or_else(|| find_runner_exe(&runner_dir));
+    let family = runner_family(&launcher_dir, &runner_dir, runner_exe.as_deref());
+    let mut launcher = family.unwrap_or_else(|| "Custom".to_string());
+    if is_native_lmb_layout(&runner_dir, runner_exe.as_deref()) || has_native_markers(&runner_dir) {
+        launcher.push_str(" Native");
+    }
+    let base_name = launcher_dir
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy();
+    let label = if launcher.eq_ignore_ascii_case(&base_name) {
+        launcher.clone()
+    } else {
+        format!("{} ({})", launcher, base_name)
+    };
 
     Ok(RunnerInstall {
         id: format!("custom-{}", digest),
-        launcher: if native_mode {
-            "Custom Native".to_string()
-        } else {
-            "Custom".to_string()
-        },
+        launcher,
         label,
         runner_dir,
         launcher_dir: Some(launcher_dir),
@@ -2342,7 +2730,11 @@ pub fn resolve_saved_custom_runners(
         if trimmed.is_empty() {
             continue;
         }
-        if let Ok(custom) = add_custom_runner(Path::new(trimmed)) {
+        let saved = Path::new(trimmed);
+        // Older versions persisted the resolved runtime instead of the selected package.
+        let folder = if saved.exists() { saved.to_owned() } else { current_runner_path(saved) };
+        if let Ok(mut custom) = add_custom_runner(&folder) {
+            custom.source_path = Some(saved.to_path_buf());
             let key = norm_path_key(&custom.runner_dir);
             if seen.insert(key) {
                 resolved.push(custom);
@@ -2430,7 +2822,7 @@ fn is_safe_gui_candidate(entry: &Path) -> bool {
         return false;
     }
     let stem = path_stem_lower(entry);
-    if stem.contains("victory-bogdy-launcher") {
+    if is_development_exe(entry) || stem.contains("victory-bogdy-launcher") {
         return false;
     }
     const BANNED: &[&str] = &[
@@ -2473,6 +2865,20 @@ fn find_exe_named(folders: &[PathBuf], filename: &str) -> Option<PathBuf> {
     None
 }
 
+/// Tequila ships `tequila-launcher.exe` beside `tequila.exe`.
+fn tequila_gui_target(runner_dir: &Path, exe: &Path) -> Option<LaunchTarget> {
+    let mut sibling_dirs = vec![runner_dir.to_path_buf()];
+    if let Some(parent) = runner_dir.parent() {
+        sibling_dirs.push(parent.to_path_buf());
+    }
+    let launcher = find_exe_named(&sibling_dirs, "tequila-launcher.exe")
+        .or_else(|| find_exe_named(&sibling_dirs, "tequila-launcher-x64.exe"))?;
+    if same_path(&launcher, exe) {
+        return None;
+    }
+    Some(gui_target(&launcher))
+}
+
 fn vodka_gui_target(
     runner_dir: &Path,
     exe: &Path,
@@ -2482,7 +2888,8 @@ fn vodka_gui_target(
     if let Some(parent) = runner_dir.parent() {
         sibling_dirs.push(parent.to_path_buf());
     }
-    if let Some(sibling) = find_exe_named(&sibling_dirs, "vodka-launcher.exe") {
+    if let Some(sibling) = find_exe_named(&sibling_dirs, "vodka-continued-launcher.exe")
+        .or_else(|| find_exe_named(&sibling_dirs, "vodka-launcher.exe")) {
         if !same_path(&sibling, exe) {
             return Some(gui_target(&sibling));
         }
@@ -2502,18 +2909,18 @@ fn vodka_gui_target(
 
     let mut candidates = Vec::new();
     if let Some(parent) = runner_dir.parent() {
-        candidates.push(parent.join("VODKA.exe"));
+        candidates.push(parent.join("vodka-continued-launcher.exe"));
     }
     if let Some(local) = env_local_appdata(env) {
         candidates.push(local.join("VODKA").join("vodka-launcher.exe"));
-        candidates.push(local.join("VODKA").join("VODKA.exe"));
+        candidates.push(local.join("VODKA").join("vodka-continued-launcher.exe"));
         candidates.push(
             local
                 .join("Programs")
                 .join("vodka")
                 .join("vodka-launcher.exe"),
         );
-        candidates.push(local.join("Programs").join("vodka").join("VODKA.exe"));
+        candidates.push(local.join("Programs").join("vodka").join("vodka-continued-launcher.exe"));
     }
     for cand in candidates {
         if !cand.is_file() || is_reparse_point(&cand) {
@@ -2632,6 +3039,11 @@ fn secondary_script_target(
         package_dirs.to_vec()
     };
 
+    if env_value(env, "LARP_CONSOLE").as_deref() == Some("series-s") {
+        if let Some(path) = ordered.iter().find_map(|p| named_file(p, "series-s.cmd")) {
+            return Some(cmd_target(path));
+        }
+    }
     for &filename in SECONDARY_CMD_NAMES {
         for folder in &ordered {
             if let Some(candidate) = named_file(folder, filename) {
@@ -2682,54 +3094,36 @@ fn secondary_script_target(
     None
 }
 
-fn resolve_game_dir_and_exe(game_path: &Path) -> (PathBuf, PathBuf) {
-    if path_ext_lower(game_path) == ".exe" {
-        let dir = game_path
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| game_path.to_path_buf());
-        (dir, game_path.to_path_buf())
-    } else {
-        (
-            game_path.to_path_buf(),
-            game_path.join("game_scarlett_master.exe"),
-        )
-    }
+fn cmd_target(path: PathBuf) -> LaunchTarget {
+    let mut target = gui_target(&path);
+    target.kind = "cmd".into();
+    target.needs_console = true;
+    target
 }
 
-fn direct_exe_target(runner_dir: &Path, exe: &Path) -> LaunchTarget {
-    let mut args = Vec::new();
-    let cli_runner = is_cli_run_exe(exe);
-    if !is_native_mode_dir(runner_dir) && cli_runner {
-        if let Some(game_path) = read_game_dir_txt(runner_dir) {
-            let (_game_dir, game_exe) = resolve_game_dir_and_exe(&game_path);
-            if game_exe.is_file() {
-                args = vec![
-                    "run".to_string(),
-                    game_exe.to_string_lossy().to_string(),
-                    "--execute".to_string(),
-                ];
-            }
+fn translation_core(name: &str) -> bool {
+    matches!(name, "vodka.exe" | "vodka-continued.exe" | "tequila.exe")
+}
+
+fn direct_exe_target(runner_dir: &Path, exe: &Path, env: Option<&EnvMap>) -> LaunchTarget {
+    let mut target = gui_target(exe);
+    let name = path_name_lower(exe);
+    if translation_core(&name) || (is_cli_run_exe(exe) && !is_native_mode_dir(runner_dir)) {
+        target.needs_console = true;
+        if let Some(game) = resolve_game_folder(runner_dir,None,None,env) {
+            target.args = run_args(&game);
         }
+    } else if matches!(name.as_str(), "larp.exe" | "hustler.exe") && has_native_markers(runner_dir) {
+        target.args.push("-skipToIIS".into());
     }
-    let resolved = resolve_path(exe);
-    let cwd = resolved
-        .parent()
-        .map(resolve_path)
-        .unwrap_or_else(|| resolve_path(runner_dir));
-    LaunchTarget {
-        path: resolved,
-        cwd,
-        kind: "exe".to_string(),
-        args,
-        needs_console: cli_runner,
-    }
+    target
 }
 
-/// Resolve the process that should actually boot this runner.
-///
-/// Priority: `PLAY.cmd`/`START.cmd`, companion GUI, secondary boot script,
-/// then the runtime executable. Script-hook hosts (Coroq/Kelvaroq) return `None`.
+fn run_args(game: &Path) -> Vec<String> {
+    vec!["run".into(), game.join(TITLE).to_string_lossy().into_owned(), "--execute".into()]
+}
+
+/// Resolve a launch target without writing to the package or starting any process.
 pub fn find_launch_target(
     runner_dir: &Path,
     runner_exe: Option<&Path>,
@@ -2739,40 +3133,63 @@ pub fn find_launch_target(
     if detect_script_hook_host(runner_dir).is_some()
         || launcher_dir.is_some_and(|ld| detect_script_hook_host(ld).is_some())
     {
-        if let Some(exe) = runner_exe.filter(|p| p.is_file() && path_ext_lower(p) == ".exe") {
-            return Some(gui_target(exe));
-        }
-        if let Some(ld) = launcher_dir {
-            if let Some(exe) = find_script_hook_exe(ld) {
-                return Some(gui_target(&exe));
+        return launcher_dir.and_then(find_script_hook_exe)
+            .or_else(|| find_script_hook_exe(runner_dir)).map(|p| gui_target(&p));
+    }
+    if let Some(outer) = darner_root(runner_dir) {
+        if let Some(script) = named_file(outer,"Start-Darner.cmd") {
+            if script_game(&script).is_none_or(|p| valid_game_dir(&p).is_some()) {
+                return Some(cmd_target(script));
             }
         }
-        if let Some(exe) = find_script_hook_exe(runner_dir) {
-            return Some(gui_target(&exe));
+        return Some(gui_target(&outer.join("darner.exe")));
+    }
+    if orphaned_darner(runner_dir) { return None; }
+    let exe = find_runner_exe(runner_dir).or_else(|| runner_exe
+        .filter(|p| safe_file(p) && !is_non_runner_exe(&path_name_lower(p))
+            && p.parent().is_some_and(|d| same_path(d,runner_dir))).map(resolve_path));
+    let name = exe.as_deref().map(path_name_lower).unwrap_or_default();
+    if is_native_lmb_layout(runner_dir,exe.as_deref()) || lmb_setup(runner_dir) {
+        if let Some(gui) = named_file(runner_dir, "larp-launcher.exe") {
+            let mut target = gui_target(&gui);
+            if name == "larp.exe" { target.args.push("--play".into()); }
+            return Some(target);
         }
-        return None;
+        return exe.as_deref().map(gui_target);
     }
-
-    let exe = runner_exe
-        .filter(|p| p.is_file())
-        .map(resolve_path)
-        .or_else(|| find_runner_exe(runner_dir));
-
-    if let Some(script) = find_launcher_script(runner_dir) {
-        let cwd = script
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_else(|| resolve_path(runner_dir));
-        return Some(LaunchTarget {
-            path: script,
-            cwd,
-            kind: "cmd".to_string(),
-            args: Vec::new(),
-            needs_console: true,
-        });
+    if name.starts_with("victory") || name.starts_with("revictory") {
+        if let Some(script) = named_file(runner_dir,"Launch-ReVIctory.bat") {
+            return Some(cmd_target(script));
+        }
     }
-
+    if name.starts_with("vesper") {
+        if let Some(gui) = named_file(runner_dir,"VesperLauncher.exe")
+            .or_else(|| named_file(runner_dir.parent()?,"VesperLauncher.exe")) {
+            return Some(gui_target(&gui));
+        }
+    }
+    if name == "larpslop.exe" { return exe.as_deref().map(gui_target); }
+    if path_name_lower(runner_dir) == "amd" {
+        if let Some(root) = runner_dir.parent().filter(|p| macko_runtime(p).is_some()) {
+            if let Some(script) = named_file(root, "PLAY.cmd").or_else(|| named_file(root,"AMD-START-QUALITY.cmd")) {
+                return Some(cmd_target(script));
+            }
+            let mut target = cmd_target(named_file(runner_dir,"launch.cmd")?);
+            target.args.push("quality".into());
+            return Some(target);
+        }
+    }
     let package_dirs = package_search_dirs(runner_dir, launcher_dir, env);
+    if path_name_lower(runner_dir) == "bin" {
+        if let Some(gui) = named_file(runner_dir.parent()?, "Anachronic.exe") {
+            return Some(gui_target(&gui));
+        }
+    }
+    if name == "larp.exe" {
+        for gui in ["vodka-continued-launcher.exe","vodka-launcher.exe","tequila-launcher.exe","tequila-launcher-x64.exe"] {
+            if let Some(path) = find_exe_named(&package_dirs,gui) { return Some(gui_target(&path)); }
+        }
+    }
     if let Some(ref e) = exe {
         let name = e
             .file_name()
@@ -2783,7 +3200,13 @@ pub fn find_launch_target(
                 return Some(vodka_gui);
             }
         }
+        if glob_match(&name.to_lowercase(), "tequila*.exe") && !is_non_runner_exe(&name) {
+            if let Some(tequila_gui) = tequila_gui_target(runner_dir, e) {
+                return Some(tequila_gui);
+            }
+        }
     }
+    if let Some(script) = find_launcher_script(runner_dir) { return Some(cmd_target(script)); }
     if let Some(vikit_gui) = vikit_gui_target(&package_dirs, launcher_dir, env) {
         return Some(vikit_gui);
     }
@@ -2800,98 +3223,56 @@ pub fn find_launch_target(
     if !exe.is_file() {
         return None;
     }
-    Some(direct_exe_target(runner_dir, &exe))
+    Some(direct_exe_target(runner_dir, &exe, env))
 }
 
-fn read_config_game_dir(runner_dir: &Path, launcher_dir: Option<&Path>) -> Option<String> {
-    let mut cfg_paths = Vec::new();
-    if let Some(grand) = runner_dir.parent().and_then(|p| p.parent()) {
-        cfg_paths.push(grand.join("config.json"));
-    }
-    if let Some(parent) = runner_dir.parent() {
-        cfg_paths.push(parent.join("config.json"));
-    }
-    if let Some(ld) = launcher_dir {
-        cfg_paths.push(ld.join("config.json"));
-    }
-    for cfg_path in cfg_paths {
-        if !safe_file(&cfg_path) {
-            continue;
-        }
-        let Ok(text) = read_text_utf8_sig(&cfg_path) else {
-            continue;
-        };
-        let Ok(data) = serde_json::from_str::<serde_json::Value>(&text) else {
-            continue;
-        };
-        let Some(game_dir) = data
-            .as_object()
-            .and_then(|m| m.get("game_dir"))
-            .and_then(|v| v.as_str())
-            .map(|s| s.trim().trim_matches('"').trim().to_string())
-            .filter(|s| !s.is_empty())
-        else {
-            continue;
-        };
-        if Path::new(&game_dir).join("game_scarlett_master.exe").is_file() {
-            return Some(game_dir);
-        }
-    }
-    None
+fn mode_root(dir: &Path) -> &Path {
+    dir.parent().filter(|_| path_name_lower(dir) == "bin").unwrap_or(dir)
 }
 
-fn seed_game_dir_files_if_needed(
-    runner_dir: &Path,
-    launcher_dir: Option<&Path>,
-    target: &LaunchTarget,
-) {
-    // 1. VIctoryBogdy PLAY.cmd + scripts/START_PACKAGE.cmd expects game-folder.txt.
-    let start_pkg = runner_dir.join("scripts").join("START_PACKAGE.cmd");
-    let folder_file = runner_dir.join("game-folder.txt");
-    if start_pkg.is_file() && !folder_file.exists() {
-        if let Some(game_dir) = read_config_game_dir(runner_dir, launcher_dir) {
-            let _ = fs::write(&folder_file, game_dir);
-            return;
-        }
-    }
-
-    // 2. If a .cmd boot script references game-dir.txt and no pointer exists yet, seed it.
-    if read_game_dir_txt(runner_dir).is_none() {
-        let game_dir_file = target.cwd.join("game-dir.txt");
-        if !game_dir_file.exists() {
-            if let Ok(script_text) = read_text_utf8_sig(&target.path) {
-                if script_text.to_lowercase().contains("game-dir.txt") {
-                    if let Some(game_dir) = read_config_game_dir(runner_dir, launcher_dir) {
-                        let _ = fs::write(&game_dir_file, game_dir);
-                    }
-                }
-            }
-        }
-    }
+fn hosted_script(root: &Path) -> Option<PathBuf> {
+    ["PLAY.cmd", "START.cmd", "launch.cmd", "run.cmd"].iter()
+        .find_map(|name| named_file(&root.join("bin"), name))
 }
 
-/// Spawn the resolved runner target detached (or in its own console when `needs_console` is true),
-/// seeding Bogdy/runner game-dir files when needed and checking for immediate crash exits.
+pub fn launch_mode_options(dir: &Path) -> Vec<&'static str> {
+    let root = mode_root(dir);
+    if darner_root(dir).is_some() || macko_runtime(root).is_some() { return vec![]; }
+    if safe_file(&root.join("LarpSandwich.exe")) && safe_file(&root.join("START.cmd")) {
+        return vec!["launcher", "classic"];
+    }
+    if safe_file(&root.join("larp-launcher.exe")) && safe_file(&root.join("larp.exe"))
+        && (has_lmb_native_dll(root) || (safe_file(&root.join("larp_runtime.dll")) && safe_file(&root.join("larp_hal.dll"))))
+        && safe_dir(&root.join("bin"))
+        && (safe_file(&root.join("bin/larp.exe")) || hosted_script(root).is_some()) {
+        return vec!["native", "classic"];
+    }
+    vec![]
+}
+
 pub fn launch_runner_process(
     runner_dir: &Path,
     runner_exe: Option<&Path>,
     launcher_dir: Option<&Path>,
     env: Option<&EnvMap>,
+    saved: Option<&Path>,
+    mode: Option<&str>,
 ) -> ViseResult<serde_json::Value> {
-    let target = find_launch_target(runner_dir, runner_exe, launcher_dir, env).ok_or_else(|| {
-        if let Some(host) = detect_script_hook_host(runner_dir)
-            .or_else(|| launcher_dir.and_then(detect_script_hook_host))
-        {
-            return ViseError::runner(script_hook_guidance(host));
-        }
-        ViseError::runner(format!(
-            "No runner executable found in {}",
-            runner_dir.display()
-        ))
-    })?;
-
+    let plan = plan_launch(runner_dir,runner_exe,launcher_dir,env,saved,mode)?;
+    let target = plan.target;
+    if !launcher_dir.is_some_and(|ld| find_script_hook_exe(ld).is_some())
+        && !is_script_hook_host(runner_dir) && !(lmb_setup(runner_dir) && target.args.is_empty()) {
+        let enabled = safe_file(&runner_dir.join(PROXY_ENABLED_NAME));
+        let disabled = safe_file(&runner_dir.join(PROXY_DISABLED_NAME));
+        if enabled && disabled { return Err(ViseError::runner("Both active and disabled XInput proxies exist. Resolve the conflict before Play.")); }
+        if !enabled && !disabled { return Err(ViseError::runner("VISE is not installed in this runtime. Install VISE before Play.")); }
+    }
     if target.kind == "cmd" {
-        seed_game_dir_files_if_needed(runner_dir, launcher_dir, &target);
+        if runner_dir.join("scripts/START_PACKAGE.cmd").is_file() &&
+            !std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).any(|p| p.join("pwsh.exe").is_file()) {
+            return Err(ViseError::runner("Bogdy requires PowerShell 7 (pwsh.exe) on PATH."));
+        }
+        if let Some(game) = plan.game.as_deref() { seed_game_dir_files_if_needed(runner_dir,game,&target)?; }
     }
 
     let mut cmd = match target.kind.as_str() {
@@ -2899,7 +3280,7 @@ pub fn launch_runner_process(
             #[cfg(windows)]
             {
                 let mut c = Command::new("cmd.exe");
-                c.arg("/c").arg(&target.path).args(&target.args);
+                c.args(["/d", "/c"]).arg(target.path.file_name().unwrap()).args(&target.args);
                 c
             }
             #[cfg(not(windows))]
@@ -2936,73 +3317,13 @@ pub fn launch_runner_process(
 
     cmd.current_dir(&target.cwd);
 
-    if target.kind == "exe" && env_value(env, "LARP_GAME_DIR").is_none() {
-        if let Some(game_path) = read_game_dir_txt(runner_dir) {
-            let (game_dir, _game_exe) = resolve_game_dir_and_exe(&game_path);
-            cmd.env("LARP_GAME_DIR", game_dir);
-        }
-    }
-
+    cmd.envs(plan.vars);
+    if plan.darner { cmd.env_remove("LARP_GAME_DIR"); }
+    if !target.needs_console { cmd.stdin(Stdio::null()); }
     #[cfg(windows)]
-    {
-        if target.needs_console {
-            cmd.creation_flags(CREATE_NEW_CONSOLE);
-        } else {
-            cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-            cmd.stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null());
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        if !target.needs_console {
-            cmd.stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null());
-        }
-    }
-
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| ViseError::runner(e.to_string()))?;
-    let pid = child.id();
-    let exe_name = target
-        .path
-        .file_name()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| target.path.to_string_lossy().to_string());
-
-    let deadline = Instant::now() + Duration::from_millis(600);
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                if !status.success() {
-                    let code = status.code().unwrap_or(-1);
-                    if target.kind == "cmd" || target.kind == "ps1" {
-                        return Err(ViseError::runner(format!(
-                            "{} exited immediately (code {}).",
-                            exe_name, code
-                        )));
-                    }
-                    return Err(ViseError::runner(format!(
-                        "{} exited immediately (code {}). \
-Check your runner settings or launch via its launcher.",
-                        exe_name, code
-                    )));
-                }
-                break;
-            }
-            Ok(None) => {
-                if Instant::now() >= deadline {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(25));
-            }
-            Err(_) => break,
-        }
-    }
-
+    cmd.creation_flags(if target.needs_console { CREATE_NEW_CONSOLE } else { DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP });
+    let exe_name = target.path.file_name().unwrap_or_default().to_string_lossy();
+    let pid = spawn_watched(cmd,&exe_name)?;
     Ok(serde_json::json!({
         "ok": true,
         "exe": exe_name,
@@ -3075,6 +3396,398 @@ mod tests {
     }
 
     #[test]
+    fn darner_discovery_and_play_ignore_development_builds() {
+        let tmp = tempfile::tempdir().unwrap();
+        let local = tmp.path().join("local");
+        let mut env = env_pair(&local, &tmp.path().join("roaming"));
+        env.insert(
+            "USERPROFILE".into(),
+            tmp.path().to_string_lossy().into_owned(),
+        );
+        let app = local.join("Programs/app.darner.launcher");
+        let portable = tmp.path().join("Games/Portable Darner");
+        let external = tmp.path().join("outside");
+        let recent = tmp.path().join("recent/native");
+        let config = serde_json::json!({
+            "paths": {"darnerExe": external.join("darner-test.exe")},
+            "recentPaths": [recent.parent().unwrap(), "relative", tmp.path().join("unknown")]
+        });
+        touch_text(&app.join("launcher-config.json"), &config.to_string());
+        touch_exe(&tmp.path().join("unknown/random.exe"));
+        let dirs = [app.clone(), app.join("native"), portable, external, recent];
+        for dir in &dirs {
+            touch_exe(&dir.join("darner-test.exe"));
+            touch_exe(&dir.join("darner.exe"));
+        }
+        let found = detect_runners(Some(&env));
+        assert_eq!(found.len(), dirs.len()-1);
+        for dir in dirs.iter().filter(|dir| **dir != app.join("native")) {
+            let install = found
+                .iter()
+                .find(|i| same_path(&i.runner_dir, dir))
+                .unwrap();
+            let family = if dir.ends_with("native") {
+                "Darner Native"
+            } else {
+                "Darner"
+            };
+            assert_eq!(install.launcher, family);
+            let good = dir.join("darner.exe");
+            let stale = dir.join("darner-test.exe");
+            let manual = add_custom_runner(&stale).unwrap();
+            assert_eq!(manual.launcher, family);
+            for candidate in [install.runner_exe.as_deref(), manual.runner_exe.as_deref()] {
+                assert!(same_path(candidate.unwrap(), &good));
+            }
+            let target = find_launch_target(dir, Some(&stale), None, Some(&env)).unwrap();
+            assert!(same_path(&target.path, &good));
+            assert!(same_path(&target.cwd, dir));
+        }
+        fs::remove_file(app.join("darner.exe")).unwrap();
+        touch_exe(&app.join("bin/vise_core.dll"));
+        let native = add_custom_runner(&app).unwrap();
+        assert!(same_path(&native.runner_dir, &app.join("native")));
+    }
+
+    #[test]
+    fn development_exes_are_excluded_from_all_launch_paths() {
+        let tmp = tempfile::tempdir().unwrap();
+        for name in [
+            "Darner-test.exe",
+            "victory_TEST.exe",
+            "larp-debug.exe",
+            "hustler-bench.exe",
+            "Kelvaroq_debug.exe",
+            "Coroq-test.exe",
+        ] {
+            let dir = tmp.path().join(name);
+            let exe = dir.join(name);
+            touch_exe(&exe);
+            assert!(find_runner_exe(&dir).is_none());
+            assert!(find_script_hook_exe(&dir).is_none());
+            assert!(add_custom_runner(&dir).is_err());
+            assert!(find_launch_target(&dir, Some(&exe), None, Some(&EnvMap::new())).is_none());
+        }
+        let host = tmp.path().join("hook");
+        touch_exe(&host.join("Coroq-test.exe"));
+        touch_exe(&host.join("Coroq.exe"));
+        let hook = add_custom_runner(&host).unwrap();
+        assert_eq!(path_name_lower(&hook.runner_exe.unwrap()), "coroq.exe");
+    }
+
+    #[test]
+    fn custom_families_are_inferred_again_on_reload() {
+        let tmp = tempfile::tempdir().unwrap();
+        for (i, (exe, family)) in [
+            ("tequila.exe", "Tequila"),
+            ("vodka.exe", "VODKA"),
+            ("vodka-rdna.exe", "VODKA-RDNA"),
+            ("Anachronic.exe", "Anachronic"),
+            ("Hustler-AMD.exe", "Hustler"),
+            ("victory-amd.exe", "VIctory"),
+            ("LarpSandwich.exe", "LarpSandwich"),
+            ("LarpMoreBetter.exe", "LMB Native"),
+            ("darner.exe", "Darner"),
+            ("unknown.exe", "Custom"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            let dir = tmp.path().join(format!("package-{i}"));
+            touch_exe(&dir.join("vise_core.dll"));
+            assert_eq!(add_custom_runner(&dir).unwrap().launcher, "Custom");
+            touch_exe(&dir.join(exe));
+            assert_eq!(add_custom_runner(&dir).unwrap().launcher, *family);
+            let saved = vec![dir.to_string_lossy().into_owned()];
+            let loaded = resolve_saved_custom_runners(&saved, &[]);
+            assert_eq!(loaded.len(), 1);
+            assert_eq!(loaded[0].launcher, *family);
+            assert!(loaded[0].label.contains(family));
+            assert!(loaded[0].is_custom);
+            assert!(same_path(
+                loaded[0].runner_exe.as_ref().unwrap(),
+                &dir.join(exe)
+            ));
+        }
+    }
+
+    #[test]
+    fn nested_lmb_upgrade_ignores_legacy_bin_and_its_subdirectories() {
+        let tmp = tempfile::tempdir().unwrap();
+        let local = tmp.path().join("local");
+        let env = env_pair(&local, &tmp.path().join("roaming"));
+        let package = local.join("LarpLauncher/LMB-0.9.0");
+        touch_exe(&package.join("larp.exe"));
+        touch_exe(&package.join("Bin/larp.exe"));
+        touch_exe(&package.join("Bin/backup/larp.exe"));
+        let detected = detect_runners(Some(&env));
+        assert_eq!(detected.len(), 1);
+        assert_eq!(detected[0].launcher, "LMB Native");
+        assert!(same_path(&detected[0].runner_dir, &package));
+    }
+
+    #[test]
+    fn lmb_legacy_native_and_upgraded_layouts_have_one_active_runtime() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = resolve_path(tmp.path());
+        let local = base.join("local");
+        let env = env_pair(&local, &base.join("roaming"));
+        let root = local.join("larp-more-better");
+        let bin = root.join("bin");
+        touch_exe(&root.join("larp-launcher.exe"));
+        touch_exe(&bin.join("larp.exe"));
+        touch_exe(&bin.join("vise_core.dll"));
+        let old = add_custom_runner(&root).unwrap();
+        assert_eq!(old.launcher, "LMB");
+        assert!(same_path(&old.runner_dir, &bin));
+        let old_target = find_launch_target(&bin, None, Some(&root), Some(&env)).unwrap();
+        assert!(same_path(&old_target.path, &root.join("larp-launcher.exe")));
+        touch_text(&root.join("START.cmd"), "@echo off");
+        assert!(!is_native_mode_dir(&bin));
+        fs::remove_file(root.join("START.cmd")).unwrap();
+        let saved = vec![bin.to_string_lossy().into_owned()];
+        for marker in ["larp_runtime.dll", "larp_hal.dll", "larp-manifest.json", "moonshot-setup.json"] {
+            touch_exe(&root.join(marker));
+            assert_eq!(add_custom_runner(&root).unwrap().runner_dir,bin);
+        }
+        touch_exe(&root.join("larp.exe"));
+        let detected = detect_runners(Some(&env));
+        assert_eq!(detected.len(),1);
+        let restored = resolve_saved_custom_runners(&saved,&[]);
+        for item in [&add_custom_runner(&root).unwrap(), &detected[0], &restored[0]] {
+            assert!(same_path(&item.runner_dir,&root));
+            assert_eq!(item.launcher,"LMB Native");
+            assert!(layout_warning(&item.runner_dir).unwrap().contains("bin"));
+            let target = find_launch_target(&item.runner_dir,item.runner_exe.as_deref(),item.launcher_dir.as_deref(),Some(&env)).unwrap();
+            assert_eq!(target.args,["--play"]);
+            assert!(same_path(&target.path,&root.join("larp-launcher.exe")));
+            assert!(same_path(&target.cwd,&root));
+        }
+    }
+
+    #[test]
+    fn darner_bootstrap_proxy_precedence_and_scoped_game_override() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = resolve_path(tmp.path());
+        let root = base.join("Darner");
+        let native = root.join("native");
+        let game = base.join("Game");
+        let mut env = EnvMap::new();
+        for name in ["darner.exe","darner-test.exe","native/darner.exe","native/darner-native.exe"] {
+            touch_exe(&root.join(name));
+        }
+        assert_eq!(plan_launch(&root,None,None,Some(&env),None,None).err().unwrap().kind,"no_game_dir");
+        touch_exe(&game.join(TITLE));
+        for selected in [&root,&native] {
+            let item = add_custom_runner(selected).unwrap();
+            assert_eq!(item.runner_dir,root);
+            let plan = plan_launch(selected,Some(&native.join("darner.exe")),None,Some(&env),None,None).unwrap();
+            assert_eq!(plan.target.path,root.join("darner.exe"));
+            assert!(plan.target.args.is_empty() && plan.darner);
+            assert_eq!(plan.vars,EnvMap::from([("DARNER_GAME_DIR".into(),game.to_string_lossy().into_owned())]));
+        }
+        touch_exe(&native.join(PROXY_ENABLED_NAME));
+        assert_eq!(add_custom_runner(&root).unwrap().runner_dir,native);
+        touch_exe(&root.join(PROXY_ENABLED_NAME));
+        assert_eq!(current_runner_path(&root),native);
+        assert!(layout_warning(&native).is_some());
+        touch_text(&root.join("Start-Darner.cmd"),&format!("set \"DARNER_GAME_DIR={}\"\n",game.display()));
+        let plan = plan_launch(&native,None,Some(&root),Some(&env),None,None).unwrap();
+        assert_eq!(path_name_lower(&plan.target.path),"start-darner.cmd");
+        assert_eq!(plan.target.cwd,root);
+        touch_text(&root.join("Start-Darner.cmd"),&format!("set \"DARNER_GAME_DIR={}\"\n",game.join("gone").display()));
+        env.insert("DARNER_GAME_DIR".into(),game.to_string_lossy().into_owned());
+        let plan = plan_launch(&native,None,None,Some(&env),None,None).unwrap();
+        assert_eq!(plan.target.path,root.join("darner.exe"));
+        assert!(plan.vars.is_empty());
+        touch_exe(&root.join(TITLE));
+        assert!(plan_launch(&root,None,None,Some(&EnvMap::new()),None,None).unwrap().vars.is_empty());
+        fs::remove_file(root.join("darner.exe")).unwrap();
+        assert!(add_custom_runner(&native).is_err());
+        assert!(find_launch_target(&native,None,None,Some(&env)).is_none());
+    }
+
+    #[test]
+    fn launch_modes_require_two_working_targets_and_keep_darner_outer() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = resolve_path(tmp.path());
+        let env = EnvMap::new();
+        let game = root.join("game");
+        touch_exe(&game.join(TITLE));
+        let plan = |dir: &Path, mode| plan_launch(dir, None, None, Some(&env), Some(&game), Some(mode)).unwrap().target;
+        let lmb = root.join("LMB");
+        for file in ["larp-launcher.exe","larp.exe","bin/larp.exe"] { touch_exe(&lmb.join(file)); }
+        assert!(launch_mode_options(&lmb).is_empty());
+        touch_exe(&lmb.join("larp_native.dll"));
+        assert_eq!(launch_mode_options(&lmb), ["native","classic"]);
+        let native = plan(&lmb,"native");
+        assert_eq!(native.path,lmb.join("larp-launcher.exe"));
+        assert_eq!(native.cwd,lmb);
+        assert_eq!(native.args,["--play"]);
+        let classic = plan(&lmb,"classic");
+        assert_eq!(classic.path,lmb.join("bin/larp.exe"));
+        assert_eq!(classic.args,run_args(&game));
+        let sandwich = root.join("LarpSandwich");
+        touch_exe(&sandwich.join("LarpSandwich.exe"));
+        touch_text(&sandwich.join("START.cmd"),"");
+        let bin = sandwich.join("bin");
+        touch_exe(&bin.join("larp.exe"));
+        assert_eq!(launch_mode_options(&bin),["launcher","classic"]);
+        assert_eq!(plan(&bin,"launcher").path,sandwich.join("LarpSandwich.exe"));
+        assert_eq!(plan(&bin,"classic").path,sandwich.join("START.cmd"));
+        let darner = root.join("Darner");
+        touch_exe(&darner.join("darner.exe"));
+        touch_exe(&darner.join("native/darner.exe"));
+        assert!(launch_mode_options(&darner).is_empty());
+        assert_eq!(plan(&darner.join("native"),"classic").path,darner.join("darner.exe"));
+    }
+
+    #[test]
+    fn moonshot_setup_and_direct_source_beat_stale_parent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = resolve_path(tmp.path());
+        let root = base.join("portable");
+        let env = EnvMap::new();
+        for tool in ["larp-convert.exe","larp-baker.exe","larp-shader-baker.exe"] {
+            touch_exe(&root.join(tool));
+            assert!(find_runner_exe(&root).is_none());
+        }
+        touch_exe(&root.join("larp-launcher.exe"));
+        let setup = add_custom_runner(&root).unwrap();
+        assert!(plan_launch(&setup.runner_dir,None,None,Some(&env),None,None).unwrap().target.args.is_empty());
+        fs::remove_file(root.join("larp-launcher.exe")).unwrap();
+        for name in ["larp.exe","larp_runtime.dll","larp_hal.dll"] { touch_exe(&root.join(name)); }
+        assert!(is_native_lmb_root(&root));
+        let stale = base.join("old");
+        let game = base.join("recorded");
+        for g in [&game,&stale] { touch_exe(&g.join(TITLE)); }
+        touch_text(&base.join("game-dir.txt"),&stale.to_string_lossy());
+        touch_text(&root.join("lmb.toml"),&format!("[meta]\ngame_dir = '{}'\ndata_dir = 'data'\n",game.display()));
+        assert_eq!(moonshot_source(&root),Some(game.clone()));
+        touch_text(&root.join("larp-game-dir.txt"),&game.to_string_lossy());
+        let plan = plan_launch(&root,None,None,Some(&env),Some(&stale),None).unwrap();
+        assert_eq!(plan.target.path,root.join("larp.exe"));
+        assert!(plan.target.args.is_empty() && !plan.target.needs_console);
+        assert_eq!(plan.vars["LARP_GAME_DIR"],game.to_string_lossy());
+        assert_eq!(plan.vars["LARP_CONFIG"],root.join("lmb.toml").to_string_lossy());
+        assert_eq!(plan.vars["LARP_DATA_DIR"],root.join("data").to_string_lossy());
+    }
+
+    #[test]
+    fn translation_gui_and_bare_core_contracts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = resolve_path(tmp.path());
+        let game = base.join("Game Files");
+        touch_exe(&game.join(TITLE));
+        let env = EnvMap::new();
+        for (core,gui) in [("vodka.exe","vodka-launcher.exe"),("vodka-continued.exe","vodka-continued-launcher.exe"),
+            ("tequila.exe","tequila-launcher.exe"),("tequila.exe","tequila-launcher-x64.exe")] {
+            let dir = base.join(gui);
+            let cache = dir.join("managed");
+            let shader = dir.join("replacements");
+            touch_exe(&dir.join(core));
+            touch_text(&dir.join("launcher-config.json"),&serde_json::json!({"paths":{
+                "gameDir":game,"cacheDir":cache,"shaderReplace":shader,"larpExe":dir.join(core)}}).to_string());
+            let plan = plan_launch(&dir,None,None,Some(&env),None,None).unwrap();
+            assert_eq!(plan.target.path,dir.join(core));
+            assert_eq!(plan.target.args,run_args(&game));
+            assert_eq!(plan.vars,EnvMap::from([("LARP_GAME_DIR".into(),game.to_string_lossy().into_owned()),
+                ("LARP_CACHE_DIR".into(),cache.to_string_lossy().into_owned()),
+                ("LARP_SHADER_REPLACE".into(),shader.to_string_lossy().into_owned())]));
+            touch_exe(&dir.join(gui));
+            touch_text(&dir.join("PLAY.cmd"),"");
+            let plan = plan_launch(&dir,None,None,Some(&env),None,None).unwrap();
+            assert_eq!(plan.target.path,dir.join(gui));
+            assert!(plan.target.args.is_empty() && plan.vars.is_empty());
+        }
+    }
+
+    #[test]
+    fn sibling_discovery_resolves_wrappers_and_rejects_unrelated_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = resolve_path(tmp.path()).join("packages");
+        let game = root.join("Title");
+        touch_exe(&game.join(TITLE));
+        let env = EnvMap::new();
+        let fixtures = [
+            ("ReVIctory-v0.6.0","victory.exe","Launch-ReVIctory.bat"),
+            ("Vesper-v0.9.3","vesper/vesper.exe","VesperLauncher.exe"),
+            ("LarpCity","Larp/bin/larp.exe","Larp/series-x.cmd"),
+            ("CNF-Larp","bin/larp.exe","series-x.cmd"),
+            ("LARPSLOP-1","LARPSLOP/larp.exe","LARPSLOP/larpslop.exe"),
+            ("VIctory-Bogdy-v2.5.0","victory-amd.exe","PLAY.cmd"),
+            ("CoinTosser","bin/larp.exe","PLAY.cmd"),
+            ("LarpSandwich","bin/larp.exe","START.cmd"),
+            ("Anachronic-1.0.1","bin/hustler.exe","Anachronic.exe"),
+        ];
+        for (name, exe, target) in fixtures {
+            touch_exe(&root.join(name).join(exe));
+            touch_text(&root.join(name).join(target),"");
+        }
+        for name in ["LarpSandwich/LarpSandwich.exe","CoinTosser/bin/hustler_game.dll","LarpCity/Larp/series-s.cmd",
+            "VIctory-Bogdy-v2.5.0/VIctory-Bogdy-Launcher.exe","cache/larp.exe",".hidden/larp.exe",
+            "random/other.exe","Belobug/target/diag/victory.exe","tools/larp-baker.exe","deep/unrelated/larp.exe"] {
+            touch_exe(&root.join(name));
+        }
+        let seed = root.join("ReVIctory-v0.6.0").to_string_lossy().into_owned();
+        let (found,g) = discover_installs(Some(&env),&[seed.clone(),seed],Path::new(""));
+        assert_eq!(g,Some(game.clone()));
+        assert_eq!(found.len(),fixtures.len(),"{found:#?}");
+        for (name,exe,target) in fixtures {
+            let folder = root.join(name);
+            let dir = folder.join(exe).parent().unwrap().to_owned();
+            let item = found.iter().find(|i| same_path(&i.runner_dir,&dir)).unwrap();
+            assert!(!item.is_custom);
+            let plan = plan_launch(&dir,item.runner_exe.as_deref(),item.launcher_dir.as_deref(),Some(&env),Some(&game),None).unwrap();
+            assert!(same_path(&plan.target.path,&folder.join(target)),"{name} {:?}",plan.target.path);
+            assert!(plan.target.args.is_empty());
+            if target.ends_with(".exe") { assert!(plan.vars.is_empty()); }
+        }
+        let sandwich = root.join("LarpSandwich");
+        fs::remove_file(sandwich.join("START.cmd")).unwrap();
+        assert_eq!(find_launch_target(&sandwich.join("bin"),None,Some(&sandwich),Some(&env)).unwrap().path,sandwich.join("LarpSandwich.exe"));
+    }
+
+    #[test]
+    fn hook_hosts_only_select_public_gui_even_with_saved_engine() {
+        let tmp = tempfile::tempdir().unwrap();
+        let base = resolve_path(tmp.path());
+        for host in ["Kelvaroq","Coroq"] {
+            let dir = base.join(host);
+            let engine = dir.join("native").join(format!("{host}-engine.exe"));
+            touch_exe(&engine);
+            touch_exe(&dir.join(format!("{host}-cli.exe")));
+            assert!(find_launch_target(&dir,Some(&engine),None,None).is_none());
+            let gui = dir.join(format!("{host}.exe"));
+            touch_exe(&gui);
+            let plan = plan_launch(&dir.join("VISE-Hook"),Some(&engine),Some(&dir),None,None,None).unwrap();
+            assert_eq!(plan.target.path,gui);
+            assert!(plan.vars.is_empty() && plan.target.args.is_empty());
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn read_only_local_package_plans_when_present() {
+        let Some(base) = std::env::var_os("VISE_TEST_PACKAGE_ROOT").map(PathBuf::from) else {return};
+        let game = base.join("GTA6.Xbox.v1.0.2.1-CYBERLEEK");
+        let env = EnvMap::new();
+        let (items,found) = discover_installs(Some(&env),&[base.join("Darner-Native").to_string_lossy().into_owned()],Path::new(""));
+        assert_eq!(found,Some(game.clone()));
+        for (name,script) in [("Darner-Native","Start-Darner.cmd"),("Hustler-AMD-Macko","PLAY.cmd")] {
+            let package = base.join(name);
+            let matching: Vec<_> = items.iter().filter(|i| i.runner_dir.starts_with(&package)).collect();
+            assert_eq!(matching.len(),1,"{matching:?}");
+            let item = matching[0];
+            let plan = plan_launch(&item.runner_dir,item.runner_exe.as_deref(),item.launcher_dir.as_deref(),Some(&env),None,None).unwrap();
+            assert!(same_path(&plan.target.path,&package.join(script)));
+            if plan.darner { assert_eq!(plan.vars["DARNER_GAME_DIR"],game.to_string_lossy()); }
+            else { assert_eq!(item.runner_dir,package.join("amd")); }
+            println!("{} -> {} {:?}",item.runner_dir.display(),plan.target.path.display(),plan.vars);
+        }
+    }
+
+    #[test]
     fn detect_bogdy_versions_prefers_selected_and_play_cmd() {
         let tmp = tempfile::tempdir().unwrap();
         let local = tmp.path().join("local");
@@ -3127,6 +3840,64 @@ mod tests {
     }
 
     #[test]
+    fn detect_tequila_config_beside_vodka() {
+        let tmp = tempfile::tempdir().unwrap();
+        let local = tmp.path().join("local");
+        let roaming = tmp.path().join("roaming");
+        let env = env_pair(&local, &roaming);
+
+        // The layout of a Tequila release: the runner beside its launcher, and the
+        // starter of the optional native version one folder down.
+        let tequila = tmp.path().join("tequila-win64");
+        touch_exe(&tequila.join("tequila.exe"));
+        touch_exe(&tequila.join("tequila-launcher.exe"));
+        touch_exe(&tequila.join("native").join("tequila-native.exe"));
+        let cfg = roaming
+            .join("app.tequila.launcher")
+            .join("launcher-config.json");
+        let payload = serde_json::json!({
+            "paths": { "larpExe": tequila.join("tequila.exe").to_string_lossy().to_string() }
+        });
+        touch_text(&cfg, &payload.to_string());
+
+        let installs = detect_runners(Some(&env));
+        assert_eq!(installs.len(), 1);
+        assert_eq!(installs[0].id, "tequila");
+        assert_eq!(installs[0].launcher, "Tequila");
+        assert_eq!(installs[0].label, "Tequila");
+        assert!(same_path(&installs[0].runner_dir, &tequila));
+        let exe = installs[0].runner_exe.clone().unwrap();
+        assert_eq!(path_name_lower(&exe), "tequila.exe");
+        assert!(find_runner_exe(&tequila.join("native")).is_none());
+
+        // Play starts Tequila's own launcher, not the runner without its settings.
+        let target = find_launch_target(
+            &installs[0].runner_dir,
+            installs[0].runner_exe.as_deref(),
+            installs[0].launcher_dir.as_deref(),
+            Some(&env),
+        )
+        .unwrap();
+        assert_eq!(target.kind, "exe");
+        assert_eq!(path_name_lower(&target.path), "tequila-launcher.exe");
+
+        // VODKA beside it keeps its own id and name.
+        let vodka = make_runner(tmp.path(), "vodka_runtime", "1.0.0");
+        touch_exe(&vodka.join("vodka.exe"));
+        let vodka_cfg = roaming.join("app.skuza.vodka").join("launcher-config.json");
+        let payload = serde_json::json!({
+            "paths": { "larpExe": vodka.join("vodka.exe").to_string_lossy().to_string() }
+        });
+        touch_text(&vodka_cfg, &payload.to_string());
+        let installs = detect_runners(Some(&env));
+        let ids: Vec<&str> = installs.iter().map(|i| i.id.as_str()).collect();
+        assert_eq!(ids, vec!["vodka", "tequila"]);
+        assert_eq!(installs[0].launcher, "VODKA");
+        assert_eq!(installs[1].launcher, "Tequila");
+        assert!(same_path(&installs[1].runner_dir, &tequila));
+    }
+
+    #[test]
     fn detect_vodka_config_and_continued_and_rdna() {
         let tmp = tempfile::tempdir().unwrap();
         let local = tmp.path().join("local");
@@ -3154,7 +3925,8 @@ mod tests {
         touch_text(&rdna.join("play.txt"), r"D:\Games\GTA6");
 
         let installs = detect_runners(Some(&env));
-        assert_eq!(installs.len(), 2);
+        assert_eq!(installs.len(), 3);
+        assert!(installs.iter().any(|i| same_path(&i.runner_dir, &rdna)));
         assert_eq!(installs[0].id, "vodka");
         assert_eq!(installs[0].launcher, "VODKA");
         assert!(same_path(&installs[0].runner_dir, &runtime));
@@ -3219,6 +3991,7 @@ mod tests {
             .iter()
             .find(|i| i.launcher == "DILIH")
             .expect("DILIH bin/vise should be detected");
+        assert_eq!(add_custom_runner(&dilih_match.runner_dir).unwrap().launcher, "DILIH");
         assert!(same_path(&dilih_match.runner_dir, &dilih.join("bin").join("vise")));
         assert!(is_dilih_sidecar_dir(&dilih_match.runner_dir));
         let dilih_target = find_launch_target(
@@ -3274,14 +4047,17 @@ mod tests {
         let root = local.join("Hustler-AMD-Macko");
         let amd_dir = root.join("amd");
         touch_text(&root.join("PLAY.cmd"), "@echo off\r\n");
-        touch_exe(&amd_dir.join("hustler-amd.exe"));
+        touch_exe(&amd_dir.join("hustler.exe"));
+        touch_exe(&root.join("bin/hustler.exe"));
+        touch_text(&amd_dir.join("launch.cmd"),"");
+        touch_text(&root.join("START.cmd"),"");
         touch_exe(&amd_dir.join("hustler_game.dll"));
 
         assert!(is_native_mode_dir(&amd_dir));
 
         let custom = add_custom_runner(&root).unwrap();
         assert!(same_path(&custom.runner_dir, &amd_dir));
-        assert_eq!(custom.launcher, "Custom Native");
+        assert_eq!(custom.launcher, "Hustler Native");
 
         let detected = detect_runners(Some(&env));
         assert_eq!(detected.len(), 1);
@@ -3299,6 +4075,46 @@ mod tests {
         assert!(same_path(&target.cwd, &root));
         assert_eq!(target.kind, "cmd");
         assert!(target.needs_console);
+    }
+
+    #[test]
+    fn anachronic_installs_into_bin_and_launches_root_exe() {
+        let tmp = tempfile::tempdir().unwrap();
+        let local = tmp.path().join("local");
+        let roaming = tmp.path().join("roaming");
+        let env = env_pair(&local, &roaming);
+
+        // Fresh archive: the launcher makes bin/larp.exe on its first start.
+        let root = local.join("Anachronic-1.0.1");
+        let bin = root.join("bin");
+        touch_exe(&root.join("Anachronic.exe"));
+        touch_exe(&bin.join("hustler.exe"));
+        touch_exe(&bin.join("hustler_game.dll"));
+        touch_exe(&bin.join("shadermaker.exe"));
+
+        for prepared in [false, true] {
+            if prepared {
+                touch_exe(&bin.join("larp.exe"));
+            }
+            let custom = add_custom_runner(&root).unwrap();
+            assert!(same_path(&custom.runner_dir, &bin));
+            assert_eq!(custom.launcher, "Anachronic Native");
+
+            let detected = detect_runners(Some(&env));
+            assert_eq!(detected.len(), 1);
+            assert!(same_path(&detected[0].runner_dir, &bin));
+            assert_eq!(detected[0].launcher, "Anachronic Native");
+
+            let target = find_launch_target(
+                &custom.runner_dir,
+                custom.runner_exe.as_deref(),
+                custom.launcher_dir.as_deref(),
+                Some(&env),
+            )
+            .unwrap();
+            assert!(same_path(&target.path, &root.join("Anachronic.exe")));
+            assert!(same_path(&target.cwd, &root));
+        }
     }
 
     #[test]
@@ -3466,13 +4282,14 @@ mod tests {
     #[test]
     fn cli_larp_receives_run_args_and_needs_console() {
         let tmp = tempfile::tempdir().unwrap();
-        let game = tmp.path().join("GTA6");
+        let base = resolve_path(tmp.path());
+        let game = base.join("GTA6");
         touch_exe(&game.join("game_scarlett_master.exe"));
-        let release = tmp.path().join("wieszjak").join("target").join("release");
+        let release = base.join("wieszjak").join("target").join("release");
         touch_exe(&release.join("larp.exe"));
         touch_text(&release.join("game-dir.txt"), &game.to_string_lossy());
 
-        let inst = add_custom_runner(&tmp.path().join("wieszjak")).unwrap();
+        let inst = add_custom_runner(&base.join("wieszjak")).unwrap();
         assert!(same_path(&inst.runner_dir, &release));
 
         let target = find_launch_target(
@@ -3517,7 +4334,8 @@ mod tests {
         touch_exe(&darner_native.join("darner_native.dll"));
 
         // CoinTosser, Fidelity-Hustler, AmericasLauncher, Ignition, PengVIn.
-        touch_exe(&local.join("CoinTosser-release").join("bin").join("CoinTosser.exe"));
+        touch_exe(&local.join("CoinTosser-release/bin/hustler.exe"));
+        touch_text(&local.join("CoinTosser-release/PLAY.cmd"),"");
         touch_exe(
             &local
                 .join("Fidelity-Hustler-release")
@@ -3539,7 +4357,7 @@ mod tests {
         let launchers: Vec<&str> = found.iter().map(|i| i.launcher.as_str()).collect();
         assert!(launchers.contains(&"LarpSandwich Native"));
         assert!(launchers.contains(&"Darner Native"));
-        assert!(launchers.contains(&"Hustler"));
+        assert!(launchers.contains(&"CoinTosser Native"));
         assert!(launchers.contains(&"Fidelity-Hustler"));
         assert!(launchers.contains(&"AmericasLauncher"));
         assert!(launchers.contains(&"Ignition"));
@@ -3608,7 +4426,7 @@ mod tests {
 
         let target = find_launch_target(&ver_dir, None, Some(&launcher_root), Some(&EnvMap::new()))
             .unwrap();
-        seed_game_dir_files_if_needed(&ver_dir, Some(&launcher_root), &target);
+        seed_game_dir_files_if_needed(&ver_dir, &game, &target).unwrap();
         assert_eq!(
             fs::read_to_string(ver_dir.join("game-folder.txt")).unwrap(),
             game.to_string_lossy().to_string()
@@ -3628,7 +4446,7 @@ mod tests {
         );
         let alt_target =
             find_launch_target(&alt_bin, None, Some(&alt_root), Some(&EnvMap::new())).unwrap();
-        seed_game_dir_files_if_needed(&alt_bin, Some(&alt_root), &alt_target);
+        seed_game_dir_files_if_needed(&alt_bin, &game, &alt_target).unwrap();
         assert_eq!(
             fs::read_to_string(alt_root.join("game-dir.txt")).unwrap(),
             game.to_string_lossy().to_string()
@@ -3637,19 +4455,13 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn launch_runner_process_runs_cmd_and_catches_immediate_exit() {
-        let tmp = tempfile::tempdir().unwrap();
-        let runner = tmp.path().join("QuickRunner");
-        touch_exe(&runner.join("larp.exe"));
-        touch_text(&runner.join("PLAY.cmd"), "@echo off\r\nexit /b 0\r\n");
-
-        let ok = launch_runner_process(&runner, None, None, Some(&EnvMap::new())).unwrap();
-        assert_eq!(ok["ok"], serde_json::json!(true));
-        assert_eq!(ok["exe"], serde_json::json!("PLAY.cmd"));
-        assert!(ok["pid"].as_u64().is_some());
-
-        touch_text(&runner.join("PLAY.cmd"), "@echo off\r\nexit /b 2\r\n");
-        let err = launch_runner_process(&runner, None, None, Some(&EnvMap::new())).unwrap_err();
-        assert!(err.message.contains("exited immediately (code 2)"));
+    fn captures_immediate_exit_without_running_a_package() {
+        for redirect in ["", " >&2"] {
+            let mut cmd = Command::new("cmd.exe");
+            cmd.args(["/d","/c"]).raw_arg(format!("echo first & echo Missing game_scarlett_master.exe{redirect} & exit /b 2"));
+            let e = spawn_watched(cmd,"diagnostic").unwrap_err();
+            assert_eq!(e.kind,"early_exit");
+            assert!(e.message.contains("code 2") && e.message.contains("Missing game_scarlett_master.exe") && e.message.contains("Set Game Folder"), "{e}");
+        }
     }
 }

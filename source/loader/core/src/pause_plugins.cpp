@@ -610,11 +610,18 @@ void paint_settings_page(const vise_draw_api_v1& d, const SettingsPaintView& vie
     const SettingsLayout L(d.viewport_width, d.viewport_height);
     const float s = L.s;
 
-    // 1. Full-screen native Settings warm plum-magenta backdrop (#7C4177 -> #4C2657).
-    d.draw_rect_gradient(d.ctx, 0.f, 0.f, L.w, L.h,
-                         0.486f, 0.255f, 0.467f, alpha,
-                         0.298f, 0.149f, 0.341f, alpha,
-                         VISE_GRADIENT_VERTICAL);
+    // 1. Full-screen native Settings backdrop (4-corner diagonal plum gradient +
+    //    crisp 3-palm silhouette when loaded; vertical plum gradient fallback).
+    const bool drew_native_backdrop =
+        d.size >= offsetof(vise_draw_api_v1, draw_game_backdrop) + sizeof(d.draw_game_backdrop) &&
+        d.draw_game_backdrop != nullptr &&
+        d.draw_game_backdrop(d.ctx, 0u, 0.f, 0.f, L.w, L.h, 1.f, 1.f, 1.f, alpha) != 0;
+    if (!drew_native_backdrop) {
+        d.draw_rect_gradient(d.ctx, 0.f, 0.f, L.w, L.h,
+                             0.486f, 0.255f, 0.467f, alpha,
+                             0.298f, 0.149f, 0.341f, alpha,
+                             VISE_GRADIENT_VERTICAL);
+    }
 
     const auto text = [&](float x, float y, std::string_view str, float size_px, int weight,
                           float r, float g, float b, float a, int align = VISE_TEXT_ALIGN_LEFT) {
@@ -805,18 +812,127 @@ bool Core::capture_pause_input(uint32_t vk, bool pressed, int wheel_delta) noexc
     return true;
 }
 
+void Core::tick_pause_plugins_native_return(bool native_page_open, uint64_t now_ms) noexcept
+{
+    if (!plugins_native_return_armed_.load(std::memory_order_acquire))
+        return;
+    std::scoped_lock lock(pause_mutex_);
+    if (!plugins_native_return_armed_.load(std::memory_order_acquire))
+        return;
+    const auto disarm = [&]() noexcept {
+        plugins_native_return_armed_.store(false, std::memory_order_release);
+        plugins_transition_mask_.store(false, std::memory_order_release);
+        plugins_.native_return_seen_open = false;
+        plugins_.native_return_closed_at = 0u;
+    };
+    if (plugins_open_.load(std::memory_order_relaxed)) {
+        disarm();
+        return;
+    }
+    // Native Settings is currently open on top of the Pause Menu (which hides the
+    // main Pause list so pause_is_open() is false while Settings is on screen).
+    const bool pause_open =
+        !pause_backend_.is_pause_open || pause_backend_.is_pause_open(pause_backend_.user);
+    if (native_page_open) {
+        plugins_.native_return_seen_open = true;
+        plugins_.native_return_closed_at = 0u;
+        // Keep the frozen VISE Plugins sidebar painted until GTA VI actually hides
+        // the Pause Menu and puts the Settings screen on screen (avoids a 1-3 frame
+        // blip of the underlying Pause Menu while fill_tabs/fade-in finishes).
+        if (!pause_open ||
+            (now_ms >= plugins_.native_return_at && now_ms - plugins_.native_return_at > 600u)) {
+            plugins_transition_mask_.store(false, std::memory_order_release);
+        }
+        return;
+    }
+    if (!plugins_.native_return_seen_open) {
+        if (plugins_child_active_.load(std::memory_order_acquire) ||
+            (now_ms >= plugins_.native_return_at && now_ms - plugins_.native_return_at > 2500u)) {
+            disarm();
+        }
+        return;
+    }
+    // Native Settings page just closed: wait briefly for GTA VI to pop Settings
+    // and reveal the Pause Menu again, then immediately re-open VISE Plugins.
+    if (plugins_child_active_.load(std::memory_order_acquire)) {
+        disarm();
+        return;
+    }
+    if (!pause_open) {
+        if (plugins_.native_return_closed_at == 0u) {
+            plugins_.native_return_closed_at = now_ms;
+        } else if (now_ms >= plugins_.native_return_closed_at &&
+                   now_ms - plugins_.native_return_closed_at > 600u) {
+            disarm();
+        }
+        return;
+    }
+    const bool return_to_settings = plugins_.native_return_settings;
+    disarm();
+    if (plugins_row_ != 0u && pause_backend_.plugins_ready && pause_backend_.plugins_ready()) {
+        if (open_plugins_locked(true) == VISE_OK)
+            plugins_.settings_selected = return_to_settings;
+    }
+}
+
 void Core::render_pause_plugins_backdrop(const vise_draw_api_v1& draw) noexcept
 {
+    bool draw_frozen_list = false;
+    PageView page{};
     {
         std::scoped_lock lock(pause_mutex_);
-        if (!plugins_child_active_.load(std::memory_order_relaxed))
+        const bool child = plugins_child_active_.load(std::memory_order_relaxed);
+        const bool mask = plugins_transition_mask_.load(std::memory_order_relaxed);
+        if (!child && !mask)
             return;
-        if (pause_backend_.is_pause_open && !pause_backend_.is_pause_open(pause_backend_.user))
+        // For a legacy overlay child, stop drawing when the pause menu closes.
+        // For the native Settings transition mask (mask && !child), keep painting
+        // the frozen VISE Plugins sidebar even while pause_is_open() flips false
+        // during GTA VI's 2-4 frame fade-out until Settings actually renders.
+        if (child && pause_backend_.is_pause_open &&
+            !pause_backend_.is_pause_open(pause_backend_.user))
             return;
+        if (mask && !child) {
+            const auto& state = plugins_;
+            const bool has_settings =
+                (vise_settings_backend_.read != nullptr && vise_settings_backend_.write != nullptr);
+            const std::size_t max_rows = has_settings ? visible_rows_with_settings : visible_rows;
+            std::array<const PauseSlot*, pause_capacity> items{};
+            const auto* selected = find_pause_locked(state.selection);
+            for (const auto& slot : pause_slots_) {
+                if (slot.backend_row_id != plugins_row_ || !slot.owner ||
+                    slot.owner->state_.load() != Plugin::State::running)
+                    continue;
+                if (&slot == selected)
+                    page.selected = page.count;
+                items[page.count++] = &slot;
+            }
+            page.first = state.first;
+            if (page.count > 0u) {
+                const auto end = std::max(page.count, max_rows) - max_rows;
+                page.first = std::min({page.first, page.selected, end});
+                if (page.selected >= page.first + max_rows)
+                    page.first = page.selected + 1u - max_rows;
+            } else {
+                page.first = 0u;
+            }
+            page.gamepad = state.gamepad;
+            page.settings_selected = state.settings_selected && has_settings;
+            page.has_settings = has_settings;
+            for (std::size_t i = 0u; i < max_rows && page.first + i < page.count; ++i) {
+                const auto& slot = *items[page.first + i];
+                page.labels[i] = {slot.label, slot.label_len};
+            }
+            draw_frozen_list = (page.count > 0u || has_settings);
+        }
     }
     if (!draw.draw_rect_gradient || draw.viewport_width <= 0 || draw.viewport_height <= 0)
         return;
     const Layout layout(draw.viewport_width, draw.viewport_height);
+    if (draw_frozen_list && draw.draw_rect && draw.draw_text_px) {
+        paint(draw, layout, page, 1.f);
+        return;
+    }
     backdrop(draw, layout);
 }
 
@@ -1126,6 +1242,51 @@ void Core::render_pause_plugins(const vise_draw_api_v1& draw, PauseInput input,
             state.closing = true;
             state.closing_at = now;
         } else if (accept && state.settings_selected && has_settings) {
+            if (settings_backend.open_native != nullptr) {
+                page.first = state.first;
+                page.gamepad = state.gamepad;
+                page.settings_selected = true;
+                page.has_settings = true;
+                for (std::size_t i = 0; i < max_rows && page.first + i < page.count; ++i) {
+                    const auto& slot = *items[page.first + i];
+                    page.labels[i] = {slot.label, slot.label_len};
+                }
+                if (close(false)) {
+                    state.native_return_seen_open = false;
+                    state.native_return_settings = true;
+                    state.native_return_at = now;
+                    state.native_return_closed_at = 0u;
+                    plugins_native_return_armed_.store(true, std::memory_order_release);
+                    plugins_transition_mask_.store(true, std::memory_order_release);
+                    lock.unlock();
+                    if (settings_backend.open_native(settings_backend.user)) {
+                        paint(draw, layout, page, 1.f);
+                        return;
+                    }
+                    lock.lock();
+                    plugins_native_return_armed_.store(false, std::memory_order_release);
+                    plugins_transition_mask_.store(false, std::memory_order_release);
+                    plugins_open_.store(true, std::memory_order_release);
+                    if (pause_backend_.set_page_active) {
+                        const auto row = plugins_row_;
+                        lock.unlock();
+                        (void)pause_backend_.set_page_active(pause_backend_.user, row, true, false);
+                        lock.lock();
+                    }
+                    const bool pause_still_open =
+                        !pause_backend_.is_pause_open ||
+                        pause_backend_.is_pause_open(pause_backend_.user);
+                    if (!pause_still_open) {
+                        lock.unlock();
+                        paint(draw, layout, page, 1.f);
+                        return;
+                    }
+                } else {
+                    lock.unlock();
+                    paint(draw, layout, page, 1.f);
+                    return;
+                }
+            }
             state.settings_open = true;
             state.settings_opened_at = now;
             state.settings_tab_at = 0;
@@ -1152,14 +1313,35 @@ void Core::render_pause_plugins(const vise_draw_api_v1& draw, PauseInput input,
             return;
         } else if (accept && page.count > 0) {
             // Release native ownership before the plugin activates its own page.
+            page.first = state.first;
+            page.gamepad = state.gamepad;
+            page.settings_selected = false;
+            page.has_settings = has_settings;
+            for (std::size_t i = 0; i < max_rows && page.first + i < page.count; ++i) {
+                const auto& slot = *items[page.first + i];
+                page.labels[i] = {slot.label, slot.label_len};
+            }
             const auto handle = state.selection;
             if (!close(false))
                 return;
+            state.native_return_seen_open = false;
+            state.native_return_settings = false;
+            state.native_return_at = now;
+            state.native_return_closed_at = 0u;
+            plugins_native_return_armed_.store(true, std::memory_order_release);
+            plugins_transition_mask_.store(true, std::memory_order_release);
             lock.unlock();
-            // Plugin HUD callbacks have already run for this frame. Mask only
-            // the left sidebar until the selected page gets its first HUD draw.
-            backdrop(draw, layout);
+            // Keep the frozen VISE Plugins sidebar visible until the destination
+            // native Settings screen replaces the Pause Menu (no pause-menu blip).
+            paint(draw, layout, page, 1.f);
             (void)dispatch_pause_select(handle);
+            const bool pending_native = pause_backend_.is_native_settings_open &&
+                                        pause_backend_.is_native_settings_open(pause_backend_.user);
+            if (!pending_native) {
+                plugins_transition_mask_.store(false, std::memory_order_release);
+                if (!plugins_child_active_.load(std::memory_order_acquire))
+                    plugins_native_return_armed_.store(false, std::memory_order_release);
+            }
             return;
         }
     }

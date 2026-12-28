@@ -277,6 +277,36 @@ mod imp {
         None
     }
 
+    /// Every module in the process: base, size of its image, and file name.
+    ///
+    /// # Safety
+    /// Must only be called in a Windows x64 process.
+    pub unsafe fn modules() -> Vec<(usize, usize, String)> {
+        let mut out = Vec::new();
+        let peb = peb_ptr();
+        if peb.is_null() {
+            return out;
+        }
+        let ldr = *(peb.add(0x18) as *const *const u8);
+        if ldr.is_null() {
+            return out;
+        }
+        // As in `find_module`; SizeOfImage is at +0x40 of the entry.
+        let head = ldr.add(0x20);
+        let mut cur = *(head as *const *const u8);
+        while out.len() < 1024 && !cur.is_null() && cur != head {
+            let base = *(cur.add(0x20) as *const usize);
+            let size = *(cur.add(0x30) as *const u32) as usize;
+            let len = *(cur.add(0x48) as *const u16) as usize / 2;
+            let name = *(cur.add(0x50) as *const *const u16);
+            if base != 0 && !name.is_null() {
+                out.push((base, size, String::from_utf16_lossy(core::slice::from_raw_parts(name, len))));
+            }
+            cur = *(cur as *const *const u8);
+        }
+        out
+    }
+
     /// The full host path of the loaded module whose image starts at `base`
     /// (`LDR_DATA_TABLE_ENTRY.FullDllName`), via `PEB.Ldr`.
     ///
@@ -1073,6 +1103,8 @@ mod imp {
 
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 pub use imp::api;
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+pub(crate) use imp::modules;
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
 pub(crate) use imp::resolve_direct_proc;
 pub use imp::{

@@ -1,6 +1,6 @@
 {
   "schema": "vise.bundle_manifest.v1",
-  "version": "1.0.1",
+  "version": "1.2.0",
   "platform": "windows-x64",
   "target_build": "1.0.2.1",
   "abi": "1.1",
@@ -22,7 +22,8 @@
     "plugins/vitrainer-bbc.asi",
     "plugins/vi-emotes-pose.asi",
     "plugins/NativeFirstPerson.asi",
-    "plugins/ManualTransmission.asi"
+    "plugins/ManualTransmission.asi",
+    "plugins/fumee_drift.asi"
   ],
   "preserved_user_files": [
     "vise.ini",
@@ -32,11 +33,12 @@
     "plugins/NativeFirstPerson.ini",
     "plugins/VITrainer-NativeFirstPerson.ini",
     "plugins/ManualTransmission.ini",
+    "plugins/fumee_drift.ini",
     "plugins/lucia_emotes/config.json",
     "tools/discord-rpc/config.json"
   ],
   "trainer": "VITrainer",
-  "trainer_version": "1.0.3",
+  "trainer_version": "1.0.4",
   "compatibility_bootstrap": "mods/vitrainer-bootstrap.dll",
   "bundled_native_mods": [
     "mods/car_wardrobe.dll"

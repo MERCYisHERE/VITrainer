@@ -110,6 +110,7 @@ LUAU_LIMIT_BOUNDS: Dict[str, Tuple[int, int]] = {
     "max_storage_bytes": (LUAU_MIN_STORAGE_BYTES, LUAU_MAX_STORAGE_BYTES_UPPER),
     "max_memory_bytes": (LUAU_MIN_MEMORY_BYTES, LUAU_MAX_MEMORY_BYTES_UPPER),
 }
+LUAU_SECTION_KEYS = (*LUAU_LIMIT_BOUNDS, "mods_key")
 MAX_CONFIG_BYTES = 256 * 1024
 MAX_BUNDLE_FILES = 512
 MAX_BUNDLE_ENTRY_BYTES = 128 * 1024 * 1024
@@ -203,7 +204,12 @@ MOD_PACKAGE_MAX_ID_BYTES = 64
 MOD_PACKAGE_RESERVED_IDS = frozenset({"lib", "examples", ".data", ".disabled"})
 MOD_PACKAGE_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 TRAINER_PLUGIN = "plugins/vise-menu.asi"
-VODKA_NON_RUNNER_EXES = ("vodka-launcher.exe", "vodka-setup.exe")
+# VODKA and its fork Tequila share one launcher-config.json layout (paths.larpExe):
+# (settings folder, name, runner pattern, programs that are not the runner).
+VODKA_FAMILY: Tuple[Tuple[str, str, str, Tuple[str, ...]], ...] = (
+    ("app.skuza.vodka", "VODKA", "vodka*.exe", ("vodka-launcher.exe", "vodka-setup.exe")),
+    ("app.tequila.launcher", "Tequila", "tequila*.exe", ("tequila-launcher.exe", "tequila-setup.exe")),
+)
 
 WINDOWS_RUNNER_PATTERNS: Tuple[str, ...] = (
     "larp*.exe",
@@ -211,7 +217,6 @@ WINDOWS_RUNNER_PATTERNS: Tuple[str, ...] = (
     "larpsandwich*.exe",
     "lmb*.exe",
     "larpmorebetter*.exe",
-    "coroq*.exe",
     "cnf*.exe",
     "inevitable*.exe",
     "fidelity-hustler*.exe",
@@ -224,6 +229,7 @@ WINDOWS_RUNNER_PATTERNS: Tuple[str, ...] = (
     "jaxe*.exe",
     "sousa*.exe",
     "vodka*.exe",
+    "tequila*.exe",
     "gimzzy*.exe",
     "gimmzy*.exe",
     "minixs*.exe",
@@ -265,14 +271,19 @@ WINDOWS_RUNNER_PATTERNS: Tuple[str, ...] = (
 # Downloaded setup programs and uninstallers match the patterns above (vodka-setup.exe) but are
 # not runners: a folder that only holds one of them (Downloads) is not a runner folder.
 NOT_RUNNER_PATTERNS: Tuple[str, ...] = (
+    "*-test", "*_test", "*-debug", "*_debug", "*-bench", "*_bench",
     "*setup*", "*install*", "unins*", "*crash*", "*updat*", "*launcher*", "*helper*",
     "vc_redist*", "build-script-*", "game_*", "gta6", "gtavi", "ignition", "xsemu",
     "revive", "larpgpufixer", "shadermaker*", "packtool*", "dxc", "cargo", "rustc",
+    # Tequila's native\tequila-native.exe starts its optional native version; tequila.exe is the runner.
+    "tequila-native*", "larp-convert", "larp-baker", "larp-shader-baker",
+    "darner-native", "make-pack", "kelvaroq*", "coroq*",
 )
 RUNNER_FOLDER_PATTERNS = (
-    "cnf*", "app.skuza.vodka", "cgbj*", "sandbar*", "slaktarnvi*", "whiplash*",
+    "cnf*", "*darner*", "app.skuza.vodka", "cgbj*", "sandbar*", "slaktarnvi*", "whiplash*",
     "smoothlarp*", "darlinglucia*", "delusion*", "project*kovak*", "project*revive*", "revive*", "mandy*",
     "hitman-v7*", "longroad*", "kilo-nvidia*", "cool_fox*", "oldwolf*", "razda4a*", "fidelity*",
+    "anachronic*",
 ) + tuple(pattern[:-4].rstrip("*") + "*" for pattern in WINDOWS_RUNNER_PATTERNS)
 LAUNCHER_FOLDERS = (
     "americaslauncher", "ignition", "xsemu", "vilauncher", "vicelauncher",
@@ -499,7 +510,7 @@ class ConfigParseResult:
     explicit_keys: Dict[str, str] = field(default_factory=dict)
     duplicate_keys: List[Dict[str, Any]] = field(default_factory=list)
     clamped_limits: List[Dict[str, Any]] = field(default_factory=list)
-    # Keys under [luau] other than the Luau limits: the core skips them, so they have no effect.
+    # Unknown [luau] entries and Mods shortcuts the Luau plugin ignores.
     ignored_luau_keys: List[Dict[str, Any]] = field(default_factory=list)
 
 
@@ -509,6 +520,29 @@ def _strip_inline_comment(line: str) -> str:
             line = line[:idx]
             break
     return line.strip(" \t\r")
+
+
+# Keep the standalone doctor in sync with input_keys.cpp and is_mods_toggle.
+# Leave out the UI kit controls, including their aliases.
+_MODS_NAMED_KEYS = frozenset("""
+    LMB MOUSE1 RMB MOUSE2 MMB MOUSE3 XBUTTON1 MOUSE4 XBUTTON2 MOUSE5
+    TAB SHIFT CTRL CONTROL ALT MENU PAUSE CAPSLOCK CAPS ESC ESCAPE
+    PAGEUP PGUP PAGEDOWN PGDN END HOME INSERT INS DELETE DEL
+    MULTIPLY ADD SUBTRACT DECIMAL DIVIDE
+    LSHIFT RSHIFT LCTRL LCONTROL RCTRL RCONTROL LALT LMENU RALT RMENU
+    SEMICOLON EQUALS PLUS COMMA MINUS PERIOD SLASH GRAVE TILDE LBRACKET BACKSLASH RBRACKET APOSTROPHE
+""".split())
+
+
+def _is_mods_toggle(value: str) -> bool:
+    if not value.isascii() or not 1 <= len(value) <= 16:
+        return False
+    name = value.upper()
+    if len(name) == 1:
+        return (name.isalnum() and name not in "FQE") or name in "-=[];',./\\`"
+    if re.fullmatch(r"F[0-9]{1,2}", name):
+        return 1 <= int(name[1:]) <= 24
+    return name in _MODS_NAMED_KEYS or re.fullmatch(r"NUM(PAD)?[0-9]", name) is not None
 
 
 def _suggest_vise_ini_key(raw_key: str) -> Optional[str]:
@@ -612,7 +646,7 @@ def parse_vise_ini_text(text: str) -> ConfigParseResult:
                     line_no,
                     f"unsupported section '[{section}]'",
                     f"Remove unsupported section '[{section}]'. vise.ini accepts [vise] for core "
-                    "settings, [luau] for " + ", ".join(LUAU_LIMIT_BOUNDS)
+                    "settings, [luau] for " + ", ".join(LUAU_SECTION_KEYS)
                     + ", [dev_bridge] and [tracer].",
                 )
             continue
@@ -665,7 +699,12 @@ def parse_vise_ini_text(text: str) -> ConfigParseResult:
         # Same alias as core_config.cpp. Last assignment wins on enable_overlay.
         if key == "overlay_enabled":
             key = "enable_overlay"
-        if active_section == "luau" and key not in LUAU_LIMIT_BOUNDS:
+        if active_section == "luau" and (
+            key not in LUAU_SECTION_KEYS or (key == "mods_key" and not _is_mods_toggle(value))
+        ):
+            if key == "mods_key":
+                # Invalid entries leave the last valid binding in effect.
+                result.config.setdefault(key, "F7")
             suggestion = _suggest_vise_ini_key(raw_key)
             result.ignored_luau_keys.append(
                 {
@@ -815,6 +854,8 @@ def parse_vise_ini_text(text: str) -> ConfigParseResult:
                 )
             else:
                 result.config[key] = value
+        elif active_section == "luau" and key == "mods_key":
+            result.config[key] = value
         elif key in LUAU_LIMIT_BOUNDS:
             min_v, max_v = LUAU_LIMIT_BOUNDS[key]
             if re.fullmatch(r"[+-]?\d+", value):
@@ -2124,6 +2165,7 @@ _OFFICIAL_LOCALE_FILES = frozenset({
     "plugins/locales/ru.json",
     "plugins/locales/tr.json",
     "plugins/locales/vi.json",
+    "plugins/locales/zh-cn.json",
     "plugins/locales/zh-tw.json",
     "plugins/locales/readme.txt",
 })
@@ -2132,6 +2174,7 @@ _OFFICIAL_LOCALE_FILES = frozenset({
 _FORMER_COMMUNITY_LOCALES = frozenset({
     "plugins/locales/ko-kr.json",
     "plugins/locales/vi.json",
+    "plugins/locales/zh-cn.json",
 })
 
 
@@ -2223,7 +2266,14 @@ def _verify_bundle_checksums(entries: Dict[str, bytes], platform: str) -> Option
         if rel in checked:
             raise CliError(f"Duplicate {name} entry for '{rel}'.")
         if rel not in entries:
-            raise CliError(f"{name} references missing bundle file '{rel}'.")
+            message = f"{name} references missing bundle file '{rel}'."
+            if platform == "windows" and rel.lower().endswith((".asi", ".dll")):
+                message += (
+                    " Windows Defender or another antivirus may have quarantined the file."
+                    " Check Windows Security > Protection History or your antivirus quarantine log."
+                    " Verify the release source before restoring files, then extract the bundle again and retry."
+                )
+            raise CliError(message)
         if sha256_bytes(entries[rel]) != match[1].lower():
             raise CliError(f"SHA-256 mismatch for '{rel}' in {name}.")
         checked.add(rel)
@@ -2976,6 +3026,9 @@ def cmd_install(args: argparse.Namespace) -> int:
 
     runner_exes: List[str] = []
     if target_dir.is_dir():
+        if any((target_dir / prefix / exe).is_file() for prefix in ("", "bin")
+               for exe in ("Coroq.exe", "Kelvaroq.exe", "kelvaroq-launcher.exe", "coroq-launcher.exe")):
+            raise CliError("This launcher needs a script hook. Use VISE Manager to install VISE-Hook.")
         target_dir, _, _, runner_exes = resolve_runner_dir(str(target_dir))
         native_mode = _is_native_runner_dir(target_dir)
         if not runner_exes and not native_mode and _folder_has_bogdy_launcher(target_dir):
@@ -2985,10 +3038,13 @@ def cmd_install(args: argparse.Namespace) -> int:
                 f"Raw GTA VI game data folder selected: '{target_dir}'. "
                 "Select the runner folder containing the executable that starts your runner."
             )
-        if not runner_exes and not native_mode and any((target_dir / name).is_file() for name in VODKA_NON_RUNNER_EXES):
-            raise CliError(
-                f"Select the folder containing vodka.exe. No VODKA runner was found in '{target_dir}'."
-            )
+        if not runner_exes and not native_mode:
+            for _folder, brand, pattern, non_runner_exes in VODKA_FAMILY:
+                if any((target_dir / name).is_file() for name in non_runner_exes):
+                    raise CliError(
+                        f"Select the folder containing {pattern.replace('*', '')}. "
+                        f"No {brand} runner was found in '{target_dir}'."
+                    )
         if not runner_exes and not native_mode:
             exes = [entry for entry in _runner_dir_entries(target_dir) if entry.suffix.lower() == ".exe" and entry.is_file()]
             if exes and all(_is_non_runner_exe(entry.name) for entry in exes):
@@ -3854,10 +3910,13 @@ def _is_game_data_folder(directory: Path) -> bool:
             or (directory.name.lower() == "bin" and _has_raw_game_files(directory.parent)))
 
 
+LMB_NATIVE_DLLS = ("lmb_native.dll", "larp_native.dll", "larpmorebetter_native.dll", "lmb_game.dll", "larp_game.dll")
+
+
 def _is_native_runner_dir(directory: Path) -> bool:
     if not directory.is_dir() or _is_reparse_path(directory):
         return False
-    if any((directory / name).is_file() for name in ("hustler_game.dll", "darner_native.dll", "render.pack")):
+    if any((directory / name).is_file() for name in (*LMB_NATIVE_DLLS, "hustler_game.dll", "darner_native.dll", "render.pack")):
         return True
     if directory.name.lower() == "bin" and not _has_raw_game_files(directory.parent):
         if any((directory.parent / name).is_file() for name in ("PLAY.cmd", "START.cmd", "MAKE.cmd")):
@@ -3947,19 +4006,24 @@ def _find_runner_executables(
     return []
 
 
-def _vodka_config_paths() -> Iterable[Tuple[Path, Optional[Path]]]:
+def _vodka_config_paths(folder: Optional[str] = None) -> Iterable[Tuple[Path, Optional[Path]]]:
+    """Launcher settings of VODKA and Tequila, or of the one whose settings folder is given."""
+    folders = [folder] if folder else [item[0] for item in VODKA_FAMILY]
     appdata = os.environ.get("APPDATA")
     if appdata:
-        yield Path(appdata) / "app.skuza.vodka" / "launcher-config.json", None
+        for name in folders:
+            yield Path(appdata) / name / "launcher-config.json", None
     for root in _linux_vodka_config_roots():
-        yield root / "app.skuza.vodka" / "launcher-config.json", None
+        for name in folders:
+            yield root / name / "launcher-config.json", None
     for prefix in _wine_prefixes():
         for user in _runner_dir_entries(prefix / "drive_c" / "users"):
-            yield user / "AppData" / "Roaming" / "app.skuza.vodka" / "launcher-config.json", prefix
+            for name in folders:
+                yield user / "AppData" / "Roaming" / name / "launcher-config.json", prefix
 
 
-def _configured_vodka_exes() -> Iterable[Path]:
-    for config_path, prefix in _vodka_config_paths():
+def _configured_vodka_exes(folder: Optional[str] = None) -> Iterable[Path]:
+    for config_path, prefix in _vodka_config_paths(folder):
         try:
             config = json.loads(config_path.read_text(encoding="utf-8-sig"))
             paths = config.get("paths") if isinstance(config, dict) else None
@@ -3984,14 +4048,16 @@ def _configured_vodka_exes() -> Iterable[Path]:
             continue
 
 
-def _configured_vodka_exe() -> Optional[Path]:
-    return next(iter(_configured_vodka_exes()), None)
+def _configured_vodka_exe(folder: str = "app.skuza.vodka") -> Optional[Path]:
+    return next(iter(_configured_vodka_exes(folder)), None)
 
 
 def _configured_vodka_runners(*, linux_only: bool) -> Iterable[Path]:
     for exe in _configured_vodka_exes():
         try:
-            windows_runner = fnmatchcase(exe.name.lower(), "vodka*.exe") and not _is_non_runner_exe(exe.name)
+            windows_runner = not _is_non_runner_exe(exe.name) and any(
+                fnmatchcase(exe.name.lower(), pattern) for _folder, _brand, pattern, _tools in VODKA_FAMILY
+            )
             if exe.is_file() and (_is_linux_runner_bin(exe) if linux_only else windows_runner):
                 yield exe.parent.resolve()
         except (OSError, ValueError, RuntimeError):
@@ -4009,7 +4075,7 @@ def _runner_folders(root: Path) -> Iterable[Path]:
     """Try the package itself, then release package and Rust output directories."""
     if root.is_dir():
         yield root
-        for subdir in ("bin", "native", "engine", "runtime", "nightly", "stable", *RUST_OUTPUT_FOLDERS):
+        for subdir in ("bin", "Larp/bin", "runtime/bin", "native", "amd", "vesper", "LARPSLOP", "engine", "runtime", "nightly", "stable", *RUST_OUTPUT_FOLDERS):
             yield root / subdir
         # PengVIn nightlies and launcher version trees keep the ELF under
         # launcher/versions/<ver>/bin or versions/<ver>, not next to the root.
@@ -4093,6 +4159,40 @@ def _runner_packages(root: Path) -> Iterable[Path]:
             yield child
 
 
+def _package_runtime(folder: Path) -> Optional[Tuple[Path, List[str]]]:
+    """Return the one directory that loads the proxy for split Windows packages."""
+    root = folder.parent if folder.name.lower() in ("native", "bin", "amd") else folder
+    native, hosted, amd = root / "native", root / "bin", root / "amd"
+    if (root / "darner.exe").is_file() and folder in (root, native):
+        if not _is_reparse_path(native) and (
+            (native / "xinput1_4.dll").is_file()
+            or ((native / "xinput1_4.dll.off").is_file() and not (root / "xinput1_4.dll").is_file())
+        ):
+            return native, ["darner.exe"]
+        return root, ["darner.exe"]
+    if folder in (root, amd, hosted) and not _is_reparse_path(amd) and (
+        (amd / "hustler.exe").is_file() or (amd / "hustler_game.dll").is_file()
+    ):
+        play = root / "PLAY.cmd"
+        targets_amd = False
+        if play.is_file() and not _is_reparse_path(play):
+            with play.open("rb") as script:
+                targets_amd = b"amd\\" in script.read(65536).lower().replace(b"/", b"\\")
+        if (amd / "launch.cmd").is_file() or targets_amd:
+            return amd, _find_runner_executables(amd)
+    if folder in (root, hosted) and hosted.is_dir() and not _is_reparse_path(hosted):
+        if any((root / name).is_file() for name in ("LarpSandwich.exe", "Anachronic.exe")):
+            return hosted, _find_runner_executables(hosted)
+        if (root / "larp-launcher.exe").is_file() or any(
+            (root / name).is_file() for name in (*LMB_NATIVE_DLLS, "larp_runtime.dll", "larp-manifest.json", "moonshot-setup.json")
+        ) or re.match(r"^(lmb|larp[ -]?more[ -]?better)", root.name, re.I):
+            if (root / "larp.exe").is_file():
+                return root, ["larp.exe"]
+            if (hosted / "larp.exe").is_file():
+                return hosted, _find_runner_executables(hosted)
+    return None
+
+
 def _runner_locations(root: Path, *, linux_only: bool = False) -> Iterable[Tuple[Path, List[str]]]:
     for package in _runner_packages(root):
         packages = [package]
@@ -4100,8 +4200,29 @@ def _runner_locations(root: Path, *, linux_only: bool = False) -> Iterable[Tuple
             packages.extend(child for child in _runner_dir_entries(package)
                             if child.is_dir() and _is_runner_folder_name(child.name))
         for nested in packages:
+            preferred = None if linux_only else _package_runtime(nested)
+            if preferred:
+                yield preferred
+                continue
+            root_runtime = False
             for folder in _runner_folders(nested):
+                if _is_reparse_path(folder) or (folder.name.lower() in ("diag", "debug")
+                                                and folder.parent.name.lower() == "target"):
+                    continue
+                if folder.name.lower() == "native" and (folder / "darner-native.exe").is_file():
+                    continue
+                # Ignore the legacy bin left behind by an in-place LMB native upgrade.
+                if root_runtime and folder == nested / "bin":
+                    continue
                 exes = _find_runner_executables(folder, primary_only=not linux_only, linux_only=linux_only)
+                if not linux_only and folder == nested:
+                    root_runtime = (
+                        any(re.match(r"^(lmb|larp[ -]?more[ -]?better|larp[._-](native|znver|exe$))", exe, re.I)
+                            for exe in exes)
+                        or any((nested / name).is_file() for name in LMB_NATIVE_DLLS)
+                        or (re.match(r"^(lmb|larp[ -]?more[ -]?better)", nested.name, re.I)
+                            and (nested / "game_scarlett_master.exe").is_file() and (nested / "render.pack").is_file())
+                    )
                 if exes or (not linux_only and _is_native_runner_dir(folder)):
                     yield folder, exes
 
@@ -4358,6 +4479,18 @@ def _detect_install_runner(platform: str, bundle: Optional[str] = None) -> Path:
                 for root in _runner_dir_entries(container):
                     if root.is_dir() and (root.name.lower() in LAUNCHER_FOLDERS or _is_runner_folder_name(root.name)):
                         found.update(folder.resolve() for folder, _ in _runner_locations(root))
+        # Portable Darner packages are also commonly unpacked outside AppData.
+        for variable, subdir in (("ProgramFiles", ""), ("ProgramFiles(x86)", ""), ("USERPROFILE", "Games"),
+                                 ("USERPROFILE", "Desktop"), ("USERPROFILE", "Downloads"), ("USERPROFILE", "Documents")):
+            base = os.environ.get(variable)
+            if not base:
+                continue
+            for root in _runner_dir_entries(Path(base) / subdir):
+                if "darner" not in root.name.lower() or _is_reparse_path(root):
+                    continue
+                for folder in (root, root / "native"):
+                    if not _is_reparse_path(folder) and (folder / "darner.exe").is_file():
+                        found.add(folder.resolve())
         _apply_bogdy_discovery_preference(found)
         if (
             os.name != "nt"
@@ -4414,6 +4547,9 @@ def resolve_runner_dir(raw_path: str) -> Tuple[Path, Path, bool, List[str]]:
     if not requested_dir.is_dir():
         raise CliError(f"Target runner directory does not exist: '{requested_dir}'")
 
+    if requested_dir.name.lower() == "native" and (requested_dir / "darner-native.exe").is_file() \
+            and not (requested_dir.parent / "darner.exe").is_file():
+        raise CliError("Restore the outer Darner bootstrap before installing VISE.")
     for linux_only in (False, True):
         iterator = _runner_locations(requested_dir, linux_only=linux_only)
         launcher_like = bool(_launcher_kind(requested_dir) or _bogdy_launcher_root_from(requested_dir))
@@ -4426,6 +4562,10 @@ def resolve_runner_dir(raw_path: str) -> Tuple[Path, Path, bool, List[str]]:
             continue
         candidate, exes = located[0]
         resolved = candidate.resolve()
+        if resolved.name.lower() == "native" and (resolved.parent / "darner.exe").is_file() and (resolved.parent / "xinput1_4.dll").is_file():
+            print("Competing Darner proxies. Native XInput takes precedence.", file=sys.stderr)
+        if (resolved / "larp.exe").is_file() and (resolved / "bin" / "vise_core.dll").is_file():
+            print("The root runtime takes precedence over stale VISE files in bin.", file=sys.stderr)
         if resolved != requested_dir and launcher_like:
             matches = {item[0].resolve() for item in located}
             if len(matches) > 1:
@@ -5555,8 +5695,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             "No known runner executable found in target directory (isolated/staged folder)",
         )
 
-    if platform == "windows" and any(fnmatchcase(name.lower(), "vodka*.exe") for name in runner_exes):
-        configured_exe = _configured_vodka_exe()
+    for folder, brand, pattern, _tools in VODKA_FAMILY:
+        if platform != "windows" or not any(fnmatchcase(name.lower(), pattern) for name in runner_exes):
+            continue
+        configured_exe = _configured_vodka_exe(folder)
         if configured_exe is not None:
             try:
                 configured_dir = configured_exe.parent.resolve()
@@ -5564,13 +5706,14 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                 configured_dir = configured_exe.parent
             if configured_dir != target_dir:
                 add_check(
-                    "runner.vodka_launcher_target",
+                    f"runner.{brand.lower()}_launcher_target",
                     "warn",
-                    f"VODKA Launcher is configured to launch a different folder: '{configured_dir}'. "
+                    f"{brand} Launcher is configured to launch a different folder: '{configured_dir}'. "
                     f"VISE target: '{target_dir}'. VISE may not load or create vise.log when you click Play.",
-                    r"Update the runner path in VODKA Launcher or close it and rename %APPDATA%\app.skuza.vodka to reset its settings.",
+                    f"Update the runner path in {brand} Launcher or close it and rename %APPDATA%\\{folder} to reset its settings.",
                     path=str(configured_exe),
                 )
+    if platform == "windows" and any(fnmatchcase(name.lower(), "vodka*.exe") for name in runner_exes):
         for name in ("ViceHook.dll", "ViceMenu.asi"):
             legacy_file = target_dir / "bin" / name
             if legacy_file.is_file():
@@ -5916,7 +6059,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             "config.vise_ini",
             "ok",
             (
-                f"vise.ini valid (tick_hz={cfg_result.config['tick_hz']}, "
+                f"vise.ini {'parsed' if cfg_result.ignored_luau_keys else 'valid'} (tick_hz={cfg_result.config['tick_hz']}, "
                 f"log_level={cfg_result.config['log_level']}, "
                 f"enable_luau_watch={str(cfg_result.config['enable_luau_watch']).lower()}, "
                 f"enable_plugin_watch={str(cfg_result.config['enable_plugin_watch']).lower()}, "
@@ -5995,12 +6138,22 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         )
 
     for ignored in cfg_result.ignored_luau_keys:
+        if ignored["key"] == "mods_key":
+            add_check(
+                "config.vise_ini.ignored_luau_key.mods_key",
+                "warn",
+                f"Unknown or reserved mods_key on line {ignored['line']}. "
+                f"Parsed mods_key: {cfg_result.config['mods_key']}.",
+                "Set [luau] mods_key to a key unused by your mods, then restart the game.",
+                path=str(ini_path),
+            )
+            continue
         if ignored["core_key"]:
-            fix = f"Move '{ignored['key']}' under [vise]; [luau] only takes {', '.join(LUAU_LIMIT_BOUNDS)}."
+            fix = f"Move '{ignored['key']}' under [vise]; [luau] only takes {', '.join(LUAU_SECTION_KEYS)}."
         elif ignored["suggestion"]:
             fix = f"Replace '{ignored['key']}' with '{ignored['suggestion']}' under [luau]."
         else:
-            fix = f"Remove '{ignored['key']}'; [luau] only takes {', '.join(LUAU_LIMIT_BOUNDS)}."
+            fix = f"Remove '{ignored['key']}'; [luau] only takes {', '.join(LUAU_SECTION_KEYS)}."
         add_check(
             f"config.vise_ini.ignored_luau_key.{ignored['key']}",
             "warn",
@@ -10681,7 +10834,7 @@ def build_parser() -> argparse.ArgumentParser:
         "install",
         help="Install or update VISE runtime, profiles, plugins, and config into a runner directory.",
     )
-    p_install.add_argument("--target", help="Runner directory. If omitted, detect a native or Windows runner or launcher build.")
+    p_install.add_argument("--target", help="Select the package or runtime executable directory. VISE follows the active proxy location. Omit to auto-detect.")
     _add_pengvin_dir_aliases(p_install)
     p_install.add_argument(
         "--no-trainer", "--without-menu",

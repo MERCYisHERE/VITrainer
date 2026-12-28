@@ -15,6 +15,10 @@ pub const DEFAULT_HUB_URL: &str = "https://vise.website";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ManagerSettings {
     #[serde(default)]
+    pub launch_mode: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    pub game_dir: String,
+    #[serde(default)]
     pub last_runner: String,
     #[serde(default)]
     pub custom_runners: Vec<String>,
@@ -45,6 +49,8 @@ fn default_hub_url() -> String {
 impl Default for ManagerSettings {
     fn default() -> Self {
         Self {
+            launch_mode: Default::default(),
+            game_dir: String::new(),
             last_runner: String::new(),
             custom_runners: Vec::new(),
             theme: DEFAULT_THEME.to_string(),
@@ -78,10 +84,12 @@ impl ManagerSettings {
     pub fn sanitize(&mut self) {
         self.theme = normalize_theme(&self.theme);
         self.hub_url = normalize_hub_url(&self.hub_url);
+        self.game_dir = crate::runners::valid_game_dir(Path::new(self.game_dir.trim()))
+            .map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
         let mut dedup = Vec::new();
         for item in &self.custom_runners {
             let trimmed = item.trim();
-            if !trimmed.is_empty() && !dedup.iter().any(|x: &String| x == trimmed) {
+            if !trimmed.is_empty() && !dedup.iter().any(|x: &String| crate::runners::same_path(Path::new(x), Path::new(trimmed))) {
                 dedup.push(trimmed.to_string());
             }
         }

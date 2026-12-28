@@ -16,7 +16,7 @@ use alloc::{format, string::String, vec, vec::Vec};
 use core::{ffi::c_void, fmt::Write, sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering}};
 use zrox::{Error, Game, Result, ScriptHandle, Vehicle, host};
 use zrox::menu::{Page, Row, Menu};
-use zrox::__private::rt::{engine, hooks, link, sys};
+use zrox::__private::rt::{engine, hooks, induction, link, sys};
 
 pub const PAGE: u32 = 955;
 /// One part's page: Factory, then the vehicle categories.
@@ -24,7 +24,7 @@ pub const CATS: u32 = 956;
 /// One category's vehicles for the part being chosen.
 pub const LIST: u32 = 957;
 pub const INDUCTION: u32 = 958;
-/// Turbo, blowoff and supercharger volume sliders.
+/// Turbo and supercharger volume sliders.
 pub const VOLUME: u32 = 959;
 const POWERTRAIN: u32 = 0x0505_72a0;
 const TORQUE: u32 = 0x0519_d240;
@@ -34,6 +34,12 @@ const TORQUE_HEAD: [u8; 16] = [0x56,0x48,0x83,0xec,0x30,0xc5,0xf8,0x29,0x74,0x24
 const BOOST_SLOT: u32 = 0xda2a_a669;
 const TURBO: u32 = 0x03b0_dbd7;
 const SUPERCHARGER: u32 = 0xa543_027c;
+/// Every "Turbo Upgrade" and "Supercharger Upgrade" part.
+const TURBOS: [u32; 2] = [TURBO, 0xd543_d54b];
+const SUPERCHARGERS: [u32; 2] = [SUPERCHARGER, 0x6c9d_1dd9];
+/// The Transmission upgrades, and the parts of its last level: the Race transmission.
+const TRANSMISSION_SLOT: u32 = 0x03bc_4fb4;
+const RACE_TRANSMISSIONS: [u32; 2] = [0x20d4_dd0a, 0xd827_93df];
 const EXHAUST_VFX: u32 = 0x2a1b_3fe0;
 const COAL: u32 = 0x2354_6542;
 const RPM_PER_RAD_S: f32 = 9.549_296;
@@ -90,15 +96,15 @@ struct Swap {
     refused: bool,
     /// The vehicle audio entity last found for this vehicle (0: not looked up).
     entity: usize,
-    /// Induction volume sliders (percent; [`FACTORY_VOLUME`] is the game's own level): turbo spool,
-    /// turbo blowoff, supercharger whine.
-    volume: [u8; 3],
+    /// Induction volume sliders (0-100; [`FACTORY_VOLUME`] is the game's own level): turbo (spool
+    /// and blow-off), supercharger.
+    volume: [u8; 2],
 }
 
 impl Swap {
     fn new(v: &Vehicle<'_>) -> Result<Swap> {
         Ok(Swap { handle: v.handle()?, model: v.model()?.hash(), address: v.entity().address(),
-            sound: None, torque: None, power: None, heard: None, refused: false, entity: 0, volume: [FACTORY_VOLUME; 3] })
+            sound: None, torque: None, power: None, heard: None, refused: false, entity: 0, volume: [FACTORY_VOLUME; 2] })
     }
     fn get(&self, part: Part) -> Option<usize> {
         match part { Part::Sound => self.sound, Part::Torque => self.torque, Part::Power => self.power }
@@ -108,7 +114,7 @@ impl Swap {
     }
     fn drives(&self) -> bool { self.torque.is_some() || self.power.is_some() }
     fn idle(&self) -> bool {
-        !self.drives() && self.sound.is_none() && self.heard.is_none() && self.volume == [FACTORY_VOLUME; 3]
+        !self.drives() && self.sound.is_none() && self.heard.is_none() && self.volume == [FACTORY_VOLUME; 2]
     }
     /// Identifies the torque and horsepower choice for the live hook.
     fn key(&self) -> u64 {
@@ -141,8 +147,7 @@ struct SpeedLimits {
 static LIMITS: host::Mutex<Option<SpeedLimits>> = host::Mutex::new(None);
 
 fn readable(address: usize, size: usize) -> bool {
-    engine::plausible(address) && address.checked_add(size).is_some_and(|end|
-        sys::query(address).is_some_and(|r| r.readable() && address >= r.base && end <= r.base.saturating_add(r.size)))
+    engine::plausible(address) && sys::can_read(address, size)
 }
 
 fn entry(v: &Vehicle<'_>) -> Option<(usize, usize)> {
@@ -209,7 +214,8 @@ fn hp(watts: f32) -> f32 { watts / WATTS_PER_HP }
 // Manual Transmission's clutch kick: a sharp clutch release at high revs gives the player's
 // engine a short, fading burst of extra torque (the flywheel energy a real car would dump into
 // the wheels). The gearbox plugin works the burst out; it is applied here, the one place the
-// game's engine torque is hooked, and only to the engine of the vehicle the player sits in.
+// game's engine torque is hooked, and only to the engine of the vehicle the player sits in. The
+// same number below 1 is an engine bogging down: the clutch let go at too few revs.
 /// `vitrainer_mt_torque_scale` in ManualTransmission.asi (0: not loaded or the kick is off).
 static KICK_FN: AtomicUsize = AtomicUsize::new(0);
 /// The player's engine (motor), 0 when on foot or unsupported.
@@ -220,7 +226,7 @@ fn kick_scale(motor: usize) -> f32 {
     if f == 0 || motor == 0 || KICK_MOTOR.load(Ordering::Acquire) != motor { return 1.0; }
     let scale: extern "C" fn() -> f32 = unsafe { core::mem::transmute(f) };
     let s = scale();
-    if s.is_finite() && (1.0..=4.0).contains(&s) { s } else { 1.0 }
+    if s.is_finite() && (0.2..=4.0).contains(&s) { s } else { 1.0 }
 }
 
 /// Every 100 ms: where the clutch kick is (Manual Transmission publishes it in an environment
@@ -237,6 +243,18 @@ fn sync_kick(g: &Game<'_>) {
         return;
     }
     KICK_MOTOR.store(motor, Ordering::Release);
+}
+
+/// Tells Manual Transmission whether the vehicle you sit in has a Race transmission, which shifts
+/// cleanly without the clutch.
+fn sync_race_gearbox(v: Option<&Vehicle<'_>>) {
+    let Some(f) = zrox::__private::rt::win32::env_var("VITRAINER_MT_RACE_GEARBOX")
+        .and_then(|hex| usize::from_str_radix(hex.trim(), 16).ok())
+        .filter(|&a| engine::plausible(a)) else { return };
+    let race = v.and_then(|v| v.shop_equipped(TRANSMISSION_SLOT).ok()).is_some_and(|part| RACE_TRANSMISSIONS.contains(&part));
+    // SAFETY: the plugin publishes this function while it is loaded, and VISE never unloads it.
+    let tell: extern "C" fn(i32) = unsafe { core::mem::transmute(f) };
+    tell(i32::from(race));
 }
 
 unsafe extern "C" fn torque_hook(motor: usize, speed: f32) -> f32 {
@@ -310,8 +328,9 @@ pub fn unload(g: &Game<'_>) {
     deactivate(g);
     Q_STATE.store(0, Ordering::Release);
     remove_audio_hooks();
-    remove_volume_hooks();
+    induction::uninstall();
     SWAPS.lock().clear();
+    BOOSTED.lock().clear();
     if let Some(patch) = PATCH.lock().take() {
         if let Err(error) = unsafe { hooks::swap_code_u128(link::game_addr(TORQUE), patch, u128::from_le_bytes(TORQUE_HEAD)) } {
             zrox::log!("engine profile: restoring hook failed: {error}");
@@ -492,6 +511,60 @@ fn set_override(vehicle: usize, settings: Option<usize>) -> Result<()> {
 }
 
 /// Drops donor settings for vehicles that no longer have a swapped sound.
+/// Drops vehicles that are gone, so that another one the game puts at the same address doesn't get
+/// their sound or levels. The one you own is looked up again when you next sit in it.
+fn forget_gone(g: &Game<'_>) {
+    let known: Vec<(ScriptHandle, usize)> = SWAPS.lock().iter().map(|s| (s.handle, s.address)).collect();
+    for (handle, address) in known {
+        if g.vehicle_from_handle(handle).is_none_or(|v| v.entity().address() != address) {
+            SWAPS.lock().retain(|s| s.handle != handle);
+        }
+    }
+    BOOSTED.lock().retain(|b| g.vehicle_from_handle(b.handle).is_some_and(|v| v.entity().address() == b.address));
+}
+
+/// A boost upgrade fitted to a vehicle.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Boost { Turbo, Supercharger }
+
+impl Boost {
+    fn of(part: u32) -> Option<Boost> {
+        if TURBOS.contains(&part) { Some(Boost::Turbo) }
+        else if SUPERCHARGERS.contains(&part) { Some(Boost::Supercharger) }
+        else { None }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Boosted { handle: ScriptHandle, address: usize, boost: Boost }
+
+/// The vehicles you've sat in that have a boost upgrade. The game adds the upgrade's sound to
+/// whatever the engine came with, so a car that is supercharged from the factory would whine on
+/// under its new turbo; only the fitted one is heard.
+static BOOSTED: host::Mutex<Vec<Boosted>> = host::Mutex::new(Vec::new());
+
+fn sync_boost(v: &Vehicle<'_>) {
+    let (Ok(handle), Ok(part)) = (v.handle(), v.shop_equipped(BOOST_SLOT)) else { return };
+    let boost = Boost::of(part);
+    let mut all = BOOSTED.lock();
+    if all.iter().find(|b| b.handle == handle).map(|b| b.boost) == boost { return; }
+    all.retain(|b| b.handle != handle);
+    if let Some(boost) = boost {
+        zrox::log!("induction: {boost:?} upgrade fitted, only it is heard");
+        all.push(Boosted { handle, address: v.entity().address(), boost });
+    }
+}
+
+/// What is added to a vehicle's turbo and supercharger (dB).
+fn induction_db(volume: [u8; 2], boost: Option<Boost>) -> [f32; 2] {
+    let [turbo, charger] = volume.map(level_db);
+    match boost {
+        Some(Boost::Turbo) => [turbo, level_db(0)],
+        Some(Boost::Supercharger) => [level_db(0), charger],
+        None => [turbo, charger],
+    }
+}
+
 fn prune_overrides() {
     let swaps = SWAPS.lock();
     for i in 0..OVERRIDE_SLOTS {
@@ -794,14 +867,14 @@ fn put(swap: Swap) {
     if !swap.idle() { swaps.push(swap); }
 }
 
-/// The vehicle's chosen parts as saved with it: `s:<model>;t:<model>;p:<model>;v:<turbo>,<blowoff>,<supercharger>`,
+/// The vehicle's chosen parts as saved with it: `s:<model>;t:<model>;p:<model>;v:<turbo>,<turbo>,<supercharger>`,
 /// parts left out when factory.
 pub fn saved(v: &Vehicle<'_>) -> Option<String> {
     let swap = swap_for(v)?;
     let mut parts: Vec<String> = [("s", swap.sound), ("t", swap.torque), ("p", swap.power)].iter()
         .filter_map(|(tag, i)| i.map(|i| format!("{tag}:{}", PROFILES[i].model))).collect();
-    if swap.volume != [FACTORY_VOLUME; 3] {
-        parts.push(format!("v:{},{},{}", swap.volume[0], swap.volume[1], swap.volume[2]));
+    if swap.volume != [FACTORY_VOLUME; 2] {
+        parts.push(volume_text(swap.volume));
     }
     (!parts.is_empty()).then(|| parts.join(";"))
 }
@@ -818,8 +891,7 @@ pub fn restore(g: &Game<'_>, v: &Vehicle<'_>, saved: &str) -> Result<()> {
                 Some(("t", model)) => swap.torque = Some(find(model)?),
                 Some(("p", model)) => swap.power = Some(find(model)?),
                 Some(("v", levels)) => {
-                    let levels: Vec<u8> = levels.split(',').filter_map(|l| l.parse().ok()).collect();
-                    if let [turbo, blowoff, charger] = levels[..] { swap.volume = [turbo.min(100), blowoff.min(100), charger.min(100)]; }
+                    if let Some(volume) = volume_from(levels) { swap.volume = volume; }
                 }
                 // Turbo and supercharger sound swaps were tried in one build and withdrawn.
                 Some(("u" | "c", _)) => {}
@@ -844,13 +916,18 @@ pub fn restore(g: &Game<'_>, v: &Vehicle<'_>, saved: &str) -> Result<()> {
     Ok(())
 }
 
-/// The store key that remembers one exact vehicle's engine across game sessions: its model and
-/// license plate (personal vehicles and saved cars keep their plate). `None` until the plate loads.
-fn memory_key(v: &Vehicle<'_>) -> Option<String> {
+/// One exact vehicle across game sessions: its model and license plate (personal vehicles and saved
+/// cars keep their plate). `None` until the plate loads.
+pub fn car_id(v: &Vehicle<'_>) -> Option<String> {
     let plate = v.license_plate().ok().flatten()?;
     let plate = plate.trim();
     if plate.is_empty() || plate.len() > 8 || !plate.bytes().all(|b| b.is_ascii_alphanumeric() || b == b' ') { return None; }
-    Some(format!("engine_swap.{:016x}.{}", v.model().ok()?.hash(), plate.replace(' ', "_")))
+    Some(format!("{:016x}.{}", v.model().ok()?.hash(), plate.replace(' ', "_")))
+}
+
+/// The store key that remembers one exact vehicle's engine.
+fn memory_key(v: &Vehicle<'_>) -> Option<String> {
+    car_id(v).map(|car| format!("engine_swap.{car}"))
 }
 
 /// The vehicle (handle) whose remembered engine has been looked up, and what was last written for it.
@@ -889,11 +966,22 @@ fn remember(g: &Game<'_>, v: &Vehicle<'_>) {
     *written = Some((key, now));
 }
 
+static TICKS: AtomicU32 = AtomicU32::new(0);
+
 pub fn start(g: &Game<'_>) {
     g.every(100, |g| {
         sync_kick(g);
+        forget_gone(g);
         prune_overrides();
-        if let Ok(v) = current(g) { remember(g, &v); }
+        let v = current(g).ok();
+        if let Some(v) = &v {
+            remember(g, v);
+        }
+        // Upgrades change rarely: twice a second is plenty.
+        if TICKS.fetch_add(1, Ordering::Relaxed) % 5 == 0 {
+            if let Some(v) = &v { sync_boost(v); }
+            sync_race_gearbox(v.as_ref());
+        }
         sync_volumes();
         if SWAPS.lock().is_empty() { return Ok(zrox::Flow::Continue); }
         match current(g).ok().and_then(|v| swap_for(&v).map(|s| (v, s))) {
@@ -1041,48 +1129,11 @@ fn choose(g: &Game<'_>, part: Part, choice: Option<usize>) -> Result<()> {
 
 // --- Induction volume ---------------------------------------------------------------------------
 //
-// The native turbo loop carries the spool and, on some engines, the release flutter.
-// The dump-valve event is a separate one-shot. Route the shared loop using the same
-// boost/pressure state as the game's release step, and set the one-shot's own voice gain.
-// The engine's normal sound graph, pressure parameter and playback stay active.
+// Only the turbo's and the supercharger's own voices are changed, where the game sets them (see
+// `zrox_rt::induction`). The car's shared level is never touched: every sound on the car uses it.
 
 /// The game's level on the sliders (0-100).
 const FACTORY_VOLUME: u8 = 50;
-/// Turbo and supercharger part classes (vtables) and their updates (slot 0x10).
-const TURBO_CLASS: u32 = 0x0662_ef90;
-const SUPERCHARGER_CLASS: u32 = 0x0663_0570;
-const CLASS_UPDATE: usize = 0x10;
-const TURBO_UPDATE: u32 = 0x00a9_f3a0;
-const SUPERCHARGER_UPDATE: u32 = 0x0119_0a70;
-/// The spin sound step (part) and the dump valve step (part).
-const SPIN_SOUND: u32 = 0x00a9_f3f0;
-const DUMP_VALVE: u32 = 0x00a9_f610;
-/// Sets a named sound parameter on an audio entity (entity, name, value).
-const SET_PARAM: u32 = 0x04eb_eeb0;
-/// Part fields: its audio entity, spin level, dump valve pressure.
-const PART_ENTITY: usize = 0x40;
-const PART_SPIN: usize = 0x68;
-const PART_PRESSURE: usize = 0x158;
-const LAST_DUMP_TIME: usize = 0x164;
-const AUDIO_TIME: u32 = 0x0abb_ef40;
-const DUMP_VOICE: usize = 0x148;
-const RPM_COMPONENT: u32 = 0x04dd_9c70;
-const VOICE_FROM_HANDLE: u32 = 0x04da_31b0;
-const VOICE_GAIN: u32 = 0x04e6_3040;
-const VOICE_POOL: u32 = 0x0ab7_3aa0;
-const VOICE_STRIDE: u32 = 0x0ab7_3a8c;
-/// Parameters the updates publish: turbo spin, turbo pressure, supercharger spin.
-const TURBO_SPIN_PARAM: u32 = 0x5ecf_02f8;
-const TURBO_PRESSURE_PARAM: u32 = 0x2e05_3e74;
-const SUPERCHARGER_SPIN_PARAM: u32 = 0x51a9_df5d;
-/// The audio entity's volume offset in dB, added to the turbo and supercharger sounds.
-const ENTITY_VOLUME: usize = 0x308;
-
-static VOLUME_VEHICLE: [AtomicUsize; OVERRIDE_SLOTS] = [const { AtomicUsize::new(0) }; OVERRIDE_SLOTS];
-/// Per vehicle: turbo spool, blowoff, supercharger offsets in dB (f32 bits).
-static VOLUME_DB: [[AtomicU32; 3]; OVERRIDE_SLOTS] = [const { [const { AtomicU32::new(0) }; 3] }; OVERRIDE_SLOTS];
-static VOLUME_HOOKED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
-
 /// A slider level as a volume change in dB: loudness goes with the square of the level, so 0 is
 /// silent, the middle is the game's own level and the top is four times as loud (+12 dB).
 fn level_db(level: u8) -> f32 {
@@ -1097,189 +1148,59 @@ fn level_text(level: u8) -> String {
     }
 }
 
-/// All three offsets for this live vehicle, fetched once per audio update.
-fn volume_offsets(entity: usize) -> [f32; 3] {
-    if entity == 0 { return [0.0; 3]; }
-    let vehicle = unsafe { engine::rd::<usize>(entity + ENTITY_OWNER) };
-    if vehicle == 0 { return [0.0; 3]; }
-    let Some(index) = (0..OVERRIDE_SLOTS).find(|&i| VOLUME_VEHICLE[i].load(Ordering::Acquire) == vehicle) else {
-        return [0.0; 3];
-    };
-    if !is_entity(entity, vehicle) { return [0.0; 3]; }
-    core::array::from_fn(|sound| f32::from_bits(VOLUME_DB[index][sound].load(Ordering::Acquire)))
+/// The levels as saved. The turbo's stands twice: earlier versions had a slider of its own for the
+/// blow-off, and read three numbers.
+fn volume_text([turbo, charger]: [u8; 2]) -> String { format!("v:{turbo},{turbo},{charger}") }
+
+fn volume_from(levels: &str) -> Option<[u8; 2]> {
+    let levels: Vec<u8> = levels.split(',').filter_map(|l| l.parse().ok()).collect();
+    if let [turbo, _, charger] = levels[..] { Some([turbo.min(100), charger.min(100)]) } else { None }
 }
 
-// Identical ECS lookup to the native spin and dump steps (0xa9f449, 0xa9f647).
-unsafe fn rpm_state(entity: usize) -> Option<usize> {
-    let vtable = engine::rd::<usize>(entity);
-    let ecs: extern "C" fn(usize) -> usize = core::mem::transmute(engine::rd::<usize>(vtable + 0x160));
-    let get: extern "C" fn(usize, u32) -> usize = core::mem::transmute(link::game_addr(RPM_COMPONENT));
-    let component = get(ecs(entity), 0x1324_c9da);
-    if component == 0 { return None; }
-    let state = engine::rd::<usize>(component + 0x68);
-    (state != 0 && engine::rd::<u32>(state + 0x18) != 3).then_some(state)
-}
-
-// Use the same descriptor-to-voice conversion as the native loop (0xa9f569).
-// Both the continuous graph and the dump-valve event accept absolute dB here.
-unsafe fn voice_gain(handle: usize, db: f32) {
-    if !db.is_finite() { return; }
-    let resolve: extern "C" fn(usize) -> usize = core::mem::transmute(link::game_addr(VOICE_FROM_HANDLE));
-    let descriptor = resolve(handle);
-    if descriptor == 0 { return; }
-    let bank = engine::rd::<u8>(descriptor + 0x7e) as usize;
-    let index = engine::rd::<u16>(descriptor + 0xd4) as usize;
-    let pool = engine::rd::<usize>(link::game_addr(VOICE_POOL));
-    let stride = engine::rd::<u32>(link::game_addr(VOICE_STRIDE)) as usize;
-    if bank >= 15 || index == 0xffff || pool == 0 || stride == 0 { return; }
-    let buffer = engine::rd::<usize>(pool + bank * 0x8ad0 + 0x8ac0);
-    if buffer == 0 { return; }
-    let set: extern "C" fn(usize, f32) = core::mem::transmute(link::game_addr(VOICE_GAIN));
-    set(buffer + index * stride, db.clamp(-300.0, 24.0));
-}
-
-unsafe fn part_base_db(part: usize, entity: usize, state: usize) -> Option<f32> {
-    let settings = engine::rd::<usize>(part + 0x48);
-    if settings == 0 { return None; }
-    let config = engine::rd::<usize>(settings + 0x10);
-    if config == 0 { return None; }
-    let base = engine::rd::<i32>(config + 0xc) as f32 * 0.01
-        + engine::rd::<f32>(state + 0x478) + engine::rd::<f32>(entity + ENTITY_VOLUME);
-    base.is_finite().then_some(base)
-}
-
-/// Runs `step` with `db` added to the entity's volume offset, then puts the offset back.
-unsafe fn with_volume(entity: usize, db: f32, step: impl FnOnce()) {
-    if db == 0.0 { return step(); }
-    let at = (entity + ENTITY_VOLUME) as *mut f32;
-    let old = core::ptr::read_volatile(at);
-    let raised = old + db;
-    core::ptr::write_volatile(at, raised);
-    step();
-    if core::ptr::read_volatile(at) == raised { core::ptr::write_volatile(at, old); }
-}
-
-unsafe fn part_step(rva: u32, part: usize) {
-    let step: extern "C" fn(usize) = core::mem::transmute(link::game_addr(rva));
-    step(part);
-}
-
-unsafe fn set_param(entity: usize, name: u32, value: f32) {
-    let set: extern "C" fn(usize, u32, f32) = core::mem::transmute(link::game_addr(SET_PARAM));
-    set(entity, name, value);
-}
-
-/// The turbo part's update, as in the title: loop, dump valve, then parameters.
-unsafe extern "C" fn turbo_update(part: usize) {
-    let entity = engine::rd::<usize>(part + PART_ENTITY);
-    let [spool, blowoff, _] = volume_offsets(entity);
-    let state = if spool != 0.0 || blowoff != 0.0 { rpm_state(entity) } else { None };
-    let release = state.is_some_and(|state| {
-        let last_dump = engine::rd::<u32>(part + LAST_DUMP_TIME);
-        let now = engine::rd::<u32>(link::game_addr(AUDIO_TIME));
-        engine::rd::<f32>(state + 0x214) == 0.0
-            && (engine::rd::<f32>(part + PART_PRESSURE) > 0.0 || engine::rd::<f32>(part + PART_SPIN) > 0.0
-                || (last_dump != 0 && now.wrapping_sub(last_dump) < 750))
-    });
-    let loop_db = if release { blowoff } else { spool };
-    if let Some(base) = state.and_then(|state| part_base_db(part, entity, state)) {
-        // The title calculates the loop's native gain on each update. Add only
-        // the selected phase's offset and keep its pitch and filter curves.
-        let loop_offset = if loop_db == 0.0 { 0.0 } else { (base + loop_db).clamp(-300.0, 24.0) - base };
-        with_volume(entity, loop_offset, || part_step(SPIN_SOUND, part));
-        // Seed the new one-shot using its original creation parameters, then
-        // explicitly set its own active voice as well. This covers sounds whose
-        // creation graph uses a different gain initialization path.
-        let offset = (base + blowoff).clamp(-300.0, 24.0) - base;
-        with_volume(entity, if blowoff == 0.0 { 0.0 } else { offset }, || part_step(DUMP_VALVE, part));
-        if blowoff != 0.0 { voice_gain(part + DUMP_VOICE, base + blowoff); }
-    } else {
-        part_step(SPIN_SOUND, part);
-        part_step(DUMP_VALVE, part);
-    }
-    set_param(engine::rd::<usize>(part + PART_ENTITY), TURBO_SPIN_PARAM, engine::rd::<f32>(part + PART_SPIN));
-    set_param(engine::rd::<usize>(part + PART_ENTITY), TURBO_PRESSURE_PARAM, engine::rd::<f32>(part + PART_PRESSURE));
-}
-
-/// The supercharger part's update, as in the title: loop, then parameter.
-unsafe extern "C" fn supercharger_update(part: usize) {
-    let entity = engine::rd::<usize>(part + PART_ENTITY);
-    let db = volume_offsets(entity)[2];
-    with_volume(entity, db, || part_step(SPIN_SOUND, part));
-    set_param(engine::rd::<usize>(part + PART_ENTITY), SUPERCHARGER_SPIN_PARAM, engine::rd::<f32>(part + PART_SPIN));
-}
-
-fn install_volume_hooks() -> Result<()> {
-    if VOLUME_HOOKED.load(Ordering::Acquire) { return Ok(()); }
-    if link::game_timestamp() != 0x6af7_83d4 { return Err(Error::Unsupported("induction volume on this game build")); }
-    for (rva, head) in [
-        (RPM_COMPONENT, [0x48,0x83,0xec,0x28,0xe8,0x17,0x00,0x00,0x00,0x48,0x85,0xc0,0x74,0x08,0x48,0x8b]),
-        (VOICE_FROM_HANDLE, [0x44,0x0f,0xb6,0x41,0x06,0x44,0x89,0xc2,0x83,0xe2,0x0f,0x48,0x83,0xfa,0x0f,0x75]),
-        (VOICE_GAIN, [0xc5,0xf9,0x7e,0xc8,0x25,0xff,0xff,0xff,0x7f,0x3d,0xff,0xff,0x7f,0x7f,0x7f,0x37]),
-    ] {
-        let address = link::game_addr(rva);
-        if !readable(address, 16) || unsafe { engine::rd::<[u8; 16]>(address) } != head {
-            return Err(Error::Unsupported("induction volume (the game's voice code has changed)"));
-        }
-    }
-    let turbo = link::game_addr(TURBO_CLASS) + CLASS_UPDATE;
-    let charger = link::game_addr(SUPERCHARGER_CLASS) + CLASS_UPDATE;
-    unsafe {
-        hooks::swap_slot(turbo, link::game_addr(TURBO_UPDATE), turbo_update as *const c_void as usize)
-            .map_err(|_| Error::Unsupported("induction volume (the game's turbo sound code was changed by something else)"))?;
-        if hooks::swap_slot(charger, link::game_addr(SUPERCHARGER_UPDATE), supercharger_update as *const c_void as usize).is_err() {
-            let _ = hooks::swap_slot(turbo, turbo_update as *const c_void as usize, link::game_addr(TURBO_UPDATE));
-            return Err(Error::Unsupported("induction volume (the game's supercharger sound code was changed by something else)"));
-        }
-    }
-    VOLUME_HOOKED.store(true, Ordering::Release);
-    zrox::log!("induction volume: turbo and supercharger updates hooked");
-    Ok(())
-}
-
-fn remove_volume_hooks() {
-    if !VOLUME_HOOKED.swap(false, Ordering::AcqRel) { return; }
-    unsafe {
-        let _ = hooks::swap_slot(link::game_addr(TURBO_CLASS) + CLASS_UPDATE, turbo_update as *const c_void as usize, link::game_addr(TURBO_UPDATE));
-        let _ = hooks::swap_slot(link::game_addr(SUPERCHARGER_CLASS) + CLASS_UPDATE, supercharger_update as *const c_void as usize, link::game_addr(SUPERCHARGER_UPDATE));
-    }
-}
-
-/// Copies the remembered vehicles' volume levels to the table the audio thread reads.
+/// Copies the remembered vehicles' levels to the table the audio code reads.
 fn sync_volumes() {
-    let swaps = SWAPS.lock();
-    let chosen: Vec<(usize, [u8; 3])> = swaps.iter().filter(|s| s.volume != [FACTORY_VOLUME; 3]).map(|s| (s.address, s.volume)).collect();
-    drop(swaps);
-    if !chosen.is_empty() && install_volume_hooks().is_err() { return; }
-    for i in 0..OVERRIDE_SLOTS {
-        match chosen.get(i) {
-            Some(&(vehicle, levels)) => {
-                for (k, level) in levels.iter().enumerate() { VOLUME_DB[i][k].store(level_db(*level).to_bits(), Ordering::Release); }
-                VOLUME_VEHICLE[i].store(vehicle, Ordering::Release);
-            }
-            None => VOLUME_VEHICLE[i].store(0, Ordering::Release),
+    let boosted = BOOSTED.lock().clone();
+    let mut chosen: Vec<(usize, [f32; 2])> = Vec::new();
+    for s in SWAPS.lock().iter().filter(|s| s.volume != [FACTORY_VOLUME; 2]) {
+        let boost = boosted.iter().find(|b| b.address == s.address).map(|b| b.boost);
+        chosen.push((s.address, induction_db(s.volume, boost)));
+    }
+    for b in &boosted {
+        if !chosen.iter().any(|(address, _)| *address == b.address) {
+            chosen.push((b.address, induction_db([FACTORY_VOLUME; 2], Some(b.boost))));
         }
+    }
+    if !chosen.is_empty() && induction::install().is_err() { return; }
+    // The latest ones, should there ever be more than fit.
+    let chosen = &chosen[chosen.len().saturating_sub(induction::SLOTS)..];
+    for i in 0..induction::SLOTS {
+        induction::set(i, chosen.get(i).copied());
     }
 }
 
-const VOLUME_ROWS: [(&str, &str); 3] = [
-    ("Turbo Spool Sound", "Volume of the turbo's spool and whistle as boost builds. Left and Right change it; select to return to the factory level. Saved with the vehicle."),
-    ("Turbo Blowoff Sound", "Volume of the turbo's blowoff and wastegate flutter when you lift off or shift. Left and Right change it; select to return to the factory level. Saved with the vehicle."),
-    ("Supercharger Sound", "Volume of the supercharger whine. Left and Right change it; select to return to the factory level. Saved with the vehicle."),
+const VOLUME_ROWS: [(&str, &str); 2] = [
+    ("Turbo Sound", "Volume of the turbo: the spool as boost builds and the blow-off when you lift. Nothing else on the vehicle changes. Left and Right change it; select to return to the factory level. Saved with the vehicle."),
+    ("Supercharger Sound", "Volume of the supercharger whine. Nothing else on the vehicle changes. Left and Right change it; select to return to the factory level. Saved with the vehicle."),
 ];
 
 fn volume_page(g: &Game<'_>) -> Page {
-    let levels = current(g).ok().and_then(|v| swap_for(&v)).map_or([FACTORY_VOLUME; 3], |s| s.volume);
-    Page::new(VOLUME, "Induction Volume", VOLUME_ROWS.iter().zip(levels).map(|((label, about), level)| {
-        Row::action(*label).detail(level_text(level)).with_slider(level).with_horizontal_adjustment(true).description(*about)
+    let levels = current(g).ok().and_then(|v| swap_for(&v)).map_or([FACTORY_VOLUME; 2], |s| s.volume);
+    let boost = current(g).ok().and_then(|v| v.shop_equipped(BOOST_SLOT).ok()).and_then(Boost::of);
+    // The one the fitted upgrade replaces is silent whatever its level.
+    let silent = [boost == Some(Boost::Supercharger), boost == Some(Boost::Turbo)];
+    Page::new(VOLUME, "Induction Volume", VOLUME_ROWS.iter().zip(levels).zip(silent).map(|(((label, about), level), silent)| {
+        Row::action(*label).detail(if silent { String::from("Not Fitted") } else { level_text(level) }).with_slider(level).with_horizontal_adjustment(true).description(*about)
     }).collect())
 }
 
 /// Sets one induction volume on the vehicle you're in (`None`: back to the factory level).
 fn set_volume(g: &Game<'_>, row: usize, step: Option<i8>) -> Result<()> {
-    if row >= 3 { return Ok(()); }
+    if row >= VOLUME_ROWS.len() { return Ok(()); }
     let v = current(g)?;
-    install_volume_hooks()?;
+    induction::install().map_err(|error| {
+        zrox::log!("induction volume: {error}");
+        Error::Unsupported("induction volume (the game's turbo and supercharger sound code isn't what this build has)")
+    })?;
     let mut swap = swap_for(&v).unwrap_or(Swap::new(&v)?);
     swap.volume[row] = match step {
         Some(step) => (i16::from(swap.volume[row]) + i16::from(step)).clamp(0, 100) as u8,
@@ -1307,10 +1228,12 @@ fn induction_page(g: &Game<'_>) -> Page {
     Page::new(INDUCTION, "Induction", vec![
         Row::action("Naturally Aspirated").detail(if equipped == 0 { "No Shop Boost" } else { "" })
             .description("Remove the currently fitted forced-induction shop upgrade. The factory engine's built-in induction is retained."),
-        Row::action("Turbo Upgrade").detail(detail(TURBO)),
-        Row::action("Supercharger Upgrade").detail(detail(SUPERCHARGER)),
+        Row::action("Turbo Upgrade").detail(detail(TURBO))
+            .description("Fit the turbo. A supercharger is taken off, and one the engine came with is no longer heard."),
+        Row::action("Supercharger Upgrade").detail(detail(SUPERCHARGER))
+            .description("Fit the supercharger. A turbo is taken off, and one the engine came with is no longer heard."),
         Row::toggle("Coal Roll", coal).description("Fits the game's coal-rolling exhaust smoke upgrade on this vehicle, whatever its engine. Saved with the vehicle like any shop upgrade."),
-        Row::submenu("Induction Volume").description("Turn the turbo spool, turbo blowoff and supercharger whine up or down on this vehicle."),
+        Row::submenu("Induction Volume").description("Turn the turbo or the supercharger up or down on this vehicle."),
     ])
 }
 
@@ -1320,6 +1243,12 @@ fn set_shop(g: &Game<'_>, slot: u32, desired: u32) -> Result<()> {
     let old = v.shop_equipped(slot)?;
     if desired != 0 {
         if !v.shop_options(slot)?.contains(&desired) { return Err(Error::Refused("this vehicle does not offer that upgrade")); }
+        // One boost at a time: the other upgrade goes before the new one is fitted.
+        if slot == BOOST_SLOT {
+            for part in TURBOS.into_iter().chain(SUPERCHARGERS).filter(|&part| part != desired) {
+                if v.has_custom_item(part).unwrap_or(false) { let _ = v.remove_custom_item(part); }
+            }
+        }
         v.add_custom_item(desired)?;
     } else if old != 0 {
         v.remove_custom_item(old)?;
@@ -1528,6 +1457,24 @@ mod tests {
     }
 
     #[test]
+    fn only_the_fitted_boost_upgrade_is_heard() {
+        assert_eq!(induction_db([50, 50], None), [0.0, 0.0]);
+        assert_eq!(induction_db([50, 100], Boost::of(TURBOS[1])), [0.0, -100.0]);
+        assert_eq!(induction_db([100, 50], Boost::of(SUPERCHARGER)), [-100.0, 0.0]);
+        assert_eq!(Boost::of(0), None);
+        assert_eq!(induction_db([0, 50], Some(Boost::Turbo)), [-100.0, -100.0]);
+    }
+
+    #[test]
+    fn one_turbo_level_reads_and_writes_the_older_saves() {
+        assert_eq!(volume_from("100,20,50"), Some([100, 50]));
+        assert_eq!(volume_from("0,0,255"), Some([0, 100]));
+        assert_eq!(volume_from("1,2"), None);
+        assert_eq!(volume_text([80, 30]), "v:80,80,30");
+        assert_eq!(volume_from(volume_text([80, 30]).strip_prefix("v:").unwrap()), Some([80, 30]));
+    }
+
+    #[test]
     fn saved_engine_names_restore_the_same_engine() {
         for (i, p) in PROFILES.iter().enumerate() {
             assert_eq!(PROFILES.iter().position(|q| q.model == p.model), Some(i));
@@ -1536,7 +1483,7 @@ mod tests {
 
     fn swap(torque: Option<usize>, power: Option<usize>) -> Swap {
         Swap { handle: zrox::ScriptHandle::default(), model: 0, address: 0, sound: None, torque, power, heard: None, refused: false, entity: 0,
-            volume: [FACTORY_VOLUME; 3] }
+            volume: [FACTORY_VOLUME; 2] }
     }
 
     #[test]

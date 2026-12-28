@@ -26,6 +26,13 @@ inline constexpr std::uint8_t kPoseFkPrologue[kPoseFkPrologueSize] = {
 // span, or any differing byte is a mismatch (the hook must not install).
 bool pose_fk_prologue_matches(const std::uint8_t* bytes, std::size_t size) noexcept;
 
+// True when `bytes` matches kPoseFkPrologue verbatim OR begins with a
+// cooperative >=5-byte entry jump (`E9 rel32`, `FF 25 disp32`, 12-byte
+// `48 B8 <u64> FF E0`, or inline 14-byte `FF 25 00 00 00 00 <u64>`) plus
+// optional contiguous `90`/`CC` padding with all remaining bytes of
+// kPoseFkPrologue intact.
+bool pose_fk_prologue_matches_or_chained(const std::uint8_t* bytes, std::size_t size) noexcept;
+
 // xyzw. Canonical form is unit length with w >= 0 (q and -q are the same rotation).
 struct PoseQuat {
     float x = 0.0f;

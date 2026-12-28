@@ -127,29 +127,14 @@ impl Rigs {
     }
 }
 
-/// Reuse address bounds across a single simulation update. Larp can remap title memory
-/// between updates, so the cache never survives the callback.
+/// Checks addresses before a simulation update reads them. Larp can remap title memory between
+/// updates, so nothing is remembered.
 #[derive(Default)]
-pub struct SampleRegions {
-    regions: [Option<sys::Region>; 8],
-    next: usize,
-}
+pub struct SampleRegions;
 
 impl SampleRegions {
     fn readable(&mut self, start: usize, bytes: usize) -> bool {
-        let Some(end) = start.checked_add(bytes).filter(|_| engine::plausible(start)) else {
-            return false;
-        };
-        let covers = |region: &sys::Region| {
-            start >= region.base && end <= region.base.saturating_add(region.size)
-        };
-        if let Some(region) = self.regions.iter().flatten().find(|region| covers(region)) {
-            return region.readable();
-        }
-        let region = sys::query(start);
-        self.regions[self.next] = region;
-        self.next = (self.next + 1) % self.regions.len();
-        region.is_some_and(|r| r.readable() && covers(&r))
+        readable(start, bytes)
     }
 }
 
@@ -397,10 +382,7 @@ impl Drop for Slot {
 static SCRATCH: [Scratch; 8] = [const { Scratch::new() }; 8];
 
 fn readable(start: usize, bytes: usize) -> bool {
-    start.checked_add(bytes).is_some_and(|end| {
-        engine::plausible(start)
-            && sys::query(start).is_some_and(|region| region.readable() && end <= region.base.saturating_add(region.size))
-    })
+    engine::plausible(start) && sys::can_read(start, bytes)
 }
 
 pub fn passes(npc: bool) -> usize {

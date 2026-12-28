@@ -1025,6 +1025,15 @@ mod routing_tests {
     }
 
     #[test]
+    fn world_rows_go_where_they_belong() {
+        let lib = ["Weather", "NPCs"].map(Row::action).to_vec();
+        let page = with_rows(Page::new(WORLD, "World", lib));
+        let labels: Vec<_> = page.rows.iter().map(|row| row.label.as_str()).collect();
+        assert_eq!(labels, ["Weather", "Time & Physics", "Water Menu", "Chaos", "NPCs"]);
+        assert_eq!(labels[crate::WORLD_NPCS], "NPCs");
+    }
+
+    #[test]
     fn every_setting_has_a_value() {
         for (i, s) in SETTINGS.iter().enumerate() {
             set_val(i, s.default);
@@ -1080,7 +1089,7 @@ impl Extras {
         let (hour, minute) = g.clock();
         let detail = format!("{hour:02}:{minute:02}");
         if let Some(world) = menu.open_page_mut(WORLD) {
-            if let Some(row) = world.rows.get_mut(1) {
+            if let Some(row) = world.rows.get_mut(WORLD_AT[0]) {
                 if row.detail != detail {
                     row.detail = detail.clone();
                 }
@@ -3197,7 +3206,7 @@ impl Extras {
                     page.rows[0].detail = format!("{hour:02}:{minute:02}");
                 }
                 if let Some(world) = menu.open_page_mut(WORLD) {
-                    if let Some(row) = world.rows.get_mut(1) {
+                    if let Some(row) = world.rows.get_mut(WORLD_AT[0]) {
                         row.detail = format!("{hour:02}:{minute:02}");
                     }
                 }

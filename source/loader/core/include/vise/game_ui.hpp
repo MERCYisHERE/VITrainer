@@ -319,6 +319,56 @@ typedef struct vise_gameui_prompt_stack_v1 {
     uint32_t hashes[16];
 } vise_gameui_prompt_stack_v1;
 
+/* Row kinds for native Settings Pages (settings_page_row_add). */
+enum {
+    VISE_SETTINGS_ROW_BOOL = 0,
+    VISE_SETTINGS_ROW_INT = 1,
+    VISE_SETTINGS_ROW_FLOAT = 2,
+    VISE_SETTINGS_ROW_LIST = 3,
+    VISE_SETTINGS_ROW_ACTION = 4,
+};
+
+/* Descriptor for a single row inside a native Settings Page section. */
+typedef struct vise_gameui_settings_row_desc_v1 {
+    uint32_t size;              /* Must be sizeof(vise_gameui_settings_row_desc_v1) */
+    uint32_t kind;              /* VISE_SETTINGS_ROW_* */
+    const char* label;          /* Required UTF-8 label (1..255 bytes) */
+    const char* help;           /* Optional UTF-8 description shown at the bottom */
+    int32_t int_value;          /* Initial value (BOOL: 0/1, INT: value, LIST: 0..option_count-1) */
+    int32_t int_min;            /* INT: minimum value */
+    int32_t int_max;            /* INT: maximum value */
+    int32_t int_step;           /* INT: step (>= 1; <= 0 defaults to 1) */
+    int32_t int_default;        /* Default value for Restore Default / Restore All */
+    float float_value;          /* FLOAT: initial value */
+    float float_min;            /* FLOAT: minimum value */
+    float float_max;            /* FLOAT: maximum value */
+    float float_step;           /* FLOAT: step (> 0; <= 0 defaults to 0.1f) */
+    float float_default;        /* FLOAT: default value for Restore Default / Restore All */
+    const char* const* options; /* LIST: array of option labels (option_count entries) */
+    uint32_t option_count;      /* LIST: number of options (1..128) */
+    uint32_t flags;             /* Reserved, must be 0 */
+} vise_gameui_settings_row_desc_v1;
+
+/* One borrowed RGBA8 image the software raster may sample. `id` matches an
+ * image command. Pixels stay valid only for the call. */
+typedef struct vise_gameui_raster_image_v1 {
+    uint16_t id;
+    uint32_t width;
+    uint32_t height;
+    const uint8_t* rgba;
+} vise_gameui_raster_image_v1;
+
+/* Script-sprite counters. Calls that bypass NativeRegistry are not counted. */
+typedef struct vise_gameui_sprite_budget_v1 {
+    uint32_t size;     /* sizeof(vise_gameui_sprite_budget_v1) */
+    uint32_t frame;    /* MISC::GET_FRAME_COUNT, 0 if unknown */
+    uint32_t current;  /* script sprites invoked this frame */
+    uint32_t peak;     /* max current since process start */
+    uint32_t cap;      /* 400 */
+    uint32_t warn_at;  /* 360 */
+    uint32_t other;    /* the two non-script sprite hashes this frame */
+} vise_gameui_sprite_budget_v1;
+
 typedef struct vise_gameui_api_v1 {
     /* sizeof(vise_gameui_api_v1) and VISE_GAMEUI_API_VERSION. */
     uint32_t size;
@@ -395,9 +445,12 @@ typedef struct vise_gameui_api_v1 {
     vise_status_t (VISE_CALL* group_close)(void* ctx, uint32_t id);
 
     /* An alert-based page: heading and body are literal UTF-8, buttons are
-     * 1..5 labels (A, B, X, Y, fifth). `priority` is 0..255 and `background`
-     * 0..6 (0 = no art). Returns the title's alert handle. page_poll() returns
-     * 1..5 for an A/B/X/Y/fifth press, or 0 when none. */
+     * 0..5 labels (A, B, X, Y, fifth; `buttons` may be NULL when
+     * `button_count == 0` for a buttonless status or backdrop alert).
+     * `priority` is 0..255 and `background` 0..6 (0 = no art). Returns the
+     * title's alert handle. page_poll() returns 1..5 for an A/B/X/Y/fifth
+     * press, or 0 when none, and is safe to call from any thread (including
+     * render/UI threads without title TLS). */
     vise_status_t (VISE_CALL* page_show)(
         void* ctx,
         const char* heading,
@@ -663,7 +716,8 @@ typedef struct vise_gameui_api_v1 {
      * script thread. on = 2: the first row only, the section's field reads 0
      * (its header hidden); a repeat request may switch between 1 and 2. */
     vise_status_t (VISE_CALL* phone_label_rows)(void* ctx, uint32_t hash, int32_t on);
-    /* Replace the buttons while retaining the caller's page handle. */
+    /* Replace the buttons (0..5; `buttons` may be NULL when `button_count == 0`
+     * to clear all buttons) while retaining the caller's page handle. */
     vise_status_t (VISE_CALL* page_update_buttons)(
         void* ctx, uint64_t handle, const char* heading, const char* body,
         const char* const* buttons, uint32_t button_count);
@@ -931,7 +985,110 @@ typedef struct vise_gameui_api_v1 {
         const vise_gameui_atlas** out_atlas,
         const char** out_reason);
 
-    /* App registry for the Mods folder. Check table size before use. */
+    /* Check size before use. Native Settings Pages: multiple plugins and scripts
+     * can each register a dedicated page rendered inside the title's own
+     * Settings screen (native tabs, section headers, switches, int/float
+     * sliders, choice lists, action rows, descriptions, and Restore Default /
+     * Restore All) without installing competing hooks. Stock Settings stays
+     * untouched when opened normally. */
+    vise_status_t (VISE_CALL* settings_page_create)(
+        void* ctx,
+        const char* title,
+        uint32_t* out_page_id);
+    vise_status_t (VISE_CALL* settings_page_destroy)(
+        void* ctx,
+        uint32_t page_id);
+    vise_status_t (VISE_CALL* settings_page_tab_add)(
+        void* ctx,
+        uint32_t page_id,
+        const char* label,
+        uint32_t* out_tab_id);
+    vise_status_t (VISE_CALL* settings_page_section_add)(
+        void* ctx,
+        uint32_t tab_id,
+        const char* label,
+        uint32_t* out_section_id);
+    vise_status_t (VISE_CALL* settings_page_row_add)(
+        void* ctx,
+        uint32_t section_id,
+        const vise_gameui_settings_row_desc_v1* desc,
+        uint32_t* out_row_id);
+    vise_status_t (VISE_CALL* settings_page_row_set_int)(
+        void* ctx,
+        uint32_t row_id,
+        int32_t value);
+    vise_status_t (VISE_CALL* settings_page_row_set_float)(
+        void* ctx,
+        uint32_t row_id,
+        float value);
+    vise_status_t (VISE_CALL* settings_page_row_set_range)(
+        void* ctx,
+        uint32_t row_id,
+        int32_t int_min,
+        int32_t int_max,
+        int32_t int_step,
+        float float_min,
+        float float_max,
+        float float_step);
+    vise_status_t (VISE_CALL* settings_page_row_poll)(
+        void* ctx,
+        uint32_t row_id,
+        int32_t* out_int_value,
+        float* out_float_value,
+        int32_t* out_changed);
+    vise_status_t (VISE_CALL* settings_page_open)(
+        void* ctx,
+        uint32_t page_id);
+    vise_status_t (VISE_CALL* settings_page_is_open)(
+        void* ctx,
+        uint32_t page_id,
+        int32_t* out_open);
+    /* Updates a row's help/description text live (supports native inline
+     * button icon tokens such as ~INPUT_FRONTEND_ACCEPT~). Reuses one text slot per row. */
+    vise_status_t (VISE_CALL* settings_page_row_set_help)(
+        void* ctx,
+        uint32_t row_id,
+        const char* help);
+    /* Writes the row_id currently focused on an active settings page (or 0
+     * if the page is not open or focus is outside the shown rows). */
+    vise_status_t (VISE_CALL* settings_page_get_focused_row)(
+        void* ctx,
+        uint32_t page_id,
+        uint32_t* out_row_id);
+    /* Switches the active tab of an open settings page to tab_id on the next
+     * UI update tick. */
+    vise_status_t (VISE_CALL* settings_page_select_tab)(
+        void* ctx,
+        uint32_t page_id,
+        uint32_t tab_id);
+
+    /* Software raster of a command buffer into one picture_rgba slot.
+     * Same name, width, height and content hash skips the upload and returns
+     * the previous key with *out_skipped = 1. A bad command list or a frame
+     * that runs past the time budget keeps the previous good key
+     * (*out_skipped = 2) instead of uploading black. Width is at most 512 and
+     * height at most 1024. Script thread only. */
+    vise_status_t (VISE_CALL* raster_frame)(
+        void* ctx,
+        const char* name,
+        uint32_t width,
+        uint32_t height,
+        const uint8_t* commands,
+        size_t command_bytes,
+        const vise_gameui_raster_image_v1* images,
+        uint32_t image_count,
+        uint64_t* out_key,
+        int32_t* out_skipped);
+
+    /* Copies the process-wide script-sprite counters. `ctx` is unused.
+     * Counts only calls that pass through NativeRegistry::invoke. */
+    vise_status_t (VISE_CALL* sprite_budget)(
+        void* ctx,
+        vise_gameui_sprite_budget_v1* out);
+
+    /* App registry for the Mods folder. Check table size before use.
+     * VITrainer: always the last entry, so that every entry above keeps the place
+     * it has in the VISE release this is built from. */
     vise_status_t (VISE_CALL* phone_app_list)(void* ctx, vise_gameui_phone_registry_v1* out);
 } vise_gameui_api_v1;
 

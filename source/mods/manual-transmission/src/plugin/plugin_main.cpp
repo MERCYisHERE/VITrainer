@@ -157,7 +157,7 @@ bool check_target_image() {
         if (!hooks) MT_WARN("VISE has no hooks capability; staying idle");
         return true;
     }
-    if (!plugin::gearbox_install(g_host)) return true;
+    if (!plugin::gearbox_install(g_host, info.base_address)) return true;
     plugin::vehicle_probe_install(g_host);
     plugin::hud_install(g_host, overlay_draw, ini_path());
     plugin::game_prompt_install(g_host);

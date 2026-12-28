@@ -2,7 +2,7 @@
 -- UI kit example 8: the kit's own screens: a quick-pick wheel and text entry.
 -- Home (or RB + D-pad right) opens the wheel; point with the stick or D-pad,
 -- A picks. "Name Your Car" opens the on-screen keyboard (a real keyboard
--- types too). Every example is also on the shared Mods page (F10 / LB + RB).
+-- types too). Every example is also on the shared Mods page (F7 by default / LB + RB).
 -- Needs scripts/lib/ui_kit*.luau.
 
 local UI = require("ui_kit")

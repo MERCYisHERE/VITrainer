@@ -208,6 +208,7 @@ VISE_BUILTIN_NATIVE_NAMES: frozenset[str] = frozenset(
         "VISE::_GAME_MEMORY",
         "VISE::_STORE_RACKS_WATCH",
         "VISE::_STORE_COUNTER_OPEN",
+        "VISE::_VEHICLE_KIT_ADD",
         "VISE::_PHONE_NOTIFY",
         "VISE::_PHONE_PLAY_SOUND",
         "VISE::_SMS_SEND",
@@ -381,8 +382,9 @@ def extract_plugin_exports(cpp_text: str) -> PluginExports:
     last_pushed_subtable: tuple[set[str], dict[str, set[str]]] | None = None
     last_pushed_nil = False
 
-    for raw_line in install_body.splitlines():
-        line = raw_line.split("//", 1)[0].strip()
+    stripped_lines = [raw_line.split("//", 1)[0] for raw_line in install_body.splitlines()]
+    for raw_stmt in "\n".join(stripped_lines).split(";"):
+        line = " ".join(raw_stmt.split())
         if not line:
             continue
 

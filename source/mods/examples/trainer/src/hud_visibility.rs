@@ -33,7 +33,7 @@ static SNAPSHOT: zrox::host::Mutex<Option<Snapshot>> = zrox::host::Mutex::new(No
 static GENERATION: AtomicU32 = AtomicU32::new(0);
 
 fn readable(address: usize, size: usize) -> bool {
-    address != 0 && sys::query(address).is_some_and(|r| r.readable() && address.checked_add(size).is_some_and(|end| end <= r.base + r.size))
+    sys::can_read(address, size)
 }
 
 fn pointer(address: usize) -> Result<usize> {

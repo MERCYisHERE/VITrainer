@@ -32,6 +32,7 @@ use alloc::vec::Vec;
 use zrox::appearance::Item;
 use zrox::{Game, Model};
 
+use crate::outfit_plan::{self, Change, Kind, Meaning, Piece};
 use crate::{character_swap, looks, modmee_catalog, openvi_assets, ward_item_key, wardrobe, wardrobe_piece};
 
 const RETRY_MS: u64 = 3_000;
@@ -64,6 +65,20 @@ pub struct BodyKeeper {
     /// GTA VI's own internal outfit for each lead (`LUCIA=0`, `JASON=1`).
     /// Never polluted by VITrainer edits or Character Swaps.
     game_baseline: [Vec<Item>; 2],
+    /// What was worn when the game took the clothes off (the shower), and the game's own outfit
+    /// then: put back when it dresses the player again.
+    before_bare: Option<(Vec<Item>, Vec<Item>)>,
+    /// Where the player opened a wardrobe, how long it has been open (in ticks), and whether it
+    /// showed the plugin's own tab, whose pieces go straight onto the player.
+    wardrobe_spot: Option<zrox::Vec3>,
+    wardrobe_ticks: u32,
+    wardrobe_custom: bool,
+    /// Until when a change of clothes is what was picked in it.
+    picked_until: u64,
+    /// When the look was last put back, so that the game is never fought for long.
+    put_back: Vec<u64>,
+    /// The companions' own outfit requests seen so far, and when the last one came.
+    companion: (u32, u64),
     /// Last processed sequence from `zrox::Game::peek_swap_wardrobe_intercept`.
     dress_seq: u64,
     dress_tries: u8,
@@ -75,6 +90,8 @@ pub struct BodyKeeper {
     wait_until: u64,
     guard_tries: u8,
     guard_wait_until: u64,
+    /// While nothing is being put back, only every fourth check is made.
+    rested: u8,
 }
 
 fn body_key(model: u64) -> String {
@@ -199,6 +216,69 @@ fn conflicts_with(g: &Game<'_>, model: Model, existing: Item, target: Item) -> b
     false
 }
 
+/// Body armour and parachutes, which come off like a hat.
+fn is_gear(slot: u32, drawable: &str, cat: Option<u8>) -> bool {
+    let lower = drawable.to_ascii_lowercase();
+    matches!(cat, Some(17..=28))
+        || crate::wd_tables::category(slot).is_some_and(|(name, _)| name.starts_with("Armor") || name == "Back Packs" || name == "Bag Straps")
+        || ["armor", "armour", "parachute", "chute", "bulletproof"].iter().any(|word| lower.contains(word))
+}
+
+/// What `item` is, for [`outfit_plan`].
+fn piece(g: &Game<'_>, model: Model, item: Item) -> Piece {
+    let (slot, drawable) = item_part_fallback(g, model, item);
+    let cat = modmee_catalog::cat_for_item(item.hash, slot);
+    let kind = if is_identity_item(g, model, item) {
+        if wardrobe::core_slot(slot, drawable) || wardrobe::is_body_setting(slot)
+            || character_swap::is_lead_exclusive_head_or_eyes(item.hash)
+            || zrox::character_swap::LUCIA_BODY.contains(&item.hash)
+        {
+            Kind::Body
+        } else {
+            Kind::Look
+        }
+    } else if wardrobe::is_quick_accessory(g, model, item) || is_gear(slot, drawable, cat) {
+        Kind::Accessory
+    } else if is_garment(g, model, item) {
+        let name = crate::wd_tables::category(slot).map_or("", |(name, _)| name);
+        if matches!(cat, Some(6 | 16)) || matches!(name, "Underwear" | "Socks" | "Towel") { Kind::Under } else { Kind::Clothes }
+    } else {
+        Kind::Other
+    };
+    let place = match cat {
+        // A body shape is the player's own choice: never filled in from the game's outfit.
+        _ if kind == Kind::Body => if wardrobe::is_body_shape(slot) { 0 } else { slot },
+        Some(cat) if modmee_catalog::is_stacking(cat) => 0,
+        Some(cat) => 0x100 + u32::from(cat),
+        None => slot,
+    };
+    let known = cat.filter(|&cat| cat < 43);
+    Piece {
+        item,
+        kind,
+        place,
+        category: known.map_or(0, |cat| 1 << cat),
+        instead_of: known.map_or(0, modmee_catalog::alternatives_mask),
+    }
+}
+
+fn pieces(g: &Game<'_>, model: Model, items: &[Item]) -> Vec<Piece> {
+    items.iter().map(|&item| piece(g, model, item)).collect()
+}
+
+/// The look is put back at most this often in this long.
+const PUT_BACK_MOST: usize = 12;
+const PUT_BACK_SPAN_MS: u64 = 20_000;
+/// How long a wardrobe's or the CLOTHES wheel's outfit may take to go on.
+const PICKED_MS: u64 = 3_000;
+/// Farther than this from where it was opened (m), a wardrobe is closed, whatever the plugin says.
+const WARDROBE_REACH: f32 = 3.0;
+
+/// Pieces that go on but that the game never lists as worn.
+fn never_listed(hash: u32) -> bool {
+    crate::reference_data::appearance(hash).is_some()
+}
+
 /// Computes the exact garment delta between GTA VI's previous internal outfit `old_game` and its
 /// newly composed outfit `new_game`, and applies ONLY that delta onto `desired`.
 ///
@@ -278,7 +358,18 @@ fn apply_game_delta(
     // 2. Apply intentional additions from GTA VI (radial wheel hat/glasses/mask, wardrobe/shop
     //    purchase, or mission garment) while removing only conflicting slots in `merged`.
     for &add in &added {
-        merged.retain(|&x| !conflicts_with(g, model, x, add));
+        // Shorts instead of trousers, a dress instead of both: kinds that can't be worn together.
+        let new = piece(g, model, add);
+        merged.retain(|&x| {
+            if conflicts_with(g, model, x, add) {
+                return false;
+            }
+            let old = piece(g, model, x);
+            !matches!(old.kind, Kind::Clothes | Kind::Under)
+                || !matches!(new.kind, Kind::Clothes | Kind::Under)
+                || old.category & new.instead_of == 0
+                || new_game.iter().any(|n| n.hash == x.hash)
+        });
         if !merged.iter().any(|x| x.hash == add.hash) {
             merged.push(add);
         }
@@ -287,27 +378,22 @@ fn apply_game_delta(
     (merged, added.len(), removed.len())
 }
 
-/// True when `now` differs from `desired` ONLY by removing 1–2 quick accessories (e.g. hat knocked
-/// off in combat or bike helmet removed after dismounting) with all identity and clothes intact.
-fn is_accessory_drop_only(g: &Game<'_>, model: Model, desired: &[Item], now: &[Item]) -> bool {
-    let added = now
-        .iter()
-        .filter(|&&n| !desired.iter().any(|&d| ward_item_key(d) == ward_item_key(n)))
-        .count();
-    if added != 0 {
-        return false;
-    }
-    let removed: Vec<Item> = desired
-        .iter()
-        .copied()
-        .filter(|&d| !now.iter().any(|&n| n.hash == d.hash))
-        .collect();
-    !removed.is_empty()
-        && removed.len() <= 2
-        && removed.iter().all(|&r| wardrobe::is_quick_accessory(g, model, r))
-}
-
 impl BodyKeeper {
+    /// Whether the look may be put back now: not if it already was again and again, as when a
+    /// mission insists on its own clothes.
+    fn may_put_back(&mut self, now: u64) -> bool {
+        self.put_back.retain(|&at| now.saturating_sub(at) < PUT_BACK_SPAN_MS);
+        if self.put_back.len() >= PUT_BACK_MOST {
+            if self.put_back.len() == PUT_BACK_MOST {
+                self.put_back.push(now);
+                zrox::log!("outfit keeper: the game insists on its own outfit; leaving it for now");
+            }
+            return false;
+        }
+        self.put_back.push(now);
+        true
+    }
+
     fn has_intact_body_cached(&self, g: &Game<'_>, actor: Model, items: &[Item]) -> bool {
         if items.is_empty() {
             return false;
@@ -384,20 +470,58 @@ impl BodyKeeper {
         if status.pending || character_swap::is_restoring() {
             return;
         }
+        // Reading the clothes goes through the game's shared script lock, which can hold up its own
+        // scripts (see `zrox::controls`).
+        self.rested = (self.rested + 1) % 4;
         let Ok(me) = g.player() else { return };
+        let dressed = me.model().ok().and_then(character_swap::lead_of_model)
+            .is_some_and(|lead| g.swap_wardrobe_intercept_seq(lead) > self.dress_seq);
+        if self.rested != 0 && !self.restoring && self.pending_target.is_none() && !dressed {
+            return;
+        }
         let (Ok(model), Ok(base_worn)) = (me.model(), me.worn_items(g)) else { return };
         if base_worn.is_empty() {
             return;
         }
         let lead_idx = character_swap::lead_of_model(model);
         let active_swap = character_swap::active_swap(g);
-        if active_swap.is_some() && zrox::bbc_mods::get_switch("wardrobe.custom_transition") == Some(true) {
-            self.dress_seq = lead_idx.map_or(0, |lead| g.swap_wardrobe_intercept_seq(lead));
-            self.pending_target = None;
-            self.pending_verify_tries = 0;
-            self.dress_tries = 0;
-            return;
+        // A wardrobe shows the clothes one after another on the player: nothing is put back until it
+        // closes, then what was picked goes onto the player's own look.
+        if zrox::bbc_mods::get_switch("wardrobe.transition") == Some(true) {
+            if let Ok(here) = me.position() {
+                let spot = *self.wardrobe_spot.get_or_insert(here);
+                let (x, y, z) = (here.x - spot.x, here.y - spot.y, here.z - spot.z);
+                if x * x + y * y + z * z < WARDROBE_REACH * WARDROBE_REACH {
+                    self.wardrobe_ticks += 1;
+                    if active_swap.is_some() && zrox::bbc_mods::get_switch("wardrobe.custom_transition") == Some(true) {
+                        self.wardrobe_custom = true;
+                        self.dress_seq = lead_idx.map_or(0, |lead| g.swap_wardrobe_intercept_seq(lead));
+                    }
+                    self.pending_target = None;
+                    self.pending_verify_tries = 0;
+                    self.dress_tries = 0;
+                    self.guard_tries = 0;
+                    return;
+                }
+            }
+        } else {
+            self.wardrobe_spot = None;
         }
+        // (A tick or two is the plugin being busy, not a wardrobe.)
+        if core::mem::take(&mut self.wardrobe_ticks) > 3 {
+            self.picked_until = g.now_ms() + PICKED_MS;
+        }
+        let companion = zrox::__private::rt::outfit_requests::from_companions();
+        if companion != self.companion.0 {
+            self.companion = (companion, g.now_ms());
+        }
+        let clothes = if g.now_ms() < self.picked_until {
+            Change::Wardrobe
+        } else if self.companion.1 != 0 && g.now_ms().saturating_sub(self.companion.1) < PICKED_MS {
+            Change::Wheel
+        } else {
+            Change::Kept
+        };
         let swapped = active_swap.map(|(_, m)| m);
         let swapped_hash = swapped.map_or(0, Model::hash);
         let native_rev = wardrobe_piece::native_revision();
@@ -422,6 +546,9 @@ impl BodyKeeper {
             self.pending_verify_tries = 0;
             self.tries = 0;
             self.guard_tries = 0;
+            self.before_bare = None;
+            self.wardrobe_custom = false;
+            self.picked_until = 0;
             let intact_now = self.has_intact_body_cached(g, model, &base_worn);
             self.desired = if intact_now {
                 wardrobe_piece::worn_with_base(&me, base_worn.clone())
@@ -433,7 +560,10 @@ impl BodyKeeper {
                 let differs_from_game = !self.desired.is_empty()
                     && !self.game_baseline[lead].is_empty()
                     && !same_garment_set(g, model, &self.desired, &self.game_baseline[lead]);
-                self.customized = swapped.is_some() || differs_from_game;
+                // Hair, makeup or tattoos of the player's own count as much as clothes.
+                let own_look = !self.game_baseline[lead].is_empty()
+                    && outfit_plan::look_lost(&pieces(g, model, &self.desired), &pieces(g, model, &self.game_baseline[lead]), |_| false);
+                self.customized = swapped.is_some() || differs_from_game || own_look;
             } else {
                 self.customized = true;
             }
@@ -480,6 +610,7 @@ impl BodyKeeper {
                 if intact_now {
                     self.desired = full.clone();
                     self.customized = true;
+                    self.before_bare = None;
                 }
                 if swapped.is_none()
                     && character_swap::lead_of_model(model)
@@ -496,15 +627,25 @@ impl BodyKeeper {
             }
         }
 
+        if core::mem::take(&mut self.wardrobe_custom) && !self.desired.is_empty()
+            && self.has_intact_body_cached(g, model, &base_worn)
+        {
+            // The clothes chosen in the wardrobe, on the player's own body and look.
+            let own = self.desired.iter().copied().filter(|&item| !is_garment(g, model, item));
+            let chosen = wardrobe_piece::worn_with_base(&me, base_worn.clone());
+            self.desired = own.chain(garments_of(g, model, &chosen)).collect();
+            self.before_bare = None;
+        }
+
         // 2. Process any genuine GTA VI game dress caught by `outfit_entered` (Radial ITEMS Wheel,
         //    Safehouse Wardrobe, Clothing Store, Mission Outfit, Cutscene).
         let pending_dress = lead_idx.and_then(|l| g.peek_swap_wardrobe_intercept(l, self.dress_seq));
-        if let (Some(lead), Some((seq, ts, pieces))) = (lead_idx, pending_dress) {
+        if let (Some(lead), Some((seq, ts, game_pieces))) = (lead_idx, pending_dress) {
             let now = g.now_ms();
             if now.saturating_sub(ts) < DRESS_DEBOUNCE_MS || now < self.dress_wait_until {
                 return;
             }
-            let game_items: Vec<Item> = pieces
+            let game_items: Vec<Item> = game_pieces
                 .into_iter()
                 .map(|(hash, variant)| Item {
                     hash,
@@ -523,9 +664,13 @@ impl BodyKeeper {
             // own body, whereas GTA VI always sends Lucia/Jason's body; on any character they
             // leave all garments identical to `self.desired`). Never let them pollute
             // `game_baseline` or strip clothes via `apply_game_delta`.
+            // The same clothes with hair, makeup or tattoos missing is a copy the game made of the
+            // look, not a companion's: that one is put right below.
+            let want = pieces(g, model, &self.desired);
+            let seen = pieces(g, model, &game_items);
             let from_companion_composer = !self.desired.is_empty()
-                && ((self.swapped != 0 && self.has_intact_body_cached(g, model, &game_items))
-                    || same_garment_set(g, model, &game_items, &self.desired));
+                && same_garment_set(g, model, &game_items, &self.desired)
+                && !outfit_plan::look_lost(&want, &seen, never_listed);
             if from_companion_composer {
                 self.dress_seq = seq;
                 self.dress_tries = 0;
@@ -552,25 +697,29 @@ impl BodyKeeper {
                 return;
             }
 
-            // Compute exact delta between GTA VI's previous baseline and the new game outfit.
+            // What the game meant by it, applied to the player's own look.
             let old_baseline = self.game_baseline[lead].clone();
-            let (merged, added_n, removed_n) = if !old_baseline.is_empty() {
-                apply_game_delta(g, model, &self.desired, &old_baseline, &game_items)
-            } else {
-                // Extreme fallback if neither Outfit Director nor boot snapshot was available:
-                // only take quick accessories that differ from `desired`, never stale clothes.
-                let mut m = self.desired.clone();
-                let mut added_acc = 0usize;
-                for &item in &game_items {
-                    if wardrobe::is_quick_accessory(g, model, item)
-                        && !m.iter().any(|x| x.hash == item.hash)
+            let base = pieces(g, model, &old_baseline);
+            let meant = outfit_plan::meaning(&want, &base, &seen, self.before_bare.is_some());
+            let merged = match meant {
+                Meaning::Toggled => outfit_plan::toggled(&want, &seen, clothes),
+                Meaning::Undressed => {
+                    self.before_bare = Some((self.desired.clone(), old_baseline.clone()));
+                    outfit_plan::undressed(&want, &seen, self.swapped == 0)
+                }
+                Meaning::Dressed => {
+                    let (before, baseline) = self.before_bare.take().unwrap_or_default();
+                    let was = pieces(g, model, &before);
+                    // The outfit from before, unless the game has put another one on since.
+                    if baseline.is_empty()
+                        || outfit_plan::meaning(&was, &pieces(g, model, &baseline), &seen, false) == Meaning::Toggled
                     {
-                        m.retain(|&x| !conflicts_with(g, model, x, item));
-                        m.push(item);
-                        added_acc += 1;
+                        before
+                    } else {
+                        apply_game_delta(g, model, &before, &baseline, &game_items).0
                     }
                 }
-                (m, added_acc, 0)
+                Meaning::GameOutfit => apply_game_delta(g, model, &self.desired, &old_baseline, &game_items).0,
             };
 
             let intact_now = self.has_intact_body_cached(g, model, &base_worn);
@@ -581,7 +730,12 @@ impl BodyKeeper {
             };
             let live_matches = intact_now && same_set(&full_now, &merged);
 
-            self.game_baseline[lead] = game_items;
+            // Only an outfit of the game's own tells what it takes the lead to wear.
+            if meant == Meaning::GameOutfit || (meant == Meaning::Dressed && self.swapped == 0 && !game_items.is_empty()
+                && same_garment_set(g, model, &game_items, &old_baseline))
+            {
+                self.game_baseline[lead] = game_items;
+            }
             self.desired = merged.clone();
             self.last_base = base_worn;
 
@@ -592,8 +746,20 @@ impl BodyKeeper {
                 return;
             }
 
+            if !self.may_put_back(now) {
+                self.dress_seq = seq;
+                self.dress_tries = 0;
+                return;
+            }
             looks::quietly(state);
-            match looks::restore(g, merged.clone(), state.clone()) {
+            let put_on = if meant == Meaning::Undressed {
+                // Nothing on: the body under the clothes has to be whole.
+                let body = swapped.unwrap_or(model);
+                crate::npc_clothes::restore_with_anatomy(g, &me, body, merged.clone(), state.clone())
+            } else {
+                looks::restore(g, merged.clone(), state.clone())
+            };
+            match put_on {
                 Ok(()) => {
                     self.restoring = true;
                     self.pending_target = Some(merged);
@@ -602,10 +768,9 @@ impl BodyKeeper {
                     self.dress_tries = 0;
                     self.dress_wait_until = now + DRESS_RETRY_MS;
                     zrox::log!(
-                        "outfit keeper: applied in-game delta (+{} -{} garment(s)) onto desired look (seq {})",
-                        added_n,
-                        removed_n,
-                        seq
+                        "outfit keeper: the game dressed you ({meant:?}, {} pieces): your own look with {} pieces goes on (seq {seq})",
+                        seen.len(),
+                        self.desired.len()
                     );
                 }
                 Err(error) => {
@@ -728,8 +893,14 @@ impl BodyKeeper {
                 return;
             }
 
-            // Hat knocked off in a fight or bike helmet taken off: accept cleanly without re-dressing.
-            if intact_now && is_accessory_drop_only(g, model, &self.desired, &full_now) {
+            // What the player meant by it (a hat knocked off, a parachute dropped), on their own
+            // look; nothing to do if that is what they have.
+            let target = if intact_now {
+                outfit_plan::toggled(&pieces(g, model, &self.desired), &pieces(g, model, &full_now), clothes)
+            } else {
+                self.desired.clone()
+            };
+            if intact_now && same_set(&target, &full_now) {
                 self.desired = full_now;
                 self.guard_tries = 0;
                 return;
@@ -745,21 +916,10 @@ impl BodyKeeper {
                 return;
             }
 
-            let target = if let Some(lead) = lead_idx {
-                if !self.game_baseline[lead].is_empty() {
-                    let (merged, added_n, removed_n) =
-                        apply_game_delta(g, model, &self.desired, &self.game_baseline[lead], &full_now);
-                    if added_n > 0 || removed_n > 0 {
-                        self.game_baseline[lead] = full_now;
-                    }
-                    merged
-                } else {
-                    self.desired.clone()
-                }
-            } else {
-                self.desired.clone()
-            };
-
+            if !self.may_put_back(now) {
+                self.guard_wait_until = now + PAUSE_MS;
+                return;
+            }
             looks::quietly(state);
             match looks::restore(g, target.clone(), state.clone()) {
                 Ok(()) => {

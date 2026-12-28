@@ -1,3 +1,4 @@
+#include <vise/anim_pose.hpp>
 #include <vise/jump_hook.hpp>
 
 #include "hook_test_page.hpp"
@@ -66,6 +67,134 @@ bool test_checks_patch_bounds()
     CHECK(error.find("only supported on Windows x64") != std::string::npos);
 #endif
     CHECK(!hook.installed());
+    return true;
+}
+
+bool test_inspect_jump_hook_chain_portable()
+{
+    constexpr std::uintptr_t kEntry = 0x144DA5740ull;
+    constexpr std::uintptr_t kPriorDetour = 0x145000000ull;
+    constexpr std::uintptr_t kOurDetour = 0x146000000ull;
+    constexpr std::uintptr_t kSlotAddr = 0x144DA6000ull;
+
+    struct FakeProc {
+        std::uintptr_t slot_addr = 0u;
+        uint64_t slot_value = 0u;
+        std::uintptr_t exec_addr = 0u;
+    };
+    FakeProc proc{kSlotAddr, static_cast<uint64_t>(kPriorDetour), kPriorDetour};
+    const auto reader = [](std::uintptr_t addr, std::span<uint8_t> out, void* user) noexcept -> bool {
+        const auto& p = *static_cast<const FakeProc*>(user);
+        if (addr != p.slot_addr || out.size() != sizeof(p.slot_value))
+            return false;
+        std::memcpy(out.data(), &p.slot_value, sizeof(p.slot_value));
+        return true;
+    };
+    const auto is_exec = [](std::uintptr_t addr, void* user) noexcept -> bool {
+        const auto& p = *static_cast<const FakeProc*>(user);
+        return addr == p.exec_addr;
+    };
+
+    const auto expected = std::span<const uint8_t>(vise::kPoseFkPrologue, vise::kPoseFkPrologueSize);
+    vise::core::JumpHookChain chain{};
+
+    // 1. E9 rel32 (5 bytes) + 0x90 NOP covering the 6-byte push r15/r14/r13 prefix.
+    {
+        std::array<uint8_t, vise::kPoseFkPrologueSize> live{};
+        std::memcpy(live.data(), expected.data(), expected.size());
+        const int32_t disp = static_cast<int32_t>(
+            static_cast<int64_t>(kPriorDetour) - static_cast<int64_t>(kEntry + 5u));
+        live[0] = 0xE9u;
+        std::memcpy(live.data() + 1u, &disp, sizeof(disp));
+        live[5] = 0x90u;
+        CHECK(vise::core::inspect_jump_hook_chain(kEntry, kOurDetour, live, expected, reader, is_exec,
+                                                  &proc, chain));
+        CHECK(chain.target == kPriorDetour && chain.consumed_len == 6u);
+
+        // Same with 0xCC padding.
+        live[5] = 0xCCu;
+        CHECK(vise::core::inspect_jump_hook_chain(kEntry, kOurDetour, live, expected, reader, is_exec,
+                                                  &proc, chain));
+        CHECK(chain.target == kPriorDetour && chain.consumed_len == 6u);
+
+        // Tampered trailing byte must fail.
+        live[15] ^= 0x01u;
+        CHECK(!vise::core::inspect_jump_hook_chain(kEntry, kOurDetour, live, expected, reader, is_exec,
+                                                   &proc, chain));
+        live[15] ^= 0x01u;
+
+        // Self-looping detour (dest == our detour) must fail.
+        CHECK(!vise::core::inspect_jump_hook_chain(kEntry, kPriorDetour, live, expected, reader, is_exec,
+                                                   &proc, chain));
+
+        // Non-executable target must fail.
+        proc.exec_addr = 0u;
+        CHECK(!vise::core::inspect_jump_hook_chain(kEntry, kOurDetour, live, expected, reader, is_exec,
+                                                   &proc, chain));
+        proc.exec_addr = kPriorDetour;
+    }
+
+    // 2. 6-byte RIP-indirect FF 25 disp32 (IAT / runner relay).
+    {
+        std::array<uint8_t, vise::kPoseFkPrologueSize> live{};
+        std::memcpy(live.data(), expected.data(), expected.size());
+        const int32_t disp = static_cast<int32_t>(
+            static_cast<int64_t>(kSlotAddr) - static_cast<int64_t>(kEntry + 6u));
+        live[0] = 0xFFu;
+        live[1] = 0x25u;
+        std::memcpy(live.data() + 2u, &disp, sizeof(disp));
+        CHECK(vise::core::inspect_jump_hook_chain(kEntry, kOurDetour, live, expected, reader, is_exec,
+                                                  &proc, chain));
+        CHECK(chain.target == kPriorDetour && chain.consumed_len == 6u);
+    }
+
+    // 3. 14-byte inline FF 25 00 00 00 00 <u64> absolute jump.
+    {
+        std::array<uint8_t, vise::kPoseFkPrologueSize> live{};
+        std::memcpy(live.data(), expected.data(), expected.size());
+        live[0] = 0xFFu;
+        live[1] = 0x25u;
+        live[2] = live[3] = live[4] = live[5] = 0x00u;
+        const uint64_t dest64 = static_cast<uint64_t>(kPriorDetour);
+        std::memcpy(live.data() + 6u, &dest64, sizeof(dest64));
+        CHECK(vise::core::inspect_jump_hook_chain(kEntry, kOurDetour, live, expected, reader, is_exec,
+                                                  &proc, chain));
+        CHECK(chain.target == kPriorDetour && chain.consumed_len == 14u);
+
+        // Tampered tail byte at offset 15 must still fail.
+        live[15] ^= 0x01u;
+        CHECK(!vise::core::inspect_jump_hook_chain(kEntry, kOurDetour, live, expected, reader, is_exec,
+                                                   &proc, chain));
+    }
+
+    // 4. 12-byte mov rax, imm64; jmp rax (48 B8 <u64> FF E0).
+    {
+        std::array<uint8_t, vise::kPoseFkPrologueSize> live{};
+        std::memcpy(live.data(), expected.data(), expected.size());
+        live[0] = 0x48u;
+        live[1] = 0xB8u;
+        const uint64_t dest64 = static_cast<uint64_t>(kPriorDetour);
+        std::memcpy(live.data() + 2u, &dest64, sizeof(dest64));
+        live[10] = 0xFFu;
+        live[11] = 0xE0u;
+        CHECK(vise::core::inspect_jump_hook_chain(kEntry, kOurDetour, live, expected, reader, is_exec,
+                                                  &proc, chain));
+        CHECK(chain.target == kPriorDetour && chain.consumed_len == 12u);
+
+        live[12] ^= 0x01u;
+        CHECK(!vise::core::inspect_jump_hook_chain(kEntry, kOurDetour, live, expected, reader, is_exec,
+                                                   &proc, chain));
+    }
+
+    // 5. 2-byte EB rel8 hotpatch jump must be refused (patching 5 bytes would clobber +2 resume).
+    {
+        std::array<uint8_t, vise::kPoseFkPrologueSize> live{};
+        std::memcpy(live.data(), expected.data(), expected.size());
+        live[0] = 0xEBu;
+        live[1] = 0x08u;
+        CHECK(!vise::core::inspect_jump_hook_chain(kEntry, kOurDetour, live, expected, reader, is_exec,
+                                                   &proc, chain));
+    }
     return true;
 }
 
@@ -407,19 +536,177 @@ bool test_jump_reports_restore_and_flush_failures()
     return true;
 }
 
+std::atomic<void*> g_outer_trampoline{nullptr};
+std::atomic<void*> g_inner_trampoline{nullptr};
+
+int64_t detour_inner(int64_t a, int64_t b, int64_t c)
+{
+    const auto trampoline =
+        reinterpret_cast<TargetFn>(g_inner_trampoline.load(std::memory_order_acquire));
+    return trampoline == nullptr ? -1 : trampoline(a, b, c) * 2;
+}
+
+int64_t detour_outer(int64_t a, int64_t b, int64_t c)
+{
+    const auto trampoline =
+        reinterpret_cast<TargetFn>(g_outer_trampoline.load(std::memory_order_acquire));
+    return trampoline == nullptr ? -1 : trampoline(a, b, c) + 7;
+}
+
+bool test_cooperative_jump_chain_on_existing_detours()
+{
+    // Exact 16-byte prologue matching 0x04DA5740 (kPoseFkPrologue) followed by
+    // an epilogue returning rcx + rdx + r8 so we can execute it live.
+    constexpr uint8_t fk_shaped_fn[] = {
+        0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, // push r15..r12
+        0x56, 0x57, 0x55, 0x53,                         // push rsi, rdi, rbp, rbx
+        0x48, 0x81, 0xEC, 0x28, 0x01, 0x00, 0x00,       // sub rsp, 0x128
+        0x48, 0x89, 0xC8,                               // mov rax, rcx
+        0x48, 0x01, 0xD0,                               // add rax, rdx
+        0x4C, 0x01, 0xC0,                               // add rax, r8
+        0x48, 0x81, 0xC4, 0x28, 0x01, 0x00, 0x00,       // add rsp, 0x128
+        0x5B, 0x5D, 0x5F, 0x5E,                         // pop rbx, rbp, rdi, rsi
+        0x41, 0x5C, 0x41, 0x5D, 0x41, 0x5E, 0x41, 0x5F, // pop r12..r15
+        0xC3,
+    };
+    const auto expected = std::span<const uint8_t>(vise::kPoseFkPrologue, vise::kPoseFkPrologueSize);
+
+    // 1. Two JumpHooks stacked cooperatively on the same 0x04DA5740-shaped function.
+    {
+        CodePage page;
+        CHECK(page.allocate());
+        auto* entry = page.bytes;
+        std::memcpy(entry, fk_shaped_fn, sizeof(fk_shaped_fn));
+        CHECK(page.protect(0u, CodePage::size, PAGE_EXECUTE_READ));
+        const auto fn = reinterpret_cast<TargetFn>(entry);
+        CHECK(fn(2, 3, 5) == 10);
+
+        g_inner_trampoline = nullptr;
+        g_outer_trampoline = nullptr;
+        JumpHook inner;
+        CHECK(inner.install(entry, reinterpret_cast<void*>(&detour_inner), expected, 6u,
+                            std::nullopt, nullptr, &g_inner_trampoline));
+        CHECK(fn(2, 3, 5) == 20);
+
+        // Replacement hook (move_len == 0) must NOT silently chain over an existing detour.
+        JumpHook replace_refused;
+        std::string err;
+        CHECK(!replace_refused.install(entry, reinterpret_cast<void*>(&detour_replace), expected,
+                                       0u, std::nullopt, &err, nullptr));
+        CHECK(err.find("expected bytes") != std::string::npos &&
+              err.find("observed:") != std::string::npos);
+
+        // Forwarding hook with null out_trampoline must NOT chain.
+        CHECK(!replace_refused.install(entry, reinterpret_cast<void*>(&detour_outer), expected,
+                                       6u, std::nullopt, &err, nullptr));
+
+        // Forwarding hook with out_trampoline chains cleanly in front of `inner`.
+        JumpHook outer;
+        CHECK(outer.install(entry, reinterpret_cast<void*>(&detour_outer), expected, 6u,
+                            std::nullopt, &err, &g_outer_trampoline));
+        CHECK(fn(2, 3, 5) == 27); // outer(inner(orig(2,3,5))) = (10 * 2) + 7 = 27
+
+        // Uninstalling outer restores inner's E9 jump cleanly.
+        CHECK(outer.uninstall());
+        CHECK(fn(2, 3, 5) == 20);
+        // Uninstalling inner restores stock bytes cleanly.
+        CHECK(inner.uninstall());
+        CHECK(std::memcmp(entry, fk_shaped_fn, sizeof(fk_shaped_fn)) == 0);
+        CHECK(fn(2, 3, 5) == 10);
+    }
+
+    // 2. Existing 6-byte RIP-indirect FF 25 disp32 runner relay (Vodka / LMB style),
+    //    E9 + 0x90 NOP detour, 12-byte 48 B8 <u64> FF E0, and 14-byte inline FF 25 00 00 00 00 <u64>.
+    for (int mode = 0; mode < 4; ++mode) {
+        CodePage page;
+        CHECK(page.allocate());
+        auto* const entry = page.bytes;
+        auto* const prior_tramp = page.bytes + 0x200u;
+        auto* const prior_slot = page.bytes + 0x300u;
+        std::memcpy(entry, fk_shaped_fn, sizeof(fk_shaped_fn));
+
+        // Build the prior hook's trampoline: move first 6, 12, or 19 bytes + abs jmp back.
+        const std::size_t moved = (mode == 2) ? 19u : (mode == 3 ? 12u : 6u);
+        std::memcpy(prior_tramp, fk_shaped_fn, moved);
+        prior_tramp[moved] = 0xFFu;
+        prior_tramp[moved + 1u] = 0x25u;
+        std::memset(prior_tramp + moved + 2u, 0, 4u);
+        const uint64_t resume_addr = reinterpret_cast<uint64_t>(entry + moved);
+        std::memcpy(prior_tramp + moved + 6u, &resume_addr, sizeof(resume_addr));
+        g_inner_trampoline.store(prior_tramp, std::memory_order_release);
+
+        // Prior detour stub at page + 0x100: FF 25 00 00 00 00 <&detour_inner>.
+        auto* const prior_stub = page.bytes + 0x100u;
+        prior_stub[0] = 0xFFu;
+        prior_stub[1] = 0x25u;
+        std::memset(prior_stub + 2u, 0, 4u);
+        const uint64_t inner_addr = reinterpret_cast<uint64_t>(&detour_inner);
+        std::memcpy(prior_stub + 6u, &inner_addr, sizeof(inner_addr));
+
+        if (mode == 0) {
+            // E9 rel32 + 0x90 NOP over the 6-byte push prefix.
+            const int32_t disp = static_cast<int32_t>(prior_stub - (entry + 5u));
+            entry[0] = 0xE9u;
+            std::memcpy(entry + 1u, &disp, sizeof(disp));
+            entry[5] = 0x90u;
+        } else if (mode == 1) {
+            // 6-byte FF 25 disp32 indirect jump through prior_slot.
+            const uint64_t stub_addr = reinterpret_cast<uint64_t>(prior_stub);
+            std::memcpy(prior_slot, &stub_addr, sizeof(stub_addr));
+            const int32_t disp = static_cast<int32_t>(prior_slot - (entry + 6u));
+            entry[0] = 0xFFu;
+            entry[1] = 0x25u;
+            std::memcpy(entry + 2u, &disp, sizeof(disp));
+        } else if (mode == 2) {
+            // 14-byte inline FF 25 00 00 00 00 <u64> (leaving bytes 14..15 = EC 28 intact).
+            entry[0] = 0xFFu;
+            entry[1] = 0x25u;
+            std::memset(entry + 2u, 0, 4u);
+            std::memcpy(entry + 6u, &inner_addr, sizeof(inner_addr));
+        } else {
+            // 12-byte mov rax, imm64; jmp rax (leaving bytes 12..15 = 48 81 EC 28 intact).
+            entry[0] = 0x48u;
+            entry[1] = 0xB8u;
+            std::memcpy(entry + 2u, &inner_addr, sizeof(inner_addr));
+            entry[10] = 0xFFu;
+            entry[11] = 0xE0u;
+        }
+        std::array<uint8_t, vise::kPoseFkPrologueSize> before{};
+        std::memcpy(before.data(), entry, before.size());
+        CHECK(page.protect(0u, CodePage::size, PAGE_EXECUTE_READ));
+
+        const auto fn = reinterpret_cast<TargetFn>(entry);
+        CHECK(fn(2, 3, 5) == 20);
+
+        g_outer_trampoline = nullptr;
+        JumpHook outer;
+        std::string err;
+        CHECK(outer.install(entry, reinterpret_cast<void*>(&detour_outer), expected, 6u,
+                            std::nullopt, &err, &g_outer_trampoline));
+        CHECK(fn(2, 3, 5) == 27);
+        CHECK(outer.uninstall());
+        CHECK(std::memcmp(entry, before.data(), before.size()) == 0);
+        CHECK(fn(2, 3, 5) == 20);
+    }
+
+    return true;
+}
+
 #endif
 
 } // namespace
 
 int main()
 {
-    if (!test_checks_relocation_bounds() || !test_checks_patch_bounds())
+    if (!test_checks_relocation_bounds() || !test_checks_patch_bounds() ||
+        !test_inspect_jump_hook_chain_portable())
         return 1;
 #if VISE_TEST_WIN64
     if (!test_three_argument_replacement() || !test_plain_trampoline_and_restore() ||
         !test_relocates_rip_relative_load() || !test_relocated_operand_may_follow_patch() ||
         !test_jump_refuses_thread_inside_patch() ||
-        !test_jump_reports_restore_and_flush_failures())
+        !test_jump_reports_restore_and_flush_failures() ||
+        !test_cooperative_jump_chain_on_existing_detours())
         return 1;
 #else
     std::puts("Windows x64 jump hook execution tests skipped");

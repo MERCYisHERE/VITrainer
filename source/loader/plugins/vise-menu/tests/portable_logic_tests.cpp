@@ -462,10 +462,16 @@ void test_menu_settings() {
     MenuProfileData upgraded_f4{};
     CHECK(MenuSettingsStore::parse_json("{\n  \"version\": 1,\n  \"ui\": {\n    \"toggle_vk\": 115\n  }\n}\n", upgraded_f4));
     CHECK(upgraded_f4.ui.toggle_vk == 0x73);
+    CHECK(upgraded_f4.ui.lock_game_input && MenuSettings{}.lock_game_input);
+    CHECK(gamepad_suppress_mask(false, true) == 0u);
+    CHECK(gamepad_suppress_mask(true, true) == 0xFFFFu);
+    CHECK(gamepad_suppress_mask(true, false) == kXInputMenuSuppressMask);
+    CHECK(gamepad_suppress_mask(false, false) == 0u);
 
     ScopedTempDir tmp("settings");
     MenuSettingsStore store(tmp.path / "vise-menu-settings.json");
     MenuProfileData prof{};
+    prof.ui.lock_game_input = false;
     prof.ui.theme = static_cast<int>(ThemeId::ViceDusk);
     prof.prefs.speedometer_enabled = true;
     prof.prefs.speed_use_mph = true;
@@ -476,6 +482,7 @@ void test_menu_settings() {
 
     MenuProfileData parsed{};
     CHECK(MenuSettingsStore::parse_json(store.serialize_json(), parsed));
+    CHECK(!parsed.ui.lock_game_input);
     CHECK(parsed.ui.theme == static_cast<int>(ThemeId::ViceDusk));
     CHECK(parsed.prefs.speedometer_enabled && parsed.prefs.speed_use_mph && parsed.prefs.godmode);
     CHECK(parsed.bookmarks.size() == 1u && parsed.bookmarks[0].name == "Vice Beach");
@@ -4074,15 +4081,18 @@ void test_sdl3_gamepad_and_playstation_logic() {
     ps5.buttons = 0u;
     CHECK(!nav.poll_snapshot(ps5, true, true, 0, 150).any());
 
-    // Left stick up/down/left/right navigation while menu open (dominant axis).
+    // Stick deflection cannot navigate or override the physical D-pad.
     ps5.left_y = 0.85f;
     ps5.left_x = 0.20f;
     act = nav.poll_snapshot(ps5, true, true, 0, 200);
-    CHECK(act.up && !act.right);
+    CHECK(!act.any());
     ps5.left_y = 0.0f;
     ps5.left_x = -0.80f;
     act = nav.poll_snapshot(ps5, true, true, 0, 250);
-    CHECK(act.left && !act.up);
+    CHECK(!act.any());
+    ps5.buttons = kPadBtnDpadRight;
+    act = nav.poll_snapshot(ps5, true, true, 0, 260);
+    CHECK(act.right && !act.left);
     ps5.left_x = 0.0f;
 
     // Left stick while menu closed must NOT trigger L1+Right toggle chord.
@@ -5441,9 +5451,7 @@ bool banner_point_inside(const vise_menu::banner::BannerGeometry& g, vise_menu::
 
 void test_menu_banner_geometry_and_theme_colors() {
     using namespace vise_menu::banner;
-    char expected_badge[16]{};
-    std::snprintf(expected_badge, sizeof(expected_badge), "v%d.%d.%d", vise_menu::kViseVersionMajor,
-                  vise_menu::kViseVersionMinor, vise_menu::kViseVersionPatch);
+    constexpr char expected_badge[] = "v" VISE_RELEASE_VERSION;
     const std::string_view badge(vise_menu::kViseVersionText.badge);
     const std::string_view build(vise_menu::kViseVersionText.build);
     CHECK(badge == expected_badge);

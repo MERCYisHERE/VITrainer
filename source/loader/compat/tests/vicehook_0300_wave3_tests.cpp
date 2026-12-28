@@ -627,17 +627,17 @@ int main()
         CHECK(by_name != nullptr && by_name == by_ord);
     }
 
-    // Honestly skipped exports must NOT be falsely exported
-    constexpr const char* kSkippedExports[] = {
-        "vehiclePartValue", "vehicleSirenTraffic", "pedAmmo", "pedAmmoSet",
+    // 2. Feature probes before host attach
+    CHECK(GetProcAddress(dll, "vehiclePartValue") != nullptr);
+    CHECK(getHookFeature("vehiclePartValue") == 1);
+    constexpr const char* kNativeExports[] = {
+        "vehicleSirenTraffic", "pedAmmo", "pedAmmoSet",
         "vehicleWheels", "awardAdd", "awardRemove", "awardHas",
     };
-    for (const char* skipped : kSkippedExports) {
-        CHECK(GetProcAddress(dll, skipped) == nullptr);
-        CHECK(getHookFeature(skipped) == -1);
+    for (const char* name : kNativeExports) {
+        CHECK(GetProcAddress(dll, name) != nullptr);
+        CHECK(getHookFeature(name) == 0);
     }
-
-    // 2. Feature probes before host attach
     CHECK(getHookFeature("drawGameText") == 1);
     CHECK(getHookFeature("getPluginNeeds") == 1);
     CHECK(getHookFeature("supportBundle") == 1);

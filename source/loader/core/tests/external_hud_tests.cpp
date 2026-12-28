@@ -48,6 +48,16 @@ void test_mode_routing_and_dx12_decisions()
     CHECK(external_hud_should_serve(ExternalHudMode::dx12_active, true));
     CHECK(external_hud_should_serve(ExternalHudMode::external_active, false));
     CHECK(external_hud_should_serve(ExternalHudMode::external_active, true));
+    CHECK(external_hud_mode_after_present_sample(ExternalHudMode::dx12_active, 0u, 29u, false) ==
+          ExternalHudMode::dx12_active);
+    CHECK(external_hud_mode_after_present_sample(ExternalHudMode::dx12_active, 0u,
+                                                 kExternalHudIdlePolls, false) ==
+          ExternalHudMode::external_active);
+    CHECK(external_hud_mode_after_present_sample(ExternalHudMode::external_active, 4u,
+                                                 kExternalHudIdlePolls, true) ==
+          ExternalHudMode::dx12_active);
+    CHECK(external_hud_mode_after_present_sample(ExternalHudMode::external_active, 0u, 100u,
+                                                 false) == ExternalHudMode::external_active);
 }
 
 void test_primitives_and_sanitization()

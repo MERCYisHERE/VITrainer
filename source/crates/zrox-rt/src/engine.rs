@@ -503,16 +503,20 @@ pub fn persisting_weather() -> Option<u32> {
     }
 }
 
-/// Changes the weather to `hash` now and holds it. `false` if the game has no such type.
+/// Changes the weather to `hash` now and holds it, against anything else that changes it.
+/// `false` if the game has no such type.
 pub fn set_weather(hash: u32) -> bool {
     let Some(idx) = weather_index(hash) else { return false };
     game_fn!(g::WEATHER_RESET_FORCED, fn(u8))(1);
     game_fn!(g::WEATHER_SET_NOW_PERSIST, fn(u32, u8))(idx, 0);
+    crate::weather_hold::ready();
+    crate::weather_hold::hold(Some(idx));
     true
 }
 
 /// Lets the weather follow its natural cycle again.
 pub fn clear_weather() {
+    crate::weather_hold::hold(None);
     game_fn!(g::WEATHER_CLEAR_PERSIST, fn())();
 }
 

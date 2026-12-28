@@ -67,12 +67,17 @@ std::string read_stock_pool_file(const std::filesystem::path& game_root, const s
     out.chunk_count = read_u32(head + 4);
     const std::uint64_t size_word = read_u64(head + 8);
     out.virtual_size = size_word & 0x00FFFFFFFFFFFFFFull;
+    out.size_word = size_word;
     if (out.chunk_count < 3u || out.chunk_count > 4000000u) {
         return "impossible chunk count";
     }
     out.chunks.resize(out.chunk_count);
     if (!read_at(in, 16u, out.chunks.data(), static_cast<std::size_t>(out.chunk_count) * 8u)) {
         return "cannot read the chunk table";
+    }
+    if (!read_at(in, 16u + static_cast<std::uint64_t>(out.chunk_count) * 8u, out.after_chunks.data(),
+                 out.after_chunks.size())) {
+        return "the file ends with its chunk table";
     }
     out.etpf = (24u + static_cast<std::uint64_t>(out.chunk_count - 1u) * 8u + 255u) / 256u * 256u;
     std::uint8_t etpf_head[16]{};

@@ -1,4 +1,5 @@
 #include <vise/entry_hook.hpp>
+#include <vise/inline_hook.hpp>
 
 #include "hook_memory.hpp"
 
@@ -431,6 +432,34 @@ LONG64 slot_value(const void* address) noexcept
     return static_cast<LONG64>(reinterpret_cast<std::uintptr_t>(address));
 }
 
+class RelayStubBlock {
+public:
+    RelayStubBlock() noexcept
+        : data_(VirtualAlloc(nullptr, block_bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE))
+    {
+    }
+    ~RelayStubBlock() noexcept
+    {
+        if (data_ != nullptr)
+            (void)VirtualFree(data_, 0u, MEM_RELEASE);
+    }
+    RelayStubBlock(const RelayStubBlock&) = delete;
+    RelayStubBlock& operator=(const RelayStubBlock&) = delete;
+
+    uint8_t* data() const noexcept { return static_cast<uint8_t*>(data_); }
+    bool make_executable() const noexcept
+    {
+        DWORD old = 0u;
+        return data_ != nullptr &&
+               VirtualProtect(data_, code_bytes, PAGE_EXECUTE_READ, &old) != 0 &&
+               FlushInstructionCache(GetCurrentProcess(), data_, code_bytes) != 0;
+    }
+    void retain() noexcept { data_ = nullptr; }
+
+private:
+    void* data_;
+};
+
 } // namespace
 
 bool EntryHook::supported() noexcept
@@ -459,11 +488,70 @@ EntryHookResult EntryHook::install(void* target, void* detour, std::span<const u
         return refuse(EntryHookResult::bad_address, "the hook detour is not executable memory");
     auto* const site = static_cast<uint8_t*>(target);
     std::memcpy(snapshot.data(), site, readable);
+    std::uintptr_t relay = 0u;
+    std::uintptr_t relay_slot = 0u;
+    const bool chained =
+        readable >= EntryPlan::patch_len && inspect_native_relay(target, relay, &relay_slot);
+    if (chained && relay == reinterpret_cast<std::uintptr_t>(detour))
+        return refuse(EntryHookResult::busy, "the hook detour is already the native relay target");
+    const std::size_t skip =
+        (chained && expected.size() > EntryPlan::patch_len) ? EntryPlan::patch_len : 0u;
     if (!expected.empty() &&
         (expected.size() > readable ||
-         std::memcmp(snapshot.data(), expected.data(), expected.size()) != 0))
+         std::memcmp(snapshot.data() + skip, expected.data() + skip, expected.size() - skip) != 0))
         return refuse(EntryHookResult::bytes_differ,
                       "the function does not start with the expected bytes");
+
+    if (chained) {
+        RelayStubBlock block;
+        uint8_t* const stub = block.data();
+        if (stub == nullptr)
+            return refuse(EntryHookResult::no_memory, "could not allocate memory for relay hook");
+        std::memcpy(stub, stub_jump, sizeof(stub_jump));
+        const uint64_t detour64 = reinterpret_cast<std::uintptr_t>(detour);
+        std::memcpy(stub + detour_slot_offset, &detour64, sizeof(detour64));
+        uint8_t* const trampoline = stub + trampoline_offset;
+
+        struct PrepareCtx {
+            RelayStubBlock* block;
+            uint8_t* trampoline;
+            void** out_original;
+            void* before;
+            bool protect_failed;
+        } ctx{&block, trampoline, out_original, nullptr, false};
+        const auto prepare = [](void* effective, void* user) noexcept -> bool {
+            auto& c = *static_cast<PrepareCtx*>(user);
+            put_abs_jmp(c.trampoline, reinterpret_cast<std::uintptr_t>(effective));
+            if (!c.block->make_executable()) {
+                c.protect_failed = true;
+                return false;
+            }
+            if (c.out_original != nullptr)
+                c.before = InterlockedExchangePointer(c.out_original, c.trampoline);
+            return true;
+        };
+        const auto rollback = [](void* user) noexcept {
+            auto& c = *static_cast<PrepareCtx*>(user);
+            if (c.out_original != nullptr)
+                (void)InterlockedExchangePointer(c.out_original, c.before);
+        };
+        auto** const slot = reinterpret_cast<void**>(relay_slot);
+        void* chained_target = nullptr;
+        if (!hook_memory::install_native_relay_hook(
+                slot, reinterpret_cast<void*>(relay), stub, prepare, rollback, &ctx,
+                &chained_target)) {
+            if (ctx.protect_failed)
+                return refuse(EntryHookResult::no_memory,
+                              "the hook's stub could not be made executable");
+            return refuse(EntryHookResult::busy, "LMB's relay pointer could not be replaced");
+        }
+        block.retain();
+        target_ = site;
+        trampoline_ = trampoline;
+        relay_slot_ = slot;
+        relay_ = chained_target;
+        return refuse(EntryHookResult::ok, nullptr);
+    }
 
     const auto address = reinterpret_cast<std::uintptr_t>(target);
     if (address % sizeof(uint64_t) + EntryPlan::patch_len > sizeof(uint64_t))
@@ -525,6 +613,18 @@ bool EntryHook::uninstall() noexcept
         return false;
     // From here new calls, and a thread already at the stub, run the original.
     const LONG64 armed = InterlockedExchange64(detour_slot(trampoline_), slot_value(trampoline_));
+    if (relay_slot_ != nullptr) {
+        if (!hook_memory::remove_native_relay_hook(relay_slot_, trampoline_ - trampoline_offset,
+                                                   relay_)) {
+            (void)InterlockedExchange64(detour_slot(trampoline_), armed);
+            return false;
+        }
+        target_ = nullptr;
+        trampoline_ = nullptr;
+        relay_slot_ = nullptr;
+        relay_ = nullptr;
+        return true;
+    }
     const auto result = hook_memory::patch_code(target_, bytes_.patched, 0u, bytes_.original);
     if (!result.committed) {
         // The jump stays, and so does the hook as it was.

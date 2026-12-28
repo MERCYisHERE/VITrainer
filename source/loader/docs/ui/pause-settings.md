@@ -128,3 +128,87 @@ The raw binding is `vise.gameui.settings.row_add(section_id, label, "bool", true
 It also accepts kind `0` and initial values `0` or `1`. A callback may remove its own row,
 other rows or its section. Newly registered callbacks start polling on the next tick.
 An error disables only the failing callback.
+
+## Native Settings Pages
+
+Multiple plugins and VISE itself can register dedicated full-screen settings pages rendered by the
+title's own Settings screen (native tabs, section headers, switches, int/float sliders, choice
+lists, action rows, bottom descriptions, sounds, Restore Default / Restore All, and the stock
+Settings backdrop) without installing competing hooks or embedding game RVAs in plugins.
+
+### C ABI (`vise_gameui_api_v1`)
+
+Check `vise_gameui_api_v1.size` before calling the appended `settings_page_*` functions
+(`offsetof(vise_gameui_api_v1, settings_page_is_open) + sizeof(void*)` = 880 bytes for the core
+surface; `offsetof(vise_gameui_api_v1, settings_page_select_tab) + sizeof(void*)` = 904 bytes for
+the full extended surface on x64):
+
+- `settings_page_create(ctx, title, &page_id)` / `settings_page_destroy(ctx, page_id)`
+- `settings_page_tab_add(ctx, page_id, label, &tab_id)`
+- `settings_page_section_add(ctx, tab_id, label, &section_id)`
+- `settings_page_row_add(ctx, section_id, &desc, &row_id)` where `desc.kind` is one of
+  `VISE_SETTINGS_ROW_BOOL` (0), `VISE_SETTINGS_ROW_INT` (1), `VISE_SETTINGS_ROW_FLOAT` (2),
+  `VISE_SETTINGS_ROW_LIST` (3), or `VISE_SETTINGS_ROW_ACTION` (4).
+- `settings_page_row_set_int` / `settings_page_row_set_float` / `settings_page_row_set_range`
+- `settings_page_row_set_help(ctx, row_id, help)` updates a row's description text live using one
+  reusable per-row text slot (supports native inline `~INPUT_FRONTEND_*~` Scaleform button icons
+  resolved through `CControl` from `input_icons.gfx`).
+- `settings_page_row_poll(ctx, row_id, &int_val, &float_val, &changed)`
+- `settings_page_open(ctx, page_id)` / `settings_page_is_open(ctx, page_id, &is_open)`
+- `settings_page_get_focused_row(ctx, page_id, &row_id)` returns the currently focused `row_id` on
+  an open settings page (or `0`), enabling live HUD previews and contextual overlays.
+- `settings_page_select_tab(ctx, page_id, tab_id)` switches the active tab of an open settings page
+  on the next UI tick.
+
+### Defaults, Restore Default, & Restore All
+
+Each mod owns its own defaults by filling `int_default` or `float_default` in
+`vise_gameui_settings_row_desc_v1` when calling `settings_page_row_add`:
+
+| Row Kind | Current Value Field | Default Field | Meaning |
+| --- | --- | --- | --- |
+| `VISE_SETTINGS_ROW_BOOL` | `int_value` (`0` or `1`) | `int_default` (`0` or `1`) | Off = `0`, On = `1` |
+| `VISE_SETTINGS_ROW_INT` | `int_value` (`[int_min, int_max]`) | `int_default` | Clamped to `[int_min, int_max]` |
+| `VISE_SETTINGS_ROW_FLOAT` | `float_value` (`[float_min, float_max]`) | `float_default` | Clamped to `[float_min, float_max]` |
+| `VISE_SETTINGS_ROW_LIST` | `int_value` (`0..option_count-1`) | `int_default` (`0..option_count-1`) | Zero-based index into `options[]` |
+| `VISE_SETTINGS_ROW_ACTION` | *(ignored)* | *(ignored)* | Skipped by Restore Default / Restore All |
+
+```cpp
+// Example: bool toggle whose default is Off (0), currently On (1) from the mod's INI
+vise_gameui_settings_row_desc_v1 d{};
+d.size = sizeof(d);
+d.kind = VISE_SETTINGS_ROW_BOOL;
+d.label = "My Feature";
+d.help = "Enables my feature.";
+d.int_value = config.my_feature ? 1 : 0;   // live value loaded from INI
+d.int_default = 0;                         // mod's default value (Off)
+api->settings_page_row_add(api->ctx, section_id, &d, &row_id);
+```
+
+- **How `Restore Default` works:** When the user triggers Restore Default on a focused row whose
+  current value differs from `int_default` / `float_default`, VISE resets that row's backing value
+  to its declared default, marks `changed = 1` for the mod's next `settings_page_row_poll` call,
+  and refreshes the widget live in place.
+- **How `Restore All` works:** Holding Restore All resets every row belonging to the currently open
+  `page_id` across **all tabs** of that mod's page, marks every changed row `changed = 1`, and
+  refreshes the visible tab live in place.
+- **Complete isolation from game settings:** Both Restore Default and Restore All are intercepted
+  whenever a VISE settings page is active and never forward to the stock game handlers — they can
+  never reset the game's own settings or any other mod's settings.
+- **Paired toggle + slider rows:** If a mod pairs a "Custom" bool toggle with a numeric slider,
+  Restore All may mark both rows `changed = 1` in the same poll pass; handle `custom_val == 0`
+  before adopting the slider value so restoring defaults does not re-enable the custom toggle.
+
+### Isolation & Lifecycle
+
+- Stock **Settings** stays completely untouched when opened normally because `settings_fill_tabs`
+  only hijacks a Settings screen open when a pending `settings_page_open()` request was armed.
+- Backing values live in fixed-capacity runtime arrays (`settings_page_int_values[512]`,
+  `settings_page_float_values[512]`) so widget `+0x50` pointers never dangle across reallocation.
+- Custom strings use a dedicated text-hook hash range (`0x4C416000..0x4C416FFF`) isolated from the
+  public `LABL` pool.
+- **VISE Settings** and plugins launched from the **VISE Plugins** sidebar automatically return to
+  the **VISE Plugins** sidebar (with the previously selected item focused) when backed out of while
+  the Pause Menu remains open.
+- **VISE Settings** inside `VISE Plugins` uses this surface automatically when verified on the
+  running build, falling back cleanly to the DX12 overlay page if unavailable.

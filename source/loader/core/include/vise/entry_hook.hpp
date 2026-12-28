@@ -90,9 +90,13 @@ public:
     EntryHook& operator=(const EntryHook&) = delete;
 
     // expected: optional bytes (at most max_expected) the target must start
-    // with. out_original, if given, receives the trampoline before the jump
-    // goes live, so a detour that runs at once can already call it; a refused
-    // install puts its old value back. out_reason, if given, receives a
+    // with; when an LMB 0.9 native import relay sits at bytes 0..4 and
+    // expected.size() > 5, bytes 5.. are verified against stock code and the
+    // hook chains through the relay's import pointer (deferred until
+    // arm_native_relays() runs so LMB's startup checks see untouched code and
+    // IAT entries). out_original, if given, receives the trampoline before the
+    // jump goes live, so a detour that runs at once can already call it; a
+    // refused install puts its old value back. out_reason, if given, receives a
     // static string saying why an install was refused, or what went wrong
     // after the jump was written (the hook is installed then).
     EntryHookResult install(void* target, void* detour, std::span<const uint8_t> expected = {},
@@ -119,6 +123,10 @@ public:
 private:
     uint8_t* target_ = nullptr;
     uint8_t* trampoline_ = nullptr;
+#if defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__))
+    void** relay_slot_ = nullptr; // set when hooked through a native relay's import pointer
+    void* relay_ = nullptr;       // target that import pointer held before this hook
+#endif
     struct {
         std::array<uint8_t, EntryPlan::patch_len> original{};
         std::array<uint8_t, EntryPlan::patch_len> patched{};

@@ -34,6 +34,20 @@ bool read_vehicle(const Value& value, GarageVehicle& v) {
         !read_fraction(value["engine_health"], v.engine_health) || !read_fraction(value["body_health"], v.body_health) ||
         !read_fraction(value["tank_health"], v.tank_health)) return false;
 
+    const auto& preset = value["factory_preset"];
+    if (!preset.key.empty() && !read(preset, v.factory_preset)) return false;
+
+    const auto& kit = value["captured_kit"];
+    const auto& origin = value["captured_preset"];
+    if ((!kit.key.empty() && !read(kit, v.captured.kit)) ||
+        (!origin.key.empty() && !read(origin, v.captured.preset)) ||
+        v.captured.kit == UINT32_MAX || (v.captured.preset && !v.captured.complete())) return false;
+    const auto& roof = value["roof_state"];
+    if (!roof.key.empty() && (!read(roof, v.roof_state) ||
+        (v.roof_state != -1 && v.roof_state != 0 && v.roof_state != 2))) return false;
+    const auto& tracker = value["has_tracker"];
+    if (!tracker.key.empty() && (!read(tracker, v.has_tracker) ||
+        v.has_tracker < -1 || v.has_tracker > 1)) return false;
     const auto& mods = value["mods"];
     if (!mods.is('[') || mods.children.size() > kMaxGarageMods) return false;
     for (const auto& entry : mods.children) {
@@ -60,6 +74,9 @@ void write_vehicle(std::ostream& out, const GarageVehicle& v) {
     out << "{\"name\": " << quote(v.name) << ", \"model_hash\": ";
     saved_entities::write_model_hash(out, v.model_hash);
     out << ", \"model_name\": " << quote(v.model_name)
+        << ", \"factory_preset\": " << v.factory_preset
+        << ", \"captured_kit\": " << v.captured.kit << ", \"captured_preset\": " << v.captured.preset
+        << ", \"roof_state\": " << v.roof_state << ", \"has_tracker\": " << v.has_tracker
         << ", \"primary_paint\": " << v.primary_paint << ", \"secondary_paint\": " << v.secondary_paint
         << ", \"pearlescent_paint\": " << v.pearlescent_paint << ", \"tertiary_paint\": " << v.tertiary_paint
         << ", \"plate_text\": " << quote(v.plate_text) << ", \"plate_type\": " << v.plate_type
@@ -86,6 +103,6 @@ void write_vehicle(std::ostream& out, const GarageVehicle& v) {
 
 GarageStore::GarageStore()
     : Store(L"vise-menu-garage.json", "vehicles", read_vehicle, write_vehicle,
-            saved_entities::kMaxEntries) {}
+            saved_entities::kMaxEntries, 2, 1) {}
 
 } // namespace vise_menu

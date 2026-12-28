@@ -1039,7 +1039,7 @@ void OverlayDx12::render() {
     }
 
     // Gamepad: merges dynamic SDL3 (PlayStation DualSense/DualShock/Switch) with XInput (Xbox).
-    // Configured combo + L1/LB + D-Pad Right open/close; D-Pad / Left Stick navigate;
+    // Configured combo + L1/LB + D-Pad Right open/close; D-Pad navigates;
     // Cross/A selects, Circle/B backs, L1/R1 pages, Square/Triangle triggers secondary action.
     static XInputPad pad;
     static GamepadNavPoller pad_nav;
@@ -1085,7 +1085,7 @@ void OverlayDx12::render() {
     host_keys.update(menu_open, filter_now);
 
     // Keep the game from also acting on the menu's buttons.
-    pad.set_suppress_mask(menu_open ? kXInputMenuSuppressMask : 0u);
+    pad.set_suppress_mask(gamepad_suppress_mask(menu_open, cfg.lock_game_input));
     if (g_pulse_until_ms != 0u) {
         const std::uint32_t tick = GetTickCount();
         if (tick < g_pulse_until_ms) {

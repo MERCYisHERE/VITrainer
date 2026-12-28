@@ -51,8 +51,14 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
+#if defined(_WIN32)
+#  include <tlhelp32.h>
+#  include <wincodec.h>
+#  include <wrl/client.h>
+#endif
 #if defined(_MSC_VER)
 #  include <intrin.h>
 #endif
@@ -68,6 +74,9 @@ constexpr size_t kMaxWatchersPerNative = 4u;
 
 void extended_tick() noexcept;
 void extended_cleanup(HMODULE owner) noexcept;
+void platform_hooks_cleanup(HMODULE owner) noexcept;
+void platform_hooks_shutdown() noexcept;
+int platform_hook_feature(const char* name) noexcept;
 void forget_marker_colour(int id) noexcept;
 int extended_feature(const char* name) noexcept;
 int game_picture_texture(const char* name);
@@ -80,6 +89,12 @@ void vh0340_tick(double dt_seconds) noexcept;
 void vh0340_dispatch_captures_on_tick() noexcept;
 void vh0340_cleanup(HMODULE owner) noexcept;
 void vh0340_shutdown() noexcept;
+int vh_parity_feature(const char* name) noexcept;
+void vh_parity_tick() noexcept;
+void vh_parity_cleanup(HMODULE owner) noexcept;
+void vh_parity_shutdown() noexcept;
+void vh_parity_on_layer_freed(int layer) noexcept;
+void vh_parity_note_outfit_applied(Ped ped) noexcept;
 void vh0340_sync_pad_suppress_mask(bool nav_active) noexcept;
 void vh0340_rotate_pad_holds(bool nav_active) noexcept;
 bool input_owner_blocks_module(HMODULE mod) noexcept;
@@ -190,6 +205,7 @@ struct ViceHookRuntime {
     std::array<bool, 256> key_down_state{};
     std::array<std::atomic<bool>, 256> live_key_snapshot{};
     std::atomic<uint64_t> last_tick_ms{0u};
+    std::atomic<uint64_t> last_key_query_ms{0u};
     std::atomic<bool> fg_in_front{false};
     std::atomic<bool> in_view_snapshot{false};
     std::atomic<bool> pad_holds_enabled{true};
@@ -214,6 +230,7 @@ struct ViceHookRuntime {
     std::atomic<bool> wndproc_key_seen{false};
     std::atomic<bool> bridge_hud_seen{false};
     bool raster_had_content = false;
+    std::chrono::steady_clock::time_point raster_retry{};
     uint64_t last_kbd_fallback_ms = 0u;
     std::string layer;
     std::string log_path;
@@ -562,9 +579,27 @@ void submit_raster_frame(ViceHookRuntime& rt) noexcept
         rt.raster_had_content = false;
         return;
     }
-    if (!rt.raster.running() && !rt.raster.start(&raster_sink, nullptr, live ? &GetForegroundWindow : nullptr))
-        return; // no Direct2D: the bridge keeps drawing through the host's draw API
     try {
+        auto frame = rt.overlay.snapshot_resolved();
+        append_raster_toasts(rt.overlay, frame);
+        const bool has_content = !frame.empty();
+        if (!rt.raster.running()) {
+            // start() waits for COM/D2D initialization. An empty overlay
+            // must never start or retry it on the script thread.
+            if (!has_content && !rt.raster.has_texture_requests())
+                return;
+            const auto now = std::chrono::steady_clock::now();
+            if (now < rt.raster_retry)
+                return;
+            if (!rt.raster.start(&raster_sink, nullptr, live ? &GetForegroundWindow : nullptr)) {
+                rt.raster_retry = now + std::chrono::seconds(1);
+                return; // keep the host draw API fallback
+            }
+            const float w = rt.viewport_w.load(std::memory_order_acquire);
+            const float h = rt.viewport_h.load(std::memory_order_acquire);
+            if (w >= 1 && h >= 1 && w <= 8192 && h <= 8192 && w * h <= 40.0f * 1024 * 1024)
+                rt.raster.set_viewport(static_cast<uint32_t>(w), static_cast<uint32_t>(h));
+        }
         const HWND owner = rt.raster.window_owner();
         if (owner && owner != rt.reported_window_owner) {
             char message[160]{};
@@ -574,9 +609,6 @@ void submit_raster_frame(ViceHookRuntime& rt) noexcept
             log_to_host(VISE_LOG_INFO, message);
             rt.reported_window_owner = owner;
         }
-        auto frame = rt.overlay.snapshot_resolved();
-        append_raster_toasts(rt.overlay, frame);
-        const bool has_content = !frame.empty();
         if (!has_content && !rt.raster_had_content)
             return;
         rt.raster_had_content = has_content;
@@ -615,6 +647,7 @@ void VISE_CALL bridge_tick(void* /*user*/, double dt_seconds) noexcept
     rt.script_thread_id.store(GetCurrentThreadId(), std::memory_order_release);
     rt.last_tick_ms.store(GetTickCount64(), std::memory_order_release);
     const auto started = std::chrono::steady_clock::now();
+    vh_parity_tick(); // Queue phone and outfit events before extended_tick dispatches them.
     extended_tick();
     wave3_tick();
     vh0340_tick(dt_seconds);
@@ -650,16 +683,28 @@ void VISE_CALL bridge_tick(void* /*user*/, double dt_seconds) noexcept
     std::vector<std::string> spawn_notes;
     // Query window focus outside rt.mutex so Win32 calls never stall other threads.
     const bool live_hint = rt.live_game.load(std::memory_order_acquire);
-    const bool in_view = !live_hint || (gameInView() != FALSE);
-    bool fg_in_front = true;
+    // A DLL can also call keyIsDown without registering a script. Keep
+    // those snapshots current while queried, without polling every device
+    // for an otherwise unused bridge.
+    bool sample_keys = false;
+    bool need_view = false;
     if (live_hint) {
+        const auto query = rt.last_key_query_ms.load(std::memory_order_acquire);
+        std::scoped_lock lock(rt.mutex);
+        sample_keys = !rt.scripts.empty() || !rt.key_handlers.empty() || !rt.plugins.empty() ||
+                      (query != 0u && GetTickCount64() - query < 500u);
+        need_view = sample_keys || rt.key_event_count != 0u || !rt.queued_notifications.empty();
+    }
+    const bool in_view = !live_hint || (need_view && gameInView() != FALSE);
+    bool fg_in_front = !live_hint;
+    if (sample_keys) {
         const HWND fg = GetForegroundWindow();
         DWORD fg_pid = 0u;
         fg_in_front = (fg != nullptr && GetWindowThreadProcessId(fg, &fg_pid) &&
                        fg_pid == GetCurrentProcessId());
     }
     rt.fg_in_front.store(fg_in_front, std::memory_order_release);
-    rt.in_view_snapshot.store(in_view, std::memory_order_release);
+    rt.in_view_snapshot.store(in_view && (!live_hint || sample_keys), std::memory_order_release);
     {
         std::scoped_lock lock(rt.mutex);
         host = rt.host;
@@ -701,13 +746,16 @@ void VISE_CALL bridge_tick(void* /*user*/, double dt_seconds) noexcept
                     }
                 }
             }
-        } else {
+        } else if (!services.live_game || need_view) {
             rt.pad_keys = 0;
             if (services.live_game) {
                 rt.key_down_state.fill(false);
             }
         }
-        rt.key_event_count = 0;
+        // Skipping focus checks is not a focus loss. Keep held keys and
+        // any events queued after the first lock for the next tick.
+        if (!services.live_game || need_view)
+            rt.key_event_count = 0;
 
         for (auto it = rt.scripts.begin(); it != rt.scripts.end();) {
             auto& rec = *it;
@@ -772,7 +820,7 @@ void VISE_CALL bridge_tick(void* /*user*/, double dt_seconds) noexcept
     if (poll_pad)
         poll_pad_keys(rt);
     // Refresh live per-frame keyIsDown snapshot (keyboard + mouse + gamepad).
-    if (live_hint) {
+    if (sample_keys) {
         for (int vk = 1; vk <= 254; ++vk) {
             if (vk >= VK_GAMEPAD_A && vk <= VK_GAMEPAD_RIGHT_THUMBSTICK_LEFT)
                 continue;
@@ -799,7 +847,7 @@ void VISE_CALL bridge_tick(void* /*user*/, double dt_seconds) noexcept
         for (const auto& [bit, pvk] : pad_map) {
             rt.live_key_snapshot[static_cast<size_t>(pvk)].store((pkeys & bit) != 0u, std::memory_order_relaxed);
         }
-    } else {
+    } else if (!live_hint) {
         std::array<bool, 256> kcopy{};
         {
             std::scoped_lock lock(rt.mutex);
@@ -1204,9 +1252,11 @@ void VISE_CALL before_unload(void* module)
         }
     }
     run_unload_handlers(to_run);
+    platform_hooks_cleanup(mod);
     extended_cleanup(mod);
     wave3_cleanup(mod);
     vh0340_cleanup(mod);
+    vh_parity_cleanup(mod);
 
     unbind_owned_native_watches(rt, mod, false);
     wait_watch_calls_idle();
@@ -1509,6 +1559,8 @@ int probe_hook_feature(const char* name) noexcept
         return runtime().canonical_name ? w3 : 0;
     if (const int ext034 = vh0340_feature(name); ext034 != -2)
         return runtime().canonical_name ? ext034 : 0;
+    if (const int parity = vh_parity_feature(name); parity != -2)
+        return runtime().canonical_name ? parity : 0;
     static constexpr const char* exports[] = {
 #define VH_EXPORT(symbol, since) #symbol,
 #include "../exports0200.inc"
@@ -1517,6 +1569,9 @@ int probe_hook_feature(const char* name) noexcept
     };
     if (!name_is(name, exports, std::size(exports)))
         return -1;
+    const int platform_hook = platform_hook_feature(name);
+    if (platform_hook != -2)
+        return runtime().canonical_name ? platform_hook : 0;
     const int extended = extended_feature(name);
     if (extended != -2)
         return runtime().canonical_name ? extended : 0;
@@ -1525,7 +1580,7 @@ int probe_hook_feature(const char* name) noexcept
         "giveItem", "spawnPedOutfit",
         "mapMarkerSprite", "mapMarkerColour", "mapMarkerScale", "mapMarkerInfo",
         "moneyGet", "moneyAdd",
-        "memRead", "memWrite", "hookInstall", "hookRemove", "patternFind", "getGameImage",
+        "memRead", "memWrite", "patternFind", "getGameImage",
         "getPluginTime",
         "presentRegister", "presentUnregister", "presentSeen",
     };
@@ -1707,8 +1762,10 @@ VISE_PLUGIN_EXPORT void VISE_CALL vise_compat_vicehook_shutdown(const vise_host_
     unbind_owned_native_watches(rt, nullptr, true);
     wait_watch_calls_idle();
     cleanup_module_resources(rt, nullptr, true, true);
+    platform_hooks_shutdown();
     wave3_cleanup(nullptr);
     vh0340_shutdown();
+    vh_parity_shutdown();
 
     std::scoped_lock lock(rt.mutex);
     if (rt.host)
@@ -1751,6 +1808,8 @@ VISE_PLUGIN_EXPORT void VISE_CALL vise_compat_vicehook_shutdown(const vise_host_
     for (auto& k : rt.live_key_snapshot)
         k.store(false, std::memory_order_relaxed);
     rt.last_tick_ms.store(0u, std::memory_order_release);
+    rt.last_key_query_ms.store(0u, std::memory_order_release);
+    rt.raster_retry = {};
     rt.fg_in_front.store(false, std::memory_order_release);
     rt.in_view_snapshot.store(false, std::memory_order_release);
     rt.pad_holds_enabled.store(true, std::memory_order_release);
@@ -1774,9 +1833,11 @@ VISE_PLUGIN_EXPORT int VISE_CALL vise_compat_vicehook_configure(
     auto& rt = runtime();
     if (!services) {
         vise::compat::drop_scenes(nullptr);
+        platform_hooks_shutdown();
         extended_cleanup(nullptr);
         wave3_cleanup(nullptr);
         vh0340_shutdown();
+        vh_parity_shutdown();
     }
     rt.raster.stop(); // restarted on the next tick if the new services can show its pictures
     std::scoped_lock lock(rt.mutex);
@@ -4844,3 +4905,4 @@ VH_API int getFlowActiveNodes(uint32_t* out, int cap)
 #include "vh_0170.inc"
 #include "vh_wave3.inc"
 #include "vh_0340.inc"
+#include "vh_0340_parity.inc"

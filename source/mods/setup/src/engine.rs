@@ -25,13 +25,17 @@ use windows_sys::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, SHGetKn
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const DRIVE_FIXED: u32 = 3;
 
-pub const APP_VERSION: &str = "1.0.3";
+pub const APP_VERSION: &str = "1.0.4";
 pub const MANIFEST_NAME: &str = ".vitrainer-install-manifest.json";
 pub const CLI_MANIFEST_NAME: &str = ".vise-manage-manifest.json";
 pub const OPTIONAL_SELECTION_REL: &str = "plugins/VITrainer-OptionalMods.ini";
-pub const OPTIONAL_ALL: u32 = (1 << 13) - 1; // 8191
+pub const OPTIONAL_ALL: u32 = (1 << OPTIONAL_MODS.len()) - 1;
+/// The first 13 mods are the ones the BBC plugin knows: it reads them from `mask` and refuses any
+/// larger number. Later mods go to `mask2`, which it ignores.
+const OPTIONAL_FIRST: u32 = 13;
+const OPTIONAL_FIRST_ALL: u32 = (1 << OPTIONAL_FIRST) - 1; // 8191
 
-pub const OPTIONAL_MODS: [&str; 13] = [
+pub const OPTIONAL_MODS: [&str; 14] = [
     "Classic Mode",
     "Undress Wheel",
     "Mandy & Vicky Wardrobe Tab",
@@ -45,6 +49,17 @@ pub const OPTIONAL_MODS: [&str; 13] = [
     "Manual Transmission",
     "Lucia Emotes",
     "VISF",
+    "Volumetric Tire Smoke",
+];
+
+/// Every build of the tire smoke plugin that was handed out on its own before it came with
+/// VITrainer. Setup may replace these, and remove extra copies of them, without keeping a backup.
+const TIRE_SMOKE_BUILDS: &[&str] = &[
+    "b91609b8edd038d2ab899997f269d0c2f7fb303d7f4ed032d351c5a52f477c18",
+    "7323888ec8388c77cc42fc648898e76bd27b4d5636bc8f720a02ef3b59a28ff5",
+    "df19b311f35754685f658d0eb75817111dc89fd1680e2de78952551d2615b98f",
+    "ac80ae944d494a4801c2dc20789eb67b6a033fec1a65dc33dc1f9e94df228281",
+    "0862a8a73260efe0753ed7074d1a447c10d529d87f5aa9780fe5f89ec4eac562",
 ];
 
 pub const PRIMARY_RUNNER_EXES: &[&str] = &[
@@ -56,6 +71,7 @@ pub const PRIMARY_RUNNER_EXES: &[&str] = &[
     "larpslop.exe",
     "dilih.exe",
     "vodka.exe",
+    "vodka-continued.exe",
     "vodka-amd.exe",
     "vodka_amd.exe",
     "tequila.exe",
@@ -87,6 +103,7 @@ const RUNNER_PROCS: &[&str] = &[
     "larpslop.exe",
     "dilih.exe",
     "vodka.exe",
+    "vodka-continued.exe",
     "vodka-amd.exe",
     "vodka_amd.exe",
     "tequila.exe",
@@ -119,6 +136,7 @@ const PRESERVED_PLUGIN_FILES: &[&str] = &[
     "plugins/ManualTransmission.ini",
     "plugins/NativeFirstPerson.ini",
     "plugins/VITrainer-NativeFirstPerson.ini",
+    "plugins/fumee_drift.ini",
     "plugins/lucia_emotes/config.json",
     "tools/discord-rpc/config.json",
 ];
@@ -420,21 +438,31 @@ pub fn read_optional_mod_mask(dir: &Path) -> u32 {
     if !path.is_file() {
         return OPTIONAL_ALL;
     }
-    if let Ok(text) = fs::read_to_string(path) {
-        for line in text.lines() {
-            let trimmed = line.trim();
-            if let Some(rest) = trimmed.strip_prefix("mask").or_else(|| trimmed.strip_prefix("MASK")) {
-                if let Some(val) = rest.trim().strip_prefix('=') {
-                    if let Ok(n) = val.trim().parse::<u32>() {
-                        if n <= OPTIONAL_ALL {
-                            return n;
-                        }
-                    }
-                }
+    fs::read_to_string(path).map(|text| parse_optional_selection(&text)).unwrap_or(0)
+}
+
+fn parse_optional_selection(text: &str) -> u32 {
+    let number = |key: &str| {
+        text.lines().find_map(|line| {
+            let (k, v) = line.split_once('=')?;
+            if !k.trim().eq_ignore_ascii_case(key) {
+                return None;
             }
-        }
-    }
-    0
+            v.trim().parse::<u32>().ok()
+        })
+    };
+    let Some(first) = number("mask").filter(|&n| n <= OPTIONAL_FIRST_ALL) else { return 0 };
+    let later = match number("mask2") {
+        Some(n) => n.checked_shl(OPTIONAL_FIRST).unwrap_or(0) & OPTIONAL_ALL,
+        // Saved before the later mods existed: whoever had everything gets them too.
+        None if first == OPTIONAL_FIRST_ALL => OPTIONAL_ALL & !OPTIONAL_FIRST_ALL,
+        None => 0,
+    };
+    first | later
+}
+
+fn optional_selection_text(mask: u32) -> String {
+    format!("[VITrainer]\r\nmask={}\r\nmask2={}\r\n", mask & OPTIONAL_FIRST_ALL, mask >> OPTIONAL_FIRST)
 }
 
 pub fn parse_optional_mod_mask(text: &str) -> Option<u32> {
@@ -1009,6 +1037,7 @@ pub fn is_managed_payload(rel: &str) -> bool {
             | "plugins/nativefirstperson.ini"
             | "plugins/vitrainer-nativefirstperson.ini"
             | "plugins/vitrainer-optionalmods.ini"
+            | "plugins/fumee_drift.ini"
     ) {
         return true;
     }
@@ -1140,6 +1169,13 @@ pub fn optional_payload_row(rel: &str) -> Option<usize> {
     }
     if r.starts_with("plugins/intimacy/") {
         return Some(12);
+    }
+    if r == "plugins/fumee_drift.asi"
+        || r == "plugins/.disabled/fumee_drift.asi"
+        || r == "plugins/fumee_drift.ini"
+        || r == "plugins/.disabled/fumee_drift.ini"
+    {
+        return Some(13);
     }
     None
 }
@@ -1389,6 +1425,24 @@ fn invoke_canonical_migration(target_dir: &Path, journal: &mut InstallJournal) -
     if inactive_menu.is_file() {
         let _ = backup_pre_vitrainer(&inactive_menu);
         journal.retire_file(&inactive_menu)?;
+    }
+    Ok(())
+}
+
+/// The tire smoke plugin was a separate download at first, and saving it twice leaves
+/// "fumee_drift_1.asi" or "fumee_drift (1).asi" beside it: both load, which doubles the smoke and
+/// the work. Takes out the known builds under any such name; the bundle's copy goes in after this.
+/// Anything Setup doesn't recognize stays.
+fn retire_old_tire_smoke(target_dir: &Path, journal: &mut InstallJournal) -> io::Result<()> {
+    let Ok(dir) = fs::read_dir(target_dir.join("plugins")) else { return Ok(()) };
+    for entry in dir.flatten() {
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        if !name.starts_with("fumee_drift") || !name.ends_with(".asi") || !entry.path().is_file() {
+            continue;
+        }
+        if sha256_file(&entry.path()).is_ok_and(|h| TIRE_SMOKE_BUILDS.contains(&h.as_str())) {
+            journal.retire_file(&entry.path())?;
+        }
     }
     Ok(())
 }
@@ -1852,6 +1906,10 @@ pub fn install_core(
         }
         remove_deselected_optional_files(&target_dir, &record, optional_mask, &mut journal, same_folder)
             .map_err(|e| (1, format!("Cleaning deselected mods failed: {e}")))?;
+        if !same_folder && test_optional_mod(optional_mask, 13) && bundle_dir.join("plugins/fumee_drift.asi").is_file() {
+            retire_old_tire_smoke(&target_dir, &mut journal)
+                .map_err(|e| (1, format!("Replacing the old tire smoke plugin failed: {e}")))?;
+        }
 
         progress(0.35, "Installing core runtime & compatibility layer...");
         let bridge_rel = "mods/vitrainer-bootstrap.dll";
@@ -2204,7 +2262,7 @@ pub fn install_core(
         // Write optional mods selection mask
         let opt_path = target_dir.join(OPTIONAL_SELECTION_REL);
         journal
-            .write_text(&format!("[VITrainer]\r\nmask={optional_mask}\r\n"), &opt_path)
+            .write_text(&optional_selection_text(optional_mask), &opt_path)
             .map_err(|e| (1, format!("Could not write optional mods selection: {e}")))?;
         tracked.insert(OPTIONAL_SELECTION_REL.to_string());
         if let Ok(h) = sha256_file(&opt_path) {
@@ -2341,7 +2399,7 @@ pub fn install_core(
         });
         let mut details = vec![
             format!("Folder: {}", target_dir.display()),
-            format!("Plugins installed: {}  ·  Optional mods: {}/13", plugins_count, selected_count),
+            format!("Plugins installed: {}  ·  Optional mods: {}/{}", plugins_count, selected_count, OPTIONAL_MODS.len()),
             "Press F4 or RB + D-pad Left in-game to open VITrainer.".to_string(),
         ];
         if bbc_loader {
@@ -2437,7 +2495,7 @@ pub fn uninstall_optional_mods(
 
     progress(0.75, "Updating selection manifest...");
     let opt_path = target_dir.join(OPTIONAL_SELECTION_REL);
-    if let Err(e) = journal.write_text(&format!("[VITrainer]\r\nmask={keep_mask}\r\n"), &opt_path) {
+    if let Err(e) = journal.write_text(&optional_selection_text(keep_mask), &opt_path) {
         journal.rollback();
         return OperationOutcome {
             exit_code: 1,
@@ -2485,7 +2543,7 @@ pub fn uninstall_optional_mods(
         subtitle: "VITrainer, its script extender, and saved settings remain installed.".to_string(),
         details: vec![
             format!("Folder: {}", target_dir.display()),
-            format!("Remaining optional mods: {remaining}/13"),
+            format!("Remaining optional mods: {remaining}/{}", OPTIONAL_MODS.len()),
         ],
         target_dir,
         launch_target: None,
@@ -3448,4 +3506,37 @@ pub fn utc_timestamp_iso() -> String {
     let mo = if mp < 10 { mp + 3 } else { mp - 9 };
     let yr = if mo <= 2 { y + 1 } else { y };
     format!("{yr:04}-{mo:02}-{d:02}T{h:02}:{m:02}:{s:02}Z")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn optional_selection() {
+        assert_eq!(OPTIONAL_ALL, 16383);
+        // Saved by an older Setup.
+        assert_eq!(parse_optional_selection("[VITrainer]\r\nmask=8191\r\n"), OPTIONAL_ALL);
+        assert_eq!(parse_optional_selection("[VITrainer]\r\nmask=2433\r\n"), 2433);
+        assert_eq!(parse_optional_selection("mask=0"), 0);
+        assert_eq!(parse_optional_selection("mask=9000"), 0);
+        assert_eq!(parse_optional_selection("mask=bad"), 0);
+        // Everything but the tire smoke stays that way.
+        assert_eq!(parse_optional_selection("mask=8191\nmask2=0"), 8191);
+        for mask in [0, 1, 8191, 8192, 8193, OPTIONAL_ALL] {
+            assert_eq!(parse_optional_selection(&optional_selection_text(mask)), mask);
+        }
+        assert_eq!(parse_optional_mod_mask("14"), Some(8192));
+        assert_eq!(parse_optional_mod_mask("15"), None);
+    }
+
+    #[test]
+    fn tire_smoke_files() {
+        for rel in ["plugins/fumee_drift.asi", "plugins/fumee_drift.ini"] {
+            assert!(is_managed_payload(rel), "{rel}");
+            assert_eq!(optional_payload_row(rel), Some(13), "{rel}");
+        }
+        assert!(is_preserved_plugin_file("plugins/fumee_drift.ini"));
+        assert_eq!(optional_payload_row("plugins/fumee_drift_1.asi"), None);
+    }
 }

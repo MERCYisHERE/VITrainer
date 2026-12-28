@@ -326,6 +326,165 @@ bool test_portable_lmb_relay_and_patch()
     return true;
 }
 
+struct NativeRelayFixture {
+    static constexpr std::uintptr_t entry_address = 0x10000u;
+    static constexpr std::uintptr_t stub_address = 0x14000u;
+    static constexpr std::uintptr_t slot_address = 0x18000u;
+    static constexpr std::uintptr_t target_address = 0x20000u;
+    std::array<uint8_t, 5> entry{};
+    std::array<uint8_t, 16> stub{};
+    uint64_t slot_value = target_address;
+    bool target_executable = true;
+    std::size_t entry_size = 5u;
+    std::size_t stub_size = 16u;
+    std::size_t slot_size = 8u;
+    std::uintptr_t active_stub = stub_address;
+    std::uintptr_t active_slot = slot_address;
+
+    NativeRelayFixture()
+    {
+        entry[0] = 0xE9u;
+        const auto disp1 = static_cast<int32_t>(
+            static_cast<int64_t>(stub_address) - static_cast<int64_t>(entry_address + 5u));
+        std::memcpy(entry.data() + 1u, &disp1, sizeof(disp1));
+        stub.fill(0xCCu);
+        stub[0] = 0xFFu;
+        stub[1] = 0x25u;
+        const auto disp2 = static_cast<int32_t>(
+            static_cast<int64_t>(slot_address) - static_cast<int64_t>(stub_address + 6u));
+        std::memcpy(stub.data() + 2u, &disp2, sizeof(disp2));
+    }
+
+    static bool read_code(std::uintptr_t address, std::span<uint8_t> bytes, void* user) noexcept
+    {
+        const auto& f = *static_cast<NativeRelayFixture*>(user);
+        if (address == f.slot_value && bytes.size() == 1u && f.target_executable) {
+            bytes[0] = 0xC3u;
+            return true;
+        }
+        if (address == entry_address && bytes.size() <= f.entry_size) {
+            std::memcpy(bytes.data(), f.entry.data(), bytes.size());
+            return true;
+        }
+        if (address == f.active_stub && bytes.size() <= f.stub_size) {
+            std::memcpy(bytes.data(), f.stub.data(), bytes.size());
+            return true;
+        }
+        return false;
+    }
+
+    static bool read_data(std::uintptr_t address, std::span<uint8_t> bytes, void* user) noexcept
+    {
+        const auto& f = *static_cast<NativeRelayFixture*>(user);
+        if (address == f.active_slot && bytes.size() <= f.slot_size) {
+            std::memcpy(bytes.data(), &f.slot_value, bytes.size());
+            return true;
+        }
+        return false;
+    }
+};
+
+bool test_portable_native_relay()
+{
+    using vise::core::decode_native_relay;
+    NativeRelayFixture f;
+    std::uintptr_t dest = 1u;
+    std::uintptr_t slot = 1u;
+    const auto decode = [&]() {
+        return decode_native_relay(NativeRelayFixture::entry_address,
+                                   &NativeRelayFixture::read_code,
+                                   &NativeRelayFixture::read_data, &f, dest, &slot);
+    };
+
+    // Valid forward relay.
+    CHECK(decode());
+    CHECK(dest == NativeRelayFixture::target_address);
+    CHECK(slot == NativeRelayFixture::slot_address);
+
+    // Valid backward relay (stub below entry, slot below stub).
+    {
+        NativeRelayFixture back;
+        back.active_stub = 0x08000u;
+        back.active_slot = 0x04000u;
+        const auto disp1 = static_cast<int32_t>(
+            static_cast<int64_t>(back.active_stub) -
+            static_cast<int64_t>(NativeRelayFixture::entry_address + 5u));
+        std::memcpy(back.entry.data() + 1u, &disp1, sizeof(disp1));
+        const auto disp2 = static_cast<int32_t>(
+            static_cast<int64_t>(back.active_slot) - static_cast<int64_t>(back.active_stub + 6u));
+        std::memcpy(back.stub.data() + 2u, &disp2, sizeof(disp2));
+        CHECK(decode_native_relay(NativeRelayFixture::entry_address,
+                                  &NativeRelayFixture::read_code,
+                                  &NativeRelayFixture::read_data, &back, dest, &slot));
+        CHECK(dest == NativeRelayFixture::target_address);
+        CHECK(slot == back.active_slot);
+    }
+
+    const NativeRelayFixture valid = f;
+    // Non-E9 entry rejected.
+    f.entry[0] = 0x41u;
+    CHECK(!decode() && dest == 0u && slot == 0u);
+    f = valid;
+
+    // Non-FF25 stub rejected.
+    f.stub[0] = 0xE9u;
+    CHECK(!decode());
+    f = valid;
+    f.stub[1] = 0x15u;
+    CHECK(!decode());
+    f = valid;
+
+    // Any non-0xCC padding byte in stub[6..15] (such as EntryHook's zero tail or NOP) rejected.
+    for (std::size_t i = 6u; i < 16u; ++i) {
+        f = valid;
+        f.stub[i] = (i == 8u) ? 0x00u : 0x90u;
+        CHECK(!decode());
+    }
+    f = valid;
+
+    // Unaligned slot rejected.
+    f.active_slot = NativeRelayFixture::slot_address + 4u;
+    {
+        const auto disp2 = static_cast<int32_t>(
+            static_cast<int64_t>(f.active_slot) - static_cast<int64_t>(f.active_stub + 6u));
+        std::memcpy(f.stub.data() + 2u, &disp2, sizeof(disp2));
+    }
+    CHECK(!decode());
+    f = valid;
+
+    // Null, self-pointing, stub-pointing, or non-executable target rejected.
+    f.slot_value = 0u;
+    CHECK(!decode());
+    f = valid;
+    f.slot_value = NativeRelayFixture::entry_address;
+    CHECK(!decode());
+    f = valid;
+    f.slot_value = NativeRelayFixture::stub_address;
+    CHECK(!decode());
+    f = valid;
+    f.target_executable = false;
+    CHECK(!decode());
+    f = valid;
+
+    // Truncated reads rejected.
+    f.entry_size = 4u;
+    CHECK(!decode());
+    f = valid;
+    f.stub_size = 15u;
+    CHECK(!decode());
+    f = valid;
+    f.slot_size = 4u;
+    CHECK(!decode());
+    f = valid;
+
+    // Null readers rejected.
+    CHECK(!decode_native_relay(NativeRelayFixture::entry_address, nullptr,
+                               &NativeRelayFixture::read_data, &f, dest, &slot));
+    CHECK(!decode_native_relay(NativeRelayFixture::entry_address, &NativeRelayFixture::read_code,
+                               nullptr, &f, dest, &slot));
+    return true;
+}
+
 #if VISE_TEST_WIN64
 
 TargetFn g_foreign_original = nullptr;
@@ -727,7 +886,8 @@ bool test_win64_inline_hook_lifecycle()
 
 int main()
 {
-    if (!test_argument_validation() || !test_portable_lmb_relay_and_patch())
+    if (!test_argument_validation() || !test_portable_lmb_relay_and_patch() ||
+        !test_portable_native_relay())
         return 1;
 #if VISE_TEST_WIN64
     if (!test_win64_inline_hook_lifecycle() || !test_win64_lmb_chain())

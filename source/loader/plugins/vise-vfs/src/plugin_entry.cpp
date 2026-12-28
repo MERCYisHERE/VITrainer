@@ -287,6 +287,9 @@ struct VfsRuntime {
     bool hook_log_enabled = true;
     std::mutex logged_hits_mutex{};
     std::unordered_set<std::string> logged_first_hits{};
+    std::unordered_set<std::string> logged_map_types_hits{};
+    // Title thread only. Tracks the last deferred MapTypesStore readiness reason.
+    std::string last_map_types_not_ready{};
 
     // Optional vise-menu extension handles
     const vise_menu_ext_v1* menu_ext = nullptr;
@@ -497,28 +500,41 @@ void on_stream_event(vise_vfs::StreamEventKind kind,
         return;
     }
     note_anim_registration(*rt, kind, asset_path);
+    if (kind == vise_vfs::StreamEventKind::RegisteredAddon) {
+        // Ensure the next title tick runs MapTypesStore permanent requests promptly
+        // even if the add-on registered after tick 1's initial sync pass.
+        rt->stream_sync_needed.store(true, std::memory_order_release);
+    }
 
     const bool verbose = rt->verbose_log.load(std::memory_order_relaxed);
     const bool first_only = rt->log_first_hits.load(std::memory_order_relaxed);
     const bool is_warn = (kind == vise_vfs::StreamEventKind::BindFailed ||
                           kind == vise_vfs::StreamEventKind::SyncError ||
                           kind == vise_vfs::StreamEventKind::SkippedLoaded);
+    const bool is_map_types = (kind == vise_vfs::StreamEventKind::RequestedMapTypes);
 
     if (kind == vise_vfs::StreamEventKind::Bound && !verbose) {
         return;
     }
-    if (!is_warn && !verbose && !first_only) {
+    if (!is_warn && !is_map_types && !verbose && !first_only) {
         return;
     }
     if (!is_warn && !verbose && asset_path != nullptr) {
         std::lock_guard lock(rt->logged_hits_mutex);
-        std::string key = "stream:";
-        key.append(vise_vfs::stream_event_kind_name(kind));
-        key.push_back(':');
-        key.append(asset_path);
-        if (rt->logged_first_hits.size() >= 1024u ||
-            !rt->logged_first_hits.emplace(std::move(key)).second) {
-            return;
+        if (is_map_types) {
+            if (rt->logged_map_types_hits.size() >= 2048u ||
+                !rt->logged_map_types_hits.emplace(asset_path).second) {
+                return;
+            }
+        } else {
+            std::string key = "stream:";
+            key.append(vise_vfs::stream_event_kind_name(kind));
+            key.push_back(':');
+            key.append(asset_path);
+            if (rt->logged_first_hits.size() >= 1024u ||
+                !rt->logged_first_hits.emplace(std::move(key)).second) {
+                return;
+            }
         }
     }
 
@@ -533,7 +549,9 @@ void on_stream_event(vise_vfs::StreamEventKind kind,
         line.append(detail);
         line.append(")");
     }
-    log_hook_event(*rt, is_warn ? VISE_LOG_WARN : VISE_LOG_INFO, line);
+    const auto level = kind == vise_vfs::StreamEventKind::BindFailed ? VISE_LOG_ERROR
+                     : is_warn ? VISE_LOG_WARN : VISE_LOG_INFO;
+    log_hook_event(*rt, level, line);
 }
 
 void format_stream_scan_summary(VfsRuntime& rt, const vise_vfs::StreamScanStats& st, const char* reason) {
@@ -601,18 +619,31 @@ void log_streaming_pool_headroom_once(VfsRuntime& rt) noexcept {
 }
 
 void log_stream_sync_summary(VfsRuntime& rt, const vise_vfs::StreamSyncSummary& s) {
-    if (s.bound_now == 0u && s.addons_registered == 0u &&
+    if (s.bound_now == 0u && s.addons_registered == 0u && s.map_types_requested == 0u &&
         s.late_replacements == 0u && s.skipped_loaded == 0u && s.failures == 0u) {
         return;
     }
-    char buf[384];
-    std::snprintf(buf, sizeof(buf),
-                  "[vise-vfs] stream sync: bound=%zu addons=%zu late_replacements=%zu skipped_loaded=%zu failures=%zu",
-                  s.bound_now,
-                  s.addons_registered,
-                  s.late_replacements,
-                  s.skipped_loaded,
-                  s.failures);
+    char buf[448];
+    if (s.not_ready > 0u) {
+        std::snprintf(buf, sizeof(buf),
+                      "[vise-vfs] stream sync: bound=%zu addons=%zu map_types=%zu late_replacements=%zu skipped_loaded=%zu failures=%zu not_ready=%zu",
+                      s.bound_now,
+                      s.addons_registered,
+                      s.map_types_requested,
+                      s.late_replacements,
+                      s.skipped_loaded,
+                      s.failures,
+                      s.not_ready);
+    } else {
+        std::snprintf(buf, sizeof(buf),
+                      "[vise-vfs] stream sync: bound=%zu addons=%zu map_types=%zu late_replacements=%zu skipped_loaded=%zu failures=%zu",
+                      s.bound_now,
+                      s.addons_registered,
+                      s.map_types_requested,
+                      s.late_replacements,
+                      s.skipped_loaded,
+                      s.failures);
+    }
     log_msg(rt.host, (s.failures > 0u || s.skipped_loaded > 0u) ? VISE_LOG_WARN : VISE_LOG_INFO, buf);
 }
 
@@ -1511,7 +1542,9 @@ void VISE_CALL on_tick(void* user, double /*dt_seconds*/) {
         {
             std::lock_guard lock(rt->logged_hits_mutex);
             rt->logged_first_hits.clear();
+            rt->logged_map_types_hits.clear();
         }
+        rt->last_map_types_not_ready.clear();
         const auto pkg_roots = collect_package_vfs_roots(*rt);
         rt->pkg_patch_roots = pkg_roots.patches;
         rt->pkg_stream_roots = pkg_roots.stream;
@@ -1553,13 +1586,38 @@ void VISE_CALL on_tick(void* user, double /*dt_seconds*/) {
     // Reconcile pending/bound Layer 2 stream overrides & add-ons safely on the title thread
     if (rt->stream_hook.installed() && rt->stream_index.enabled()) {
         const bool forced_sync = rt->stream_sync_needed.exchange(false, std::memory_order_acq_rel);
+        const bool map_types_retry = !rt->last_map_types_not_ready.empty() && ((tick % 15u) == 0u);
         const bool periodic_sync = ((tick % 60u) == 0u);
-        if (forced_sync || periodic_sync) {
+        if (forced_sync || map_types_retry || periodic_sync) {
             const auto sc = rt->stream_index.state_counts();
             if (sc.pending > 0u || sc.bound_to_raw > 0u || sc.pending_map_types > 0u) {
                 const auto sync_res = rt->stream_hook.sync_pending_on_main_thread();
-                log_stream_sync_summary(*rt, sync_res);
-                rt->menu_stats_dirty.store(true, std::memory_order_release);
+                if (sync_res.contended) {
+                    // A mount thread held the sync guard; retry on the very next title tick.
+                    rt->stream_sync_needed.store(true, std::memory_order_release);
+                } else {
+                    log_stream_sync_summary(*rt, sync_res);
+                    const auto after = rt->stream_index.state_counts();
+                    if (sync_res.not_ready > 0u && after.pending_map_types > 0u) {
+                        const std::string reason =
+                            (sync_res.map_types_not_ready_reason != nullptr &&
+                             sync_res.map_types_not_ready_reason[0] != '\0')
+                                ? std::string(sync_res.map_types_not_ready_reason)
+                                : std::string("MapTypesStore / CStreaming not ready yet");
+                        if (rt->last_map_types_not_ready != reason) {
+                            rt->last_map_types_not_ready = reason;
+                            log_msg(rt->host, VISE_LOG_INFO,
+                                    "[vise-vfs] [stream] MapTypesStore request deferred (" +
+                                        reason + "; pending=" +
+                                        std::to_string(after.pending_map_types) + "), retrying");
+                        }
+                    } else if (after.pending_map_types == 0u) {
+                        rt->last_map_types_not_ready.clear();
+                    }
+                    rt->menu_stats_dirty.store(true, std::memory_order_release);
+                }
+            } else {
+                rt->last_map_types_not_ready.clear();
             }
         }
     }

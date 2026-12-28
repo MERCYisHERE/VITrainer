@@ -10,6 +10,7 @@ if(WIN32)
         src/dgtex.cpp
         src/planner.cpp
         src/pool_io.cpp
+        src/runner_files.cpp
         src/runtime.cpp
     )
 
@@ -46,7 +47,7 @@ endif()
 if(BUILD_TESTING)
     if(WIN32)
         add_executable(vise_textures_standby_tests
-            tests/standby_tests.cpp src/runtime.cpp src/dgtex.cpp src/planner.cpp src/pool_io.cpp)
+            tests/standby_tests.cpp src/runtime.cpp src/runner_files.cpp src/dgtex.cpp src/planner.cpp src/pool_io.cpp)
         target_include_directories(vise_textures_standby_tests PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src"
             "${PROJECT_SOURCE_DIR}/core/include"
@@ -60,6 +61,60 @@ if(BUILD_TESTING)
         add_test(NAME vise.offline.textures_standby COMMAND vise_textures_standby_tests
             "${CMAKE_CURRENT_BINARY_DIR}/standby-fixture")
         set_tests_properties(vise.offline.textures_standby PROPERTIES TIMEOUT 10)
+
+        add_executable(vise_textures_runtime_regression_tests
+            tests/runtime_regression_tests.cpp src/runtime.cpp src/runner_files.cpp src/dgtex.cpp src/planner.cpp src/pool_io.cpp)
+        target_include_directories(vise_textures_runtime_regression_tests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src"
+            "${PROJECT_SOURCE_DIR}/core/include"
+        )
+        target_compile_features(vise_textures_runtime_regression_tests PRIVATE cxx_std_20)
+        if(MSVC)
+            target_compile_options(vise_textures_runtime_regression_tests PRIVATE /W4 /WX /permissive- /utf-8)
+        else()
+            target_compile_options(vise_textures_runtime_regression_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME vise.offline.textures_runtime_regression COMMAND vise_textures_runtime_regression_tests
+            "${CMAKE_CURRENT_BINARY_DIR}/runtime-regression-fixture")
+        set_tests_properties(vise.offline.textures_runtime_regression PROPERTIES TIMEOUT 15)
+        add_test(NAME vise.offline.textures_readonly_iat COMMAND vise_textures_runtime_regression_tests
+            "${CMAKE_CURRENT_BINARY_DIR}/runtime-regression-fixture" "--readonly-iat")
+        set_tests_properties(vise.offline.textures_readonly_iat PROPERTIES TIMEOUT 15)
+
+        # Stands in for the module of a runner that reads the pools with file code of its own.
+        add_library(vise_textures_fake_runner SHARED tests/fake_file_runner.cpp)
+        target_compile_features(vise_textures_fake_runner PRIVATE cxx_std_20)
+        set_target_properties(vise_textures_fake_runner PROPERTIES
+            PREFIX ""
+            OUTPUT_NAME "hustler_game"
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fake-runner"
+            LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fake-runner"
+            ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fake-runner"
+            PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fake-runner"
+        )
+        if(MSVC)
+            target_compile_options(vise_textures_fake_runner PRIVATE /W4 /WX /permissive- /utf-8)
+        else()
+            target_compile_options(vise_textures_fake_runner PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
+
+        add_executable(vise_textures_runner_files_tests
+            tests/runner_files_tests.cpp src/runtime.cpp src/runner_files.cpp src/dgtex.cpp src/planner.cpp src/pool_io.cpp)
+        target_include_directories(vise_textures_runner_files_tests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src"
+            "${PROJECT_SOURCE_DIR}/core/include"
+        )
+        add_dependencies(vise_textures_runner_files_tests vise_textures_fake_runner)
+        target_compile_features(vise_textures_runner_files_tests PRIVATE cxx_std_20)
+        if(MSVC)
+            target_compile_options(vise_textures_runner_files_tests PRIVATE /W4 /WX /permissive- /utf-8)
+        else()
+            target_compile_options(vise_textures_runner_files_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_test(NAME vise.offline.textures_runner_files COMMAND vise_textures_runner_files_tests
+            "${CMAKE_CURRENT_BINARY_DIR}/runner-files-fixture"
+            $<TARGET_FILE:vise_textures_fake_runner>)
+        set_tests_properties(vise.offline.textures_runner_files PROPERTIES TIMEOUT 15)
     endif()
     add_executable(vise_textures_tests
         tests/texture_tests.cpp

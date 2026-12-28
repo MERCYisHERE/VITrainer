@@ -1022,6 +1022,12 @@ void test_mission_launch_guards_and_streamer() {
         CHECK(evaluate_mission_launch_guard(in).reason == MissionLaunchBlockReason::RequiresManagedLaunchDescriptor);
         in.has_managed_launch_descriptor = true;
         CHECK(evaluate_mission_launch_guard(in).allowed());
+        in.entry_flags = 4u;
+        in.payload_bytes = 6u;
+        in.type_size = 7u;
+        CHECK(evaluate_mission_launch_guard(in).reason == MissionLaunchBlockReason::PayloadSizeMismatch);
+        in.entry_arg_count = 2u;
+        CHECK(evaluate_mission_launch_guard(in).reason == MissionLaunchBlockReason::InvalidLaunchType);
     }
 
     // Single-script async streaming state machine.

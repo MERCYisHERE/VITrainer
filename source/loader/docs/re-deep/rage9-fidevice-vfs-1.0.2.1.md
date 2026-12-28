@@ -109,7 +109,7 @@ Layer 2 enables FiveM `stream/`-style single-file streaming asset overrides and 
 | `MakeStrIndex` | `0x04D9EDB0` | `uint32_t* MakeStrIndex(uint32_t baseIndex, uint32_t* outStrIndex, uint32_t localIdx)` — composes global streaming index from module base and local slot. |
 | `IsLoaded` | `0x04E51F40` | `uint8_t IsLoaded(uint32_t strIndex)` — must be checked before mutating an existing asset handle to avoid `0x0258E3B2`. |
 | `SetObjectHandle` | `0x05561790` | `void SetObjectHandle(uint32_t* strIndex, uint32_t handle)` — rebinds an unloaded streaming slot to a `RawStreamer` collection-`0` handle. |
-| `SetResourceFlag` | `0x055AEC40` | `void SetResourceFlag(uint32_t strIndex, uint8_t isResource)` — updates the slot's `RSC8` resource flag to match the replacement file. |
+| `SetResourceFlag` | `0x055AEC40` | `void SetResourceFlag(uint32_t strIndex, uint8_t isResource)` — updates the slot's `RSC8` resource flag to match the replacement file: bit `strIndex & 0x0FFFFFFF` of the `uint32_t` array whose address is at `0x0ABCC5B0`. |
 
 ### Layer 2 Runtime Routing Flow (`vise-vfs.asi`)
 
@@ -117,7 +117,7 @@ Layer 2 enables FiveM `stream/`-style single-file streaming asset overrides and 
 2. **Mount-Time Interception (`0x0258E220`):** When an `.rpf` archive mounts (`(handle >> 16) != 0`), the detour queries `fiCollection::GetCollection` (`0x04EFC9F0`) for `(typeId, hash32, hash64)`. On match, it swaps `handle = rawEntryIdx` (collection `0`) before forwarding to the original trampoline.
 3. **Main-Thread Sync (Add-Ons & Late Replacements):** For bound files not yet intercepted at mount, the title-thread tick checks `GetStreamingModuleByTypeId` -> `FindSlotFromHashKey` -> `MakeStrIndex` -> `IsLoaded`:
    - **Miss (`localIdx == 0x3FFFFF`):** Brand-new add-on asset — calls original `RegisterStreamingFile(&outStrIndex, rawEntryIdx)`.
-   - **Existing & `!IsLoaded`:** Safe late replacement — calls `SetObjectHandle(&strIndex, rawEntryIdx)` and `SetResourceFlag(strIndex, isResource)`.
+   - **Existing & `!IsLoaded`:** Safe late replacement, unless the file is raw and the slot's flag says that the stock asset is a resource — calls `SetObjectHandle(&strIndex, rawEntryIdx)` and `SetResourceFlag(strIndex, isResource)`.
    - **Existing & `IsLoaded`:** Skipped safely (`SkippedLoaded`) without touching the loaded slot (prevents `0x0258E3B2` crashes).
 
 ### MapTypesStore and loose archetype resources

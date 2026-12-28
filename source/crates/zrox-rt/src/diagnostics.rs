@@ -215,6 +215,7 @@ pub fn timing_end(label: &str, started: Option<u64>, sample: impl FnOnce(u64)) {
 }
 
 pub fn camera_frame(now: u64) {
+    if enabled(2) { crate::sampler::CAMERA_THREAD.store(sys::thread_id(), Relaxed); }
     if !enabled(3) { return; }
     let before = LAST_FRAME.swap(now, Relaxed);
     if before == 0 { return; }
@@ -284,8 +285,152 @@ unsafe extern "system" fn write_log(_: *mut core::ffi::c_void) -> u32 {
     0
 }
 
+/// What limits the frame rate, for the Debug and Trace levels: how busy, hot and full the graphics
+/// card is, and how much processor time and memory the game uses. Read on the log's own thread.
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+mod machine {
+    use super::*;
+    use core::ffi::c_void;
+
+    type Nvml0 = unsafe extern "C" fn() -> i32;
+    type NvmlHandle = unsafe extern "C" fn(u32, *mut *mut c_void) -> i32;
+    type NvmlPair = unsafe extern "C" fn(*mut c_void, *mut [u32; 2]) -> i32;
+    type NvmlMemory = unsafe extern "C" fn(*mut c_void, *mut [u64; 3]) -> i32;
+    type NvmlOne = unsafe extern "C" fn(*mut c_void, u32, *mut u32) -> i32;
+    type NvmlReasons = unsafe extern "C" fn(*mut c_void, *mut u64) -> i32;
+
+    struct Card {
+        device: *mut c_void,
+        busy: NvmlPair,
+        memory: NvmlMemory,
+        heat: NvmlOne,
+        clock: NvmlOne,
+        held_back: Option<NvmlReasons>,
+    }
+
+    impl Card {
+        /// NVIDIA's own management library, which its driver puts in the system folder.
+        unsafe fn open() -> Option<Card> {
+            type Load = unsafe extern "system" fn(*const u16, usize, u32) -> usize;
+            const SYSTEM32: u32 = 0x800;
+            let load: Load = core::mem::transmute(win32::resolve_proc("kernelbase.dll", "LoadLibraryExW")
+                .or_else(|| win32::resolve_proc("kernel32.dll", "LoadLibraryExW"))?);
+            let name: alloc::vec::Vec<u16> = "nvml.dll\0".encode_utf16().collect();
+            if load(name.as_ptr(), 0, SYSTEM32) == 0 { return None; }
+            let get = |name: &str| win32::resolve_proc("nvml.dll", name);
+            let init: Nvml0 = core::mem::transmute(get("nvmlInit_v2")?);
+            let handle: NvmlHandle = core::mem::transmute(get("nvmlDeviceGetHandleByIndex_v2")?);
+            let busy: NvmlPair = core::mem::transmute(get("nvmlDeviceGetUtilizationRates")?);
+            let memory: NvmlMemory = core::mem::transmute(get("nvmlDeviceGetMemoryInfo")?);
+            let heat: NvmlOne = core::mem::transmute(get("nvmlDeviceGetTemperature")?);
+            let clock: NvmlOne = core::mem::transmute(get("nvmlDeviceGetClockInfo")?);
+            let held_back = get("nvmlDeviceGetCurrentClocksThrottleReasons")
+                .map(|f| core::mem::transmute::<*const c_void, NvmlReasons>(f));
+            if init() != 0 { return None; }
+            let mut device = core::ptr::null_mut();
+            if handle(0, &mut device) != 0 { return None; }
+            Some(Card { device, busy, memory, heat, clock, held_back })
+        }
+
+        unsafe fn describe(&self) -> String {
+            let (mut busy, mut memory, mut heat, mut clock, mut why) = ([0u32; 2], [0u64; 3], 0u32, 0u32, 0u64);
+            (self.busy)(self.device, &mut busy);
+            (self.memory)(self.device, &mut memory);
+            (self.heat)(self.device, 0, &mut heat);
+            (self.clock)(self.device, 0, &mut clock);
+            if let Some(f) = self.held_back { f(self.device, &mut why); }
+            let mb = |bytes: u64| bytes >> 20;
+            format!("graphics card {}% busy, {} of {} MB used, {heat} C, {clock} MHz, held back {why:#x}",
+                busy[0], mb(memory[2]), mb(memory[0]))
+        }
+    }
+
+    pub struct Monitor {
+        card: Option<Option<Card>>,
+        next: u64,
+        /// When the processor time was last read (us), and what it was (100 ns).
+        before: Option<(u64, u64)>,
+    }
+
+    impl Monitor {
+        pub const fn new() -> Self { Self { card: None, next: 0, before: None } }
+
+        pub fn tick(&mut self) {
+            if !enabled(2) { return; }
+            let now = sys::now_us();
+            if now < self.next { return; }
+            self.next = now + 5_000_000;
+            // SAFETY: documented exports called with their documented arguments, on this thread only.
+            unsafe {
+                let card = self.card.get_or_insert_with(|| Card::open());
+                let card = card.as_ref().map_or_else(|| String::from("graphics card not readable"), |c| c.describe());
+                let cores = processor_time().and_then(|time| {
+                    let before = self.before.replace((now, time))?;
+                    let wall = now.saturating_sub(before.0).max(1) * 10;
+                    Some(time.saturating_sub(before.1) * 100 / wall)
+                });
+                let cores = cores.map_or_else(|| String::from("?"), |c| format!("{}.{:02}", c / 100, c % 100));
+                record(2, format_args!("machine: {card}; the game keeps {cores} processor cores busy; {}", system_memory()));
+            }
+        }
+    }
+
+    unsafe fn kernel(name: &str) -> Option<*const c_void> {
+        win32::resolve_proc("kernelbase.dll", name).or_else(|| win32::resolve_proc("kernel32.dll", name))
+    }
+
+    unsafe fn processor_time() -> Option<u64> {
+        type Times = unsafe extern "system" fn(usize, *mut u64, *mut u64, *mut u64, *mut u64) -> i32;
+        let times: Times = core::mem::transmute(kernel("GetProcessTimes")?);
+        let (mut made, mut left, mut inside, mut outside) = (0, 0, 0, 0);
+        (times(usize::MAX, &mut made, &mut left, &mut inside, &mut outside) != 0).then_some(inside + outside)
+    }
+
+    unsafe fn system_memory() -> String {
+        type Status = unsafe extern "system" fn(*mut [u64; 8]) -> i32;
+        let Some(f) = kernel("GlobalMemoryStatusEx") else { return String::new() };
+        let status: Status = core::mem::transmute(f);
+        // MEMORYSTATUSEX: length and load, then total and free physical, total and free commit...
+        let mut m = [0u64; 8];
+        m[0] = 64;
+        if status(&mut m) == 0 { return String::new(); }
+        format!("PC memory {}% used, {} MB free, {} MB of commit left", m[0] >> 32, m[2] >> 20, m[4] >> 20)
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn processor_and_memory_can_be_read() {
+        unsafe {
+            assert!(processor_time().is_some());
+            assert!(system_memory().contains("MB free"), "{}", system_memory());
+        }
+    }
+}
+
 fn write_batches(log: &mut LogFile) -> Result<(), HostError> {
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    let mut monitor = machine::Monitor::new();
+    // When the capture that is on started, and how many profiles it has made.
+    let mut profiled: Option<(u64, u8)> = None;
     loop {
+        #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+        {
+            monitor.tick();
+            if capture_state() == Capture::Active && enabled(2) {
+                let (since, made) = *profiled.get_or_insert((sys::now_us(), 0));
+                // Right after the menu closes again, and once more later on.
+                let due = since + if made == 0 { 8_000_000 } else { 75_000_000 };
+                if made < 2 && sys::now_us() >= due && !STOP.load(Acquire) {
+                    profiled = Some((since, made + 1));
+                    let path = format!("{}VITrainer-Profile{}.dat", log.path.strip_suffix("VITrainer-Diagnostics.log").unwrap_or(""), made + 1);
+                    let data = crate::sampler::run(10_000);
+                    let kept = !data.is_empty() && win32::write_host_file_atomic(&path, &data);
+                    record(1, format_args!("profile {}: {} bytes, {}", made + 1, data.len(), if kept { "written" } else { "failed" }));
+                }
+            } else {
+                profiled = None;
+            }
+        }
         let batch = core::mem::take(&mut *LINES.lock());
         let had_lines = !batch.is_empty();
         if had_lines {

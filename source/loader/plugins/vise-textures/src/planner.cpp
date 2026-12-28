@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <unordered_map>
 
 namespace vise_textures {
 
@@ -72,6 +73,8 @@ std::string plan_pool(const StockPool& stock, const std::string& rel, bool in_pa
     out.file_size = stock.file_size;
     out.virtual_size = stock.virtual_size;
     out.etpf = stock.etpf;
+    out.size_word = stock.size_word;
+    out.after_chunks = stock.after_chunks;
     out.chunk_count = stock.chunk_count;
     out.header = stock.header;
     out.records = stock.records;
@@ -215,25 +218,44 @@ std::string plan_all(const std::vector<NamedDgtex>& files, const StockPoolReader
 
     struct Entry {
         const NamedDgtex* file = nullptr;
+        std::string rel;
+        std::string pool_low;
         bool active = true;
+    };
+    struct PoolKey {
+        std::string pool_low;
+        std::uint64_t key = 0;
+        bool operator==(const PoolKey& other) const noexcept {
+            return key == other.key && pool_low == other.pool_low;
+        }
+    };
+    struct PoolKeyHash {
+        std::size_t operator()(const PoolKey& pk) const noexcept {
+            const std::size_t h1 = std::hash<std::string>{}(pk.pool_low);
+            const std::size_t h2 = std::hash<std::uint64_t>{}(pk.key);
+            return h1 ^ (h2 + 0x9E3779B97F4A7C15ull + (h1 << 6u) + (h1 >> 2u));
+        }
     };
     std::vector<Entry> entries;
     entries.reserve(files.size());
+    std::unordered_map<PoolKey, std::size_t, PoolKeyHash> active_by_key;
+    active_by_key.reserve(files.size());
     for (const NamedDgtex& file : files) {
-        const std::string pool_low = lower_ascii(normalize_pool_rel(file.item.pool_rel));
-        for (Entry& previous : entries) {
-            if (!previous.active) {
-                continue;
-            }
-            if (previous.file->item.key == file.item.key &&
-                lower_ascii(normalize_pool_rel(previous.file->item.pool_rel)) == pool_low) {
-                log.push_back(format("%s and %s both change %016llX; using %s", previous.file->file.c_str(),
-                                     file.file.c_str(), static_cast<unsigned long long>(file.item.key),
-                                     file.file.c_str()));
-                previous.active = false;
-            }
+        std::string rel = normalize_pool_rel(file.item.pool_rel);
+        std::string pool_low = lower_ascii(rel);
+        PoolKey lookup{pool_low, file.item.key};
+        const auto it = active_by_key.find(lookup);
+        if (it != active_by_key.end()) {
+            Entry& previous = entries[it->second];
+            log.push_back(format("%s and %s both change %016llX; using %s", previous.file->file.c_str(),
+                                 file.file.c_str(), static_cast<unsigned long long>(file.item.key),
+                                 file.file.c_str()));
+            previous.active = false;
+            it->second = entries.size();
+        } else {
+            active_by_key.emplace(std::move(lookup), entries.size());
         }
-        entries.push_back(Entry{&file, true});
+        entries.push_back(Entry{&file, std::move(rel), std::move(pool_low), true});
     }
 
     struct Group {
@@ -242,18 +264,20 @@ std::string plan_all(const std::vector<NamedDgtex>& files, const StockPoolReader
         std::vector<const DgtexItem*> items;
     };
     std::vector<Group> groups;
+    std::unordered_map<std::string, std::size_t> group_index;
     for (const Entry& entry : entries) {
         if (!entry.active) {
             continue;
         }
-        const std::string rel = normalize_pool_rel(entry.file->item.pool_rel);
-        const std::string low = lower_ascii(rel);
-        auto group = std::find_if(groups.begin(), groups.end(), [&](const Group& g) { return g.rel_low == low; });
-        if (group == groups.end()) {
-            groups.push_back(Group{rel, low, {}});
-            group = groups.end() - 1;
+        auto it = group_index.find(entry.pool_low);
+        if (it == group_index.end()) {
+            const std::size_t idx = groups.size();
+            group_index.emplace(entry.pool_low, idx);
+            groups.push_back(Group{entry.rel, entry.pool_low, {}});
+            groups[idx].items.push_back(&entry.file->item);
+        } else {
+            groups[it->second].items.push_back(&entry.file->item);
         }
-        group->items.push_back(&entry.file->item);
     }
 
     for (const Group& group : groups) {

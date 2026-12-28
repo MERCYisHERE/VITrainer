@@ -1377,7 +1377,12 @@ private:
                     std::error_code scripts_ec;
                     if (std::filesystem::is_directory(scripts_dir, scripts_ec) && !scripts_ec) {
                         const std::string utf8_scripts_dir = path_to_utf8(scripts_dir);
-                        const vise_status_t watch_status = watch_dir(vise::view(utf8_scripts_dir));
+                        const auto watch_with_root =
+                            manager.find_loaded_symbol<vise_luau_watch_directory_with_root_fn>(
+                                "vise_luau_watch_directory_with_root", "libvise-luau.so");
+                        const vise_status_t watch_status = watch_with_root && root_path.is_absolute()
+                            ? watch_with_root(vise::view(utf8_scripts_dir), vise::view(path_to_utf8(root_path)))
+                            : watch_dir(vise::view(utf8_scripts_dir));
                         if (watch_status == VISE_OK) {
                             g_luau_watch_active.store(1u, std::memory_order_relaxed);
                             log(VISE_LOG_INFO,

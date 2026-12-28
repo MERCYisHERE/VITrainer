@@ -23,6 +23,8 @@ struct StockPool {
     std::vector<std::uint8_t> records;      // textures * 16 bytes
     std::vector<std::uint64_t> keys;        // textures, ascending
     std::vector<std::uint64_t> chunks;      // chunk_count words; the last is the end/sentinel word
+    std::uint64_t size_word{};              // virtual_size with the byte above it, as stored
+    std::array<std::uint8_t, 16> after_chunks{};  // the 16 bytes behind the chunk table
 };
 
 struct NamedDgtex {
@@ -37,6 +39,8 @@ struct PoolPlan {
     std::uint64_t file_size{};
     std::uint64_t virtual_size{};
     std::uint64_t etpf{};
+    std::uint64_t size_word{};
+    std::array<std::uint8_t, 16> after_chunks{};
     std::uint64_t new_virtual_size{};
     std::uint32_t textures{};     // texture count after adding
     std::uint32_t chunk_count{};  // original stock chunk table length

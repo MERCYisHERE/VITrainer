@@ -36,18 +36,29 @@ With `input = gamepad` they are on the controller instead:
 | Button (controller, in a car) | Does |
 |---|---|
 | **X + B together** | Switch manual ⇄ automatic |
-| **X (tap)** / **B (tap)** | Shift up / down (manual) |
+| **B** / **X** with LB held | Shift up / down at once (manual) |
+| **B (tap)** / **X (tap)** without LB | Shift up / down, slower (manual) |
 | **LB (hold)** | Clutch (manual) |
 | X / B (hold) | The game's own action, as normal |
 | **Hold DPAD DOWN** | Every button is the game's again (the game's map and camera view) |
 | **Hold DPAD DOWN, press B** | Hide or show the gauge; a "CAR GAUGE" row shows in that view |
 
+**The pedals and the gears (v0.3.0), as in Forza Horizon's Manual w/ Clutch:**
+
+- **The gear decides the direction.** Gas (RT) drives the way the gear in points, so in R it drives backwards. The
+  brake (LT) only ever brakes: it holds the car at a stop, never reverses it and never revs the engine.
+- **One gear at a time: R, 1, 2, 3...** Below first is reverse, once the car is nearly stopped (under about 10 mph).
+  Standing still, one downshift from any gear is first. There is no neutral: hold the clutch to coast or free-rev.
+- **With the clutch in, a shift happens at the press.** Without it the drive is gone for a moment while the gear
+  goes in, unless the car has the Level 3 transmission upgrade (VITrainer tells the plugin).
+- **Letting the clutch go at too few revs** on the gas from a standstill bogs the engine down for a moment. It never
+  stalls.
+- **The player's car is known at once,** from the vehicle whose pedals the game reads.
+
 **VITrainer additions (v0.2.0):**
 
 - **LB + RB + Right Stick click** switches the whole plugin off (automatic, every button the game's) and back on,
   with a short MANUAL TRANSMISSION ON / OFF note where the gauge sits.
-- **Stopped (under about 2 mph) in 2nd or higher**, a downshift goes straight to **reverse**; an upshift from reverse
-  goes to first.
 - **Clutch kick:** with the throttle held, hold the clutch to rev the engine and let go sharply: the revs the
   flywheel stored hit the driven wheels as a short, fading burst of torque (worked out from the revs at the release
   and the revs the engine must drop to) that breaks the tyres loose. Lifting off ends it. VITrainer applies the burst

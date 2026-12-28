@@ -118,6 +118,7 @@ py -I scripts\test-stream-texture.py
 
 ## Limits
 
+- **Replacements only on Anachronic.** That runner reads the texture pools itself, and the plugin shows them to it as files, where a longer texture list has no room. `.dgtex` files that add a texture are skipped there with a line in `vise.log`.
 - **Windows + GTA VI `1.0.2.1` only.** The DirectStorage hook uses the `1.0.2.1` import slot and object layouts, and the plugin refuses other images. The Python tooling runs anywhere.
 - **Templates are matched exactly.** `add`/`replace` always encode to the template's width, height, format, mips and pool mode; to change those, pick a stock template with the shape you want. `replace` with a different format/size than the stock texture is logged by the plugin as a note and may not render.
 - **Shader 0 only.** `slot` edits the first shader of the drawable. Other shaders or geometry material overrides are not touched by the tool.

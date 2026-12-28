@@ -195,7 +195,9 @@ SRWLOCK g_overlay_hook_lock = SRWLOCK_INIT;
 CONDITION_VARIABLE g_overlay_detour_cv = CONDITION_VARIABLE_INIT;
 #if defined(VISE_HAS_IMGUI_OVERLAY) && VISE_HAS_IMGUI_OVERLAY
 ImFont* g_draw_text_fonts[kTextWeightCount][std::size(kDrawTextSizesPx)]{};
-std::atomic<uint32_t> g_text_weights_wanted{1u};
+// Pre-bake Regular (0), SemiBold (1), and Bold (2) during initial overlay boot so
+// opening VISE Plugins for the first time never stalls on a lazy font-atlas rebuild.
+std::atomic<uint32_t> g_text_weights_wanted{0x7u};
 float g_text_pixel_scale = 1.0f;
 #endif
 std::atomic<SwapChainPresentFn> g_orig_present{nullptr};
@@ -1241,6 +1243,19 @@ int32_t VISE_CALL public_draw_canvas(void* ctx, uint32_t canvas_id,
     return static_cast<int32_t>(bridge_draw_canvas(ctx, canvas_id, x, y, w, h, r, g, b, a));
 }
 
+int32_t VISE_CALL public_draw_game_backdrop(void*, uint32_t preset,
+                                            float x, float y, float w, float h,
+                                            float r, float g, float b, float a)
+{
+    if (g_active_overlay == nullptr)
+        return 0;
+    try {
+        return g_active_overlay->draw_game_backdrop(preset, x, y, w, h, r, g, b, a) ? 1 : 0;
+    } catch (...) {
+        return 0;
+    }
+}
+
 #else
 
 int VISE_CALL bridge_begin_window(void*, const char*, float, float, float, float, uint32_t) { return 0; }
@@ -1344,6 +1359,12 @@ int32_t VISE_CALL public_draw_canvas(void*, uint32_t, float, float, float, float
     return 0;
 }
 
+int32_t VISE_CALL public_draw_game_backdrop(void*, uint32_t, float, float, float, float,
+                                            float, float, float, float)
+{
+    return 0;
+}
+
 #endif // VISE_HAS_IMGUI_OVERLAY
 
 } // namespace
@@ -1424,6 +1445,7 @@ vise_draw_api_v1 make_public_overlay_draw_api(const Dx12ImGuiOverlay* overlay) n
     api.update_canvas = &public_update_canvas;
     api.draw_canvas = &public_draw_canvas;
     api.destroy_canvas = &bridge_destroy_canvas;
+    api.draw_game_backdrop = &public_draw_game_backdrop;
     return api;
 }
 
@@ -2834,7 +2856,7 @@ uint32_t Dx12ImGuiOverlay::create_canvas(uint32_t width, uint32_t height)
     std::lock_guard<std::mutex> lock(canvas_mutex_);
     const auto live = std::count_if(canvases_.begin(), canvases_.end(),
                                     [](const LiveCanvas& c) {
-                                        return !c.compat_layer && !c.static_atlas;
+                                        return !c.compat_layer && !c.static_atlas && !c.static_backdrop;
                                     });
     if (static_cast<std::size_t>(live) >= kMaxLiveCanvases)
         return 0u;
@@ -3018,6 +3040,143 @@ uint32_t Dx12ImGuiOverlay::game_atlas_stores() const noexcept
     return game_atlas_stores_.load(std::memory_order_relaxed);
 }
 
+bool Dx12ImGuiOverlay::upload_game_backdrop_bc7(uint32_t preset, const uint8_t* blocks,
+                                                std::size_t byte_len, uint32_t width, uint32_t height)
+{
+    if (blocks == nullptr || width == 0u || height == 0u ||
+        width > 2048u || height > 2048u || (width & 3u) != 0u || (height & 3u) != 0u) {
+        return false;
+    }
+    const std::size_t expected =
+        static_cast<std::size_t>(width / 4u) * static_cast<std::size_t>(height / 4u) * 16u;
+    if (byte_len != expected)
+        return false;
+
+    std::vector<uint8_t> copy;
+    try {
+        copy.assign(blocks, blocks + byte_len);
+    } catch (...) {
+        return false;
+    }
+
+    std::lock_guard<std::mutex> lock(canvas_mutex_);
+    auto it = std::find_if(canvases_.begin(), canvases_.end(),
+                           [preset](const LiveCanvas& c) {
+                               return c.static_backdrop && c.backdrop_preset == preset;
+                           });
+    if (it != canvases_.end() && it->gpu_ready &&
+        (it->width != width || it->height != height || !it->bc7_unorm)) {
+        retire_canvas_locked(it);
+        it = canvases_.end();
+    }
+    if (it == canvases_.end()) {
+        LiveCanvas canvas{};
+        canvas.id = next_canvas_id_locked();
+        canvas.static_backdrop = true;
+        canvas.bc7_unorm = true;
+        canvas.backdrop_preset = preset;
+        canvas.width = width;
+        canvas.height = height;
+        canvas.staging.swap(copy);
+        canvas.dirty = true;
+        canvases_.push_back(std::move(canvas));
+    } else {
+        it->width = width;
+        it->height = height;
+        it->bc7_unorm = true;
+        it->staging.swap(copy);
+        it->dirty = true;
+        it->gpu_failed = false;
+    }
+    return true;
+}
+
+bool Dx12ImGuiOverlay::draw_game_backdrop(uint32_t preset, float x, float y, float w, float h,
+                                          float r, float g, float b, float a)
+{
+#if !(defined(VISE_HAS_IMGUI_OVERLAY) && VISE_HAS_IMGUI_OVERLAY)
+    (void)preset; (void)x; (void)y; (void)w; (void)h;
+    (void)r; (void)g; (void)b; (void)a;
+    return false;
+#else
+    if (!imgui_in_frame_ || ImGui::GetCurrentContext() == nullptr ||
+        !are_finite_floats({x, y, w, h, r, g, b, a}) || w <= 0.0f || h <= 0.0f) {
+        return false;
+    }
+    D3D12_GPU_DESCRIPTOR_HANDLE srv_gpu{};
+    uint32_t tex_w = 0u;
+    uint32_t tex_h = 0u;
+    {
+        std::lock_guard<std::mutex> lock(canvas_mutex_);
+        auto it = std::find_if(canvases_.begin(), canvases_.end(),
+                               [preset](const LiveCanvas& c) {
+                                   return c.static_backdrop && c.backdrop_preset == preset;
+                               });
+        if (it == canvases_.end() || !ensure_canvas_gpu_locked(*it))
+            return false;
+        srv_gpu = it->srv_gpu;
+        tex_w = it->width;
+        tex_h = it->height;
+        if (srv_gpu.ptr == 0u || tex_w == 0u || tex_h == 0u)
+            return false;
+    }
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    if (dl == nullptr)
+        return false;
+
+    if (preset == 0u) {
+        // Complete native Settings backdrop: exact 4-corner diagonal plum-magenta gradient
+        // measured from the game's Settings screen + razor-sharp 3-palm silhouette
+        // anchored bottom-right at natural 2:1 aspect ratio.
+        const ImU32 c_tl = ImGui::ColorConvertFloat4ToU32(
+            ImVec4((108.0f / 255.0f) * r, (70.0f / 255.0f) * g, (115.0f / 255.0f) * b, a));
+        const ImU32 c_tr = ImGui::ColorConvertFloat4ToU32(
+            ImVec4((145.0f / 255.0f) * r, (80.0f / 255.0f) * g, (134.0f / 255.0f) * b, a));
+        const ImU32 c_br = ImGui::ColorConvertFloat4ToU32(
+            ImVec4((112.0f / 255.0f) * r, (67.0f / 255.0f) * g, (115.0f / 255.0f) * b, a));
+        const ImU32 c_bl = ImGui::ColorConvertFloat4ToU32(
+            ImVec4((67.0f / 255.0f) * r, (43.0f / 255.0f) * g, (79.0f / 255.0f) * b, a));
+        dl->AddRectFilledMultiColor(ImVec2(x, y), ImVec2(x + w, y + h), c_tl, c_tr, c_br, c_bl);
+
+        // Native Settings places the 2048x1024 3-palm artwork in the bottom-right (~50% height,
+        // natural 2:1 aspect ratio, kissing the bottom-right corner).
+        const float art_h = h * 0.50f;
+        const float art_w = art_h * (static_cast<float>(tex_w) / static_cast<float>(tex_h));
+        const float art_x = x + w - art_w + (h * 0.02f);
+        const float art_y = y + h - art_h + (h * 0.008f);
+        const ImU32 tint = ImGui::ColorConvertFloat4ToU32(ImVec4(r, g, b, a));
+        dl->PushClipRect(ImVec2(x, y), ImVec2(x + w, y + h), true);
+        dl->AddImage(static_cast<ImTextureID>(srv_gpu.ptr),
+                     ImVec2(art_x, art_y), ImVec2(art_x + art_w, art_y + art_h),
+                     ImVec2(0.0f, 0.0f), ImVec2(1.0f, 1.0f), tint);
+        dl->PopClipRect();
+        return true;
+    }
+
+    const float dst_aspect = w / h;
+    const float tex_aspect = static_cast<float>(tex_w) / static_cast<float>(tex_h);
+    float dx = x;
+    float dw = w;
+    float u0 = 0.0f;
+    if (tex_aspect > dst_aspect) {
+        u0 = 1.0f - (dst_aspect / tex_aspect);
+        if (u0 < 0.0f)
+            u0 = 0.0f;
+        if (u0 > 0.75f)
+            u0 = 0.75f;
+    } else if (dst_aspect > tex_aspect) {
+        dw = h * tex_aspect;
+        dx = x + (w - dw);
+    }
+
+    const ImU32 tint = ImGui::ColorConvertFloat4ToU32(ImVec4(r, g, b, a));
+    dl->AddImage(static_cast<ImTextureID>(srv_gpu.ptr),
+                 ImVec2(dx, y), ImVec2(dx + dw, y + h),
+                 ImVec2(u0, 0.0f), ImVec2(1.0f, 1.0f), tint);
+    return true;
+#endif
+}
+
 bool Dx12ImGuiOverlay::update_canvas(uint32_t canvas_id, const uint8_t* rgba,
                                      std::size_t byte_len, uint32_t stride_bytes)
 {
@@ -3027,7 +3186,7 @@ bool Dx12ImGuiOverlay::update_canvas(uint32_t canvas_id, const uint8_t* rgba,
     for (LiveCanvas& canvas : canvases_) {
         if (canvas.id != canvas_id)
             continue;
-        if (canvas.compat_layer)
+        if (canvas.compat_layer || canvas.static_backdrop || canvas.bc7_unorm)
             return false;
         uint32_t eff_stride = 0u;
         if (!validate_live_canvas_update(canvas.width, canvas.height, byte_len,
@@ -3077,7 +3236,7 @@ bool Dx12ImGuiOverlay::ensure_canvas_gpu_locked(LiveCanvas& canvas) noexcept
     desc.Height = canvas.height;
     desc.DepthOrArraySize = 1u;
     desc.MipLevels = 1u;
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.Format = canvas.bc7_unorm ? DXGI_FORMAT_BC7_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
     desc.SampleDesc.Count = 1u;
     desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
 
@@ -3101,15 +3260,25 @@ bool Dx12ImGuiOverlay::ensure_canvas_gpu_locked(LiveCanvas& canvas) noexcept
     UINT64 total_size = 0u;
     device_->GetCopyableFootprints(&desc, 0u, 1u, 0u, &footprint,
                                    &num_rows, &row_size, &total_size);
-    uint32_t copy_bytes = 0u;
-    if (num_rows < canvas.height ||
-        !validate_image_copy_footprint(canvas.width, canvas.height,
-                                       footprint.Footprint.RowPitch, row_size,
-                                       total_size, footprint.Offset, copy_bytes,
-                                       canvas.compat_layer ? kMaxCompatLayerDim : kMaxOverlayImageDim,
-                                       canvas.compat_layer ? kMaxCompatLayerPixels : kMaxOverlayImagePixels)) {
-        canvas.gpu_failed = true;
-        return false;
+    if (canvas.bc7_unorm) {
+        const uint32_t block_rows = canvas.height / 4u;
+        const std::size_t tight_row = static_cast<std::size_t>(canvas.width / 4u) * 16u;
+        if (num_rows < block_rows || footprint.Footprint.RowPitch < tight_row ||
+            total_size == 0u || total_size > 16u * 1024u * 1024u) {
+            canvas.gpu_failed = true;
+            return false;
+        }
+    } else {
+        uint32_t copy_bytes = 0u;
+        if (num_rows < canvas.height ||
+            !validate_image_copy_footprint(canvas.width, canvas.height,
+                                           footprint.Footprint.RowPitch, row_size,
+                                           total_size, footprint.Offset, copy_bytes,
+                                           canvas.compat_layer ? kMaxCompatLayerDim : kMaxOverlayImageDim,
+                                           canvas.compat_layer ? kMaxCompatLayerPixels : kMaxOverlayImagePixels)) {
+            canvas.gpu_failed = true;
+            return false;
+        }
     }
 
     D3D12_RESOURCE_DESC upload_desc{};
@@ -3169,7 +3338,7 @@ bool Dx12ImGuiOverlay::ensure_canvas_gpu_locked(LiveCanvas& canvas) noexcept
     }
 
     D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
-    srv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    srv.Format = canvas.bc7_unorm ? DXGI_FORMAT_BC7_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
     srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     srv.Texture2D.MipLevels = 1u;
@@ -3233,7 +3402,7 @@ void Dx12ImGuiOverlay::destroy_canvas(uint32_t canvas_id)
         return;
     std::lock_guard<std::mutex> lock(canvas_mutex_);
     for (auto it = canvases_.begin(); it != canvases_.end(); ++it) {
-        if (it->id != canvas_id || it->compat_layer || it->static_atlas)
+        if (it->id != canvas_id || it->compat_layer || it->static_atlas || it->static_backdrop)
             continue;
         if (it->gpu_ready)
             retired_canvases_.reserve(retired_canvases_.size() + 1u);
@@ -3248,6 +3417,7 @@ void Dx12ImGuiOverlay::retire_canvas_locked(std::vector<LiveCanvas>::iterator it
         RetiredCanvas retired{};
         retired.width = it->width;
         retired.height = it->height;
+        retired.bc7_unorm = it->bc7_unorm;
         retired.footprint = it->footprint;
         retired.resource_is_psr = it->resource_is_psr;
         if (it->dirty || !it->resource_is_psr) {
@@ -3287,16 +3457,19 @@ bool Dx12ImGuiOverlay::flush_live_canvases(uint32_t frame_slot) noexcept
                 retired.upload_mapped[frame_slot] == nullptr) {
                 continue;
             }
-            const std::size_t tight_row = static_cast<std::size_t>(retired.width) * 4u;
+            const std::size_t tight_row = retired.bc7_unorm
+                ? (static_cast<std::size_t>(retired.width / 4u) * 16u)
+                : (static_cast<std::size_t>(retired.width) * 4u);
+            const uint32_t copy_rows = retired.bc7_unorm ? (retired.height / 4u) : retired.height;
             const std::size_t dst_pitch =
                 static_cast<std::size_t>(retired.footprint.Footprint.RowPitch);
             if (!retired.staging.empty() &&
-                retired.staging.size() >= tight_row * static_cast<std::size_t>(retired.height)) {
+                retired.staging.size() >= tight_row * static_cast<std::size_t>(copy_rows)) {
                 if (FAILED(ensure_frame_command_list_open()))
                     return recorded_commands;
                 uint8_t* dst_ptr = retired.upload_mapped[frame_slot] +
                                    static_cast<std::size_t>(retired.footprint.Offset);
-                for (uint32_t row = 0u; row < retired.height; ++row) {
+                for (uint32_t row = 0u; row < copy_rows; ++row) {
                     std::memcpy(dst_ptr + static_cast<std::size_t>(row) * dst_pitch,
                                 retired.staging.data() + static_cast<std::size_t>(row) * tight_row,
                                 tight_row);
@@ -3373,10 +3546,13 @@ bool Dx12ImGuiOverlay::flush_live_canvases(uint32_t frame_slot) noexcept
         if (FAILED(ensure_frame_command_list_open()))
             return recorded_commands;
 
-        const std::size_t tight_row = static_cast<std::size_t>(canvas.width) * 4u;
+        const std::size_t tight_row = canvas.bc7_unorm
+            ? (static_cast<std::size_t>(canvas.width / 4u) * 16u)
+            : (static_cast<std::size_t>(canvas.width) * 4u);
+        const uint32_t copy_rows = canvas.bc7_unorm ? (canvas.height / 4u) : canvas.height;
         const std::size_t dst_pitch = static_cast<std::size_t>(canvas.footprint.Footprint.RowPitch);
         uint8_t* dst_ptr = canvas.upload_mapped[frame_slot] + static_cast<std::size_t>(canvas.footprint.Offset);
-        for (uint32_t row = 0u; row < canvas.height; ++row) {
+        for (uint32_t row = 0u; row < copy_rows; ++row) {
             std::memcpy(dst_ptr + static_cast<std::size_t>(row) * dst_pitch,
                         canvas.staging.data() + static_cast<std::size_t>(row) * tight_row,
                         tight_row);

@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import runpy
 import shutil
 import signal
 import struct
@@ -278,7 +279,8 @@ class ViseManageTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         env = patch.dict(os.environ, APPDATA=str(Path(tmp.name) / "roaming"),
-                         LOCALAPPDATA=str(Path(tmp.name) / "local"))
+                         LOCALAPPDATA=str(Path(tmp.name) / "local"), USERPROFILE=tmp.name,
+                         **{"ProgramFiles": "", "ProgramFiles(x86)": ""})
         env.start()
         self.addCleanup(env.stop)
 
@@ -429,6 +431,7 @@ class ViseManageTests(unittest.TestCase):
             "plugins/locales/ru.json",
             "plugins/locales/tr.json",
             "plugins/locales/vi.json",
+            "plugins/locales/zh-CN.json",
             "plugins/locales/zh-TW.json",
             "plugins/locales/readme.txt",
             "plugins/locales/README.txt",
@@ -465,6 +468,106 @@ class ViseManageTests(unittest.TestCase):
             self.assertFalse(mod._is_installable_vise_file(
                 "libvise_core.so" if platform == "windows" else "vise_core.dll", platform))
 
+    def test_darner_discovery_and_runtime_selection_exclude_development_builds(self) -> None:
+        root = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "app.darner.launcher"
+        bundle = root.parent.parent.parent / "bundle.zip"
+        self._create_windows_bundle_zip(bundle)
+        for runtime in (root, root / "native"):
+            runtime.mkdir(parents=True, exist_ok=True)
+            for name in ("darner-test.exe", "darner.exe", "LMB_TEST.exe", "victory-debug.exe", "larp-bench.exe"):
+                (runtime / name).touch()
+            result = run_cli("install", "--bundle", str(bundle), "--platform", "windows", "--json")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(Path(json.loads(result.stdout)["target"]), runtime.resolve())
+            report = run_cli("doctor", "--target", str(root), "--platform", "windows", "--json")
+            self.assertEqual(json.loads(report.stdout)["runner"]["executables"], ["darner.exe"])
+            (runtime / "darner.exe").unlink()
+
+    def test_windows_split_runtime_contracts(self) -> None:
+        root = Path(os.environ["LOCALAPPDATA"])
+        bundle = root.parent / "split.zip"
+        self._create_windows_bundle_zip(bundle)
+        for name, selected, runtime, files in [
+            ("Darner", "native", ".", ["darner.exe", "native/darner.exe", "native/darner-native.exe"]),
+            ("DarnerShadow", ".", "native", ["darner.exe", "native/xinput1_4.dll"]),
+            ("Macko", "bin", "amd", ["amd/hustler.exe", "amd/launch.cmd", "bin/hustler.exe", "PLAY.cmd"]),
+            ("Sandwich", ".", "bin", ["LarpSandwich.exe", "bin/larp.exe", "START.cmd"]),
+            ("Anachronic", ".", "bin", ["Anachronic.exe", "bin/hustler.exe", "bin/hustler_game.dll"]),
+            ("Moonshot", "bin", ".", ["larp-launcher.exe", "larp.exe", "bin/larp.exe", "larp_hal.dll"]),
+        ]:
+            with self.subTest(name=name):
+                folder = root / name
+                for rel in files:
+                    path = folder / rel
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.touch()
+                result = run_cli("install", "--target", str(folder / selected), "--bundle", str(bundle),
+                                 "--platform", "windows", "--json")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(Path(json.loads(result.stdout)["target"]).resolve(), (folder / runtime).resolve())
+                self.assertEqual([p.resolve() for p in folder.rglob("vise_core.dll")], [(folder / runtime / "vise_core.dll").resolve()])
+        tools = root / "tools"
+        tools.mkdir()
+        for name in ("larp-convert.exe", "larp-baker.exe", "larp-shader-baker.exe", "darner-native.exe"):
+            (tools / name).touch()
+        result = run_cli("install", "--target", str(tools), "--bundle", str(bundle), "--platform", "windows", "--json")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((tools / "vise_core.dll").exists())
+
+    def test_portable_darner_under_user_games(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            runtime = root / "Games" / "Portable Darner" / "native"
+            runtime.mkdir(parents=True)
+            (runtime / "darner.exe").touch()
+            (runtime / "darner-test.exe").touch()
+            bundle = root / "bundle.zip"
+            self._create_windows_bundle_zip(bundle)
+            result = run_cli("install", "--bundle", str(bundle), "--platform", "windows", "--json",
+                             env=dict(os.environ, USERPROFILE=tmp))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(Path(json.loads(result.stdout)["target"]), runtime.resolve())
+
+    def test_lmb_legacy_bin_and_native_root_install(self) -> None:
+        root = Path(os.environ["LOCALAPPDATA"]) / "LarpMoreBetter"
+        bundle = root.parent.parent / "bundle.zip"
+        self._create_windows_bundle_zip(bundle, "enable_overlay = true\\n")
+        old = root / "bin"
+        old.mkdir(parents=True)
+        (root / "larp-launcher.exe").touch()
+        (old / "larp.exe").touch()
+        for marker in (None, "larp_runtime.dll", "larp_hal.dll", "larp.exe"):
+            with self.subTest(marker=marker):
+                if marker:
+                    (root / "game_scarlett_master.exe").touch()
+                    (root / marker).touch()
+                result = run_cli("install", "--bundle", str(bundle), "--platform", "windows", "--json")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                target = root if marker == "larp.exe" else old
+                self.assertEqual(Path(json.loads(result.stdout)["target"]), target.resolve())
+                for rel in ("vise_core.dll", "xinput1_4.dll", "vise.ini", "plugins/vise-menu.asi",
+                            "profiles/1.0.2.1.json", "scripts/vise_trainer.luau"):
+                    self.assertTrue((target / rel).is_file(), rel)
+                    (target / rel).unlink()
+                if marker:
+                    (root / marker).unlink()
+
+    def test_missing_checksummed_binary_has_quarantine_guidance(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = Path(tmp) / "bundle.zip"
+            target = Path(tmp) / "runner"
+            for missing in ("plugins/vise-mnk.asi", "extra.DLL", "docs/guide.txt"):
+                with zipfile.ZipFile(bundle, "w") as archive:
+                    archive.writestr("vise_core.dll", b"core")
+                    archive.writestr("SHA256SUMS.txt", "0" * 64 + "  " + missing)
+                result = run_cli("install", "--target", str(target), "--bundle", str(bundle), "--json")
+                self.assertEqual(result.returncode, 2)
+                error = json.loads(result.stdout)["error"]
+                self.assertIn(missing, error)
+                for hint in ("Windows Defender", "quarantined", "Protection History"):
+                    self.assertEqual(hint in error, not missing.endswith(".txt"), error)
+                self.assertFalse(target.exists())
+
     def test_install_autodetects_americas_launcher_runner_patterns(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -475,7 +578,7 @@ class ViseManageTests(unittest.TestCase):
             release.mkdir(parents=True)
             env = dict(os.environ, APPDATA=str(root / "roaming"), LOCALAPPDATA=str(root))
             for prefix in ("larp", "scarlett", "thanos", "kittygasm", "dilih", "jaxe",
-                           "vodka", "gimzzy", "minixs", "darner", "victory", "oceandrive"):
+                           "vodka", "tequila", "gimzzy", "minixs", "darner", "victory", "oceandrive"):
                 with self.subTest(prefix=prefix):
                     exe = release / f"{prefix.upper()}-custom.exe"
                     exe.touch()
@@ -659,6 +762,74 @@ class ViseManageTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(Path(json.loads(result.stdout)["target"]), runtime.parent)
 
+    def test_install_detects_tequila_runtime_and_launcher_settings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            bundle = root / "bundle.zip"
+            self._create_windows_bundle_zip(bundle)
+            # The layout of a Tequila release: the runner beside its launcher, and the
+            # starter of the optional native version one folder down.
+            runner = root / "custom runtime"
+            (runner / "native").mkdir(parents=True)
+            for name in ("tequila.exe", "tequila-launcher.exe", "native/tequila-native.exe"):
+                (runner / name).touch()
+            launcher_only = root / "launcher"
+            launcher_only.mkdir()
+            (launcher_only / "tequila-launcher.exe").touch()
+            appdata = root / "roaming"
+            config = appdata / "app.tequila.launcher" / "launcher-config.json"
+            config.parent.mkdir(parents=True)
+            env = dict(os.environ, APPDATA=str(appdata), LOCALAPPDATA=str(root / "local"))
+            args = ("install", "--bundle", str(bundle), "--dry-run", "--json")
+
+            config.write_text(json.dumps({"paths": {"larpExe": str(runner / "tequila-launcher.exe")}}), encoding="utf-8")
+            result = run_cli(*args, env=env)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("No runner folder was auto-detected", json.loads(result.stdout)["error"])
+
+            result = run_cli("install", "--target", str(launcher_only), "--bundle", str(bundle), env=env)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Select the folder containing tequila.exe", result.stderr)
+            self.assertIn("No Tequila runner", result.stderr)
+
+            # The launcher's own settings name the runner (the same file as VODKA's, in its own folder).
+            config.write_text(json.dumps({"paths": {"larpExe": str(runner / "tequila.exe")}}), encoding="utf-8-sig")
+            result = run_cli(*args, env=env)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(Path(json.loads(result.stdout)["target"]), runner)
+
+            # A chosen folder stays the folder of tequila.exe, not native/.
+            config.unlink()
+            result = run_cli(*args, "--target", str(runner), env=env)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(Path(json.loads(result.stdout)["target"]), runner)
+
+            install = run_cli("install", "--target", str(runner), "--bundle", str(bundle), env=env)
+            self.assertEqual(install.returncode, 0, install.stdout + install.stderr)
+            self.assertTrue((runner / "xinput1_4.dll").is_file())
+            self.assertFalse((runner / "native" / "xinput1_4.dll").exists())
+
+            def warnings() -> dict:
+                doc = run_cli("doctor", "--target", str(runner), "--json", env=env)
+                self.assertEqual(doc.returncode, 0, doc.stdout + doc.stderr)
+                return {check["id"]: check for check in json.loads(doc.stdout)["checks"] if check["status"] == "warn"}
+
+            self.assertFalse(any(key.startswith("runner.tequila_") for key in warnings()))
+            other = root / "old tequila"
+            other.mkdir()
+            (other / "tequila.exe").touch()
+            config.write_text(json.dumps({"paths": {"larpExe": str(other / "tequila.exe")}}), encoding="utf-8")
+            # VODKA's settings do not speak for a Tequila runner.
+            vodka_config = appdata / "app.skuza.vodka" / "launcher-config.json"
+            vodka_config.parent.mkdir(parents=True)
+            vodka_config.write_text(json.dumps({"paths": {"larpExe": str(runner / "tequila.exe")}}), encoding="utf-8")
+            checks = warnings()
+            mismatch = checks["runner.tequila_launcher_target"]
+            self.assertIn("Tequila Launcher", mismatch["message"])
+            self.assertIn(str(other), mismatch["message"])
+            self.assertIn(r"%APPDATA%\app.tequila.launcher", mismatch["fix"])
+            self.assertNotIn("runner.vodka_launcher_target", checks)
+
     def test_doctor_warns_about_stale_vodka_path_and_bin_mods(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -740,6 +911,10 @@ class ViseManageTests(unittest.TestCase):
             runner_root = root / "bin"
             runner_bin = runner_root / "bin"
             (runner_bin / "kittygasm-test.exe").touch()
+            rejected = run_cli("install", "--target", str(runner_root), "--bundle", str(bundle))
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertFalse((runner_bin / "xinput1_4.dll").exists())
+            (runner_bin / "kittygasm.exe").touch()
             result = run_cli("install", "--target", str(runner_root), "--bundle", str(bundle))
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertTrue((runner_bin / "xinput1_4.dll").is_file())
@@ -3492,6 +3667,51 @@ local api = require( --[[ shared API ]] "api")
             finally:
                 mod.MAX_BINARY_INSPECT_BYTES = orig_cap
 
+    def test_mods_key_names_match_the_luau_input_keys_except_navigation(self) -> None:
+        mod = self._load_manager()
+        validator = runpy.run_path(str(SCRIPT_DIR / "validate-luau-scripts.py"))
+        reserved = {"BACKSPACE", "BACK", "ENTER", "RETURN", "SPACE", "SPACEBAR", "LEFT", "UP", "RIGHT", "DOWN"}
+        for name in validator["INPUT_NAMED_KEYS"] | validator["INPUT_SINGLE_CHAR_SYMBOLS"]:
+            with self.subTest(name=name):
+                self.assertEqual(mod._is_mods_toggle(name), name not in reserved)
+
+    def test_mods_key_uses_the_last_valid_toggle(self) -> None:
+        mod = self._load_manager()
+        for key in ("f01", "F24", "PGDN", "Mouse5", "NUMPAD8", "num9", "rcontrol", "SEMICOLON", "=", "0"):
+            with self.subTest(key=key):
+                parsed = mod.parse_vise_ini_text(f"[luau]\nmods_key = {key}\n")
+                self.assertEqual(parsed.config["mods_key"], key)
+                self.assertEqual(parsed.ignored_luau_keys, [])
+        for key in ("F99", "F0", "DOWN", "Return", "spacebar", "BACKSPACE", "q", "F９"):
+            with self.subTest(key=key):
+                parsed = mod.parse_vise_ini_text(f"[luau]\nmods_key = F9\nmods_key = {key}\n")
+                self.assertEqual(parsed.config["mods_key"], "F9")
+                self.assertEqual(parsed.ignored_luau_keys[0]["line"], 3)
+
+    def test_doctor_warns_when_the_mods_key_falls_back(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            win_zip = root / "win.zip"
+            self._create_windows_bundle_zip(win_zip)
+            target = root / "runner"
+            self.assertEqual(run_cli("install", "--target", str(target), "--bundle", str(win_zip)).returncode, 0)
+            (target / "vise.ini").write_text("[luau]\nmods_key = F99\n", encoding="utf-8")
+            result = run_cli("doctor", "--target", str(target), "--json")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual(report["config"]["values"]["mods_key"], "F7")
+            warning = next(c for c in report["checks"] if c["id"] == "config.vise_ini.ignored_luau_key.mods_key")
+            self.assertEqual(warning["severity"], "warn")
+            self.assertIn("Parsed mods_key: F7", warning["message"])
+
+            (target / "vise.ini").write_text("[luau]\nmods_key = F9\nmods_key = DOWN\n", encoding="utf-8")
+            result = run_cli("doctor", "--target", str(target), "--json")
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            report = json.loads(result.stdout)
+            warning = next(c for c in report["checks"] if c["id"] == "config.vise_ini.ignored_luau_key.mods_key")
+            self.assertIn("Parsed mods_key: F9", warning["message"])
+            self.assertNotIn("shared binding is", warning["message"])
+
     def test_doctor_accepts_luau_section_and_warns_on_keys_it_ignores(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -3511,6 +3731,7 @@ local api = require( --[[ shared API ]] "api")
                 "[luau]\n"
                 "max_scripts = 16\n"
                 "max_source_bytes = 131072\n"
+                "mods_key = F9\n"
                 "max_storage_bytes = 131072\n",
                 encoding="utf-8",
             )
@@ -3520,6 +3741,7 @@ local api = require( --[[ shared API ]] "api")
             self.assertTrue(rep_ok["config"]["ok"])
             self.assertEqual(rep_ok["config"]["values"]["max_scripts"], 16)
             self.assertEqual(rep_ok["config"]["values"]["max_storage_bytes"], 131072)
+            self.assertEqual(rep_ok["config"]["values"]["mods_key"], "F9")
             self.assertEqual(rep_ok["config"]["ignored_luau_keys"], [])
             limits_chk = next(c for c in rep_ok["checks"] if c["id"] == "config.luau_limits")
             self.assertEqual(limits_chk["severity"], "ok")
@@ -3909,7 +4131,7 @@ local api = require( --[[ shared API ]] "api")
             )
 
     def test_former_community_locale_install_preserves_active_overrides(self) -> None:
-        for rel in ("plugins/locales/ko-KR.json", "plugins/locales/vi.json"):
+        for rel in ("plugins/locales/ko-KR.json", "plugins/locales/vi.json", "plugins/locales/zh-CN.json"):
             with self.subTest(rel=rel):
                 self._check_locale_install_preserves_active_overrides(rel)
 

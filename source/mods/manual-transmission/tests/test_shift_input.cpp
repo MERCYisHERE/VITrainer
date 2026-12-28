@@ -258,3 +258,21 @@ TEST_CASE("input = keyboard: the view shows the prompt, and every pad button sta
     CHECK(s.update(kLB | kB | kX, kOpen + 40, kInCarGauge).buttons == (kLB | kB | kX));
     CHECK_FALSE(s.update(kDown, 5000 + kOpen, ShiftContext{true, false, true, true}).gauge_prompt);  // on foot
 }
+
+// ---- The clutch in: shifts at the press ----------------------------------------
+
+TEST_CASE("with the clutch in, the press is the shift") {
+    ShiftInput s(kKeys);
+    CHECK(step(s, kLB, 0, kManual) == Out{0, 0, false});
+    CHECK(step(s, kLB | kB, 10, kManual) == Out{0, 1, false});
+    CHECK(step(s, kLB | kB, 900, kManual) == Out{0, 0, false});  // held on: one shift, never the game's
+    CHECK(step(s, kLB, 950, kManual) == Out{0, 0, false});
+    CHECK(step(s, kLB | kX, 960, kManual) == Out{0, -1, false});
+    CHECK(step(s, 0, 990, kManual) == Out{0, 0, false});
+    // Rolled over: the shift button a moment before the clutch.
+    CHECK(step(s, kX, 1100, kManual) == Out{0, 0, false});
+    CHECK(step(s, kX | kLB, 1130, kManual) == Out{0, -1, false});
+    CHECK(step(s, 0, 1200, kManual) == Out{0, 0, false});
+    // Both at once is two shifts, not the manual/automatic switch.
+    CHECK(step(s, kLB | kX | kB, 1300, kManual) == Out{0, 0, false});
+}

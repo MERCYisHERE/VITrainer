@@ -1,3 +1,40 @@
+VITrainer v1.0.4 — VISE 1.2.0, Volumetric Tire Smoke, Legal Open Carry, New Manual Transmission, Weather That Stays & Stutter Fixes
+New mods
+- Volumetric Tire Smoke (Mods > Volumetric Tire Smoke): real rolling smoke that follows your RPM and wheel speed. Tires have to heat up first, drift trails hang in the air, and it only appears on hard surfaces such as asphalt and concrete. Turn it on or off and change every setting while you play; off brings back the game's own smoke.
+- Legal Open Carry (Mods > Legal Open Carry): hold a gun or wear it on your back, shoulder or hip and nobody minds, police patrols included. Aiming, shooting and killing still get the game's own reaction, and so does the gun while you are wanted. No restart needed.
+- Setup now offers all 14 optional mods. If you had everything selected before, Volumetric Tire Smoke is added for you, and extra copies left from its earlier separate download are cleaned up so the smoke never doubles.
+
+Manual Transmission 0.3.0 — feels like a real manual with clutch
+- The gear decides the direction: Right Trigger drives, and drives backwards in R. Left Trigger is only ever the brake; it no longer puts the car in reverse.
+- One gear at a time: R, 1, 2, 3... Below 1st is R once you are nearly stopped. Standing still, one downshift from any gear goes straight to 1st.
+- With the clutch held (LB by default) a shift is instant. Without it the shift is slower, unless the car has the Level 3 transmission upgrade.
+- Letting the clutch go at low revs bogs the engine down for a moment. It never stalls.
+- Defaults: B upshift, X downshift, LB clutch. All of them can be changed in the menu.
+
+Weather
+- The weather you pick now stays. Many translation layers have a "Weather Fix" that kept bringing the natural weather back after a while, which showed up as flickering. A weather chosen in World > Weather now holds until you pick another one or Natural.
+
+Vehicles
+- Tire Grip and Wheel Angle are saved per exact car and put back when you get in, also after a restart.
+- Engine Swap and induction sounds: fixed strange turbo and supercharger noises after an engine swap. Turbo spool and blow-off are now one Turbo Sound slider next to Supercharger Sound. Each changes only its own sound and is saved with the car.
+- Only the upgrade you fitted is heard: a car that is supercharged from the factory no longer keeps whining under a new turbo, and the other way round.
+
+Player & clothing
+- Fast Run rebuilt: running and sprinting are twice as fast with the game's own collisions; walking stays normal.
+- No Ragdoll rebuilt: cars, falls, shoves, trips, hits, explosions and scripts never knock you over (only dying does).
+- Your whole look stays. Taking off a hat, glasses, mask, parachute or armor in the game changes only that piece; hair, makeup, tattoos and other clothes chosen in the trainer stay on, for Jason, Lucia and swapped characters.
+- Shower: clothes come off properly. "Exit and Dress" puts back what you wore; "Exit" leaves you undressed.
+
+Performance
+- Fixed the short freezes and stutters the menu caused: saving settings, reading controls and memory checks no longer hold the game up.
+
+VISE 1.2.0 (from 1.0.1)
+- Mods can have their own pages in the game's Settings.
+- PlayStation controllers work without SDL3 or XInput.
+- New weapon, time cycle and mod shop tools for script makers, and custom full vehicle kits.
+- Texture and story save fixes for TEQUILA, LMB and other native runners.
+- All VITrainer loader changes were carried over, so existing scripts and plugins keep working.
+
 VITrainer v1.0.3 — VISE 1.0.1, BBC Mods 0.7.86, TEQUILA Support, Full Emergency/Military/Marine Customization, Weaponized Variants, Motorcycle Stance & Setup Upgrades
 - VISE runtime upgraded from 0.9.1 to 1.0.1 (VISE ABI 1.1, ViceHook ABI 0.34.0 with +32 new exports, native-mode runner support for TEQUILA Native / HUSTLER2, hot-path performance & DX12/Frame Gen overlay fixes, external D3D11 HUD fallback under Frame Gen, 64 plugin callback slots, 2 GiB texture budget, 63 new built-in VISE::_* natives, and updated profiles, Luau libraries, tools, and SDK). All VITrainer custom loader patches were cleanly ported onto VISE 1.0.1 (all 8 vitrainer_core_* exports, vitrainer_plugin_init fallback, vitrainer Luau global, Mods phone folder routing bridge, and mods/vitrainer-bootstrap.dll).
 - BBC Mods updated from 0.7.72 to 0.7.86: VI CBBE Body Studio 1.5.5, VISF 0.1.41 (196 positions across 25 packs + Siren for Lucia), Lucia Emotes 0.1.2, Undress Wheel, Mandy & Vicki Wardrobe Tab, Chainsaw Weapon, Classic Mode, and Car Trunk Wardrobe. Exported both vise_plugin_init/vise_plugin_shutdown and vitrainer_plugin_init/vitrainer_plugin_shutdown from vitrainer-bbc.asi for full VISE 1.0.1 compatibility.

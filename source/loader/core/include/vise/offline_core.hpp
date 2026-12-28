@@ -58,6 +58,7 @@ public:
         // How many default entries may take a native row of their own before the
         // rest share VISE Plugins. 0 bundles all of them.
         std::size_t direct_rows = 0;
+        bool (*is_native_settings_open)(void* user) noexcept = nullptr;
     };
 
     enum class StartFailure {
@@ -105,6 +106,8 @@ public:
     void set_overlay_enabled(bool enabled) noexcept;
     std::size_t ui_count() const noexcept;
     std::size_t event_subscription_count() const noexcept;
+    // Whether a plugin subscribes to exactly this event; "*" doesn't count.
+    bool has_event_subscription(std::string_view name) const noexcept;
     std::size_t script_count() const noexcept;
     std::size_t hud_count() const noexcept;
     std::size_t key_count() const noexcept;
@@ -233,6 +236,7 @@ public:
         void* user = nullptr;
         void (*read)(void* user, ViseSettingsValues* out) noexcept = nullptr;
         bool (*write)(void* user, const ViseSettingsValues& values) noexcept = nullptr;
+        bool (*open_native)(void* user) noexcept = nullptr;
     };
     void set_vise_settings_backend(const ViseSettingsBackend* backend) noexcept;
     bool pause_plugins_open() const noexcept { return plugins_open_.load(); }
@@ -240,6 +244,15 @@ public:
     {
         return plugins_child_active_.load(std::memory_order_acquire);
     }
+    bool pause_plugins_native_return_armed() const noexcept
+    {
+        return plugins_native_return_armed_.load(std::memory_order_acquire);
+    }
+    bool pause_plugins_transition_mask_active() const noexcept
+    {
+        return plugins_transition_mask_.load(std::memory_order_acquire);
+    }
+    void tick_pause_plugins_native_return(bool native_page_open, uint64_t now_ms) noexcept;
     bool capture_pause_input(uint32_t vk, bool pressed, int wheel_delta = 0) noexcept;
     void render_pause_plugins_backdrop(const vise_draw_api_v1& draw) noexcept;
     void render_pause_plugins(const vise_draw_api_v1& draw, PauseInput input,
@@ -531,17 +544,20 @@ private:
     uint32_t plugins_row_ = 0;
     std::atomic<bool> plugins_open_{false};
     std::atomic<bool> plugins_child_active_{false};
+    std::atomic<bool> plugins_native_return_armed_{false};
+    std::atomic<bool> plugins_transition_mask_{false};
     struct PluginsPage {
         vise_handle_t selection{};
         std::size_t first = 0;
         uint32_t previous = 0, pending = 0, repeat = 0;
         int wheel = 0;
         uint64_t repeat_at = 0, opened_at = 0, closing_at = 0, settings_opened_at = 0,
-                 settings_tab_at = 0;
+                 settings_tab_at = 0, native_return_at = 0, native_return_closed_at = 0;
         float x = -1, y = -1;
         bool started = false, closing = false, gamepad = false, from_child = false;
         bool settings_selected = false, settings_open = false, settings_loaded = false;
         bool settings_dirty_restart = false, settings_save_failed = false;
+        bool native_return_seen_open = false, native_return_settings = false;
         uint8_t settings_tab = 0;
         std::size_t settings_row = 0;
         PauseInput::GamepadKind pad_kind = PauseInput::GamepadKind::xbox;

@@ -997,6 +997,18 @@ int main()
         return std::fabs(r.x - 700.0f) < 1.0f && std::fabs(r.y - 400.0f) < 1.0f &&
                std::fabs(r.w - 200.0f) < 1.0f && std::fabs(r.h - 500.0f) < 1.0f;
     }));
+    // A registered foreign module cannot clear mod_a's layer, even off its fiber.
+    scriptRegister(self_mod, [] {});
+    CHECK(phoneScreenShow(0) && g_ui.overlay_active);
+    scriptUnregister(self_mod);
+
+    // The owner can clear and re-show its layer. The unregistered host can then clear it.
+    static bool owner_cleared = false;
+    scriptRegisterAdditionalThread(mod_a, [] {
+        owner_cleared = phoneScreenShow(0) && !g_ui.overlay_active && phoneScreenShow(g_phone_layer_id);
+    });
+    CHECK(core.dispatch(0.016) == VISE_OK && owner_cleared);
+    CHECK(core.dispatch(0.016) == VISE_OK && g_ui.overlay_active);
     CHECK(phoneScreenShow(0) && !g_ui.overlay_active);
 
     // 7. Verify pauseRowInfo + pauseRowPass behavior via offline Core pause select dispatch!

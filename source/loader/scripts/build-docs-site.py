@@ -397,7 +397,7 @@ def build_deep_re_notes_map(
         "0x330984446DA4D737": ("misnamed", "HAZARD LIGHTS", False, False),
         "0x7B4F18B61EF608EC": ("abi_change", "BOOL PRESENCE ONLY", False, False),
         "0x26C8AB6462ED073B": ("abi_change", "3 MODELS ONLY", False, False),
-        "0x1B9107B9A2DDFF65": ("abi_change", "SIREN MODE 4", False, False),
+        "0x1B9107B9A2DDFF65": ("abi_change", "EMERGENCY SIREN", False, False),
         "0xCC9674C536710C5C": ("abi_change", "MOD ITEM HASH", False, False),
         # Wave-6: Ped Spawning, Groups & Population
         "0xCF9B81F4F8A39054": ("hazard", "NOT CPEDGROUP TRAP", True, False),
@@ -1552,7 +1552,7 @@ def _compact_wave2_native(
         or "INCOMING DAMAGE" in notes_upper
         or "BREAKING" in st_upper
         or "MODEL-RESTRICTED" in st_upper
-        or "SIREN MODE 4" in st_upper
+        or "EMERGENCY SIREN" in st_upper
         or "REDUCTION ONLY" in notes_upper
     ):
         warn = "abi_note"

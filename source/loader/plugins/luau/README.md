@@ -97,6 +97,12 @@ source leaves that VM and its timers in place. A stable deletion retires
 the script and its timers. An unreadable or oversized snapshot keeps the last
 working scripts active.
 
+For nested `scripts_dir` values, the Windows and Linux hosts pass the VISE root
+to the optional `vise_luau_watch_directory_with_root` entry point. This lets the
+shared Mods key come from the root `vise.ini`. The original watcher still works
+with older hosts and plugins. The search for script limits and packages is
+unchanged.
+
 The watcher tracks the first 64 distinct module names requested by each VM,
 including nested imports and missing files. Two matching polls of a changed
 `scripts/lib/` dependency reload its consumers. A failed initialization keeps
@@ -184,6 +190,38 @@ Offline test hosts (`vise-mod-test`) can fake keyboard keys with
 `vise_luau_set_test_pad(name, value)`: from the first call `vise.input` reads only
 the faked input, never the real keyboard or controllers. Game hosts never call them.
 
+### Export a screenshot or RGBA image on Windows
+
+`vise.screen.capture_png(path, options?)` takes one frame of the foreground
+game window using Windows Graphics Capture. To save a headshot, display it
+in the game first and crop to its position. Coordinates start at the top
+left of the captured window, including any visible window frame.
+
+```luau
+local ok, width, height = vise.screen.capture_png("portraits/jason.png", {
+    x = 100, y = 80, w = 512, h = 512,
+    max_width = 256, max_height = 256,
+})
+if not ok then vise.log(width) end -- the second result is the error message
+```
+
+`vise.screen.save_rgba_png(path, width, height, pixels, options?)` also
+works in a Windows offline host. Supply a string or buffer of tightly
+packed RGBA8 pixels, up to 4096 by 4096. Game UI picture keys do not
+expose decoded pixels. Keep the original bytes if you use `picture_rgba`.
+
+Both functions return `true, width, height` or `false, reason`. Omit all
+four crop fields for the full image. Crops must fit inside the source.
+Set either or both maximum dimensions to shrink the crop proportionally
+without enlarging it. Use integer pixels. These are synchronous operations
+for occasional exports. Capture waits up to 250 ms for a frame and requires
+the foreground window to belong to the live host.
+
+Files go under `vise_exports/` in the watched scripts directory. Use a new
+relative name ending in `.png`. Use ASCII letters, digits, underscores and
+hyphens, with `/` between folders. Existing files, linked folders, absolute
+paths and traversal are rejected. Linux hosts return an unavailable error.
+
 ### Luau script API and limits
 
 - `vise.log(message)` writes to the host console.
@@ -258,8 +296,12 @@ the faked input, never the real keyboard or controllers. Game hosts never call t
   title outside XInput/SDL, such as VODKA's native PlayStation HID DualSense;
   that fallback reports backend `"gameinput"`, type `"generic"`, and name
   `"GameInput Controller"`, and leaves triggers/lightbar/rumble with the
-  runner. `pad_backend()` returns `"sdl3"`, `"xinput"`, `"gameinput"`,
-  `"evdev"`, or `"none"`. Nothing is polled until a script asks, and no
+  runner. When none of these has a pad, a DualSense or DualShock 4 is read from
+  its own HID reports (backend `"hid"`, with its real type and name), for
+  runners that show it to nobody else; the device is only read, and not at all
+  with `VISE_HID_PAD=0` in the environment. `pad_backend()`
+  returns `"sdl3"`, `"xinput"`, `"gameinput"`, `"hid"`, `"evdev"`, or
+  `"none"`. Nothing is polled until a script asks, and no
   controller module is loaded for it. With no such module (offline hosts), on
   Linux, with no pad, and for unknown names, the answers are `false` and `0`.
 - `vise.events.on(name, fn) -> token`, `vise.events.off(token) -> boolean`,
@@ -324,6 +366,26 @@ the faked input, never the real keyboard or controllers. Game hosts never call t
   `push_font` is false until the atlas has rebuilt the font (the frame after load).
 - `vise.ui.measure_text(text, font_id?) -> (number, number)` is the pixel size of
   the text. Omit `font_id` to measure with the font currently pushed.
+- `vise.modshop` exposes read and runtime controls over VISE's declarative ModShop
+  registry (pulled lazily from `vise_core.dll` via `vise_core_get_modshop_api_v1`):
+  `is_available()`, `status()` (`"ready"`, `"offline"`, `"prologue_mismatch"`,
+  `"unbound"`, `"idle"`), `list_registered()`, `list_shop_items(shop?)`,
+  `get_part_status(id)`, `register_part(opts)`, `remove_part(id)`, `clear()`,
+  `set_price(item, price)`, `get_price(item)`, `has_part(part)`, and `stats()`.
+  Runtime parts registered by a script are owner-scoped and automatically removed
+  on hot-reload, unload, or shutdown while declarative boot rows (owner `0`) stay intact.
+- `vise.vehicle.durability` (and convenience alias `vise.vehicle.durability_available()`)
+  exposes vehicle crumple scaling and bulletproof crash-glass / windscreen-ejection
+  protection (pulled lazily from `vise_core.dll` via
+  `vise_core_get_vehicle_durability_api_v1`): `is_available()`,
+  `add_crumple_rule({ id, min_strength, max_strength?, dent_scale })`,
+  `remove_crumple_rule(id)`, `clear_crumple_rules()`,
+  `set_vehicle_dent_scale(veh, scale)`,
+  `set_bulletproof_glass_crash_safe(enabled)`,
+  `set_bulletproof_windscreen_eject_safe(enabled)`, and `stats()`.
+  All crumple rules, refcounted glass/windscreen protection flags, and per-vehicle
+  overrides are owner-scoped and automatically released when a script hot-reloads,
+  unloads, or shuts down.
 
 Syntax and init errors reject the candidate and preserve the running script.
 A handler error retires that handler and its timer while other handlers

@@ -50,15 +50,20 @@ struct LuauLimits {
 // Clamps all configurable limits into safe [min, upper] bounds so misconfiguration cannot OOM.
 LuauLimits clamp_luau_limits(LuauLimits limits) noexcept;
 
-// Parses optional Luau limit keys (`max_scripts`, `max_source_bytes`, `max_storage_bytes`,
-// `max_memory_bytes`)
-// from `vise.ini` text (`[vise]` or `[luau]` sections). Unknown keys and malformed values
-// are ignored safely; out-of-range values are clamped into safe bounds.
-LuauLimits parse_luau_limits_from_ini(std::string_view ini_text) noexcept;
+struct LuauConfig {
+    LuauLimits limits;
+    std::string mods_key; // Empty leaves the shared UI kit's default in place.
+};
 
-// Loads optional Luau limits from `<scripts_dir>/../vise.ini` (standard VISE layout)
+// Limits accept top-level, [vise] and [luau] entries. Only [luau] accepts mods_key.
+// Ignore malformed values and clamp out-of-range limits.
+LuauConfig parse_luau_config_from_ini(std::string_view ini_text) noexcept;
+
+// Loads optional Luau settings from `<scripts_dir>/../vise.ini` (standard VISE layout)
 // or `<scripts_dir>/vise.ini` (fallback for isolated script directories).
-LuauLimits load_luau_limits_for_scripts_dir(const std::filesystem::path& scripts_dir) noexcept;
+// An explicit host root takes precedence for mods_key only, not script limits.
+LuauConfig load_luau_config_for_scripts_dir(
+    const std::filesystem::path& scripts_dir, const std::filesystem::path& root = {}) noexcept;
 
 // Validates a sandboxed Luau require() module name (e.g. "math_helpers" or "math/vec")
 // and resolves it strictly inside `<scripts_dir>/lib/<module_name>.luau`.

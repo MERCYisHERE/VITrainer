@@ -1,6 +1,7 @@
 #include <vise/story_flow.hpp>
 
 #include <vise/fault_guard.hpp>
+#include <vise/readable_memory.hpp>
 #include <vise/save_blob.hpp>
 #include <vise_natives.hpp>
 
@@ -93,13 +94,7 @@ T read(uintptr_t at)
 
 bool readable(uintptr_t at, size_t size) noexcept
 {
-    MEMORY_BASIC_INFORMATION region{};
-    if (at < 0x10000u || at + size < at ||
-        !VirtualQuery(reinterpret_cast<const void*>(at), &region, sizeof(region)) ||
-        region.State != MEM_COMMIT || (region.Protect & PAGE_GUARD) != 0u ||
-        (region.Protect & 0xEEu) == 0u)
-        return false;
-    return at + size <= reinterpret_cast<uintptr_t>(region.BaseAddress) + region.RegionSize;
+    return memory_readable(at, size);
 }
 
 uintptr_t imported(uintptr_t program, uint32_t hash)
@@ -383,6 +378,7 @@ struct StoryFlow::Tick {
     StoryFlow& flow;
     uintptr_t thread;
     VmCall vm;
+    uint32_t allocator_slot;
     uint8_t original_vm_state = 0;
     std::vector<uint32_t> active_nodes{};
 };
@@ -437,6 +433,9 @@ void StoryFlow::install(uintptr_t image, NativeRegistry& natives, bool script_di
     const bool resolved = !invoke_guarded(resolve, this).faulted;
     if (!resolved)
         mission_flag_ = 0;
+    if (script_dispatch && resolved && young_heap_ && old_heap_)
+        scripts_.install(image, natives, reinterpret_cast<StoryScriptLauncher::NewObject>(
+            image + story_flow_layout::new_object_rva));
     jump_supported_ = script_dispatch && mission_flag_ && young_heap_ && old_heap_ && resolved;
 
     const auto offer = [&](uint64_t hash, NativeHandler handler, const char* name,
@@ -487,6 +486,7 @@ bool StoryFlow::update_mission_flag(Clock::time_point now, bool& active) noexcep
 
 void StoryFlow::sample_mission_flag() noexcept
 {
+    scripts_.expire();
     if (!mission_flag_)
         return;
     std::unique_lock lock(mutex_, std::try_to_lock);
@@ -727,20 +727,21 @@ vise_status_t VISE_CALL StoryFlow::pass_node_native(void* user, NativeCallContex
     return VISE_OK;
 }
 
-void StoryFlow::tick(uintptr_t thread) noexcept
+void StoryFlow::tick(uintptr_t thread, uint32_t allocator_slot) noexcept
 {
 #if defined(_WIN32)
-    if (!pending_.load(std::memory_order_acquire) || !thread)
+    if (!pending() || !thread)
         return;
     std::unique_lock lock(mutex_, std::try_to_lock);
     if (!lock.owns_lock())
         return;
     const auto now = Clock::now();
     expire_request(now);
-    if (!pending_.load(std::memory_order_relaxed) || now < next_poll_)
+    scripts_.expire();
+    if (!scripts_.pending() && (!pending_.load(std::memory_order_relaxed) || now < next_poll_))
         return;
 
-    Tick call{*this, thread, {image_, thread, false, false}, 0, {}};
+    Tick call{*this, thread, {image_, thread, false, false}, allocator_slot, 0, {}};
     const auto report = invoke_guarded(run_on_story_thread, &call);
     if (report.faulted || call.vm.failed) {
         if (call.vm.entered) {
@@ -764,6 +765,7 @@ void StoryFlow::tick(uintptr_t thread) noexcept
     }
 #else
     (void)thread;
+    (void)allocator_slot;
 #endif
 }
 
@@ -794,7 +796,18 @@ void StoryFlow::run_on_story_thread(void* user)
         flow.waiting_for_ = "Story Flow: story interpreter visited without its VM TLS block";
         return;
     }
+    // A launch consumes this visit. Do not interleave it with a flow VM call.
+    if (flow.scripts_.pending()) {
+        // AllocObject uses slot zero unless the runner redirected title TLS.
+        // A matching context in some other slot alone cannot establish its heap.
+        if (!flow.vm_faulted_ && flow.op_ == Op::none && block(tick.allocator_slot) == tls)
+            flow.scripts_.tick(tick.thread, tls);
+        if (flow.op_ == Op::none)
+            return;
+    }
     const auto now = Clock::now();
+    if (!flow.pending_.load(std::memory_order_relaxed) || now < flow.next_poll_)
+        return;
     flow.next_poll_ = now + 100ms;
     tick.original_vm_state = read<uint8_t>(tick.thread + 0x10u);
 

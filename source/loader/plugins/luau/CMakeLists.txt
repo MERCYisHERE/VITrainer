@@ -43,7 +43,9 @@ foreach(_luau_target IN ITEMS Luau.Common Luau.Ast Luau.Bytecode Luau.Compiler L
 endforeach()
 
 add_library(vise_luau_plugin SHARED
+    "${PROJECT_SOURCE_DIR}/core/src/sony_pad.cpp"
     src/plugin.cpp
+    src/png_export.cpp
     src/anim_runtime.cpp
     src/weapon_catalog_runtime.cpp
     src/directory_watch.cpp
@@ -63,6 +65,7 @@ target_compile_features(vise_luau_plugin PRIVATE cxx_std_20)
 target_include_directories(vise_luau_plugin PRIVATE "${PROJECT_SOURCE_DIR}/core/include")
 target_link_libraries(vise_luau_plugin PRIVATE vise_luau_host_api Luau.Compiler Luau.VM)
 if(WIN32)
+    target_link_libraries(vise_luau_plugin PRIVATE windowscodecs)
     set_target_properties(vise_luau_plugin PROPERTIES
         PREFIX ""
         OUTPUT_NAME "vise-luau"
@@ -139,6 +142,33 @@ constexpr auto luau_fixtures_dir = u8R"vise(@PROJECT_SOURCE_DIR@/plugins/luau/te
             "constexpr auto luau_fake_sdl3_path = u8R\"vise($<TARGET_FILE:vise_luau_fake_sdl3>)vise\";
 ")
     endif()
+    # A stand-in vise_core library loaded by full path in modshop_and_durability tests to
+    # exercise the real GetModuleHandleW/GetProcAddress (Windows) and dlsym(RTLD_DEFAULT)
+    # (Linux) pull path without adding any new vise_luau_* plugin exports.
+    add_library(vise_luau_fake_vise_core SHARED tests/fake_vise_core.cpp)
+    target_compile_features(vise_luau_fake_vise_core PRIVATE cxx_std_20)
+    target_include_directories(vise_luau_fake_vise_core PRIVATE
+        "${PROJECT_SOURCE_DIR}/core/include"
+        "${PROJECT_SOURCE_DIR}/sdk/include"
+    )
+    set_target_properties(vise_luau_fake_vise_core PROPERTIES
+        OUTPUT_NAME "vise_core"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fake-vise-core"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fake-vise-core"
+        ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fake-vise-core"
+        PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fake-vise-core"
+    )
+    if(WIN32)
+        set_target_properties(vise_luau_fake_vise_core PROPERTIES PREFIX "")
+    endif()
+    if(MSVC)
+        target_compile_options(vise_luau_fake_vise_core PRIVATE /W4 /WX /permissive- /utf-8)
+    else()
+        target_compile_options(vise_luau_fake_vise_core PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    string(APPEND _luau_eco_header
+        "constexpr auto luau_fake_vise_core_path = u8R\"vise($<TARGET_FILE:vise_luau_fake_vise_core>)vise\";
+")
     string(CONFIGURE "${_luau_eco_header}" _luau_eco_header @ONLY)
     file(GENERATE
         OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/luau_ecosystem_config.hpp"
@@ -169,10 +199,12 @@ constexpr auto luau_fixtures_dir = u8R"vise(@PROJECT_SOURCE_DIR@/plugins/luau/te
         vise_luau_host_api
         ${CMAKE_DL_LIBS}
     )
-    if(NOT WIN32)
+    if(WIN32)
+        target_link_libraries(vise_luau_ecosystem_tests PRIVATE windowscodecs ole32)
+    else()
         target_link_libraries(vise_luau_ecosystem_tests PRIVATE Threads::Threads)
     endif()
-    add_dependencies(vise_luau_ecosystem_tests vise_luau_plugin)
+    add_dependencies(vise_luau_ecosystem_tests vise_luau_plugin vise_luau_fake_vise_core)
     if(TARGET vise_luau_fake_xinput)
         add_dependencies(vise_luau_ecosystem_tests vise_luau_fake_xinput)
     endif()
@@ -189,7 +221,7 @@ constexpr auto luau_fixtures_dir = u8R"vise(@PROJECT_SOURCE_DIR@/plugins/luau/te
         target_compile_options(vise_luau_ecosystem_tests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 
-    foreach(_eco_scenario IN ITEMS unit story events storage input linux_evdev_input diagnostics showcases timers_hashes require_and_config module_reload settings_callbacks gameui_cleanup gameui_pages gameui_ownership gameui_demo gameui_choices menu_owners menu_bridge_and_libs list_menu_helpers directory_watch unload audio_opus audio_spatial audio_engine game_ui_map_points game_ui_labels error_messages phone_canvas phone_contacts phone_home_apps phone_call_screen ui_kit gameui_atlas modder_dx game_ui_map script_basics hot_reload exports debug_draw v070 anim vehicle_addons weapon_catalog packages)
+    foreach(_eco_scenario IN ITEMS unit story events storage png_export input linux_evdev_input diagnostics showcases timers_hashes require_and_config module_reload settings_callbacks gameui_cleanup gameui_pages gameui_ownership gameui_demo gameui_choices menu_owners menu_bridge_and_libs list_menu_helpers directory_watch unload audio_opus audio_spatial audio_engine game_ui_map_points game_ui_labels error_messages phone_canvas phone_contacts phone_home_apps phone_call_screen ui_kit gameui_atlas modder_dx game_ui_map script_basics hot_reload exports debug_draw v070 anim vehicle_addons weapon_catalog modshop_and_durability timecycle_weapon_tuning story_script packages)
         add_test(
             NAME vise.offline.luau_ecosystem_${_eco_scenario}
             COMMAND vise_luau_ecosystem_tests ${_eco_scenario}

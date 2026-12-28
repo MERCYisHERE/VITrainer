@@ -189,9 +189,7 @@ public:
             reset_all();
             return GamepadNavActions{};
         }
-        // Only fold Left Stick into D-Pad while menu is open so walking with L1 held
-        // in-game never accidentally triggers an open chord.
-        const std::uint16_t buttons = gamepad_snapshot_to_nav_buttons(snap, menu_open);
+        const std::uint16_t buttons = gamepad_snapshot_to_nav_buttons(snap);
         return poll(buttons, menu_open, gamepad_enabled, gamepad_combo, now_ms);
     }
 
@@ -342,6 +340,11 @@ private:
 inline constexpr std::uint16_t kXInputMenuSuppressMask =
     kXInputDpadUp | kXInputDpadDown | kXInputDpadLeft | kXInputDpadRight |
     kXInputA | kXInputB | kXInputX;
+
+[[nodiscard]] constexpr std::uint16_t gamepad_suppress_mask(bool open, bool lock_game_input) noexcept {
+    if (!open) return 0u;
+    return lock_game_input ? static_cast<std::uint16_t>(0xFFFFu) : kXInputMenuSuppressMask;
+}
 
 // Pure predicate deciding whether a Win32 virtual-key code should be swallowed
 // from the game's WndProc / Raw Input while vise-menu is open (Issue #10).

@@ -2,7 +2,10 @@
 // For every geared car it looks for the player's (PlayerDetect); for the
 // player's car in manual it holds the driver's gear through the gear limits
 // and applies the clutch, both undone so the game's own logic never keeps them.
+// Two more hooks make the gear decide the direction: gas drives, the brake only brakes.
 #pragma once
+
+#include <cstdint>
 
 #include <vise.h>
 
@@ -10,7 +13,7 @@ namespace mt::plugin {
 
 // Registers the hook and its logging tick. Logs one line and returns false on
 // any failure (the plugin then stays idle).
-bool gearbox_install(const vise_host_api_v1* host);
+bool gearbox_install(const vise_host_api_v1* host, std::uint64_t game_base);
 
 // Unregisters the tick and puts back a drive state the clutch replaced. VISE
 // removes the hook itself before shutdown.

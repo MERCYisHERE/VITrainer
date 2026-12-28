@@ -9,7 +9,9 @@ This catalog follows the v1.0.0 menu, which carries forward the v2.4.44 gameplay
 ### Health, movement and abilities
 
 - Heal; Clean (blood, mud and visible damage); Keep Clean; Get Unstuck; Invincible.
-- Infinite Ammo, Infinite Stamina, Infinite Dead Eye/Focus, Fast Run, No Fall Damage, No Ragdoll.
+- Infinite Ammo, Infinite Stamina, Infinite Dead Eye/Focus and No Fall Damage.
+- Fast Run: running and sprinting are twice as fast, with the game's own collisions; walking stays normal.
+- No Ragdoll: cars, falls, shoves, trips, hits, explosions and scripts never make you fall over (only dying does).
 - Always Wet and All Oiled Up, using the skin composition and character/outfit-change handling.
 - Fly is a camera-relative player/vehicle movement mode with its own On/Off, Fly Speed and Transparency controls. It suppresses collision while active and protects the landing when returning to normal movement.
 - Abilities includes Super Jump, Invisible, Ignored by Everyone, Seatbelt, Health Regeneration, adjustable height on supported character models, damage received, Launch Player Up, Trip, and character flags (including restrictions on critical hits and entering the driver's seat).
@@ -30,6 +32,7 @@ This catalog follows the v1.0.0 menu, which carries forward the v2.4.44 gameplay
 
 **Character Customization**
 
+- Your whole look stays: taking off a hat, glasses, mask, parachute or armor in the game changes only that piece, for Jason, Lucia and swapped characters. In the shower the clothes come off; Exit and Dress puts back what you wore, Exit leaves you undressed.
 - Worn Now shows currently equipped items. Saved Outfits supports saving, applying, overwriting, renaming and deleting outfits.
 - Search All Items, All Clothes and Model Default Clothes provide access to the model-specific and broader searchable catalogs. Items with related names are organized into garment families. Texture and style levels are browsable where available.
 - Clothes categories include T-shirts and tops, shirts, sweatshirts, hoodies, jackets and coats, vests, bras and swimwear, dresses, jumpsuits, coveralls, pants, shorts, skirts, leggings, shoes, socks, hats, helmets, masks, glasses, headphones, necklaces, watches, bracelets, rings, gloves, bags, armor, outfits and uniforms.
@@ -82,7 +85,7 @@ The current customization layout is organized into Pro Builds, Cosmetics, Bodywo
 
 - Choose donor Engine Sound, Engine Torque and Horsepower independently or restore each factory value. Donor entries are organized by the actual vehicle categories and engine data, with supported torque, power and RPM limits displayed when known.
 - Selection uses the game's supported audio override request, and a scoped torque evaluation override for the selected vehicle engine. Horsepower scaling adjusts the rev range. Chassis, wheels and the recipient's drivetrain are retained.
-- Induction contains Naturally Aspirated (remove compatible shop boost), Turbo Upgrade, Supercharger Upgrade, Coal Roll exhaust effect and the Induction Volume controls for turbo spool, blowoff and supercharger sound.
+- Induction contains Naturally Aspirated (remove compatible shop boost), Turbo Upgrade, Supercharger Upgrade, Coal Roll exhaust effect and Induction Volume. Turbo Sound sets the spool and the blow-off together, Supercharger Sound sets the whine; each changes only its own sound, never the rest of the vehicle, and is saved with the vehicle. Only the fitted upgrade is heard: with the turbo on, a factory supercharger is silent, and the other way round.
 - Restore Factory Engine restores the factory audio, torque, power and rev ranges. Saved vehicle records preserve compatible engine selection; game-owned vehicle registration and donor engine cylinder information are limited to the identities/records the implementation exposes. Unknown cylinder layouts remain unclassified.
 
 ### Vehicle tools
@@ -114,6 +117,7 @@ The current customization layout is organized into Pro Builds, Cosmetics, Bodywo
 ## 5. World
 
 - Weather presets and world atmosphere controls. Rain and snow use available game weather overrides; Wind Controls let you adjust native wind speed and direction, including Calm and factory restore.
+- A weather picked under World > Weather stays until you pick another one or Natural. It wins over the "Weather Fix" of the translation layers, which used to bring the natural weather back every couple of minutes. Natural hands the weather back to the game and that fix.
 - Water Menu (below Weather) contains Sea Level with Normal, Drain (-50 m), Ankle Flood (+3 m), Street Flood (+8 m), Rooftop Flood (+25 m) and Atlantis (+60 m). The native physical ocean offset, rendered water surface, ocean grid extent and culling bounds are updated. Normal restores the original water state.
 - Waves contains Game's, Calm, Light, Choppy, Storm and Hurricane presets, using the native three-layer ocean swell parameters.
 - Time & Physics: current time, D-pad Left/Right to move by an hour, choose exact time or preset, Freeze Time directly below time, day-cycle speed, game speed/bullet time, gravity (zero-G through super-heavy), traffic density, rain, snow, wind and integrated Pause Game/Resume, Hide HUD/Minimap, next radio track. World settings are session-oriented; use normal/default values to restore them.
@@ -159,7 +163,9 @@ The Mods page hosts native and scripted companion features. Integrated settings 
 - Car Trunk Wardrobe: accessible wardrobe interaction at supported vehicles, configured wardrobe settings and activation through its own integrated plugin.
 - Native First Person: native camera plugin on/off, configured FOV and input controls. Default enabled in the packaged settings.
 - Discord RPC: optional Rich Presence with enable/disable and configurable information display; connection status is surfaced through the integrated settings. Requires a running compatible Discord client.
-- Manual Transmission: automatic/manual mode, editable keyboard/gamepad mapping, gear indicator and drivetrain/shift settings. Packaged gamepad default is **B upshift, X downshift**. Native First Person and Manual Transmission share the loader's lifecycle interfaces.
+- Manual Transmission: automatic/manual mode, editable keyboard/gamepad mapping, gear indicator and drivetrain/shift settings. Packaged gamepad default is **B upshift, X downshift, LB clutch**. The gear decides the direction: Right Trigger drives (backwards in R), Left Trigger is only ever the brake. Below 1st is R once nearly stopped; standing still, one downshift from any gear is 1st. With the clutch held a shift is instant, without it slower (not with the Level 3 transmission upgrade); a clutch let go at low revs bogs the engine down. Native First Person and Manual Transmission share the loader's lifecycle interfaces.
+- Volumetric Tire Smoke: rolling tire smoke that follows RPM and wheel speed, on hard surfaces only, with drift trails that hang in the air. Turn it on or off and change every setting while you play; off restores the game's own tire smoke.
+- Legal Open Carry: hold a gun or wear it on your back, shoulder or hip and nobody minds; patrols no longer stop to have it put away. Aiming, shooting and killing still get the game's own reaction, and so does the gun while you are wanted. Turn it on or off while you play.
 - Mods phone folder: detects registered mod apps and foreign native home tiles, including compatible BBC apps such as Fappages and Pester. Launch events are preserved. Four tiles per row, vertically expanding to three rows (12 per page), with additional pages for more apps. Native apps are moved after the folder is present.
 
 ## 10. Menu Settings
@@ -189,7 +195,7 @@ The Mods page hosts native and scripted companion features. Integrated settings 
 - Prop Browser searchable game objects, place/spawn and entity controls for creating scenes.
 - HUD Readout and Entity Overlay show supported game state, speed/peak speed, location, entity and telemetry information. Use Clean Recording Mode to hide VITrainer overlays during capture.
 - Scripts & Mods: Luau Scripts (enable/disable, reload individual or all, create starter script, install examples), Plugin Menus (custom menus provided by plugins/scripts), Plugins (list native ASIs, enable/disable and reload where the plugin supports lifecycle operations), script/Discord connection and hook status.
-- Built-in VISE 1.0.1 runtime, profile validation, package support, native and Luau interfaces, layered XML/PSIN two-layer VFS, image/texture resources, native-mode runner support, and compatible ViceHook 0.34.0/Scripthook interfaces. See [Script Extender](SCRIPT-EXTENDER.md).
+- Built-in VISE 1.2.0 runtime, profile validation, package support, native and Luau interfaces, layered XML/PSIN two-layer VFS, image/texture resources, native-mode runner support, and compatible ViceHook 0.34.0/Scripthook interfaces. See [Script Extender](SCRIPT-EXTENDER.md).
 
 ## Notes on feature availability
 

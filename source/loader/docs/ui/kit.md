@@ -39,7 +39,7 @@ Every screen and piece, with a picture and its code: [gallery.md](gallery.md).
    For the examples that show pictures, copy the folder
    `scripts/examples/ui_kit_examples` there too.
 3. Start the game. **F5** (or **LB + D-pad right**) opens the example's menu,
-   and **F7** (or **LB + RB**) opens the Mods page that every script using the
+   and by default **F7** (or **LB + RB**) opens the Mods page that every script using the
    kit shares. The arrows or the D-pad move, **Enter / A** picks and
    **Backspace / B** goes back ([Controls](#controls)).
 4. `vise.log` says which look is on screen:
@@ -47,6 +47,7 @@ Every screen and piece, with a picture and its code: [gallery.md](gallery.md).
    | Line | Means |
    |---|---|
    | `ui_kit: drawing with game (game sprites)` | the kit draws with the game's sprites |
+   | `ui_kit: drawing with raster (one picture)` | a phone surface opted into one software-raster picture (`Draw.phone_mode(true)`) |
    | `game ui atlas: built 2048x1024 from the game's files: 8 fonts, 976 glyphs, 39 icons ...`, then `ui_kit: text and buttons now in the game's own font and icons` | the game's own font and button icons are in use, a few seconds after the first frame |
    | `ui_kit: the game's look is not ready (<why>): the kit's own font and buttons for now` | the kit's own Roboto atlas and stand-ins; `<why>` says what VISE could not read or make |
 
@@ -78,7 +79,7 @@ UI.register("Delivery Jobs", menu, { desc = "Deliveries across the city, with a 
 ```
 
 `UI.register(name, screen or function, { desc? })` puts your mod on the **Mods**
-page, which every script that uses the kit shares: **F7** (or **LB + RB**)
+page, which every script that uses the kit shares. By default, **F7** (or **LB + RB**)
 opens it, with every registered mod by name and its description. Picking one
 opens its screen (or calls its function); **B** from a mod opened there goes
 back to the list. Players get one key for every mod, and a mod can still have
@@ -86,9 +87,27 @@ its own key with `UI.open_with`.
 
 The scripts' kits tell each other their lists on the `vise.ui_kit.mods` event,
 and one of them shows the page. A script that is unloaded or reloaded leaves
-the list. `UI.mods()` returns the names; `UI.open_mods()` opens the page from
-your own code; `UI.mods_key` and `UI.mods_pad` change the keys (set them
-before the first `UI.register`, the same in every script).
+the list. `UI.mods()` returns the names and `UI.open_mods()` opens the page from
+your own code.
+
+Players can [set a shared keyboard default](../getting-started.md) with
+`mods_key = F9` under `[luau]` in `vise.ini` and restart. Use one key name
+accepted by `vise.input.is_down`, such as `F9` or `HOME`. Use `SEMICOLON`
+for the semicolon key because a literal `;` starts an INI comment.
+Choose a key unused by your mods. The kit can dispatch both actions on
+one press. For example, `ui_kit_hud.luau` binds Delivery Run to **F9**.
+
+The kit reads `vise.input.mods_key()` at load time. Unknown names and keys
+reserved for menu actions (arrows, Enter, Backspace, Space, F, Q and E)
+leave the previous valid value in place. The default and the fallback on
+older plugins are **F7**. The controller shortcut stays **LB + RB**.
+
+Doctor reports the value it parsed from `vise.ini`. The live binding can
+differ if Luau skips a linked INI file or the host script overrides the key.
+
+Only the script hosting the list handles the shortcut. If you override
+`UI.mods_key` or `UI.mods_pad`, use the same values in every script before
+its first `UI.register`. Any of them can become the host.
 
 ## Examples
 
@@ -106,7 +125,7 @@ Each file in `scripts/examples` is one use case.
 | `ui_kit_quick.luau` | the kit's own screens: a quick-pick wheel, and text entry to name your car | Home / RB + D-pad right |
 | `ui_kit_hud.luau` | the kit's HUD pieces: an info panel with a meter, a countdown, an objective, a hold prompt, a checklist, subtitles, a label in the world, a busy spinner | F9 / RB + D-pad left |
 
-Each example is also on the shared Mods page (F7 / LB + RB). The pictures they use are in `scripts/examples/ui_kit_examples/`. VISE runs 8
+Each example is also on the shared Mods page (F7 by default / LB + RB). The pictures they use are in `scripts/examples/ui_kit_examples/`. VISE runs 8
 scripts a folder unless `max_scripts` in `vise.ini` says more, so install the
 examples a few at a time.
 

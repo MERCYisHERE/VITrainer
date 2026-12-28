@@ -1468,6 +1468,8 @@ private:
     void clear_loaded_props();
     void delete_spawned_object(const SpawnedObjectEntry& entry);
     void save_current_garage_vehicle(const std::string& name, bool overwrite);
+    bool capture_garage_vehicle(GarageVehicle& saved);
+    void spawn_garage_copy(GarageVehicle saved, bool beside);
     void start_garage_spawn(const std::string& name);
     bool advance_garage_restore(vise::NativeHandle vehicle, double elapsed);
     void discard_unfinished_garage_spawn();
@@ -1790,6 +1792,9 @@ private:
     bool live_vehicle_presets_unlisted_only_ = true;
     std::string live_vehicle_presets_scope_model_;
     std::string live_vehicle_presets_scope_display_;
+    // Script thread only. Never infer a preset from a model shared by multiple cars.
+    struct SpawnVersion { vise::NativeHandle handle; uint64_t model; uint32_t preset; };
+    std::vector<SpawnVersion> spawn_versions_;
     std::string last_spawned_model_;
     std::vector<uint32_t> cached_weather_hashes_;
     uint32_t cached_protagonist_hash_ = 0u;

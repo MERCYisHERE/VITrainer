@@ -306,11 +306,9 @@ struct GamepadSnapshot {
 }
 
 // Projects a normalized GamepadSnapshot into the 16-bit XInput button bitmask used
-// by GamepadNavPoller, optionally folding dominant-axis Left Stick deflection into D-Pad.
+// by GamepadNavPoller. Analog axes remain available to freecam.
 [[nodiscard]] inline std::uint16_t gamepad_snapshot_to_nav_buttons(
-    const GamepadSnapshot& snap,
-    bool include_left_stick_nav = true,
-    float stick_nav_threshold = 0.55f) noexcept {
+    const GamepadSnapshot& snap) noexcept {
     if (!snap.connected) {
         return 0u;
     }
@@ -331,18 +329,6 @@ struct GamepadSnapshot {
     if (snap.has_button(kPadBtnWest))          bits = static_cast<std::uint16_t>(bits | 0x4000u);
     if (snap.has_button(kPadBtnNorth))         bits = static_cast<std::uint16_t>(bits | 0x8000u);
 
-    if (include_left_stick_nav) {
-        const float lx = std::isfinite(snap.left_x) ? snap.left_x : 0.0f;
-        const float ly = std::isfinite(snap.left_y) ? snap.left_y : 0.0f;
-        const float ax = std::fabs(lx);
-        const float ay = std::fabs(ly);
-        const float thresh = std::clamp(stick_nav_threshold, 0.20f, 0.95f);
-        if (ay >= thresh && ay >= ax) {
-            bits = static_cast<std::uint16_t>(bits | (ly > 0.0f ? 0x0001u : 0x0002u));
-        } else if (ax >= thresh && ax > ay) {
-            bits = static_cast<std::uint16_t>(bits | (lx < 0.0f ? 0x0004u : 0x0008u));
-        }
-    }
     return bits;
 }
 

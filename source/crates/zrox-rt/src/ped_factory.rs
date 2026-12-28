@@ -18,17 +18,7 @@ const TLS_SLOTS: usize = 128;
 static SCRIPT_TLS_SLOT: AtomicUsize = AtomicUsize::new(0);
 
 fn readable(at: usize, size: usize) -> bool {
-    let Some(end) = at.checked_add(size).filter(|_| at >= 0x10000) else { return false };
-    let mut cursor = at;
-    while cursor < end {
-        let Some(region) = sys::query(cursor).filter(|r| r.readable()) else { return false };
-        let next = region.base.saturating_add(region.size);
-        if next <= cursor {
-            return false;
-        }
-        cursor = next;
-    }
-    true
+    sys::can_read(at, size)
 }
 
 fn read<T: Copy>(at: usize) -> Option<T> {

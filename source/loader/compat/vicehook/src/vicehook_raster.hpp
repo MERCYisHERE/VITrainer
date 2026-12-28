@@ -97,6 +97,11 @@ public:
     // True when the sink refused the last picture (the host could not show it).
     bool refused() const noexcept { return refused_.load(std::memory_order_acquire); }
 
+    bool has_texture_requests() noexcept
+    {
+        std::lock_guard lock(mutex_);
+        return !releases_.empty();
+    }
     // Decodes textures ahead of time on a worker thread.
     void preload(std::vector<std::string> utf8_paths) noexcept;
     // Lets a texture's decoded pixels go (decoded again if drawn later).

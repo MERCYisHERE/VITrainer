@@ -2086,7 +2086,7 @@
         {"Queries TRACKER slot (0x8C570222) and removes whichever tracker item is installed.", "检查追踪器槽位并移除当前安装的追踪器。"},
         {"Inspect Boost & Tracker Slots", "查看加速器和追踪器槽位"},
         {"Reads current BOOST (0xCF237743) and TRACKER (0x8C570222) slot items on your vehicle.", "读取当前加速器和追踪器的安装状态。"},
-        {"Toggles emergency vehicle siren via SET_VEHICLE_SIREN.", "开关紧急车辆的警笛。"},
+        {"Toggles emergency vehicle siren via _SET_VEHICLE_SPECIAL_LIGHTS.", "开关紧急车辆的警笛。"},
         {"Mutes siren audio while keeping emergency lightbar active via SET_VEHICLE_HAS_MUTED_SIRENS.", "仅关闭警笛声音，保留警灯。"},
         {"Inspect Siren Status", "查看警笛状态"},
         {"Reads live IS_VEHICLE_SIREN_ON and IS_VEHICLE_SIREN_AUDIO_ON state.", "查看警笛开关及静音状态。"},

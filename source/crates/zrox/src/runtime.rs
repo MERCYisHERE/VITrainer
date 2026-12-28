@@ -640,6 +640,8 @@ impl Runtime {
         if let Some(mut bus) = self.state.borrow_mut().events.bus.take() {
             bus.unregister();
         }
+        #[cfg(not(test))]
+        crate::storage::saver::finish();
         zrox_rt::diagnostics::shutdown();
         crate::log!("unloaded");
     }
@@ -648,12 +650,15 @@ impl Runtime {
         if zrox_rt::script_tick::in_tick() && !self.state.borrow().run_in_scripts {
             return; // turned off: the input handler runs everything
         }
+        // With diagnostics on, the profile shows what the runtime itself takes: the input part runs
+        // in the game's input handler too, the rest once per script update.
+        let input_from = (self.state.borrow().profiler.report_ms != 0).then(crate::profile::now_us);
         if let Some(b) = &self.state.borrow().events.bus {
             b.beat(now);
         }
         // Reading the key table is safe on any thread; edges are tracked here, so it doesn't matter
         // how often the handler runs per keyboard update.
-        let table = keys::read_keyboard();
+        let table = keys::read_keyboard_at(now);
         let mut fired = self.hotkeys.poll_at(&table, now);
         if NAMED_ANY.swap(false, Ordering::Acquire) {
             for name in core::mem::take(&mut *NAMED.lock()) {
@@ -692,17 +697,12 @@ impl Runtime {
             // The VITrainer core passes it on to scripts and the mouse-and-keyboard plug-in.
             crate::core_plugin::menu_open_changed(open);
             let page = pad_share::page(now);
-            // Always pass `open = false` to vise_core so its coarse X|Y-only GameInput filter stays
-            // transparent while our Rust `pad_filter` applies the exact Pause/Horn/RB-left rules.
-            let core_pad = crate::core_plugin::controller_buttons(false);
-            let direct_pad = zrox_rt::pad_filter::update(open, typing, now);
-            let title_pad = match (direct_pad, core_pad) {
-                (Some(d), Some(c)) => Some(d | c),
-                (Some(d), None) => Some(d),
-                (None, Some(c)) => Some(c),
-                (None, None) => None,
-            }
-            .map(pad_share::gameinput_buttons);
+            // `pad_filter` reads the title's controller and applies the exact Pause/Horn/RB-left
+            // rules. vise_core reads the same device, so it is only asked when that gives nothing;
+            // always with `open = false`, so its coarse X|Y-only filter stays transparent.
+            let title_pad = zrox_rt::pad_filter::update(open, typing, now)
+                .or_else(|| crate::core_plugin::controller_buttons(false))
+                .map(pad_share::gameinput_buttons);
             let shared = page.map(pad_share::menu_buttons);
             if !open && mr.pad.blocking {
                 mr.pad.source = None;
@@ -717,7 +717,13 @@ impl Runtime {
             let held = held & !keyboard_pad_aliases(&table);
             let rb_held = !open && !typing && (held & PAD_RB) != 0;
             host_pad::set_mask(open, typing, rb_held);
+            // A pad that shows up in both places arrives in one of them first, so the source can
+            // change with every press: only the first changes are worth a line in the log.
+            if held != 0 && mr.pad.source != Some(source) && mr.pad.source_lines >= PAD_SOURCE_LINES {
+                mr.pad.source = Some(source);
+            }
             if held != 0 && mr.pad.source != Some(source) {
+                mr.pad.source_lines += 1;
                 let host_status = if host_polled { pad_status(host) } else { "skipped" };
                 crate::log!("pad: menu buttons from {}; shared={}, GameInput={}, XInput={host_status}",
                     source.label(), pad_status(shared), pad_status(title_pad));
@@ -760,15 +766,12 @@ impl Runtime {
             {
                 // The GameInput filter covers pads read through the title. A runner using
                 // another path also needs the matching in-game actions disabled.
-                for control in GAME_ACTIONS_BLOCKED.into_iter().chain(HOST_PAD_BLOCKED).chain(PAD_BLOCKED) {
-                    if block_game_control(control, from_game) {
-                        crate::controls::disable_raw(control);
-                    }
+                let blocked = &mut mr.pad.blocked[usize::from(from_game)];
+                if blocked.is_empty() {
+                    *blocked = blocked_controls(from_game);
                 }
-                if !from_game {
-                    for control in PAD_CONTROLS.into_iter().flat_map(|(_, aliases)| aliases) {
-                        crate::controls::disable_raw(control);
-                    }
+                for &control in blocked.iter() {
+                    crate::controls::disable_raw(control);
                 }
             }
             if open {
@@ -849,6 +852,11 @@ impl Runtime {
                 fired.retain(|&i| i == mr.index);
             }
         }
+        let update_from = input_from.map(|from| {
+            let at = crate::profile::now_us();
+            self.state.borrow_mut().profiler.add("runtime.input", at.saturating_sub(from));
+            at
+        });
         let in_script = zrox_rt::script_tick::in_tick();
         let thread = if in_script { SCRIPT_THREAD } else { sys::thread_id() };
         if in_script && self.gate.home != SCRIPT_THREAD {
@@ -895,6 +903,9 @@ impl Runtime {
                 }
             }
         }
+        if zrox_rt::diagnostics::enabled(2) {
+            zrox_rt::sampler::UPDATE_THREAD.store(sys::thread_id(), Ordering::Relaxed);
+        }
         let diagnostics_started = zrox_rt::diagnostics::timing_start();
         let timers_from = self.profiling().then(crate::profile::now_us);
         crate::schedule::run_due(&self.state, now);
@@ -923,6 +934,9 @@ impl Runtime {
         let spec = crate::textures::image_spec(&self.state.borrow());
         self.images.render(spec);
         zrox_rt::diagnostics::timing_end("trainer update", diagnostics_started, |_| {});
+        if let Some(from) = update_from {
+            self.state.borrow_mut().profiler.add("runtime.update", crate::profile::now_us().saturating_sub(from));
+        }
         let report = self.state.borrow_mut().profiler.due(now);
         if report {
             Game::new(&self.state, now).log_profile();
@@ -1829,7 +1843,8 @@ mod pad_share {
     }
 
     fn shared_page() -> bool {
-        zrox_rt::sys::query(ADDRESS).is_some_and(|r| r.writable() && r.base == ADDRESS && r.size >= 20)
+        zrox_rt::sys::can_read(ADDRESS, 20)
+            && zrox_rt::sys::query(ADDRESS).is_some_and(|r| r.writable() && r.base == ADDRESS && r.size >= 20)
             && word(ADDRESS, 0).load(Ordering::Acquire) == MAGIC
             && word(ADDRESS, VERSION).load(Ordering::Relaxed) == 1
     }
@@ -2013,12 +2028,16 @@ mod pad_share {
 
     /// The active controller-share page, retried while the host is starting.
     pub fn page(now: u64) -> Option<usize> {
+        // A host makes its page as it starts: look every second for the first minutes, then rarely.
+        static LOOKS: AtomicU32 = AtomicU32::new(0);
+        let wait = if LOOKS.load(Ordering::Relaxed) < 180 { 1000 } else { 10_000 };
         match STATE.load(Ordering::Relaxed) {
             1 => return Some(ADDRESS),
             0 => {}
-            missed if (now as usize) < missed - 2 + 1000 => return None,
+            missed if (now as usize) < missed - 2 + wait => return None,
             _ => {}
         }
+        LOOKS.fetch_add(1, Ordering::Relaxed);
         let found = shared_page() || attach_dilih_page() || attach_larp_page();
         if found {
             crate::log!("pad: the host shares the controller with the menu");
@@ -2145,10 +2164,16 @@ mod host_pad {
         let get = func(now)?;
         let mut any = false;
         let mut buttons = 0u16;
+        static SLOTS: crate::controls::PadSlots = crate::controls::PadSlots::new();
         for user in 0..4 {
+            if !SLOTS.due(user, now) {
+                continue;
+            }
             let mut s = XInputState::default();
             // SAFETY: `s` is an XINPUT_STATE; 0 is ERROR_SUCCESS (a pad in that slot).
-            if unsafe { get(user, &mut s) } == 0 {
+            let found = unsafe { get(user, &mut s) } == 0;
+            SLOTS.answered(user, found, now);
+            if found {
                 any = true;
                 buttons |= s.buttons;
             }
@@ -2219,8 +2244,30 @@ struct PadMenu {
     blocking: bool,
     /// The last source that supplied a physical menu press in this session.
     source: Option<PadSource>,
+    /// How often a change of `source` was logged.
+    source_lines: u8,
     /// Whether the menu is being driven from the keyboard (else the controller).
     keyboard: bool,
+    /// What is kept from the game while the menu is open (see [`blocked_controls`]).
+    blocked: [Vec<Control>; 2],
+}
+
+/// Changes of the menu's controller source that are logged.
+const PAD_SOURCE_LINES: u8 = 12;
+
+/// Every control kept from the game while the menu is open, each once. `from_game`: the menu itself
+/// reads the game's controls, so those it reads stay.
+fn blocked_controls(from_game: bool) -> Vec<Control> {
+    let aliases = PAD_CONTROLS.into_iter().flat_map(|(_, aliases)| aliases).filter(|_| !from_game);
+    let mut all: Vec<Control> = Vec::new();
+    for control in GAME_ACTIONS_BLOCKED.into_iter().chain(HOST_PAD_BLOCKED).chain(PAD_BLOCKED)
+        .filter(|&control| block_game_control(control, from_game)).chain(aliases)
+    {
+        if !all.contains(&control) {
+            all.push(control);
+        }
+    }
+    all
 }
 
 impl PadMenu {

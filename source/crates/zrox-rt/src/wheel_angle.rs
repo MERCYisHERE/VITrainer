@@ -147,6 +147,18 @@ pub fn set(veh: usize, mult: f32) -> bool {
     true
 }
 
+/// Drops what is kept for a vehicle that no longer exists. Only our own table is touched: the game
+/// may have given the address to another vehicle by now.
+pub fn forget(veh: usize) {
+    for i in 0..SLOTS {
+        if veh != 0 && VEH_ADDRS[i].load(Ordering::Acquire) == veh {
+            VEH_MULTS[i].store(1.0f32.to_bits(), Ordering::Release);
+            VEH_IDS[i].store(0, Ordering::Release);
+            VEH_ADDRS[i].store(0, Ordering::Release);
+        }
+    }
+}
+
 /// Current front wheel steering angle multiplier for `veh` (`1.0` when unmodified).
 pub fn get(veh: usize) -> f32 {
     if !plausible(veh) {

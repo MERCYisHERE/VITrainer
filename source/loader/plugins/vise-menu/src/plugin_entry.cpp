@@ -233,7 +233,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
             return checked;
         }
 
-        const auto filled = vise::fill_info(info, "vise-menu", "1.0.0", "VISE");
+        const auto filled = vise::fill_info(info, "vise-menu", VISE_RELEASE_VERSION, "VISE");
         if (filled != VISE_OK) {
             return filled;
         }

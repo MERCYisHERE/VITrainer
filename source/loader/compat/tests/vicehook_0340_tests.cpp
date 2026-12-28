@@ -623,13 +623,13 @@ int main()
     CHECK(GetModuleFileNameW(dll, dll_path_w, static_cast<DWORD>(std::size(dll_path_w))) > 0);
     const std::filesystem::path dll_dir = std::filesystem::path(dll_path_w).parent_path();
 
-    // 1. Exact version (0.34.0-compat = 0x002200) and exact 315 PE exports (@284..@315).
+    // 1. Check the 0.34.0 version, full PE export count, and ordinals @284..@315.
     CHECK(getHookVersion() == 0x002200u);
     char build_buf[128]{};
     CHECK(getHookBuild(build_buf, static_cast<int>(sizeof(build_buf))) > 0);
     CHECK(std::string_view(build_buf).starts_with("0.34.0 dev "));
 
-    CHECK(count_pe_exports(dll) == 315u);
+    CHECK(count_pe_exports(dll) == 356u);
     CHECK(GetProcAddress(dll, "vehiclePedal") == GetProcAddress(dll, MAKEINTRESOURCEA(283)));
 
     constexpr const char* kExports034[] = {
@@ -673,13 +673,11 @@ int main()
         CHECK(by_name != nullptr && by_name == by_ord);
     }
 
-    // Honestly unbridged 0.32/0.33 exports stay absent.
-    for (const char* skipped : {"phoneCall", "hudTextCard", "hudTextCardStatus", "hudTextCardOpened", "hudTextCardClear"}) {
-        CHECK(GetProcAddress(dll, skipped) == nullptr);
-        CHECK(getHookFeature(skipped) == -1);
-    }
-
     // Feature probes before host attach
+    for (const char* name : {"phoneCall", "hudTextCard", "hudTextCardStatus", "hudTextCardOpened", "hudTextCardClear"}) {
+        CHECK(GetProcAddress(dll, name) != nullptr);
+        CHECK(getHookFeature(name) == 0);
+    }
     CHECK(getHookFeature("getTextHeight") == 1);
     CHECK(getHookFeature("keyIsDown") == 1);
     CHECK(getHookFeature("holdGamePad") == 1);

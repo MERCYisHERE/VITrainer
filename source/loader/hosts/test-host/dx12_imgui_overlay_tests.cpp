@@ -824,12 +824,51 @@ int test_game_atlas_upload_is_one_shot()
     return 0;
 }
 
+int test_game_backdrop_upload_and_api()
+{
+    using vise::core::Dx12ImGuiOverlay;
+    using vise::core::kMaxLiveCanvases;
+    Dx12ImGuiOverlay overlay;
+    // Invalid dimensions or byte length must be rejected.
+    std::vector<uint8_t> small_bc7(4u * 4u * 16u, 0xA5u);
+    if (overlay.upload_game_backdrop_bc7(VISE_BACKDROP_SETTINGS, nullptr, small_bc7.size(), 16u, 16u))
+        return fail("null BC7 backdrop buffer must be rejected");
+    if (overlay.upload_game_backdrop_bc7(VISE_BACKDROP_SETTINGS, small_bc7.data(), small_bc7.size() - 1u, 16u, 16u))
+        return fail("mismatched BC7 byte length must be rejected");
+    if (overlay.upload_game_backdrop_bc7(VISE_BACKDROP_SETTINGS, small_bc7.data(), small_bc7.size(), 15u, 16u))
+        return fail("non-block-aligned BC7 width must be rejected");
+    if (!overlay.upload_game_backdrop_bc7(VISE_BACKDROP_SETTINGS, small_bc7.data(), small_bc7.size(), 16u, 16u))
+        return fail("valid BC7 backdrop upload failed");
+    // A plugin guessing the static backdrop's internal canvas ID must be rejected
+    // by update_canvas before copying RGBA bytes into the smaller BC7 staging buffer.
+    std::vector<uint8_t> bogus_rgba(16u * 16u * 4u, 0xCCu);
+    if (overlay.update_canvas(1u, bogus_rgba.data(), bogus_rgba.size(), 16u * 4u))
+        return fail("update_canvas must reject static BC7 backdrop canvas IDs");
+    if (overlay.draw_game_backdrop(VISE_BACKDROP_SETTINGS, 0.0f, 0.0f, 320.0f, 180.0f, 1.0f, 1.0f, 1.0f, 1.0f))
+        return fail("draw_game_backdrop must wait for an active ImGui frame");
+    // Static backdrop must not consume a live plugin canvas slot.
+    for (std::size_t i = 0u; i < kMaxLiveCanvases; ++i) {
+        if (overlay.create_canvas(8u, 8u) == 0u)
+            return fail("static backdrop must not consume a live canvas slot");
+    }
+    const auto api = vise::core::make_public_overlay_draw_api(&overlay);
+    if (api.size < sizeof(vise_draw_api_v1) || api.draw_game_backdrop == nullptr)
+        return fail("public draw API must expose ABI 1.11 draw_game_backdrop");
+    if (api.draw_game_backdrop(api.ctx, VISE_BACKDROP_SETTINGS, 0.0f, 0.0f, 320.0f, 180.0f,
+                               1.0f, 1.0f, 1.0f, 1.0f) != 0)
+        return fail("draw_game_backdrop without an installed overlay must return 0");
+    std::printf("VISE game backdrop overlay upload & ABI 1.11 API checks passed\n");
+    return 0;
+}
+
 int run()
 {
 #if !(defined(VISE_HAS_IMGUI_OVERLAY) && VISE_HAS_IMGUI_OVERLAY)
     return fail("VISE_HAS_IMGUI_OVERLAY is not enabled");
 #else
     if (const int rc = test_game_atlas_upload_is_one_shot(); rc != 0)
+        return rc;
+    if (const int rc = test_game_backdrop_upload_and_api(); rc != 0)
         return rc;
     if (const int rc = test_present_reentrancy(); rc != 0)
         return rc;
@@ -1305,8 +1344,10 @@ int run()
         if (!state.px_api_present || state.px_regular_w[0] <= 0.0f ||
             state.px_regular_h[0] != 20.0f || state.px_regular_h[1] != 20.0f ||
             state.px_bad_size_w != 0.0f || state.px_bad_weight_w != 0.0f ||
-            state.px_semibold_w[0] != state.px_regular_w[0] ||
-            (semibold_on_disk && state.px_semibold_w[1] <= state.px_regular_w[1])) {
+            (semibold_on_disk ? (state.px_semibold_w[0] <= state.px_regular_w[0] ||
+                                 state.px_semibold_w[1] <= state.px_regular_w[1])
+                              : (state.px_semibold_w[0] != state.px_regular_w[0] ||
+                                 state.px_semibold_w[1] != state.px_regular_w[1]))) {
             std::fprintf(stderr,
                          "text px: api=%d regular=%f,%f h=%f,%f semibold=%f,%f bad_size=%f bad_weight=%f disk=%d\n",
                          state.px_api_present ? 1 : 0, state.px_regular_w[0], state.px_regular_w[1],

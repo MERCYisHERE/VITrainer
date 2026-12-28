@@ -104,8 +104,7 @@ mod imp {
     type PadState = unsafe extern "system" fn(*mut c_void, *mut u32) -> bool;
 
     fn readable(addr: usize, len: usize) -> bool {
-        addr >= 0x1_0000
-            && sys::query(addr).is_some_and(|r| r.readable() && addr.saturating_add(len) <= r.base.saturating_add(r.size))
+        sys::can_read(addr, len)
     }
 
     fn executable(addr: usize) -> bool {

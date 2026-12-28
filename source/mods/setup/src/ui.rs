@@ -1260,7 +1260,7 @@ impl AppState {
         );
         c.draw_checkbox(p1.x + 11.0, p1.y + 9.0, 20.0, opt_count > 0);
         c.draw_text(
-            &format!("Optional mods ({opt_count}/13)"),
+            &format!("Optional mods ({opt_count}/{})", OPTIONAL_MODS.len()),
             Rect::new(p1.x + 37.0, p1.y, 144.0, p1.h),
             12.2,
             false,
@@ -2322,12 +2322,12 @@ pub fn render_preview_screenshots(out_dir: &Path, bundle_dir: PathBuf) -> std::i
 
     // 3. Update Available prompt screen
     let sample_rel = ReleaseInfo {
-        version: "1.0.3".to_string(),
-        tag_name: "v1.0.3".to_string(),
-        title: "VITrainer v1.0.3".to_string(),
+        version: "1.0.4".to_string(),
+        tag_name: "v1.0.4".to_string(),
+        title: "VITrainer v1.0.4".to_string(),
         changelog: "## Highlights\n- Fixed Mute Combat & Wanted Music across all free-roam combat stems\n- Redesigned VITrainer-Setup.exe with native Vice City UI\n- Fast silent launch-time GitHub update checker with Changelog & Skip Update\n- Added More Features > GitHub status link in-game\n\n## Improvements\n- Auto-detects LMB, VODKA, Whiskey and custom translation layers\n- Standalone web-installer mode downloads directly from GitHub".to_string(),
         html_url: updater::GITHUB_PAGE_URL.to_string(),
-        zip_name: "VITrainer-v1.0.3-Windows-x64.zip".to_string(),
+        zip_name: "VITrainer-v1.0.4-Windows-x64.zip".to_string(),
         zip_url: String::new(),
         zip_size: 86 * 1024 * 1024,
         sha_url: String::new(),
@@ -2365,7 +2365,7 @@ pub fn render_preview_screenshots(out_dir: &Path, bundle_dir: PathBuf) -> std::i
         subtitle: format!("VITrainer v{APP_VERSION} installed cleanly into your runner."),
         details: vec![
             format!("Folder: {}", log_dir.display()),
-            "Plugins installed: 9  ·  Optional mods: 13/13".to_string(),
+            "Plugins installed: 10  ·  Optional mods: 14/14".to_string(),
             "Shortcuts created: \"VITrainer - VODKA\" on Desktop & Start Menu.".to_string(),
         ],
         target_dir: log_dir.clone(),

@@ -104,6 +104,9 @@ class ValidateLuauScriptsTests(unittest.TestCase):
             pcall(vise.native.call, "VISE::_CLEAR_TEXT_LABEL", "str->b", "Order")
             -- The getter writes into its buffer: a string cannot take its place.
             pcall(vise.native.call, "VISE::_GET_TEXT_LABEL", "u32,str,i32->i32", label, "", 256)
+            -- Shop types and parts are arrays of numbers.
+            pcall(vise.native.call, "VISE::_VEHICLE_KIT_ADD", "u32,str,str,u32,str,str,buf,u32->i32", kit, model, shops, 1, name, "", parts, 1)
+            pcall(vise.native.call, "VISE::_VEHICLE_KIT_ADD", "u32,str,buf,u32,str,str,buf,u32->i32", kit, model, shops, 1, name, "", parts, 1)
             pcall(vise.native.call, "VISE::_LOAD_OUTFIT_COLLECTION", "u64->b", collection)
             pcall(vise.native.call, "VISE::_CREATE_VEHICLE", "u64,f32,f32,f32,f32->b", model, x, y, z, heading)
             pcall(vise.native.call, "VISE::_CREATE_OBJECT", "u64,v3,f32->i32", model, x, y, z, heading)
@@ -120,6 +123,7 @@ class ValidateLuauScriptsTests(unittest.TestCase):
                 ("vise-native-signature", "VISE::_SET_TEXT_LABEL"),
                 ("vise-native-signature", "VISE::_CLEAR_TEXT_LABEL"),
                 ("vise-native-signature", "VISE::_GET_TEXT_LABEL"),
+                ("vise-native-signature", "VISE::_VEHICLE_KIT_ADD"),
                 ("vise-native-signature", "VISE::_LOAD_OUTFIT_COLLECTION"),
                 ("vise-native-signature", "VISE::_CREATE_VEHICLE"),
                 ("vise-native-signature", "VISE::_CREATE_OBJECT"),

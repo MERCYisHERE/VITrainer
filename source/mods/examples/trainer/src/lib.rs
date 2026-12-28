@@ -60,6 +60,7 @@ mod shop_capture;
 mod vehicle_capture;
 mod part_names;
 mod engine_swap;
+mod tuning;
 mod adaptive_fp;
 mod steering_wheel;
 mod telemetry;
@@ -122,6 +123,9 @@ mod scripts_mods;
 mod vise_port;
 mod gameplay;
 mod combat_music;
+mod movement;
+mod open_carry;
+mod outfit_plan;
 mod motorcycle;
 mod hud_visibility;
 use zrox::Vec3;
@@ -250,6 +254,9 @@ fn register(m: &mut Mod) {
         vise_port::unload(g);
         gameplay::unload(g);
         combat_music::unload(g);
+        open_carry::unload();
+        movement::unload();
+        zrox::__private::rt::outfit_requests::uninstall();
         motorcycle::unload(g);
         unload_showcase.borrow_mut().release(g);
         release_prefetch(g, &unload_prefetch);
@@ -313,6 +320,7 @@ fn register(m: &mut Mod) {
         // Sync persisted standalone BBC Mods toggles into vitrainer-bbc.asi (yields when bbc_mods.dll is loaded).
         bbc_mods::start(g);
         engine_swap::start(g);
+        tuning::start(g);
         integrated_mods::start();
         city::trigger_background_update_check();
         let carry = start_carry.clone();
@@ -333,8 +341,11 @@ fn register(m: &mut Mod) {
         // The look and clothes you set stay across in-game radial wheel, wardrobe, store, and mission changes.
         let body_state = closed_outfit.clone();
         let body_dressing = closed_dressing.clone();
+        if let Err(error) = zrox::__private::rt::outfit_requests::install() {
+            zrox::log!("outfit keeper: can't tell who changes your clothes ({error})");
+        }
         let mut keeper = body_keeper::BodyKeeper::default();
-        g.every(100, move |g| {
+        g.every(50, move |g| {
             if !zrox::menu::is_open() && body_dressing.borrow().try_on.is_none() {
                 wardrobe_piece::grill_smile(g, None);
                 keeper.tick(g, &body_state);
@@ -410,6 +421,7 @@ fn register(m: &mut Mod) {
         DELETE_PREVIOUS.store(g.store().get_bool("spawn_delete_previous").unwrap_or(true), core::sync::atomic::Ordering::Relaxed);
         load_vehicle_switches(g);
         combat_music::load(g);
+        open_carry::load(g);
         watch_cosmetic_damage(g, cosmetic_damage.clone());
         watch_vehicle_switches(g);
         DRIFT_MODE.store(g.store().get_bool("veh_drift").unwrap_or(false), core::sync::atomic::Ordering::Relaxed);
@@ -1199,9 +1211,9 @@ fn apply_player_preference(g: &Game<'_>, row: usize, on: bool) -> Result<()> {
         PLAYER_AMMO => me.set_infinite_ammo(on)?,
         PLAYER_STAMINA => me.set_infinite_stamina(on)?,
         PLAYER_DEAD_EYE => g.set_infinite_focus(on)?,
-        PLAYER_RUN => me.set_run_speed(if on { FAST_RUN } else { 1.0 })?,
+        PLAYER_RUN => movement::set_fast_run(g, on)?,
         PLAYER_FALL => me.set_proof(DamageType::FALL, on)?,
-        PLAYER_RAGDOLL => me.set_can_ragdoll(!on)?,
+        PLAYER_RAGDOLL => movement::set_no_ragdoll(g, on)?,
         _ => return Err(Error::InvalidArgument("unknown player preference")),
     }
     Ok(())
@@ -3050,8 +3062,6 @@ const CHARACTERS: [(&str, Model); 3] = [
     ("Lucia", Model::from_hash(0x6B13_B6B4_3F95_9856)),
     ("Mandy", Model::from_hash(0x9546_0BFD_B390_7738)),
 ];
-/// The sprint multiplier of "Fast run".
-const FAST_RUN: f32 = 1.5;
 
 /// The trainer menu: a vehicle picker and the player's abilities.
 #[derive(Default)]
@@ -3148,6 +3158,8 @@ struct TrainerMenu {
     slot_kinds: Option<alloc::collections::BTreeMap<u32, u16>>,
     /// The vehicle the Customization pages are for (its address), and its slots in row order.
     custom_vehicle: usize,
+    /// The vehicle last told that its grip and wheel angle can't be saved (no license plate).
+    tuning_unsaved: usize,
     custom_has_plate: bool,
     custom_slots: Vec<CustomSlot>,
     /// The slot whose parts are open.
@@ -4403,10 +4415,10 @@ impl TrainerMenu {
                 Row::toggle("Infinite Ammo", me.has_infinite_ammo()),
                 Row::toggle("Infinite Stamina", me.has_infinite_stamina()?),
                 Row::toggle("Infinite Dead Eye", g.has_infinite_focus()).description("Prevent the Focus meter from draining."),
-                Row::toggle("Fast Run", me.run_speed() > 1.0),
+                Row::toggle("Fast Run", movement::fast_run()).description("Run and sprint twice as fast. Walking stays the same."),
                 Row::submenu("Fly").detail(if self.fly.on() { "On" } else { "Off" }),
                 Row::toggle("No Fall Damage", me.is_proof(DamageType::FALL)?),
-                Row::toggle("No Ragdoll", !me.can_ragdoll()?),
+                Row::toggle("No Ragdoll", movement::no_ragdoll()).description("Never fall over: cars, falls, shoves, trips and explosions."),
                 Row::toggle("Always Wet", self.always_wet_task.is_some())
                     .description("Keep your character soaked until turned off, then dry off naturally."),
                 Row::toggle("All Oiled Up", zrox::bbc_mods::get_switch("vi_body.all_oiled_up").unwrap_or(false))
@@ -4714,6 +4726,15 @@ impl TrainerMenu {
         f(&v)
     }
 
+    /// Keeps the Tire Grip and Wheel Angle just set for this exact vehicle.
+    fn remember_tuning(&mut self, g: &Game<'_>) -> Result<()> {
+        let (address, saved) = self.with_custom_vehicle(g, |v| Ok((v.entity().address(), tuning::changed(g, v))))?;
+        if !saved && core::mem::replace(&mut self.tuning_unsaved, address) != address {
+            say(g, "This vehicle has no license plate, so its grip and wheel angle last until it's gone");
+        }
+        Ok(())
+    }
+
     /// Reads the vehicle you're in as the mod shop lays it out: every kind of part the shop
     /// offers this vehicle, under the shop's groups and sections ([`vehicle_menu`]), each with
     /// the options the game names, in the game's order. Pieces a choice only brings with it have
@@ -5000,7 +5021,7 @@ impl TrainerMenu {
         };
         Row::submenu("Tire Grip")
             .detail(detail)
-            .description("Adjust Front and Rear Tire Grip independently (0.20x–3.00x in 0.05x steps) without changing your wheel kit.")
+            .description("Adjust Front and Rear Tire Grip independently (0.20x–3.00x in 0.05x steps) without changing your wheel kit. Saved with the vehicle.")
     }
 
     fn axle_grip_row(label: &str, mult: f32) -> Row {
@@ -5014,7 +5035,7 @@ impl TrainerMenu {
         Row::action(label)
             .detail(tag)
             .with_slider(pct)
-            .description("0.20x–3.00x in 0.05x steps (1.00x default). D-pad Left / Right adjusts pure tire traction without changing your wheel kit. Select resets to 1.00x.")
+            .description("0.20x–3.00x in 0.05x steps (1.00x default). D-pad Left / Right adjusts pure tire traction without changing your wheel kit. Select resets to 1.00x. Saved with the vehicle.")
     }
 
     fn wheel_angle_row(mult: f32) -> Row {
@@ -5028,7 +5049,7 @@ impl TrainerMenu {
         Row::action("Wheel Angle")
             .detail(tag)
             .with_slider(pct)
-            .description("0.40x–2.00x in 0.05x steps (1.00x default). D-pad Left / Right increases or reduces front wheel turning angle on top of your current wheel kit. Select resets to 1.00x.")
+            .description("0.40x–2.00x in 0.05x steps (1.00x default). D-pad Left / Right increases or reduces front wheel turning angle on top of your current wheel kit. Select resets to 1.00x. Saved with the vehicle.")
     }
 
     fn tire_grip_page(&self, g: &Game<'_>) -> Page {
@@ -6459,7 +6480,7 @@ impl TrainerMenu {
             g.weather_types().into_iter().find(|&(hash, name)| Some(hash) == held && !name.is_empty())
                 .map_or("Held", |(_, name)| name)
         };
-        // In row order (the extras module puts its rows in at 1 and 2).
+        // In row order (the extras module puts its rows in at `WORLD_AT`).
         let rows = alloc::vec![
             Row::submenu("Weather").detail(weather).description("Sunny, rain, storms, fog and every other weather."),
             Row::submenu("NPCs").description("Clear the area, ambient traffic and peds, city controls, and NPC clothing."),
@@ -6784,6 +6805,7 @@ impl TrainerMenu {
                     DELETE_PREVIOUS.store(g.store().get_bool("spawn_delete_previous").unwrap_or(true), Relaxed);
                     load_vehicle_switches(g);
                     combat_music::load(g);
+                    open_carry::load(g);
                     DRIFT_MODE.store(g.store().get_bool("veh_drift").unwrap_or(false), Relaxed);
                     load_drift_settings(g);
                     restore_player_preferences(g, true);
@@ -7435,6 +7457,7 @@ impl TrainerMenu {
                 if !ok {
                     return Err(Error::Refused("couldn't adjust tire grip on this game build"));
                 }
+                self.remember_tuning(g)?;
                 if let Some(page) = menu.page_mut() {
                     page.set_rows(alloc::vec![
                         Self::axle_grip_row("Front Tire Grip", next_f),
@@ -7459,6 +7482,7 @@ impl TrainerMenu {
                 if !ok {
                     return Err(Error::Refused("couldn't adjust tire grip on this game build"));
                 }
+                self.remember_tuning(g)?;
                 if let Some(page) = menu.page_mut() {
                     page.set_rows(alloc::vec![
                         Self::axle_grip_row("Front Tire Grip", next_f),
@@ -7484,6 +7508,7 @@ impl TrainerMenu {
                     if !ok {
                         return Err(Error::Refused("couldn't adjust wheel angle on this game build"));
                     }
+                    self.remember_tuning(g)?;
                     if let Some(page) = menu.page_mut() {
                         if let Some(entry) = page.rows.get_mut(row) {
                             *entry = Self::wheel_angle_row(next);
@@ -7514,6 +7539,7 @@ impl TrainerMenu {
                         if !ok {
                             return Err(Error::Refused("couldn't adjust wheel angle on this game build"));
                         }
+                        self.remember_tuning(g)?;
                         if let Some(page) = menu.page_mut() {
                             if let Some(entry) = page.rows.get_mut(row) {
                                 *entry = Self::wheel_angle_row(1.0);

@@ -105,11 +105,48 @@ std::optional<uint32_t> rel32_target(const LocatorImage& image, uint64_t at) noe
     return static_cast<uint32_t>(target);
 }
 
+// LMB 0.9's native relay: a jump over the function's first five bytes to an
+// import stub (jmp qword ptr [rip + disp32], followed by int3 padding) whose
+// aligned pointer slot lies inside the image. The rest of the function stays.
+bool native_relay_at(const LocatorImage& image, uint32_t rva) noexcept
+{
+    if (code_range_of(image.code, rva, 5u) == nullptr ||
+        std::to_integer<uint8_t>(image.image[rva]) != 0xE9u)
+        return false;
+    const auto stub = rel32_target(image, static_cast<uint64_t>(rva) + 1u);
+    if (!stub.has_value() || code_range_of(image.code, *stub, 16u) == nullptr ||
+        (*stub < static_cast<uint64_t>(rva) + 5u && static_cast<uint64_t>(*stub) + 16u > rva))
+        return false;
+    if (std::to_integer<uint8_t>(image.image[*stub]) != 0xFFu ||
+        std::to_integer<uint8_t>(image.image[*stub + 1u]) != 0x25u)
+        return false;
+    for (std::size_t i = 6u; i < 16u; ++i) {
+        if (std::to_integer<uint8_t>(image.image[*stub + i]) != 0xCCu)
+            return false;
+    }
+    const auto slot = rel32_target(image, static_cast<uint64_t>(*stub) + 2u);
+    if (!slot.has_value() || (*slot % 8u) != 0u || image.image.size() - *slot < 8u ||
+        (*slot < static_cast<uint64_t>(*stub) + 16u && static_cast<uint64_t>(*slot) + 8u > *stub) ||
+        (*slot < static_cast<uint64_t>(rva) + 5u && static_cast<uint64_t>(*slot) + 8u > rva))
+        return false;
+    return true;
+}
+
 bool code_matches(const LocatorImage& image, uint32_t rva, const Pattern& pattern) noexcept
 {
     if (code_range_of(image.code, rva, pattern.length) == nullptr)
         return false;
-    for (std::size_t i = 0; i < pattern.length; ++i) {
+    std::size_t first = 0u;
+    if (pattern.length >= 8u && native_relay_at(image, rva)) {
+        std::size_t tail_literals = 0u;
+        for (std::size_t i = 5u; i < pattern.length; ++i) {
+            if (!pattern.bytes[i].wildcard)
+                ++tail_literals;
+        }
+        if (tail_literals >= 3u)
+            first = 5u;
+    }
+    for (std::size_t i = first; i < pattern.length; ++i) {
         if (!pattern.bytes[i].wildcard &&
             std::to_integer<uint8_t>(image.image[rva + i]) != pattern.bytes[i].value)
             return false;

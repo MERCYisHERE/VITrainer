@@ -79,6 +79,19 @@ endif()
 add_test(NAME vise.core.tracked_spawn COMMAND vise_tracked_spawn_tests)
 set_tests_properties(vise.core.tracked_spawn PROPERTIES TIMEOUT 15)
 
+add_executable(vise_soft_raster_tests
+    soft_raster_tests.cpp
+)
+target_link_libraries(vise_soft_raster_tests PRIVATE vise::offline_core)
+target_compile_features(vise_soft_raster_tests PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(vise_soft_raster_tests PRIVATE /W4 /WX /permissive- /utf-8)
+else()
+    target_compile_options(vise_soft_raster_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME vise.core.soft_raster COMMAND vise_soft_raster_tests)
+set_tests_properties(vise.core.soft_raster PROPERTIES TIMEOUT 15)
+
 add_executable(vise_unicode_glyph_atlas_tests
     unicode_glyph_atlas_tests.cpp
 )
@@ -108,6 +121,32 @@ endif()
 
 add_test(NAME vise.core.vehicle_part_params COMMAND vise_vehicle_part_params_tests)
 set_tests_properties(vise.core.vehicle_part_params PROPERTIES TIMEOUT 15)
+
+add_executable(vise_vehicle_shop_event_tests
+    vehicle_shop_event_tests.cpp
+)
+target_link_libraries(vise_vehicle_shop_event_tests PRIVATE vise::offline_core)
+target_compile_features(vise_vehicle_shop_event_tests PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(vise_vehicle_shop_event_tests PRIVATE /W4 /permissive- /utf-8 /WX)
+else()
+    target_compile_options(vise_vehicle_shop_event_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME vise.core.vehicle_shop_event COMMAND vise_vehicle_shop_event_tests)
+set_tests_properties(vise.core.vehicle_shop_event PROPERTIES TIMEOUT 15)
+
+add_executable(vise_sony_pad_tests
+    sony_pad_tests.cpp
+)
+target_link_libraries(vise_sony_pad_tests PRIVATE vise::offline_core)
+target_compile_features(vise_sony_pad_tests PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(vise_sony_pad_tests PRIVATE /W4 /permissive- /utf-8 /WX)
+else()
+    target_compile_options(vise_sony_pad_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME vise.core.sony_pad COMMAND vise_sony_pad_tests)
+set_tests_properties(vise.core.sony_pad PROPERTIES TIMEOUT 15)
 
 add_executable(vise_pose_weapon_natives_tests
     pose_weapon_natives_tests.cpp
@@ -306,7 +345,9 @@ else()
 endif()
 add_test(NAME vise.core.native_store COMMAND vise_native_store_tests)
 add_test(NAME vise.core.native_store_mismatch COMMAND vise_native_store_tests mismatch)
-set_tests_properties(vise.core.native_store vise.core.native_store_mismatch PROPERTIES TIMEOUT 15)
+add_test(NAME vise.core.native_items_descriptions COMMAND vise_native_store_tests descriptions)
+set_tests_properties(vise.core.native_store vise.core.native_store_mismatch
+    vise.core.native_items_descriptions PROPERTIES TIMEOUT 15)
 
 add_executable(vise_replaced_arrays_tests replaced_arrays_tests.cpp)
 target_link_libraries(vise_replaced_arrays_tests PRIVATE vise::offline_core)
@@ -329,8 +370,9 @@ else()
 endif()
 add_test(NAME vise.core.native_items_preload COMMAND vise_native_items_preload_tests)
 set_tests_properties(vise.core.native_items_preload PROPERTIES TIMEOUT 15)
-# Both synthetic images register the item lookup beside the preload file.
-set_tests_properties(vise.core.native_items_preload vise.core.native_store PROPERTIES RESOURCE_LOCK item_preload)
+# These synthetic images register the item lookup beside the preload file.
+set_tests_properties(vise.core.native_items_preload vise.core.native_store
+    vise.core.native_items_descriptions PROPERTIES RESOURCE_LOCK item_preload)
 
 add_executable(vise_overlay_boot_gate_tests
     overlay_boot_gate_tests.cpp
@@ -409,6 +451,19 @@ else()
 endif()
 add_test(NAME vise.core.vehicle_mod_shop COMMAND vise_vehicle_mod_shop_tests)
 set_tests_properties(vise.core.vehicle_mod_shop PROPERTIES TIMEOUT 15)
+
+add_executable(vise_vehicle_kits_tests
+    vehicle_kits_tests.cpp
+)
+target_link_libraries(vise_vehicle_kits_tests PRIVATE vise::offline_core)
+target_compile_features(vise_vehicle_kits_tests PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(vise_vehicle_kits_tests PRIVATE /W4 /permissive- /utf-8 /WX)
+else()
+    target_compile_options(vise_vehicle_kits_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME vise.core.vehicle_kits COMMAND vise_vehicle_kits_tests)
+set_tests_properties(vise.core.vehicle_kits PROPERTIES TIMEOUT 15)
 
 add_executable(vise_update_reminder_tests
     update_reminder_tests.cpp
@@ -510,6 +565,39 @@ endif()
 add_test(NAME vise.core.bink_skip COMMAND vise_bink_skip_tests)
 set_tests_properties(vise.core.bink_skip PROPERTIES TIMEOUT 15)
 
+add_executable(vise_readable_memory_tests readable_memory_tests.cpp)
+target_link_libraries(vise_readable_memory_tests PRIVATE vise::offline_core)
+target_compile_features(vise_readable_memory_tests PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(vise_readable_memory_tests PRIVATE /W4 /permissive- /utf-8 /WX)
+else()
+    target_compile_options(vise_readable_memory_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME vise.core.readable_memory COMMAND vise_readable_memory_tests)
+set_tests_properties(vise.core.readable_memory PROPERTIES TIMEOUT 15)
+
+add_executable(vise_game_input_pad_tests game_input_pad_tests.cpp)
+target_link_libraries(vise_game_input_pad_tests PRIVATE vise::offline_core)
+target_compile_features(vise_game_input_pad_tests PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(vise_game_input_pad_tests PRIVATE /W4 /permissive- /utf-8 /WX)
+else()
+    target_compile_options(vise_game_input_pad_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME vise.core.game_input_pad COMMAND vise_game_input_pad_tests)
+set_tests_properties(vise.core.game_input_pad PROPERTIES TIMEOUT 15)
+
+add_executable(vise_game_backdrop_tests game_backdrop_tests.cpp)
+target_link_libraries(vise_game_backdrop_tests PRIVATE vise::offline_core)
+target_compile_features(vise_game_backdrop_tests PRIVATE cxx_std_20)
+if(MSVC)
+    target_compile_options(vise_game_backdrop_tests PRIVATE /W4 /permissive- /utf-8 /WX)
+else()
+    target_compile_options(vise_game_backdrop_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME vise.core.game_backdrop COMMAND vise_game_backdrop_tests)
+set_tests_properties(vise.core.game_backdrop PROPERTIES TIMEOUT 15)
+
 add_custom_target(vise_core_tests DEPENDS
     vise_core_reliability_tests
     vise_program_task_cache_tests
@@ -532,6 +620,7 @@ add_custom_target(vise_core_tests DEPENDS
     vise_weapon_register_tests
     vise_vehicle_mod_shop_tests
     vise_vehicle_part_params_tests
+    vise_vehicle_shop_event_tests
     vise_pose_weapon_natives_tests
     vise_vehicle_handling_natives_tests
     vise_vehicle_cosmetics_natives_tests
@@ -539,10 +628,14 @@ add_custom_target(vise_core_tests DEPENDS
     vise_weather_wind_natives_tests
     vise_law_natives_tests
     vise_door_natives_tests
+    vise_vehicle_kits_tests
     vise_overlay_hdr_tests
     vise_sdk_builtins_tests
     vise_mod_package_tests
     vise_bink_skip_tests
+    vise_readable_memory_tests
+    vise_game_input_pad_tests
+    vise_game_backdrop_tests
 )
 if(TARGET vise_mapped_image_tests)
     add_dependencies(vise_core_tests vise_mapped_image_tests)

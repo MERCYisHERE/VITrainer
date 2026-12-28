@@ -109,7 +109,7 @@ UI.keyboard({ title = "Name Your Car", value = "Coupe", max = 16,
 UI.register("Delivery Jobs", menu, { desc = "Deliveries across the city, with a timer." })
 ```
 
-Every script that registers is on the same page: F10 or LB + RB opens it.
+The shared page lists every registered script. By default, [F7](kit.md#one-mods-menu-for-every-mod) or LB + RB opens it.
 
 ## HUD pieces
 

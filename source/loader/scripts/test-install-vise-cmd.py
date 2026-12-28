@@ -105,7 +105,7 @@ class InstallViseCmdTests(unittest.TestCase):
         sources = self.root / "local" / "AmericasLauncher" / "sources"
         releases = []
         for prefix in ("larp", "scarlett", "thanos", "kittygasm", "dilih", "jaxe",
-                       "vodka", "gimzzy", "minixs", "darner", "victory", "oceandrive"):
+                       "vodka", "tequila", "gimzzy", "minixs", "darner", "victory", "oceandrive"):
             release = sources / prefix / "target" / "release"
             release.mkdir(parents=True)
             (release / f"{prefix.upper()}-custom.exe").touch()
@@ -179,6 +179,72 @@ class InstallViseCmdTests(unittest.TestCase):
         self.assertTrue((local / "Aura" / "engine" / "xinput1_4.dll").is_file())
         self.assertFalse((local / "Aura" / "xinput1_4.dll").exists())
 
+    def test_darner_excludes_development_builds_at_root_and_in_native(self) -> None:
+        self.make_bundle("1")
+        root = self.root / "Darner"
+        for runtime in (root / "native", root):
+            runtime.mkdir(parents=True, exist_ok=True)
+            for name in ("darner-test.exe", "darner.exe", "LMB_TEST.exe", "victory-debug.exe", "larp-bench.exe"):
+                (runtime / name).touch()
+            self.runner = root
+            self.run_installer("/install")
+            record = json.loads((root / "native" / ".vise-install-manifest.json").read_text())
+            self.assertFalse((root / "xinput1_4.dll").exists())
+            self.assertEqual(record["runner_exes"], ["darner.exe"])
+
+    def test_split_package_runtime_and_setup_tools(self) -> None:
+        self.make_bundle("1")
+        for name, runtime, files in [
+            ("Macko", "amd", ["amd/hustler.exe", "amd/launch.cmd", "PLAY.cmd", "bin/hustler.exe"]),
+            ("LarpSandwich", "bin", ["LarpSandwich.exe", "bin/larp.exe", "START.cmd"]),
+            ("Anachronic", "bin", ["Anachronic.exe", "bin/hustler.exe", "bin/hustler_game.dll"]),
+            ("Darner", "native", ["darner.exe", "native/darner-native.exe", "native/xinput1_4.dll"]),
+            ("LMB", "bin", ["larp-launcher.exe", "larp_runtime.dll", "bin/larp.exe",
+                            "larp-convert.exe", "larp-baker.exe", "larp-shader-baker.exe"]),
+        ]:
+            with self.subTest(name=name):
+                self.runner = self.root / name
+                for rel in files:
+                    path = self.runner / rel
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.touch()
+                self.run_installer("/install")
+                self.assertTrue((self.runner / runtime / "vise_core.dll").is_file())
+                self.assertFalse((self.runner / "vise_core.dll").exists())
+        self.runner = self.root / "tools"
+        self.runner.mkdir()
+        for name in ("larp-convert.exe", "larp-baker.exe", "larp-shader-baker.exe", "darner-native.exe"):
+            (self.runner / name).touch()
+        self.run_installer("/install", 1)
+        self.assertFalse((self.runner / "vise_core.dll").exists())
+
+    def test_native_lmb_upgrade_prefers_root_over_legacy_bin(self) -> None:
+        self.make_bundle("1")
+        root = self.root / "LarpMoreBetter"
+        old = root / "bin"
+        old.mkdir(parents=True)
+        (root / "larp-launcher.exe").touch()
+        (old / "larp.exe").touch()
+        (root / "game_scarlett_master.exe").touch()
+        self.runner = root
+        (root / "larp.exe").touch()
+        self.run_installer("/install")
+        for rel in ("xinput1_4.dll", "vise_core.dll", "plugins/vise-menu.asi", "scripts/mymod.luau"):
+            self.assertTrue((root / rel).is_file())
+            self.assertFalse((old / rel).exists())
+
+    def test_missing_checksummed_binary_has_quarantine_guidance(self) -> None:
+        self.make_bundle("1")
+        lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(self.bundle).as_posix()}\n"
+                 for p in self.bundle.rglob("*") if p.is_file()]
+        for missing in ("plugins/vise-mnk.asi", "extra.DLL", "docs/guide.txt"):
+            (self.bundle / "SHA256SUMS.txt").write_text("".join(lines) + "0" * 64 + "  " + missing)
+            output = self.run_installer("/install", 1)
+            self.assertIn("Missing files from SHA256SUMS.txt: " + missing, output)
+            for hint in ("Windows Defender", "quarantined", "Protection History"):
+                self.assertEqual(hint in output.split("Missing files from SHA256SUMS.txt: ")[-1], not missing.endswith(".txt"), output)
+            self.assertFalse((self.runner / "vise_core.dll").exists())
+
     def test_native_mode_runners_detected_and_installed(self) -> None:
         self.make_bundle("1")
         local = self.root / "local"
@@ -206,10 +272,17 @@ class InstallViseCmdTests(unittest.TestCase):
                 timeout=120,
             )
 
-        for stem in ("CoinTosser", "LMB", "Coroq", "CNF - Inevitable Build"):
+        for host in ("Coroq","Kelvaroq"):
+            app = self.root / host
+            app.mkdir()
+            (app / (host + ".exe")).touch()
+            self.assertIn("script hook", run_for(app).stdout)
+            self.assertFalse((app / "xinput1_4.dll").exists())
+
+        for stem in ("CoinTosser", "LMB", "CNF - Inevitable Build"):
             child = self.root / stem / "bin"
             child.mkdir(parents=True)
-            (child / (stem + ".exe")).touch()
+            (child / ("larp.exe" if stem == "CoinTosser" else stem + ".exe")).touch()
             result = run_for(child.parent)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertTrue((child / "xinput1_4.dll").is_file())
@@ -224,6 +297,17 @@ class InstallViseCmdTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue((marker_bin / "xinput1_4.dll").is_file())
         self.assertFalse((marker_bin.parent / "xinput1_4.dll").exists())
+
+        # Fresh Anachronic: its launcher makes bin\larp.exe on the first start.
+        ana_bin = self.root / "Anachronic-1.0.1" / "bin"
+        ana_bin.mkdir(parents=True)
+        (ana_bin.parent / "Anachronic.exe").touch()
+        for name in ("hustler.exe", "hustler_game.dll", "shadermaker.exe"):
+            (ana_bin / name).touch()
+        r_ana = run_for(ana_bin.parent)
+        self.assertEqual(r_ana.returncode, 0, r_ana.stdout + r_ana.stderr)
+        self.assertTrue((ana_bin / "xinput1_4.dll").is_file())
+        self.assertFalse((ana_bin.parent / "xinput1_4.dll").exists())
 
         # Fresh LarpSandwich_Native (START.cmd + MAKE.cmd, bin/ has only shadermaker.exe before larp.exe is built)
         fresh_lsn = self.root / "LarpSandwich_Fresh" / "bin"
@@ -241,19 +325,19 @@ class InstallViseCmdTests(unittest.TestCase):
         self.assertEqual(r_lsn.returncode, 0, r_lsn.stdout + r_lsn.stderr)
         self.assertTrue((lsn_bin / "xinput1_4.dll").is_file())
 
-        # Explicit install into Darner root keeps standard install AND prints native-mode hint
+        # Both selections manage one bundle when native has no proxy.
         r_darner = run_for(darner_root)
         out_darner = r_darner.stdout + r_darner.stderr
         self.assertEqual(r_darner.returncode, 0, out_darner)
         self.assertTrue((darner_root / "xinput1_4.dll").is_file())
-        self.assertIn("Native-mode runtime also found", out_darner)
+        self.assertNotIn("as well", out_darner)
 
         # Explicit install into Darner\native succeeds cleanly
         r_native = run_for(darner_native)
         self.assertEqual(r_native.returncode, 0, r_native.stdout + r_native.stderr)
-        self.assertTrue((darner_native / "xinput1_4.dll").is_file())
+        self.assertFalse((darner_native / "xinput1_4.dll").exists())
 
-        # Auto-detection labels Darner\native as Native mode
+        # Auto-detection suppresses the generated child.
         darner_app = local / "Darner"
         (darner_app / "native").mkdir(parents=True)
         (darner_app / "darner.exe").touch()
@@ -269,7 +353,8 @@ class InstallViseCmdTests(unittest.TestCase):
         )
         out = res.stdout + res.stderr
         self.assertEqual(res.returncode, 0, out)
-        self.assertIn(f"] {darner_app / 'native'}  [darner.exe | Native mode]", out)
+        self.assertNotIn(f"] {darner_app / 'native'}  [", out)
+        self.assertIn(str(darner_app), out)
 
     def test_unknown_fork_discovery_requires_a_runner_layout(self) -> None:
         self.make_bundle("1")
@@ -376,6 +461,50 @@ class InstallViseCmdTests(unittest.TestCase):
         self.assertNotIn("[vodka-launcher.exe]", output)
         self.assertTrue((runtime.parent / "xinput1_4.dll").is_file())
         self.assertFalse(self.exists("xinput1_4.dll"))
+
+    def test_tequila_uses_its_launcher_settings_and_installs_beside_tequila_exe(self) -> None:
+        self.make_bundle("1")
+        (self.runner / "larp.exe").unlink()
+        (self.runner / "tequila-launcher.exe").touch()
+        output = self.run_installer("/install", 1)
+        self.assertIn("Select the folder containing tequila.exe", output)
+        self.assertIn("No Tequila runner", output)
+        self.assertFalse(self.exists("xinput1_4.dll"))
+
+        # The layout of a Tequila release: the runner beside its launcher, and the
+        # starter of the optional native version one folder down.
+        runtime = self.root / "custom" / "runtime" / "tequila.exe"
+        (runtime.parent / "native").mkdir(parents=True)
+        for name in ("tequila.exe", "tequila-launcher.exe", "native/tequila-native.exe"):
+            (runtime.parent / name).touch()
+        appdata = self.root / "roaming"
+        config = appdata / "app.tequila.launcher" / "launcher-config.json"
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({"paths": {"larpExe": str(runtime)}}), encoding="utf-8")
+        result = subprocess.run(
+            ["cmd.exe", "/c", str(self.bundle / INSTALLER.name)],
+            env=dict(os.environ, APPDATA=str(appdata), LOCALAPPDATA=str(self.root / "local")),
+            input=f"1\n{runtime.parent}\n\n\n0\n",
+            text=True,
+            capture_output=True,
+            timeout=120,
+        )
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        self.assertRegex(output, r"\[\d+\]\s+" + re.escape(str(runtime.parent)) + r"\s+\[tequila\.exe\]")
+        self.assertNotIn("[tequila-launcher.exe]", output)
+        self.assertNotIn("[tequila-native.exe]", output)
+        self.assertTrue((runtime.parent / "xinput1_4.dll").is_file())
+        self.assertFalse((runtime.parent / "native" / "xinput1_4.dll").exists())
+
+        # Settings that name another folder are reported with Tequila's own name and folder.
+        self.runner = runtime.parent
+        other = self.root / "old tequila"
+        config.write_text(json.dumps({"paths": {"larpExe": str(other / "tequila.exe")}}), encoding="utf-8")
+        output = self.run_installer("/install")
+        self.assertIn(f"Tequila Launcher is configured to launch a different folder: '{other}'", output)
+        self.assertIn(r"%APPDATA%\app.tequila.launcher", output)
+        self.assertNotIn("VODKA Launcher", output)
 
     def test_vodka_install_warns_about_stale_launcher_path_and_bin_mods(self) -> None:
         self.make_bundle("1")
@@ -989,6 +1118,9 @@ class InstallViseCmdTests(unittest.TestCase):
     def test_vietnamese_locale_preserves_community_override(self) -> None:
         self.check_locale_preserves_community_override("plugins/locales/vi.json")
 
+    def test_simplified_chinese_locale_preserves_community_override(self) -> None:
+        self.check_locale_preserves_community_override("plugins/locales/zh-CN.json")
+
     def check_locale_preserves_community_override(self, rel: str) -> None:
         self.make_bundle("1")
         pack = self.bundle / rel
@@ -1006,6 +1138,9 @@ class InstallViseCmdTests(unittest.TestCase):
 
     def test_vietnamese_locale_upgrade_and_local_edits(self) -> None:
         self.check_locale_upgrade_and_local_edits("plugins/locales/vi.json")
+
+    def test_simplified_chinese_locale_upgrade_and_local_edits(self) -> None:
+        self.check_locale_upgrade_and_local_edits("plugins/locales/zh-CN.json")
 
     def check_locale_upgrade_and_local_edits(self, rel: str) -> None:
         self.make_bundle("1")
@@ -1027,6 +1162,9 @@ class InstallViseCmdTests(unittest.TestCase):
 
     def test_vietnamese_locale_in_place_without_inventory(self) -> None:
         self.check_locale_in_place_without_inventory("plugins/locales/vi.json")
+
+    def test_simplified_chinese_locale_in_place_without_inventory(self) -> None:
+        self.check_locale_in_place_without_inventory("plugins/locales/zh-CN.json")
 
     def check_locale_in_place_without_inventory(self, rel: str) -> None:
         self.make_bundle("1")

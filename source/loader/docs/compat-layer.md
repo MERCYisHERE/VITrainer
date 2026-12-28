@@ -68,7 +68,7 @@ Both bridges are implemented from scratch in MIT-licensed C++20. The ViceHook br
 
 ### 1. ViceHook (`ViceHook.dll` + `ViceHook.lib`)
 
-The Windows x64 bridge reports `0x001E00` and exports 278 of the 316 ViceHook 0.30.0 SDK functions plus five VISE host bindings. See the [full list of missing functions](../compat/vicehook/README.md#missing-sdk-functions-through-0300) before relying on a newer import.
+The Windows x64 bridge reports `0x002200` and exports all **351 of 351 (100%)** ViceHook 0.34.0 SDK functions plus five VISE host bindings (`@1..@356`). See [ViceHook 0.34.0 SDK coverage](../compat/vicehook/README.md#vicehook-0340-sdk-coverage) for per-surface runtime behavior and `getHookFeature` availability notes.
 
 | Exports | First documented release | Behavior in VISE |
 | :--- | :--- | :--- |
@@ -116,7 +116,7 @@ Call `flowRun(line, out, cap)` from a ViceHook script fiber on Xbox Series 1.0.2
 | `jump NODE` | Queues a single hexadecimal story node through `VISE::_FLOW_RUN`. The VISE story controller checks free roam, cooldown and VM readiness before running the request. Query `status` for the outcome. |
 | `launch SCRIPT [STAGE_HASH]` | Streams the named mission or `0x`-prefixed script hash. It verifies free roam, checks the program's entry arguments, starts the thread, sets the program GUID, and unpauses it. The stage defaults to the catalog entry. Query `status` for the outcome of an asynchronous launch. |
 
-Mission replay refuses known-crashing scripts, concurrent missions and entries that require a managed launch descriptor. The VISE story controller accepts one jump target with its default settings. The remaining runner commands `node`, `guid`, `finished`, `post`, `pass`, `arm`, `start` and `stop` return a diagnostic. Replay script hashes are distinct from story graph node IDs.
+Mission replay refuses known-crashing scripts, concurrent missions, and entries that `story_launch_allowed` rejects. A missing GC object is `need_descriptor` ("requires a managed descriptor"). A payload that does not fit the program type is `size_mismatch`. The menu guard uses that same decision. Luau calls the pull API as `vise.story.inspect_script()`, `vise.story.inspect_type()`, `vise.story.list_script_types()`, `vise.story.launch_with_args()`, and `vise.story.launch_script_status()`. The VISE story controller accepts one jump target with its default settings. The remaining runner commands `node`, `guid`, `finished`, `post`, `pass`, `arm`, `start` and `stop` return a diagnostic. Replay script hashes are distinct from story graph node IDs.
 
 ### 2. ScriptHook-VI (`shvi_api` ABI 1.0 - 1.14)
 

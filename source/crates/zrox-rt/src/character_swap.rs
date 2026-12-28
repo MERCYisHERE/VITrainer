@@ -258,9 +258,14 @@ fn record_wardrobe_intercept(lead: usize, pieces: &Pieces) {
     if lead >= LEADS || pieces.len() < 4 {
         return;
     }
-    let seq = WARDROBE_INTERCEPT_SEQ[lead].fetch_add(1, Relaxed) + 1;
     let now = crate::sys::now_ms();
-    *WARDROBE_INTERCEPT[lead].lock() = Some((seq, now, pieces.clone()));
+    let mut last = WARDROBE_INTERCEPT[lead].lock();
+    // The game asks again for the outfit it just asked for until it is on.
+    if last.as_ref().is_some_and(|(_, when, before)| now.saturating_sub(*when) < 1000 && before == pieces) {
+        return;
+    }
+    let seq = WARDROBE_INTERCEPT_SEQ[lead].fetch_add(1, Relaxed) + 1;
+    *last = Some((seq, now, pieces.clone()));
 }
 
 pub fn clear_wardrobe_intercept(lead: usize) {
@@ -1550,8 +1555,15 @@ unsafe extern "C" fn outfit_entered(regs: *mut Regs) {
         return;
     }
     if is_player && TICKS.load(Relaxed) > 30 && regs.rdx >= 0x1_0000 {
+        // Every whole outfit counts (a shower's is not a composed one), except the looks put on by
+        // this module itself. Kind 1 is one piece on top.
         let kind = mem::u8(regs.rdx as usize + 8).map_or(0, |b| b & 0xf);
-        if kind == 3 || kind == 4 {
+        let filed = mem::u32(regs.rdx as usize + 4).map_or(0, |f| f as usize);
+        let own = kind != 3
+            && (IN_TICK.load(Relaxed)
+                || (filed != 0 && filed == lead.filed.load(Relaxed))
+                || [lead.look.load(Relaxed), lead.own_look.load(Relaxed)].contains(&(regs.rdx as usize)));
+        if kind != 1 && !own {
             if let Some(pieces) = look_pieces(regs.rdx) {
                 if pieces.len() >= 4 {
                     record_wardrobe_intercept(lead.index, &pieces);

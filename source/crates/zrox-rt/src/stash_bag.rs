@@ -21,7 +21,6 @@
 //!    one, transferring all inventory items and leftover loot cash before detaching the old bag.
 
 use alloc::vec::Vec;
-use core::mem::size_of;
 
 use crate::command::{invoke, Args, Handle};
 use crate::engine::{self, plausible};
@@ -136,9 +135,7 @@ unsafe fn safe_read<T: Copy>(addr: usize) -> Option<T> {
     if addr < 0x1_0000 {
         return None;
     }
-    let end = addr.checked_add(size_of::<T>())?;
-    let region = sys::query(addr)?;
-    if !region.readable() || end > region.base.saturating_add(region.size) {
+    if !sys::can_read(addr, size_of::<T>()) {
         return None;
     }
     Some(core::ptr::read_unaligned(addr as *const T))

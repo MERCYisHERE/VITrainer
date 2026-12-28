@@ -256,6 +256,45 @@ For packages, toggle the whole directory: `packages/<id>/` <-> `packages/.disabl
 
 ---
 
+### Tequila 0.7.1 experimental Native Renderer
+
+The launcher can start the native game in a child process under `native/`.
+A VISE log from the top-level runner can show
+`still waiting for a game image that matches a loaded profile` even while the
+native game is running. In that case, verify which process runs the VISE core.
+
+A bridge loaded through the native process's mod host can start VISE after the
+host begins running game scripts:
+
+1. Check whether the user enabled VISE for this launch before loading the
+   core. Honor the launcher's VISE setting, if it has one. If the installation
+   uses removal or renaming of the VISE XInput proxy as its disable switch,
+   also skip the bridge when that proxy is disabled. A direct bootstrap does
+   not check the proxy switch. For a manually installed standalone bridge,
+   disable the bridge in the native mod host to prevent it from starting VISE.
+2. Obtain the mapped game base from the mod host in the native child.
+3. Verify the PE identity and use a profile for that exact build. The tested
+   Tequila 0.7.1 native image for GTA VI 1.0.2.1 had COFF timestamp
+   `0x6AF783D4` and `SizeOfImage` `0x0B073000` (185020416 bytes).
+4. Reuse the existing VISE root to keep the installed files and configuration
+   in place. The manual test below used the default directory layout.
+   Package texture discovery with a custom `scripts_dir` was outside this
+   test. Prevent the top-level core from starting, or stop it and wait for it
+   to close the log before bootstrapping the child. Bootstrap truncates
+   `vise.log`, so the child must be its only writer.
+5. Load `vise_core.dll` and call `vise_core_set_game_image(base, size)` followed
+   by `vise_core_bootstrap(vise_root)`. Make these calls outside the Windows
+   loader lock. Keep the mapped image alive for the lifetime of the core.
+6. Record the child's bootstrap return value separately. A return value of
+   `1` means startup was accepted. Confirm the image match and Luau plugin
+   load in an intact log written only by that child. Verify that an expected enabled mod loads.
+
+Verified manually with VISE 0.9.8 and a ViceHook script callback in Tequila
+0.7.1 with Experimental: Native PC renderer enabled. The log showed the
+adapted native image match and Leonida Account 0.5.0 registered its phone app.
+This records a tested integration path. Automatic installation of this
+bridge via VISE Manager was outside the scope of this test.
+
 ## 3. Programmatic `Install-VISE.cmd` Integration
 
 Launchers that prefer delegating installation and cleanup to VISE's first-party installer can invoke `Install-VISE.cmd` non-interactively from the extracted bundle root:
@@ -282,7 +321,7 @@ Alias flags `--install`, `-install`, `--uninstall`, `-uninstall`, `--help`, `-h`
 
 `Install-VISE.cmd` and `vise-manage install` look for a runner executable in the supplied directory, then in its `bin\`, `engine\`, or Rust `target\release\` and `target\diag\` subdirectories. They also check nested fork packages, including layouts such as `Ignition\larp\bin\` and `AmericasLauncher\sources\<fork>\target\release\`. If a launcher contains several runner folders, pass the desired runner folder explicitly.
 
-Automatic discovery reads VODKA's `paths.larpExe` from `%APPDATA%\app.skuza.vodka\launcher-config.json` and AmericasLauncher's `CustomRunnersDir` from its `config.json`. A `bin\` folder with runner markers such as `config.toml` or XInput DLLs, or an AmericasLauncher build directory, can also qualify when it contains exactly one eligible executable. Setup programs, launcher executables, updaters, and crash reporters are excluded. Folders containing raw GTA VI data without a detected runner are rejected.
+Automatic discovery reads VODKA's `paths.larpExe` from `%APPDATA%\app.skuza.vodka\launcher-config.json`, Tequila's from `%APPDATA%\app.tequila.launcher\launcher-config.json`, and AmericasLauncher's `CustomRunnersDir` from its `config.json`. A `bin\` folder with runner markers such as `config.toml` or XInput DLLs, or an AmericasLauncher build directory, can also qualify when it contains exactly one eligible executable. Setup programs, launcher executables, updaters, and crash reporters are excluded. Folders containing raw GTA VI data without a detected runner are rejected.
 
 ### Install Manifest & Backup Guarantees
 

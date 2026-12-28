@@ -2,7 +2,9 @@
 
 // Reads the title's own GameInput device snapshot.
 //
-// The title imports `GameInput.dll` ordinal 1 (`GameInputCreate`). VODKA's
+// The title imports `GameInput.dll` ordinal 1 (`GameInputCreate`). A runner that
+// rebuilds the title's import table (such as Larp More Better 0.9.1) can bind the
+// same slot to `GameInputCreate` on its own `larp_hal.dll` instead. VODKA's
 // larp-hle binds that slot to its in-process bridge, which joins every pad the
 // runner feeds the title: XInput, SDL, and the native PlayStation HID path that
 // owns DualSense adaptive triggers. Reading this snapshot therefore works for
@@ -370,8 +372,15 @@ inline bool descriptor_is_game_input(const uint8_t* base, uint64_t size,
     return ascii_name_equals(base, size, desc.Name, "GameInput.dll");
 }
 
+inline bool descriptor_is_larp_hal(const uint8_t* base, uint64_t size,
+                                   const IMAGE_IMPORT_DESCRIPTOR& desc) noexcept
+{
+    return ascii_name_equals(base, size, desc.Name, "larp_hal.dll");
+}
+
 inline void* bound_game_input_create(const uint8_t* base, uint64_t size,
-                                     const IMAGE_IMPORT_DESCRIPTOR& desc) noexcept
+                                     const IMAGE_IMPORT_DESCRIPTOR& desc,
+                                     bool by_ordinal) noexcept
 {
     const uint64_t names_rva = desc.OriginalFirstThunk;
     const uint64_t iat_rva = desc.FirstThunk;
@@ -391,13 +400,13 @@ inline void* bound_game_input_create(const uint8_t* base, uint64_t size,
         const uint64_t address = thunk.u1.AddressOfData;
         bool matches = false;
         if (IMAGE_SNAP_BY_ORDINAL64(address)) {
-            matches = IMAGE_ORDINAL64(address) == 1u;
+            matches = by_ordinal && IMAGE_ORDINAL64(address) == 1u;
         } else {
             const uint64_t name_rva = address & 0x7FFFFFFFFFFFFFFFull;
-            constexpr uint32_t hint = 2u;
-            if (name_rva >= static_cast<uint64_t>(hint) + 1u &&
-                name_rva - hint < size)
-                matches = ascii_name_equals(base, size, static_cast<uint32_t>(name_rva), "GameInputCreate");
+            constexpr uint64_t hint = 2u;
+            if (name_rva != 0u && name_rva < size && size - name_rva > hint)
+                matches = ascii_name_equals(base, size, static_cast<uint32_t>(name_rva + hint),
+                                            "GameInputCreate");
         }
         if (!matches)
             continue;
@@ -441,6 +450,8 @@ inline void* find_game_input_create(uint64_t image_base) noexcept
     IMAGE_IMPORT_DESCRIPTOR head{};
     std::memcpy(&head, first, sizeof(head));
     constexpr int max_descriptors = 1024;
+    // A converted title can have multiple larp_hal.dll descriptors; GameInput.dll wins over them.
+    void* from_hal = nullptr;
     if (head.Name != 0u) {
         for (int i = 0; i < max_descriptors; ++i) {
             const uint64_t off = static_cast<uint64_t>(dir.VirtualAddress) +
@@ -452,9 +463,11 @@ inline void* find_game_input_create(uint64_t image_base) noexcept
             if (!plausible_descriptor(base, size, desc))
                 break;
             if (descriptor_is_game_input(base, size, desc))
-                return bound_game_input_create(base, size, desc);
+                return bound_game_input_create(base, size, desc, true);
+            if (from_hal == nullptr && descriptor_is_larp_hal(base, size, desc))
+                from_hal = bound_game_input_create(base, size, desc, false);
         }
-        return nullptr;
+        return from_hal;
     }
     // A runtimes that maps the title itself moves the import directory to the
     // table's empty terminator (larp-loader): walk the descriptors before it.
@@ -471,9 +484,11 @@ inline void* find_game_input_create(uint64_t image_base) noexcept
         if (!plausible_descriptor(base, size, desc))
             break;
         if (descriptor_is_game_input(base, size, desc))
-            return bound_game_input_create(base, size, desc);
+            return bound_game_input_create(base, size, desc, true);
+        if (from_hal == nullptr && descriptor_is_larp_hal(base, size, desc))
+            from_hal = bound_game_input_create(base, size, desc, false);
     }
-    return nullptr;
+    return from_hal;
 }
 
 inline void* game_input_create_fn(uint64_t image_base) noexcept

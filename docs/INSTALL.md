@@ -71,6 +71,7 @@ The list shows the currently installed selection. Enter on the initial prompt re
 | 11 | Manual Transmission |
 | 12 | Lucia Emotes |
 | 13 | VISF |
+| 14 | Volumetric Tire Smoke |
 
 On updates, the installer removes deselected VITrainer-owned runtime files where their recorded content still matches; preserves independent mods and modified user configuration/presets; and keeps a shared hook only where a selected dependent module requires it. The stored selection is in `plugins/VITrainer-OptionalMods.ini`.
 

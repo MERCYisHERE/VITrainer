@@ -1,9 +1,9 @@
 ﻿use crate::http_client;
 use crate::models::{ManagerReleaseInfo, ViseError, ViseResult, APP_VERSION};
+use crate::release_signature::{proof_urls, verified_checksum};
 use crate::updater::{
-    compare_versions, download_checksums_for_asset, fetch_release_json, is_zip_symlink,
-    parse_semver, safe_asset_filename, validate_archive_entry_name, validate_release_url,
-    MAX_ARCHIVE_ENTRIES, MAX_UNCOMPRESSED_BYTES, SHA256SUMS_NAME,
+    compare_versions, fetch_release_json, is_zip_symlink, parse_semver, validate_archive_entry_name,
+    validate_release_url, MAX_ARCHIVE_ENTRIES, MAX_UNCOMPRESSED_BYTES,
 };
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -64,7 +64,7 @@ fn parse_manager_release_json_with_mirror(
     };
 
     let mut selected: Option<&serde_json::Map<String, serde_json::Value>> = None;
-    let mut checksums: Option<&serde_json::Map<String, serde_json::Value>> = None;
+    let (sha256_url, signature_url) = proof_urls(assets, mirror_url)?;
 
     for asset in assets {
         let Some(aobj) = asset.as_object() else {
@@ -76,9 +76,7 @@ fn parse_manager_release_json_with_mirror(
         if name.is_empty() {
             continue;
         }
-        if name == SHA256SUMS_NAME {
-            checksums = Some(aobj);
-        } else if selected.is_none() && MANAGER_ASSET_RE.is_match(name) {
+        if selected.is_none() && MANAGER_ASSET_RE.is_match(name) {
             selected = Some(aobj);
         }
     }
@@ -107,18 +105,8 @@ fn parse_manager_release_json_with_mirror(
         .to_string();
     let asset_size = selected.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
 
-    let sha256_url = checksums
-        .and_then(|c| c.get("browser_download_url"))
-        .and_then(|v| v.as_str())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned);
-
     if let Some(mirror) = mirror_url {
         validate_release_url(&asset_url, Some(mirror))?;
-        if let Some(ref sums) = sha256_url {
-            validate_release_url(sums, Some(mirror))?;
-        }
     }
 
     Ok(Some(ManagerReleaseInfo {
@@ -138,6 +126,7 @@ fn parse_manager_release_json_with_mirror(
         asset_url,
         asset_size,
         sha256_url,
+        signature_url,
     }))
 }
 
@@ -307,35 +296,28 @@ pub fn extract_manager_zip(zip_path: &Path, stage_dir: &Path) -> ViseResult<()> 
     extract_res
 }
 
-/// Download, SHA-256 verify against `SHA256SUMS.txt`, and extract the VISE Manager update
+/// Authenticate the release, verify the ZIP digest and extract the VISE Manager update
 /// into `work_dir/self-update/stage-<version>/`. Verifies `VISE-Manager.exe` is present.
 pub fn stage_manager_update(
     release: &ManagerReleaseInfo,
     work_dir: &Path,
 ) -> ViseResult<PathBuf> {
-    let sums_url = release
-        .sha256_url
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| {
-            ViseError::update(format!(
-                "Release {} is missing {}; refusing unverified self-update.",
-                release.tag, SHA256SUMS_NAME
-            ))
-        })?;
-
+    if !is_manager_update_available(APP_VERSION, release) {
+        return Err(ViseError::update("Manager update must be newer than the running version."));
+    }
     validate_release_url(&release.asset_url, None)?;
-    validate_release_url(sums_url, None)?;
-
-    let expected_sha256 = download_checksums_for_asset(sums_url, &release.asset_name)?;
+    let expected_sha256 = verified_checksum(
+        &release.version,
+        &release.asset_name,
+        &format!("VISE-Manager-{}-windows-x64.zip", release.version),
+        release.sha256_url.as_deref(),
+        release.signature_url.as_deref(),
+    )?;
 
     let update_root = work_dir.join("self-update");
     fs::create_dir_all(&update_root)?;
 
-    let fallback_name = format!("VISE-Manager-{}-windows-x64.zip", release.version);
-    let zip_name = safe_asset_filename(&release.asset_name, &fallback_name);
-    let zip_path = update_root.join(&zip_name);
+    let zip_path = update_root.join(&release.asset_name);
 
     http_client::download_to_file_verified(
         &release.asset_url,
@@ -405,23 +387,35 @@ pub fn write_apply_script(
         &format!("set \"APP_EXE={}\"", exe_str),
         "set /a TRIES=0",
         ":wait_exit",
-        "tasklist /FI \"PID eq %TARGET_PID%\" 2>nul | find \"%TARGET_PID%\" >nul",
-        "if not errorlevel 1 (",
-        "    set /a TRIES+=1",
-        "    if %TRIES% GEQ 60 goto apply_now",
-        "    ping -n 2 127.0.0.1 >nul",
-        "    goto wait_exit",
+        "tasklist /FI \"PID eq %TARGET_PID%\" /FO TABLE /NH >\"%~dp0wait-pid.txt\" 2>nul",
+        "if errorlevel 1 (",
+        "    ping -n 3 127.0.0.1 >nul",
+        "    goto apply_now",
         ")",
+        "findstr /R /C:\" %TARGET_PID% \" \"%~dp0wait-pid.txt\" >nul 2>&1",
+        "if not errorlevel 1 goto waiting",
+        "goto apply_now",
+        ":waiting",
+        "set /a TRIES+=1",
+        "if %TRIES% GEQ 60 goto failed",
+        "ping -n 2 127.0.0.1 >nul",
+        "goto wait_exit",
         ":apply_now",
+        "del \"%~dp0wait-pid.txt\" >nul 2>&1",
+        "robocopy \"%STAGE_DIR%\" \"%INSTALL_DIR%\" /E /R:8 /W:1 /NFL /NDL /NJH /NJS /NP >\"%~dp0robocopy.log\" 2>&1",
+        "if errorlevel 8 goto failed",
+        "del \"%~dp0robocopy.log\" >nul 2>&1",
         "if not exist \"%STAGE_DIR%\\_internal\" if exist \"%INSTALL_DIR%\\_internal\" (",
         "    rmdir /S /Q \"%INSTALL_DIR%\\_internal\" >nul 2>&1",
         ")",
-        "robocopy \"%STAGE_DIR%\" \"%INSTALL_DIR%\" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul",
-        "if errorlevel 8 exit /b 1",
         "rmdir /S /Q \"%STAGE_DIR%\" >nul 2>&1",
         "start \"\" \"%APP_EXE%\"",
         "del \"%~f0\" >nul 2>&1",
         "exit /b 0",
+        ":failed",
+        "echo Manager update failed. Close Manager and retry. Staged files retained. >\"%INSTALL_DIR%\\update-failed.log\"",
+        "if exist \"%~dp0robocopy.log\" type \"%~dp0robocopy.log\" >>\"%INSTALL_DIR%\\update-failed.log\"",
+        "exit /b 1",
         "",
     ];
     let script = lines.join("\r\n");
@@ -472,18 +466,18 @@ pub fn launch_self_update_helper(staged_dir: &Path) -> ViseResult<()> {
         use std::os::windows::process::CommandExt;
         use std::process::{Command, Stdio};
 
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
         let script_str = validate_cmd_path(&script_path)?;
+        let helper_dir_str = validate_cmd_path(&helper_dir)?;
         Command::new("cmd.exe")
             .args(["/c", &script_str])
-            .current_dir(&helper_dir)
+            .current_dir(&helper_dir_str)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW)
+            .creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW)
             .spawn()
             .map_err(|e| {
                 ViseError::update(format!("Failed to launch self-update helper script: {}", e))
@@ -507,7 +501,7 @@ pub fn launch_self_update_helper(staged_dir: &Path) -> ViseResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::updater::find_asset_checksum;
+    use crate::updater::{find_asset_checksum, SHA256SUMS_NAME};
     use sha2::{Digest, Sha256};
     use std::io::Cursor;
     use tempfile::TempDir;
@@ -553,6 +547,10 @@ mod tests {
                     "browser_download_url": "https://github.com/letilav0/VISE/releases/download/v1.2.0/SHA256SUMS.txt"
                 },
                 {
+                    "name": "SHA256SUMS.txt.minisig",
+                    "browser_download_url": "https://github.com/letilav0/VISE/releases/download/v1.2.0/SHA256SUMS.txt.minisig"
+                },
+                {
                     "name": "VISE-Manager-1.2.0-windows-x64.zip",
                     "browser_download_url": "https://github.com/letilav0/VISE/releases/download/v1.2.0/VISE-Manager-1.2.0-windows-x64.zip",
                     "size": 42000
@@ -563,6 +561,7 @@ mod tests {
         assert_eq!(info.version, "1.2.0");
         assert_eq!(info.asset_name, "VISE-Manager-1.2.0-windows-x64.zip");
         assert!(info.sha256_url.as_deref().unwrap().ends_with("SHA256SUMS.txt"));
+        assert!(info.signature_url.as_deref().unwrap().ends_with("SHA256SUMS.txt.minisig"));
 
         assert!(is_manager_update_available("1.0.1", &info));
         assert!(!is_manager_update_available("1.2.0", &info));
@@ -619,18 +618,25 @@ mod tests {
     }
 
     #[test]
-    fn stage_manager_update_refuses_missing_checksums() {
+    fn stage_manager_update_requires_signed_checksums_before_staging() {
         let tmp = TempDir::new().unwrap();
-        let release = ManagerReleaseInfo {
-            tag: "v1.2.0".to_string(),
-            version: "1.2.0".to_string(),
-            asset_name: "VISE-Manager-1.2.0-windows-x64.zip".to_string(),
-            asset_url: "https://github.com/letilav0/VISE/releases/download/v1.2.0/VISE-Manager-1.2.0-windows-x64.zip".to_string(),
-            sha256_url: None,
+        let base = "https://github.com/letilav0/VISE/releases/download/v999.0.0";
+        let mut release = ManagerReleaseInfo {
+            tag: "v999.0.0".into(),
+            version: "999.0.0".into(),
+            asset_name: "VISE-Manager-999.0.0-windows-x64.zip".into(),
+            asset_url: format!("{base}/VISE-Manager-999.0.0-windows-x64.zip"),
             ..Default::default()
         };
         let err = stage_manager_update(&release, tmp.path()).unwrap_err();
         assert!(err.message.contains(SHA256SUMS_NAME));
+        release.sha256_url = Some(format!("{base}/SHA256SUMS.txt"));
+        let err = stage_manager_update(&release, tmp.path()).unwrap_err();
+        assert!(err.message.contains("SHA256SUMS.txt.minisig"));
+        release.version = APP_VERSION.into();
+        let err = stage_manager_update(&release, tmp.path()).unwrap_err();
+        assert!(err.message.contains("newer"));
+        assert!(!tmp.path().join("self-update").exists());
     }
 
     #[test]
@@ -643,6 +649,11 @@ mod tests {
         write_apply_script(&script, 4321, &stage, &install).unwrap();
         let text = fs::read_to_string(&script).unwrap();
         assert!(text.contains("TARGET_PID=4321"));
+        assert!(text.contains("if %TRIES% GEQ 60 goto failed"));
+        assert!(text.contains("update-failed.log"));
+        assert!(!text.contains("delims=,"));
+        assert!(text.contains("/FO TABLE /NH"));
+        assert!(text.find("if errorlevel 8 goto failed").unwrap() < text.find("_internal").unwrap());
         assert!(text.contains("robocopy"));
         assert!(text.contains("_internal"));
         assert!(text.contains("start \"\" \"%APP_EXE%\""));

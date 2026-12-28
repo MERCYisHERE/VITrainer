@@ -60,9 +60,11 @@ inline constexpr std::array<uint32_t, kSkillCount> kStatSkillHashes = {{
 }};
 
 // Story VM arena globals on GTA VI Xbox Series 1.0.2.1.
-inline constexpr std::uintptr_t kArenaBaseRva = 0x0ABCE178u;
-inline constexpr std::uintptr_t kArenaSizeRva = 0x0ABCE1B0u;
+inline constexpr std::uintptr_t kYoungHeapRva = 0x0ABCE178u;
+inline constexpr std::uintptr_t kOldHeapRva   = 0x0ABCE1E8u;
 inline constexpr std::uintptr_t kMapTypeRva   = 0x0ABC4750u;
+// Same high-byte GC tag as Core's story_flow.cpp.
+inline constexpr std::uintptr_t kHeaderMask = 0x00FFFFFFFFFFFFFFull;
 inline constexpr std::size_t    kMinArenaSize = 4096u;
 inline constexpr std::size_t    kMaxArenaSize = 64u * 1024u * 1024u;
 
@@ -122,7 +124,8 @@ struct MapHeader {
 
 struct MapEntry {
     uint64_t bucket = 0u;
-    uint64_t key = 0u;
+    uint32_t key = 0u;
+    uint32_t padding = 0u;
     std::uintptr_t owner = 0u;
 };
 
@@ -142,23 +145,44 @@ struct ArenaBounds {
     std::size_t size = 0u;
     std::uintptr_t map_type = 0u;
 
+    // Sorted, non-overlapping ranges. Never read the gap between generations.
+    std::uintptr_t second = 0u;
+    std::size_t second_size = 0u;
+
     [[nodiscard]] constexpr bool valid() const noexcept {
         return base != 0u && size >= kMinArenaSize && size <= kMaxArenaSize &&
-               base <= (~std::uintptr_t{0} - size);
+               base <= (~std::uintptr_t{0} - size) &&
+               (second_size == 0u || (second >= base + size && second_size <= kMaxArenaSize - size &&
+                                      second <= (~std::uintptr_t{0} - second_size)));
     }
 
     [[nodiscard]] constexpr bool contains(std::uintptr_t p, std::size_t n) const noexcept {
-        return p >= base && n <= size && (p - base) <= (size - n);
+        return (p >= base && n <= size && (p - base) <= (size - n)) ||
+               (p >= second && n <= second_size && (p - second) <= (second_size - n));
     }
 
     bool operator==(const ArenaBounds&) const noexcept = default;
 };
 
-// One committed run VirtualQuery (or a test probe) already described.
+// The write barrier supplies two independent bases. Some runners place the
+// young range inside the old allocation. Visit overlapping bytes only once.
+[[nodiscard]] inline ArenaBounds heap_bounds(ArenaBounds a, ArenaBounds b) noexcept {
+    if (!a.valid() || !b.valid() || a.map_type != b.map_type) return {};
+    if (a.base > b.base) std::swap(a, b);
+    if (b.base <= a.base + a.size) {
+        a.size = std::max(a.size, b.base + b.size - a.base);
+    } else {
+        a.second = b.base;
+        a.second_size = b.size;
+    }
+    return a;
+}
+
+// One run VirtualQuery (or a test probe) already described.
 struct ArenaRegionSpan {
     std::uintptr_t begin = 0u;
     std::uintptr_t end = 0u; // exclusive
-    std::uint64_t checked_ms = 0u;
+    bool writable = true;
 };
 
 // `acceptable` is the platform's commit / protect check. `begin` must cover
@@ -167,6 +191,7 @@ struct ArenaRegionProbe {
     bool acceptable = false;
     std::uintptr_t begin = 0u;
     std::uintptr_t end = 0u;
+    bool writable = true; // A known reserved/guard run is skipped, never dereferenced.
 };
 
 // Remembers arena region boundaries so a later poll does not VirtualQuery
@@ -187,6 +212,7 @@ public:
 
     void invalidate() noexcept {
         bounds_ = {};
+        cover_.clear();
         regions_.clear();
         cursor_ = 0u;
         pass_open_ = false;
@@ -214,6 +240,16 @@ public:
             end = span.end;
         }
         return end;
+    }
+
+    // Return the part of a scan chunk covered by one run. A hole is
+    // distinct from an unknown address or a failed VirtualQuery.
+    [[nodiscard]] std::size_t run_length(std::uintptr_t at, std::size_t limit, bool& writable) const noexcept {
+        const auto it = std::lower_bound(cover_.begin(), cover_.end(), at,
+            [](const ArenaRegionSpan& span, std::uintptr_t p) { return span.end <= p; });
+        if (it == cover_.end() || at < it->begin) return 0u;
+        writable = it->writable;
+        return std::min(limit, it->end - at);
     }
 
     template <class ProbeFn>
@@ -248,10 +284,12 @@ public:
             regions_.clear();
         }
 
-        const std::uintptr_t arena_end = bounds_.base + bounds_.size;
+        const std::uintptr_t first_end = bounds_.base + bounds_.size;
+        const std::uintptr_t arena_end = bounds_.second_size ? bounds_.second + bounds_.second_size : first_end;
         std::size_t budget = kQueryBudgetBytes;
         try {
             while (cursor_ < arena_end && budget > 0u) {
+                if (cursor_ == first_end) cursor_ = bounds_.second;
                 const ArenaRegionProbe got = probe(cursor_);
                 if (stats != nullptr) {
                     ++stats->probes;
@@ -260,13 +298,13 @@ public:
                     invalidate();
                     return {};
                 }
-                const std::uintptr_t step_end = got.end < arena_end ? got.end : arena_end;
+                const auto step_end = std::min(got.end, cursor_ < first_end ? first_end : arena_end);
                 if (step_end <= cursor_) {
                     invalidate();
                     return {};
                 }
                 const std::size_t step = static_cast<std::size_t>(step_end - cursor_);
-                regions_.push_back(ArenaRegionSpan{cursor_, step_end, now_ms});
+                regions_.push_back(ArenaRegionSpan{cursor_, step_end, got.writable});
                 cursor_ = step_end;
                 if (stats != nullptr) {
                     stats->bytes_probed += step;
@@ -283,6 +321,7 @@ public:
         }
 
         if (cursor_ >= arena_end) {
+            cover_ = regions_;
             pass_open_ = false;
             published_ = true;
             verified_ms_ = now_ms;
@@ -295,6 +334,7 @@ public:
 private:
     ArenaBounds bounds_{};
     std::vector<ArenaRegionSpan> regions_{};
+    std::vector<ArenaRegionSpan> cover_{};
     std::uintptr_t cursor_ = 0u;
     bool pass_open_ = false;
     bool published_ = false;
@@ -452,6 +492,7 @@ struct ArenaOps {
     ArenaBounds (*query_arena)(void* ctx) noexcept = nullptr;
     bool (*read_bytes)(void* ctx, std::uintptr_t addr, void* out, std::size_t n) noexcept = nullptr;
     bool (*replace_bytes)(void* ctx, std::uintptr_t addr, const void* before, const void* after, std::size_t n) noexcept = nullptr;
+    bool (*scan_bytes)(void*, std::uintptr_t, void*, std::size_t) noexcept = nullptr;
 };
 
 struct WriteResult {
@@ -511,24 +552,27 @@ public:
         // Bounded scan: kArenaScanBudgetBytes per tick so frame pacing stays smooth.
         constexpr int kScanBatches = static_cast<int>(kArenaScanBudgetBytes / kArenaChunkBytes);
         std::array<std::uintptr_t, kArenaChunkBytes / sizeof(std::uintptr_t)> chunk{};
-        for (int batch = 0; batch < kScanBatches && scan_offset_ < arena_.size; ++batch) {
-            const std::size_t bytes = std::min<std::size_t>(sizeof(chunk), arena_.size - scan_offset_);
-            const std::uintptr_t start = arena_.base + scan_offset_;
-            if (!ops.read_bytes(ops.ctx, start, chunk.data(), bytes)) {
+        const auto total = arena_.size + arena_.second_size;
+        const auto scan = ops.scan_bytes ? ops.scan_bytes : ops.read_bytes;
+        for (int batch = 0; batch < kScanBatches && scan_offset_ < total; ++batch) {
+            const bool first = scan_offset_ < arena_.size;
+            const auto bytes = std::min(sizeof(chunk), (first ? arena_.size : total) - scan_offset_);
+            const auto start = first ? arena_.base + scan_offset_ : arena_.second + (scan_offset_ - arena_.size);
+            if (!scan(ops.ctx, start, chunk.data(), bytes)) {
                 forget();
                 return 0u;
             }
             total_scanned_bytes_ += bytes;
             const std::size_t words = bytes / sizeof(std::uintptr_t);
             for (std::size_t i = 0u; i < words; ++i) {
-                if (chunk[i] == arena_.map_type) {
+                if ((chunk[i] & kHeaderMask) == arena_.map_type) {
                     inspect_map(start + i * sizeof(std::uintptr_t), ops);
                 }
             }
             scan_offset_ += bytes;
         }
 
-        if (scan_offset_ < arena_.size) {
+        if (scan_offset_ < total) {
             return mask;
         }
 
@@ -612,7 +656,7 @@ private:
 
     [[nodiscard]] bool header_at(std::uintptr_t p, MapHeader& h, const ArenaOps& ops) const noexcept {
         return load_at(p, h, ops) &&
-               h.type == arena_.map_type &&
+               (h.type & kHeaderMask) == arena_.map_type &&
                h.stride == sizeof(MapEntry) &&
                h.count > 0u &&
                h.count <= h.capacity &&

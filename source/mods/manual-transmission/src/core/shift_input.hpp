@@ -3,7 +3,8 @@
 //
 // While the player drives: a tap of a shift button shifts (manual) or is given
 // to the game a moment later (automatic); a hold gives the game its button;
-// both shift buttons pressed together switch manual/auto and stay hidden. The
+// both shift buttons pressed together switch manual/auto and stay hidden. With
+// the clutch in, a shift button shifts the moment it's pressed. The
 // clutch button belongs to the clutch in manual while in a car. On foot, and
 // while the hands-off button is held (the game's hold-DPAD-DOWN map and camera
 // view, where X and B have jobs of their own), everything passes untouched; a
@@ -67,7 +68,7 @@ private:
         Deciding,  // just pressed: held back while it may still become the switch
         Shift,     // manual: held back; a tap shifts, a hold gives the game its button
         Passed,    // the game has it
-        Switch,    // part of the switch: held back until let go
+        Switch,    // did its job (the switch, or a shift with the clutch in): held back until let go
     };
     struct KeyState {
         Key key = Key::Up;

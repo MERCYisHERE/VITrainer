@@ -352,14 +352,14 @@ bool WINAPI hooked_pad_state(void* self_ptr, HostPadState* out)
     return ok;
 }
 
-uintptr_t* find_gameinput_reading_table() noexcept
+uintptr_t* find_gameinput_reading_table_in_module(HMODULE mod) noexcept
 {
     constexpr size_t kKeyCount = 14;
     constexpr size_t kKeyState = 15;
     constexpr size_t kPadState = 22;
     constexpr size_t kMaxSections = 64;
 
-    const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    const auto base = reinterpret_cast<uintptr_t>(mod);
     if (base == 0)
         return nullptr;
 
@@ -428,6 +428,25 @@ uintptr_t* find_gameinput_reading_table() noexcept
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return nullptr;
     }
+}
+
+uintptr_t* find_gameinput_reading_table() noexcept
+{
+    if (uintptr_t* found = find_gameinput_reading_table_in_module(GetModuleHandleW(nullptr)))
+        return found;
+    // On statically converted native runner builds, the GameInput reading vtable
+    // resides in the host runtime DLL rather than the main executable.
+    constexpr const wchar_t* kRuntimeDlls[] = {
+        L"larp_runtime.dll",
+        L"larp_hal.dll",
+    };
+    for (const wchar_t* dll : kRuntimeDlls) {
+        if (HMODULE mod = GetModuleHandleW(dll)) {
+            if (uintptr_t* found = find_gameinput_reading_table_in_module(mod))
+                return found;
+        }
+    }
+    return nullptr;
 }
 
 bool ensure_pad_hook() noexcept

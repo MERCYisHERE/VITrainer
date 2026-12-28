@@ -21,7 +21,7 @@ static CHECK_PATCH: zrox::host::Mutex<Option<u64>> = zrox::host::Mutex::new(None
 static ORIGINAL: zrox::host::Mutex<Option<(ScriptHandle, u32)>> = zrox::host::Mutex::new(None);
 
 fn readable(address: usize, size: usize) -> bool {
-    address != 0 && sys::query(address).is_some_and(|r| r.readable() && address.checked_add(size).is_some_and(|end| end <= r.base + r.size))
+    sys::can_read(address, size)
 }
 
 fn supported() -> bool {

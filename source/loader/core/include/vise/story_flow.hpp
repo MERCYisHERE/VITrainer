@@ -1,6 +1,7 @@
 #pragma once
 
 #include <vise/native_registry.hpp>
+#include <vise/story_script.hpp>
 #include <vise_story.hpp>
 
 #include <atomic>
@@ -16,9 +17,12 @@ public:
 
     using Log = void (*)(bool warn, const char* message);
     void install(uintptr_t image, NativeRegistry& natives, bool script_dispatch, Log log);
-    [[nodiscard]] bool pending() const noexcept { return pending_.load(std::memory_order_acquire); }
+    [[nodiscard]] bool pending() const noexcept {
+        return pending_.load(std::memory_order_acquire) || scripts_.pending();
+    }
+    int copy_script_api(void* out, uint32_t size) noexcept { return scripts_.copy_api(out, size); }
     // Run before the title's interpreter, on the VM and TLS block supplied by that hook.
-    void tick(uintptr_t thread) noexcept;
+    void tick(uintptr_t thread, uint32_t allocator_slot = 0) noexcept;
     // Sample on normal VISE ticks as well, even with no flow request pending.
     void sample_mission_flag() noexcept;
     // Synchronously toggle StopFlow (run=false) or StartFlow (run=true) on the
@@ -50,6 +54,7 @@ private:
     void clear_jump_tracking() noexcept;
     void expire_request(Clock::time_point now) noexcept;
 
+    StoryScriptLauncher scripts_;
     NativeRegistry* natives_ = nullptr;
     Log log_ = nullptr;
     const char* waiting_for_ = nullptr;

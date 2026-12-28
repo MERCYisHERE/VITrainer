@@ -466,15 +466,13 @@ int main()
         CHECK(by_name != nullptr && by_name == by_ord);
     }
 
-    // Skipped exports must NOT be falsely exported
-    CHECK(GetProcAddress(dll, "weaponStatGet") == nullptr);
-    CHECK(GetProcAddress(dll, "weaponStatSet") == nullptr);
-    CHECK(GetProcAddress(dll, "weaponStatClear") == nullptr);
-    CHECK(GetProcAddress(dll, "drawBlur") == nullptr);
-    CHECK(getHookFeature("weaponStatGet") == -1);
-    CHECK(getHookFeature("drawBlur") == -1);
-
     // 2. Feature probes before host attach
+    for (const char* name : {"weaponStatGet", "weaponStatSet", "weaponStatClear"}) {
+        CHECK(GetProcAddress(dll, name) != nullptr);
+        CHECK(getHookFeature(name) == 0);
+    }
+    CHECK(GetProcAddress(dll, "drawBlur") != nullptr);
+    CHECK(getHookFeature("drawBlur") == 1);
     CHECK(getHookFeature("drawGradient") == 1);
     CHECK(getHookFeature("clipBegin") == 1);
     CHECK(getHookFeature("clipEnd") == 1);

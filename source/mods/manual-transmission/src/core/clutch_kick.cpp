@@ -23,6 +23,16 @@ float kick_scale(float extra, std::uint64_t elapsed_ms) {
     return 1.0f + extra * std::exp(-static_cast<float>(elapsed_ms) / kDecayMs);
 }
 
+bool bogs(const KickReading& r) {
+    return r.throttle >= kMinThrottle && r.road_speed < kBogMaxSpeed && r.top > r.idle &&
+           r.engine < r.idle + kBogRevs * (r.top - r.idle);
+}
+
+float bog_scale(std::uint64_t elapsed_ms) {
+    if (elapsed_ms >= kBogMs) return 1.0f;
+    return kBogTorque + (1.0f - kBogTorque) * static_cast<float>(elapsed_ms) / static_cast<float>(kBogMs);
+}
+
 bool ClutchKick::update(const KickReading& r, std::uint64_t now, float strength) {
     const bool in_range = r.gear >= 0 && static_cast<std::size_t>(r.gear) < ratio_.size();
 
@@ -35,6 +45,7 @@ bool ClutchKick::update(const KickReading& r, std::uint64_t now, float strength)
     }
 
     bool started = false;
+    bogged_ = was_in_ && !r.clutch && now - in_since_ >= kMinHeldMs && bogs(r);
     if (r.clutch) {
         if (!was_in_) {
             in_since_ = now;

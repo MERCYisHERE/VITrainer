@@ -222,4 +222,13 @@ if(WIN32 AND TARGET vise_compat_vicehook)
         "$<TARGET_FILE:vise_compat_vicehook>" "$<TARGET_FILE_DIR:vise_vicehook_0340_tests>")
     add_test(NAME vise.compat.vicehook_0340 COMMAND vise_vicehook_0340_tests)
     set_tests_properties(vise.compat.vicehook_0340 PROPERTIES TIMEOUT 30)
+
+    add_executable(vise_vicehook_0340_parity_tests vicehook_0340_parity_tests.cpp)
+    target_link_libraries(vise_vicehook_0340_parity_tests PRIVATE vise::offline_core vise::compat_vicehook ole32 windowscodecs)
+    vise_compat_warnings(vise_vicehook_0340_parity_tests)
+    add_custom_command(TARGET vise_vicehook_0340_parity_tests POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "$<TARGET_FILE:vise_compat_vicehook>" "$<TARGET_FILE_DIR:vise_vicehook_0340_parity_tests>")
+    add_test(NAME vise.compat.vicehook_0340_parity COMMAND vise_vicehook_0340_parity_tests)
+    set_tests_properties(vise.compat.vicehook_0340_parity PROPERTIES TIMEOUT 30)
 endif()

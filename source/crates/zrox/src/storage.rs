@@ -79,7 +79,7 @@ impl Storage {
 
     fn save_store(&mut self) -> Result<()> {
         let text = self.store().to_text();
-        write(&self.package, STORE_FILE, text.as_bytes())
+        saver::save(&self.package, STORE_FILE, text.into_bytes())
     }
 }
 
@@ -203,6 +203,95 @@ fn write(package: &str, rel: &str, data: &[u8]) -> Result<()> {
     }
 }
 
+/// Writes the store and the settings on a thread of their own. Replacing a file safely waits for
+/// the disk (about 16 ms), and the game stood still for it at every saved change. The newest
+/// contents win when a file is saved again before its turn.
+pub(crate) mod saver {
+    #[cfg(not(test))]
+    pub(crate) use imp::finish;
+    pub(super) use imp::save;
+
+    #[cfg(not(test))]
+    mod imp {
+        use alloc::string::String;
+        use alloc::vec::Vec;
+        use core::sync::atomic::{AtomicBool, Ordering};
+
+        use crate::{Error, Result};
+
+        struct Job {
+            package: String,
+            rel: String,
+            data: Vec<u8>,
+        }
+
+        struct Queue {
+            jobs: Vec<Job>,
+            /// A thread is writing, and takes whatever is added before it finds the queue empty.
+            running: bool,
+        }
+
+        static QUEUE: zrox_rt::sys::Mutex<Queue> = zrox_rt::sys::Mutex::new(Queue { jobs: Vec::new(), running: false });
+        static FAILED: AtomicBool = AtomicBool::new(false);
+
+        /// Queues the file. An error is the last write's.
+        pub(crate) fn save(package: &str, rel: &str, data: Vec<u8>) -> Result<()> {
+            let start = {
+                let mut queue = QUEUE.lock();
+                match queue.jobs.iter_mut().find(|job| job.package == package && job.rel == rel) {
+                    Some(job) => job.data = data,
+                    None => queue.jobs.push(Job { package: package.into(), rel: rel.into(), data }),
+                }
+                !core::mem::replace(&mut queue.running, true)
+            };
+            // SAFETY: `run` takes no argument and ends by itself.
+            if start && unsafe { zrox_rt::win32::spawn_host_thread(run) }.is_err() {
+                write_all();
+            }
+            if FAILED.swap(false, Ordering::AcqRel) { Err(Error::Io("can't write the file")) } else { Ok(()) }
+        }
+
+        fn write_all() {
+            loop {
+                let job = {
+                    let mut queue = QUEUE.lock();
+                    if queue.jobs.is_empty() {
+                        queue.running = false;
+                        return;
+                    }
+                    queue.jobs.remove(0)
+                };
+                if let Err(error) = super::super::write(&job.package, &job.rel, &job.data) {
+                    crate::log!("saving {}: {error}", job.rel);
+                    FAILED.store(true, Ordering::Release);
+                }
+            }
+        }
+
+        unsafe extern "system" fn run(_: *mut core::ffi::c_void) -> u32 {
+            write_all();
+            0
+        }
+
+        /// Waits until everything is written.
+        pub(crate) fn finish() {
+            for _ in 0..2000 {
+                if !QUEUE.lock().running {
+                    return;
+                }
+                zrox_rt::sys::sleep_ms(1);
+            }
+        }
+    }
+
+    #[cfg(test)]
+    mod imp {
+        pub(crate) fn save(package: &str, rel: &str, data: alloc::vec::Vec<u8>) -> crate::Result<()> {
+            super::super::write(package, rel, &data)
+        }
+    }
+}
+
 #[cfg(not(test))]
 fn delete(package: &str, rel: &str) -> bool {
     if let Some(p) = host_path(package, rel) {
@@ -240,6 +329,10 @@ pub(crate) struct StoreData {
 }
 
 fn escape(out: &mut String, s: &str) {
+    if !s.contains(['\\', '\t', '\n', '\r']) {
+        out.push_str(s);
+        return;
+    }
     for c in s.chars() {
         match c {
             '\\' => out.push_str("\\\\"),
@@ -448,7 +541,7 @@ impl Settings<'_> {
             (s.storage.package.clone(), s.storage.saved.to_toml())
         };
         let header = "# Saved by the mod; read on the next start on top of the other settings. Edit freely.\n";
-        write(&package, SETTINGS_FILE, alloc::format!("{header}{text}").as_bytes())
+        saver::save(&package, SETTINGS_FILE, alloc::format!("{header}{text}").into_bytes())
     }
 }
 

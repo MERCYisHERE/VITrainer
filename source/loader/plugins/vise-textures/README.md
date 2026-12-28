@@ -56,6 +56,12 @@ Common standby messages: `no matched game image from VISE; standby`, `standby: n
 - **Pool record swap:** when the game first reads a pool's `ETPF` header, the plugin finds the game's per-pool record (the `[file object][address-space size][...][chunk table pointer][u32 count]` block in private memory), confirms it by sampling the table words it already knows, and points it at an allocated extended table. Allocated tables are kept for the process lifetime because game threads may still read the previous/new table during a swap.
 - **Serving:** for matching requests the plugin rewrites the DirectStorage request into an in-memory source (`MEMORY` option, zlib flag cleared, offset 0, source size = offered bytes) and enqueues it on the game's own queue.
 
+### Runners that read the pools themselves
+
+Anachronic (`hustler_game.dll`) has file code of its own in place of the title's DirectStorage calls: it opens the `.ttpf` pools with `CreateFileW` and reads them with `ReadFile`, so there is no factory or queue to hook. When that module is loaded, the plugin leaves DirectStorage alone and leads the module's imports of `CreateFileW`, `ReadFile` and `CloseHandle` through itself instead (`src/runner_files.cpp`; no other module's calls). A planned pool is then shown to the runner as one file (`src/pool_file_view.hpp`): the header with the longer chunk table, the changed records, and the new data behind the stock end. Everything else comes from the stock file, and nothing in the game's memory is searched or swapped.
+
+Such a file has no room for a longer directory, so on these runners textures can be **replaced, not added**; files that add one are skipped and counted in `vise.log`. The log says `this runner reads the texture pools itself`, then `the runner opened ...; it sees N replaced texture(s)` for each pool, and `the runner read new texture data` once.
+
 ### Base mip residency on 1.0.2.1
 
 The pool loader at RVA `0x3BDD340` reads the 16-byte ETPF header, 16 bytes per record and 8 bytes per key. It advances past the length at header offset 12 without reading it. The layout builder at `0x51FB680` adds the high nibble of record byte 3 (base mips) to the low three bits of byte 4 (extra levels). The low 21 bits at offset 8 give the first 4 KiB page. The following packed size codes describe groups of pages. Relocation preserves those codes.
@@ -79,6 +85,7 @@ ctest --test-dir build -C Release -R textures --output-on-failure
 ```
 
 - `vise.offline.textures_unit` (`tests/texture_tests.cpp`): `.dgtex` validation, pool planning for add/replace, key ordering, alignment gaps, duplicate-key resolution, case-insensitive pool grouping, the size budget, and stock pool directory reading.
+- `vise.offline.textures_runner_files` (`tests/runner_files_tests.cpp`): a stand-in `hustler_game.dll` opens a pool, reads its table and directory, and follows them to the replaced textures.
 - `vise.offline.textures_plugin_smoke` (`tests/offline_smoke.cpp`): loads `vise-textures.asi` in the offline host and checks the standby, tick and clean-shutdown logs.
 - `py -I scripts/test-stream-texture.py`: the Python tool (`scripts/stream-texture`).
 
@@ -86,6 +93,6 @@ ctest --test-dir build -C Release -R textures --output-on-failure
 
 - GTA VI `1.0.2.1` only; the DirectStorage import RVA, vtable slots and request layout are build-specific.
 - The in-game rendering pass is not covered by the offline tests; check `vise.log` for the lines above after installing texture files.
-- Adding a texture changes a pool's index; replaced textures keep their index position. Only `.ttpf` pools opened through DirectStorage on the game's pool path are served.
+- Adding a texture changes a pool's index; replaced textures keep their index position. Only `.ttpf` pools opened through DirectStorage on the game's pool path are served, or by a runner that reads them itself (replacements only, see above).
 - At most 32 data pieces per file (matching the DGTX header); each piece must be a multiple of 4 KiB.
 - At most 4096 `.dgtex` files, 1 GiB per file and 2 GiB in total. Files are read in path order; those that no longer fit are skipped, and `vise.log` shows `texture budget full: skipped ...` with the count and sizes. All loaded texture data stays in RAM while the game runs, and large sets take longer to read at start-up.

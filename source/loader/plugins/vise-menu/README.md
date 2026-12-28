@@ -9,6 +9,12 @@ First-party, clean-room MIT trainer plugin for **GTA VI (1.0.2.1)** built strict
 - **Classic GTAVMenuBase-Style Overlay** — Pure `ImDrawList` transparent, click-through D3D11 overlay (`OverlayD3D11`) that never steals input focus from the game, with 5 built-in themes (`Classic Blue`, `Vice Dusk`, `Crimson`, `Emerald`, `Midnight`), smooth selection animation, toast notifications, and an optional digital speedometer HUD.
 - **Safe Lifecycle & Crash-Guard Persistence** — Automatically suppresses the overlay in offline hosts (`has_natives() == false`), restores player/entity/world states cleanly on unload, and protects `%LOCALAPPDATA%\VISE\vise-menu.json` with a 60-second `config.applying` crash-guard marker.
 
+## Gameplay input
+
+Use the D-pad to navigate. The left stick remains available to freecam. **Settings > Lock Game Input** defaults to on and suppresses gameplay actions each script tick while the trainer is visible. Turn it off to move while browsing. Menu navigation keys and buttons stay reserved.
+
+To override the saved profile, add `lock_game_input = true` or `lock_game_input = false` under `[vise]` in `vise.ini`. When the key exists, changing the toggle updates it too.
+
 ## Opening the menu from another plugin
 
 Emit `vise.menu.open` on the existing VISE event bus. For example, a C++ plugin

@@ -41,7 +41,7 @@ static MIX_WRITES: AtomicU32 = AtomicU32::new(0);
 static PATCHES: zrox::host::Mutex<Vec<PatchSite>> = zrox::host::Mutex::new(Vec::new());
 
 fn readable(address: usize, size: usize) -> bool {
-    sys::query(address).is_some_and(|r| r.readable() && address.checked_add(size).is_some_and(|end| end <= r.base + r.size))
+    sys::can_read(address, size)
 }
 
 fn matches(rva: u32, bytes: &[u8; 16]) -> bool {

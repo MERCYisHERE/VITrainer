@@ -93,19 +93,18 @@ Explore the controller-friendly interface, from the main menu to detailed custom
 
 <sub>Actual in-game menu screenshots captured during development (v2.4.44). The public v1.0.0 release includes subsequent fixes and features.</sub>
 
-## New in v1.0.3
+## New in v1.0.4
 
-- **VISE 1.0.1 Script Extender Upgrade:** Upgraded the bundled VISE runtime from `0.9.1` → `1.0.1` (ViceHook `0.34.0` ABI with +32 new exports, VISE ABI `1.1`, 63 new built-in `VISE::_*` natives, 64 plugin callback slots, 2 GiB texture budget, DX12/Frame Gen overlay stability fixes, external D3D11 HUD fallback under Frame Gen, updated profiles & Luau SDK libraries) with all VITrainer custom loader patches cleanly ported forward (`vitrainer_core_*` exports, `vitrainer_plugin_init` compatibility, `vitrainer` Luau global, and Mods phone folder routing).
-- **BBC Mods 0.7.86 Upgrade:** Updated all integrated BBC modules in `vitrainer-bbc.asi` to BBC Mods `0.7.86` (Body Studio `1.5.5`, VISF `0.1.41` with 196 positions across 25 packs + Siren for Lucia, Lucia Emotes `0.1.2`, Undress Wheel, Mandy & Vicki Wardrobe Tab, Chainsaw, Classic Mode, and Car Trunk Wardrobe) with full VISE 1.0.1 plugin ABI support.
-- **Full TEQUILA Runner Support (Classic & Native PC):** Added complete auto-detection, installation, launch, TLS discovery, profile (`1.0.2.1-tequila-native.json`), Native First Person, VISE, and VITrainer support for TEQUILA Classic and TEQUILA Native (`tequila.exe`).
-- **Expanded Vehicle Customization & Weaponized Spawning:**
-  - Restored full customization for non-ownable vehicles (**Police, EMS, Fire, Military, Boats, Planes, Helicopters, Utility**) on top of the mod-shop menu—add/remove emergency lightbars & sirens, boat tuna towers, extra bodywork, and emergency/military liveries without breaking the existing mod-shop layout.
-  - Added **weaponized & special variants** alongside stock variants in **Spawn Vehicle** (Military, Police, Emergency, Boats, APCs, Helicopters, Aircraft, Trucks, Cars) with working turrets/armaments and matching showroom preview images.
-  - Added **motorcycle suspension lowering & raising** inside **Vehicle Customization > Wheels > Stance** for every motorcycle.
-- **Mods Phone Folder & Faster Saved Outfits:**
-  - Automatically routes **every third-party / add-on modded phone app** into the **Mods** phone folder app and fixed routed apps failing to launch when opened from inside the folder.
-  - Dramatically sped up loading **Saved Outfits** and **Saved Characters**.
-- **Installer (`VITrainer-Setup.exe`) Runner Management:** Hovering over any detected runner chip now shows a matching top-right **`×`** button to permanently remove/hide it (until manually re-added via **Browse...**), plus a **Refresh** button to re-scan runners and immediately clear running-process notices after closing a runner.
+- **Volumetric Tire Smoke:** new optional mod. Real rolling smoke that follows RPM and wheel speed, on hard surfaces only, with drift trails that hang in the air. Change everything while you play.
+- **Legal Open Carry:** new mod. Hold or wear a gun and nobody minds until you aim, shoot or are wanted.
+- **Manual Transmission 0.3.0:** the gear decides the direction, Left Trigger is only the brake, and shifts with the clutch held are instant.
+- **Weather that stays:** a weather picked in the menu holds until you change it, also on runners with their own "Weather Fix".
+- **Saved per car:** Tire Grip and Wheel Angle are remembered for each exact vehicle.
+- **Engine Swap sounds fixed:** new Turbo Sound and Supercharger Sound sliders, and only the fitted upgrade is heard.
+- **Fast Run, No Ragdoll and clothing:** rebuilt movement options, and taking off a hat or using the shower no longer resets your look.
+- **Smoother:** fixed short freezes and stutters caused by the menu.
+- **VISE 1.2.0:** upgraded from 1.0.1, with all VITrainer loader changes carried over.
+- **Setup:** all 14 optional mods, with cleanup of old separate tire smoke copies.
 
 [Full changelog](Changelog.txt).
 
@@ -124,17 +123,17 @@ Explore the controller-friendly interface, from the main menu to detailed custom
 | Other recognized compatible runners | Browse to their executable or runner directory |
 
 
-- **VISE 1.0.1** is included, alongside the ViceHook 0.34.0-compatible ABI, Luau scripting, native plugins, layered XML/PSIN VFS resource streaming, native-mode runner support, and input support.
+- **VISE 1.2.0** is included, alongside the ViceHook 0.34.0-compatible ABI, Luau scripting, native plugins, layered XML/PSIN VFS resource streaming, native-mode runner support, and input support.
 - Existing BBC Mod Manager installations use the compatibility bootstrap. VITrainer’s integrated BBC features and a standalone BBC installation are detected so both need not run the same feature twice.
 - The release is for locally owned game files and offline story mode. The trainer bundle supplies its own runtime; game executables, RPF archives and game saves are supplied by your installation.
 
 ## Install in a few clicks
 
 1. Close the game and its runner.
-2. Download **`VITrainer-Setup.exe`** (standalone web installer — automatically fetches & SHA-256 verifies the latest release) **or** the full offline **`VITrainer-v1.0.3-Windows-x64.zip`** from [Releases](https://github.com/MERCYisHERE/VITrainer/releases/latest).
+2. Download **`VITrainer-Setup.exe`** (standalone web installer — automatically fetches & SHA-256 verifies the latest release) **or** the full offline **`VITrainer-v1.0.4-Windows-x64.zip`** from [Releases](https://github.com/MERCYisHERE/VITrainer/releases/latest).
 3. Double-click **`VITrainer-Setup.exe`** *(if using the ZIP, extract all files first and run `VITrainer-Setup.exe` from the extracted folder)*.
 4. Pick your detected runner chip (`LMB`, `VODKA`, `TEQUILA`, `Whiskey`, `Larp`, etc.) or click **Browse...** to select any custom runner folder.
-5. Keep or customize **Optional mods (13/13)**, **Check updates on launch**, and **Desktop & Start shortcut**, then click **Install now**.
+5. Keep or customize **Optional mods (14/14)**, **Check updates on launch**, and **Desktop & Start shortcut**, then click **Install now**.
 6. Launch using your new **VITrainer** Desktop/Start Menu shortcut (or `Launch-VITrainer.exe`), then press **F4** or **RB + D-pad Left** in-game to open VITrainer.
 
 <table>
@@ -172,7 +171,7 @@ When a newer release is available, the **Update Available** prompt opens showing
 | Peds & Bodyguards | Search and spawn people or animals, recruit and direct bodyguards, choose squad weapons, spawn attackers and inspect nearby characters. |
 | Camera | Drift-follow camera with three control styles, vehicle and character customization framing, free camera with dolly paths, first-person adaptation, realistic steering wheel and adjustable camera motion effects. |
 | Graphics | Screen filters, night and thermal vision, exposure, saturation, contrast, detail distance, independent sun glare, speed vignette and nitrous tint controls. |
-| Mods | Body Studio, wardrobe and companion modules, VI Emotes, Lucia Emotes, photomode unlock, Car Trunk Wardrobe, Native First Person, Discord Rich Presence and Manual Transmission, with integrated settings. |
+| Mods | Body Studio, wardrobe and companion modules, VI Emotes, Lucia Emotes, photomode unlock, Car Trunk Wardrobe, Native First Person, Discord Rich Presence, Manual Transmission, Volumetric Tire Smoke and Legal Open Carry, with integrated settings. |
 | Menu Settings | Themes, header artwork, logo colors and sizes, background blur, position, width, overall size, sounds, animations, saved profiles and diagnostics. |
 | Progression | Mission tools, timer freezing, player/cosmetic unlocks and automatic map reveal. |
 | Quick Access | Search, favorites, recent actions, menu profiles, live player monitor and Script Hook status. |

@@ -35,7 +35,8 @@ bool approx(float a, float b, float eps = 1e-3f) noexcept {
 
 struct FakeArena {
     std::vector<uint8_t> mem;
-    std::uintptr_t map_type = 0x123456789ABCDEF0ull;
+    std::uintptr_t map_type = 0x000056789ABCDEF0ull;
+    bool split = false;
     bool fail_body_write = false;
     std::uintptr_t body_addr_to_fail = 0u;
 
@@ -54,6 +55,10 @@ struct FakeArena {
     }
 
     [[nodiscard]] vise_menu::training::ArenaBounds bounds() const noexcept {
+        if (split) {
+            return vise_menu::training::heap_bounds({base() + 0x3000u, mem.size() - 0x3000u, map_type},
+                                                    {base(), 0x1000u, map_type});
+        }
         return {base(), mem.size(), map_type};
     }
 
@@ -195,8 +200,8 @@ void test_training_arena_scanner() {
     hdr.stride = sizeof(MapEntry);
     std::memcpy(arena.ptr_at(map_addr), &hdr, sizeof(hdr));
 
-    MapEntry e0{1u, kCharacterHashes[0], jason_owner_addr};
-    MapEntry e1{2u, kCharacterHashes[1], lucia_owner_addr};
+    MapEntry e0{1u, kCharacterHashes[0], 0u, jason_owner_addr};
+    MapEntry e1{2u, kCharacterHashes[1], 0u, lucia_owner_addr};
     std::memcpy(arena.ptr_at(map_addr + sizeof(MapHeader) + 0u * sizeof(MapEntry)), &e0, sizeof(e0));
     std::memcpy(arena.ptr_at(map_addr + sizeof(MapHeader) + 1u * sizeof(MapEntry)), &e1, sizeof(e1));
 
@@ -273,6 +278,29 @@ void test_training_arena_scanner() {
     CHECK(scanner.read_skill(0, Skill::Strength, sv, ops) && (sv == SkillValue{1, 50, 2}));
     arena.fail_body_write = false;
 
+    // The entries array can be promoted separately from its owners. Its
+    // class carries GC bits and the four bytes after the key are padding.
+    arena.split = true;
+    hdr.type |= 0xA500000000000000ull;
+    e0.padding = 0xFFFFFFFFu;
+    e1.padding = 0xCCCCCCCCu;
+    const auto promoted = base + 0x3100u;
+    std::memset(arena.ptr_at(map_addr), 0, sizeof(hdr));
+    std::memcpy(arena.ptr_at(promoted), &hdr, sizeof(hdr));
+    std::memcpy(arena.ptr_at(promoted + sizeof(hdr)), &e0, sizeof(e0));
+    std::memcpy(arena.ptr_at(promoted + sizeof(hdr) + sizeof(e0)), &e1, sizeof(e1));
+    CHECK(!scanner.write_skill(0, Skill::Strength, {2, 0, 0}, ops).ok); // stale bounds
+    scanner.reset_scanned_bytes();
+    CHECK(scanner.poll(2.1, 3u, true, ops) == 3u);
+    CHECK(scanner.total_scanned_bytes() == arena.mem.size() - 0x2000u);
+    CHECK(scanner.write_skill(0, Skill::Strength, {2, 0, 0}, ops).ok);
+    CHECK(scanner.write_skill(1, Skill::Cardio, {3, 0, 0}, ops).ok);
+    CHECK(scanner.read_skill(0, Skill::Strength, sv, ops) && sv.level == 2);
+    CHECK(scanner.read_skill(1, Skill::Cardio, sv, ops) && sv.level == 3);
+    CHECK(scanner.poll(2.2, 3u, false, ops) == 0u);
+    CHECK(!scanner.write_skill(1, Skill::Focus, {1, 0, 0}, ops).ok);
+    CHECK(scanner.poll(2.3, 3u, true, ops) == 3u);
+
     // Ambiguity rejection: add a second distinct Owner/Physique for Jason in slot 2 and rescan.
     const std::uintptr_t jason_owner2_addr = base + 0x600u;
     const std::uintptr_t jason_phys2_addr = base + 0xA00u;
@@ -280,8 +308,8 @@ void test_training_arena_scanner() {
     jason_owner2.physique = jason_phys2_addr;
     std::memcpy(arena.ptr_at(jason_owner2_addr), &jason_owner2, sizeof(jason_owner2));
     std::memcpy(arena.ptr_at(jason_phys2_addr + sizeof(std::uintptr_t)), &jason_rec, sizeof(jason_rec));
-    MapEntry e2{3u, kCharacterHashes[0], jason_owner2_addr};
-    std::memcpy(arena.ptr_at(map_addr + sizeof(MapHeader) + 2u * sizeof(MapEntry)), &e2, sizeof(e2));
+    MapEntry e2{3u, kCharacterHashes[0], 0u, jason_owner2_addr};
+    std::memcpy(arena.ptr_at(promoted + sizeof(MapHeader) + 2u * sizeof(MapEntry)), &e2, sizeof(e2));
 
     scanner.forget();
     const unsigned mask_ambig = scanner.poll(5.0, 0x3u, true, ops);
@@ -446,6 +474,20 @@ void test_training_query_budget_and_scan_cap() {
     });
     CHECK(!threw.valid());
     CHECK(!broken.published());
+
+    // Reserved pages between writable blocks and a separate generation
+    // must never be probed as records or treated as a failed heap query.
+    ArenaQueryCache split_cache;
+    const auto split = heap_bounds({kBase + 0x9000u, 0x1000u, 9u}, {kBase, 0x3000u, 9u});
+    CHECK(heap_bounds({kBase, 0x3000u, 9u}, {kBase + 0x1000u, 0x1000u, 9u}).size == 0x3000u);
+    CHECK(split_cache.poll(split, 0u, [](std::uintptr_t p) {
+        return ArenaRegionProbe{true, p, p + 0x1000u, p != kBase + 0x1000u};
+    }) == split);
+    bool writable = false;
+    CHECK(split_cache.run_length(kBase, 8192u, writable) == 4096u && writable);
+    CHECK(split_cache.run_length(kBase + 0x1000u, 8192u, writable) == 4096u && !writable);
+    CHECK(split_cache.run_length(kBase + 0x4000u, 8u, writable) == 0u);
+    CHECK(split_cache.run_length(kBase + 0x9000u, 8u, writable) == 8u && writable);
 
     // Byte scan stays inside the same 1 MiB budget on an arena larger than one poll.
     FakeArena arena(kArenaScanBudgetBytes * 2u);

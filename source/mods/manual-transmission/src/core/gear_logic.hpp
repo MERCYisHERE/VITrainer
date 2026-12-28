@@ -57,16 +57,23 @@ inline bool can_hold_reverse(const GearboxView& b) {
     return b.reverse >= 0 && b.reverse < b.first && b.lowest <= b.reverse;
 }
 
+// Under this road speed (m/s, about 2 mph) the car stands still: one downshift is first gear.
+inline constexpr float kStoppedSpeed = 0.9f;
+// Under this one (about 10 mph) a downshift from first is reverse.
+inline constexpr float kReverseSpeed = 4.5f;
+// A road speed that is neither.
+inline constexpr float kRolling = 1000.0f;
+
 // The gear to hold after `pending` shifts (+ up, - down). `held` is the gear
 // held so far, or anything outside [first, top] (and not reverse) for none
-// (then the engaged gear, at least first). Up stops at top, down at first; a
-// downshift landing above `over_rev_limit` x top revs is refused. `stopped`
-// (under about 2 mph): a downshift from second or higher goes straight to
-// reverse, and an upshift from reverse goes to first. `revs(g)` gives gear g's
-// revs share (std::optional<float>, nullopt = unknown = allowed).
+// (then the engaged gear, at least first). One gear at a time: R, 1, 2 .. top.
+// Below first is reverse, taken only under kReverseSpeed; standing still, one
+// downshift from any higher gear is first. A downshift landing above
+// `over_rev_limit` x top revs is refused. `road_speed` is in m/s. `revs(g)`
+// gives gear g's revs share (std::optional<float>, nullopt = unknown = allowed).
 template <class RevsFn>
 GearChoice decide(const GearboxView& b, std::int32_t held, std::int32_t pending, float over_rev_limit,
-                  RevsFn&& revs, bool stopped = false) {
+                  RevsFn&& revs, float road_speed = kRolling) {
     GearChoice c;
     const bool reverse_ok = can_hold_reverse(b);
     const bool held_reverse = reverse_ok && held == b.reverse;
@@ -78,11 +85,14 @@ GearChoice decide(const GearboxView& b, std::int32_t held, std::int32_t pending,
     }
     for (; pending < 0; ++pending) {
         if (reverse_ok && c.gear == b.reverse) continue;
-        if (stopped && reverse_ok && c.gear > b.first) {
-            c.gear = b.reverse;
+        if (c.gear <= b.first) {
+            if (reverse_ok && road_speed < kReverseSpeed) c.gear = b.reverse;
             continue;
         }
-        if (c.gear <= b.first) continue;
+        if (road_speed < kStoppedSpeed) {
+            c.gear = b.first;
+            continue;
+        }
         const std::optional<float> r = revs(c.gear - 1);
         if (r && *r > over_rev_limit) {
             ++c.refused;
@@ -95,10 +105,7 @@ GearChoice decide(const GearboxView& b, std::int32_t held, std::int32_t pending,
 
 // decide() with revs predicted from the ratio table and engine reading.
 GearChoice decide(const GearboxView& b, std::int32_t held, std::int32_t pending, float over_rev_limit,
-                  std::span<const float> ratios, const EngineReading& e, bool stopped = false);
-
-// Under this road speed (m/s, about 2 mph) the car counts as stopped for the downshift to reverse.
-inline constexpr float kStoppedSpeed = 0.9f;
+                  std::span<const float> ratios, const EngineReading& e, float road_speed = kRolling);
 
 struct GearLimits {
     std::int32_t highest = 0;
@@ -107,8 +114,9 @@ struct GearLimits {
 };
 
 // The limits to write for the update: the held gear inside what the game
-// itself allows (mission caps win); in first, reverse stays reachable so
-// stopping and backing up work as stock. Reverse held: reverse only.
-GearLimits limits_for(const GearboxView& b, std::int32_t gear);
+// itself allows (mission caps win). Reverse held: reverse only. `game_reverse`:
+// the brake still reverses the car (the pedals couldn't be taken over), so in
+// first, reverse stays reachable for the game.
+GearLimits limits_for(const GearboxView& b, std::int32_t gear, bool game_reverse = false);
 
 }  // namespace mt

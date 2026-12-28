@@ -59,6 +59,7 @@ inline constexpr std::string_view disabled_directory_name = ".disabled";
 inline constexpr std::string_view packages_directory_name = "packages";
 inline constexpr std::string_view default_entry = "scripts/main.luau";
 inline constexpr std::size_t max_manifest_bytes = 64u * 1024u;
+inline constexpr std::size_t max_modshop_files = 64u;
 inline constexpr std::size_t max_id_bytes = 64u;
 inline constexpr std::size_t max_relative_path_bytes = 512u;
 // Per-package caps shared by core and the Luau adapter. A package over either
@@ -83,6 +84,7 @@ struct PackageManifest {
     std::string version;
     std::string entry;
     std::vector<std::string> plugins;
+    std::vector<std::string> modshop;
     std::int64_t load_order = 0;
 };
 
@@ -99,6 +101,7 @@ enum class ManifestIssue {
     missing_entry,
     invalid_entry,
     invalid_plugin,
+    invalid_modshop,
     invalid_load_order,
     package_too_large,
     invalid_field_type,
@@ -119,6 +122,7 @@ inline const char* manifest_issue_name(ManifestIssue issue) noexcept
     case ManifestIssue::missing_entry: return "missing_entry";
     case ManifestIssue::invalid_entry: return "invalid_entry";
     case ManifestIssue::invalid_plugin: return "invalid_plugin";
+    case ManifestIssue::invalid_modshop: return "invalid_modshop";
     case ManifestIssue::invalid_load_order: return "invalid_load_order";
     case ManifestIssue::package_too_large: return "package_too_large";
     case ManifestIssue::invalid_field_type: return "invalid_field_type";
@@ -1081,6 +1085,39 @@ inline ManifestResult parse_manifest(std::string_view json)
         }
     }
 
+    if (const auto* modshop = detail::member(root, "modshop"); modshop != nullptr) {
+        if (modshop->type != detail::JsonValue::Type::array) {
+            return make_issue(ManifestIssue::invalid_field_type, "modshop must be an array",
+                              manifest);
+        }
+        if (modshop->array.size() > max_modshop_files) {
+            return make_issue(ManifestIssue::invalid_modshop,
+                              "modshop lists more than " + std::to_string(max_modshop_files) +
+                                  " files",
+                              manifest);
+        }
+        for (const auto& item : modshop->array) {
+            if (item.type != detail::JsonValue::Type::string) {
+                return make_issue(ManifestIssue::invalid_modshop,
+                                  "modshop entries must be strings", manifest);
+            }
+            std::string modshop_reason;
+            if (!valid_relative_file(item.text, ".modshop.json", &modshop_reason)) {
+                return make_issue(ManifestIssue::invalid_modshop,
+                                  "modshop '" + item.text + "' is invalid: " + modshop_reason,
+                                  manifest);
+            }
+            for (const auto& existing : manifest.modshop) {
+                if (same_plugin_filename(existing, item.text)) {
+                    return make_issue(ManifestIssue::invalid_modshop,
+                                      "modshop '" + item.text + "' is listed more than once",
+                                      manifest);
+                }
+            }
+            manifest.modshop.push_back(item.text);
+        }
+    }
+
     if (const auto* order = detail::member(root, "load_order"); order != nullptr) {
         if (order->type != detail::JsonValue::Type::number)
             return make_issue(ManifestIssue::invalid_load_order,
@@ -1215,6 +1252,21 @@ inline ManifestResult load_package_manifest(const std::filesystem::path& package
         if (!contained_declared_file(plugin_path, root, file_reason)) {
             return make_issue(ManifestIssue::invalid_plugin,
                               "package '" + folder_name + "': plugin '" + plugin +
+                                  "' is invalid: " + file_reason,
+                              std::move(result.manifest));
+        }
+    }
+    for (const auto& modshop_rel : result.manifest.modshop) {
+        const auto modshop_path = root / detail::path_from_utf8(modshop_rel);
+        if (is_link_or_reparse_point(modshop_path)) {
+            return make_issue(ManifestIssue::invalid_modshop,
+                              "package '" + folder_name + "': modshop '" + modshop_rel +
+                                  "' must not be a symbolic link or reparse point",
+                              std::move(result.manifest));
+        }
+        if (!contained_regular_file(modshop_path, root, file_reason)) {
+            return make_issue(ManifestIssue::invalid_modshop,
+                              "package '" + folder_name + "': modshop '" + modshop_rel +
                                   "' is invalid: " + file_reason,
                               std::move(result.manifest));
         }
@@ -1486,6 +1538,41 @@ inline std::vector<DeclaredPackagePlugin> declared_package_plugins(const Package
         plugins.push_back(std::move(declared));
     }
     return plugins;
+}
+
+struct PackageModshopRef {
+    std::string package_id;
+    std::int64_t load_order = 0;
+    std::string relative_path;
+    std::filesystem::path path;
+};
+
+// Active package declarative modshop files across all packages, ordered by
+// (load_order, package id, package-relative path).
+inline std::vector<PackageModshopRef> package_modshop_load_list(const PackageScan& scan)
+{
+    std::vector<PackageModshopRef> files;
+    for (const auto& entry : scan.active) {
+        if (!entry.valid)
+            continue;
+        for (const auto& relative : entry.manifest.modshop) {
+            PackageModshopRef ref{};
+            ref.package_id = entry.id;
+            ref.load_order = entry.manifest.load_order;
+            ref.relative_path = relative;
+            ref.path = entry.root / detail::path_from_utf8(relative);
+            files.push_back(std::move(ref));
+        }
+    }
+    std::sort(files.begin(), files.end(), [](const PackageModshopRef& lhs,
+                                             const PackageModshopRef& rhs) {
+        if (lhs.load_order != rhs.load_order)
+            return lhs.load_order < rhs.load_order;
+        if (lhs.package_id != rhs.package_id)
+            return lhs.package_id < rhs.package_id;
+        return lhs.relative_path < rhs.relative_path;
+    });
+    return files;
 }
 
 } // namespace vise::mod_package

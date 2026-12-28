@@ -33,6 +33,13 @@ inline constexpr float kDecayMs = 220.0f;           // the burst fades with this
 inline constexpr std::uint64_t kLengthMs = 900;     // and is over after this
 inline constexpr float kLearnMinSpeed = 3.0f;       // m/s: below this the revs-to-speed ratio isn't learnt
 inline constexpr float kLearnRate = 0.05f;          // smoothing for the learnt ratio
+
+// Letting the clutch go on the gas at a standstill with too few revs: the engine is dragged
+// down and the car crawls off the line. It never stalls.
+inline constexpr float kBogRevs = 0.22f;            // under this share of the way from idle to the limiter
+inline constexpr float kBogMaxSpeed = 2.0f;         // m/s: only from a standstill
+inline constexpr float kBogTorque = 0.3f;           // what is left of the torque at the release
+inline constexpr std::uint64_t kBogMs = 900;        // back to all of it after this
 }  // namespace clutch_kick
 
 // One reading of the player's gearbox update.
@@ -55,12 +62,21 @@ float kick_extra(float peak, float match, float top, float strength);
 // The torque multiplier `elapsed_ms` after a kick earning `extra`.
 float kick_scale(float extra, std::uint64_t elapsed_ms);
 
+// Whether letting the clutch go now bogs the engine down.
+bool bogs(const KickReading& r);
+
+// The torque multiplier `elapsed_ms` after such a release.
+float bog_scale(std::uint64_t elapsed_ms);
+
 // Follows the player's gearbox updates and starts a kick at a sharp release.
 // One thread at a time (the caller decides how updates reach it).
 class ClutchKick {
 public:
     // One update. `strength` is the setting (0 = off). Returns true when a kick starts now.
     bool update(const KickReading& r, std::uint64_t now_ms, float strength);
+
+    // The last update was such a release.
+    bool bogged() const { return bogged_; }
 
     // The torque multiplier now (1 = none).
     float scale(std::uint64_t now_ms) const;
@@ -73,6 +89,7 @@ public:
 
 private:
     bool was_in_ = false;
+    bool bogged_ = false;
     std::uint64_t in_since_ = 0;
     float peak_ = 0.0f;
     float extra_ = 0.0f;

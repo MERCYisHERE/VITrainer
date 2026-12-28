@@ -67,6 +67,7 @@ if(VISE_BUILD_HOSTS OR BUILD_TESTING)
     )
     target_include_directories(vise_menu_missions_anims_stats_tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${PROJECT_SOURCE_DIR}/core/include"
     )
     target_link_libraries(vise_menu_missions_anims_stats_tests PRIVATE
         vise::sdk

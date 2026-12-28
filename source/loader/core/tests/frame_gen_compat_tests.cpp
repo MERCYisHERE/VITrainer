@@ -61,6 +61,9 @@ void test_install_decisions()
     CHECK(frame_gen_overlay_required(true, 1u, 1u, 0u));
     CHECK(frame_gen_overlay_required(false, 2u, 1u, 0u));
     CHECK(frame_gen_overlay_required(false, 1u, 1u, 1u));
+    CHECK(!frame_gen_pause_overlay_required(1u, true));
+    CHECK(!frame_gen_pause_overlay_required(0u, false));
+    CHECK(frame_gen_pause_overlay_required(1u, false));
 
     // Pure VISE + VISE Menu on VODKA (no ViceHook/HUD consumer): skip raw vtable so Frame Gen works.
     {
@@ -119,6 +122,12 @@ void test_module_and_slot_classification()
     CHECK(frame_gen_host_is_vodka_runner("C:\\runners\\vodka.exe"));
     CHECK(frame_gen_host_is_vodka_runner("vodka-0.7.7.exe"));
     CHECK(!frame_gen_host_is_vodka_runner("vodka-launcher.exe"));
+    // Tequila is a VODKA fork and gets the same treatment.
+    CHECK(frame_gen_host_is_vodka_runner("C:\\runners\\tequila-win64\\tequila.exe"));
+    CHECK(frame_gen_host_is_vodka_runner("Tequila-0.7.1.exe"));
+    CHECK(!frame_gen_host_is_vodka_runner("tequila-launcher.exe"));
+    CHECK(!frame_gen_host_is_vodka_runner("tequila-setup.exe"));
+    CHECK(!frame_gen_host_is_vodka_runner("tequila.dll"));
     CHECK(!frame_gen_host_is_vodka_runner("victory-amd.exe"));
 
     // In safe-skip mode, raw dxgi/d3d12 slots are refused while Streamline proxy slots are allowed.

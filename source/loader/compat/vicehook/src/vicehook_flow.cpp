@@ -2,6 +2,7 @@
 
 #include <vicehook/main.h>
 #include <vise/script_program_1021.hpp>
+#include <vise/story_script.hpp>
 #include <vise_story.hpp>
 
 #include "mission_replay.hpp"
@@ -274,8 +275,20 @@ ViceHookFlow::Progress ViceHookFlow::advance(const vise_host_api_v1& host,
     if ((call(host, vise::story::mission_active_hash, {}, &story_active) && story_active) ||
         mission_flag(services) != 0 || !inspect_threads(host, threads) || !threads.empty())
         return fail("a mission became active during streaming");
-    if (!inspect_entry(host, services, script, entry, argc) || argc != 0)
+    if (!inspect_entry(host, services, script, entry, argc))
         return fail("mission entry unavailable or requires a managed descriptor");
+    // Replay never builds a GC object. argc > 0 is need_descriptor; a payload
+    // on a zero-arg entry is size_mismatch. Both refuse the native start.
+    switch (vise::core::story_launch_allowed(argc, false, 0u, 0u, 0u)) {
+    case vise::core::StoryLaunchDecision::allow:
+        break;
+    case vise::core::StoryLaunchDecision::size_mismatch:
+        return fail("mission entry payload size mismatch");
+    case vise::core::StoryLaunchDecision::need_descriptor:
+        return fail("mission entry requires a managed descriptor");
+    case vise::core::StoryLaunchDecision::invalid_type:
+        return fail("mission entry unavailable or requires a managed descriptor");
+    }
     // Verify the setup and cleanup natives before creating a thread.
     if (!nativeExists(hash::SET_PROGRAM_GUID_FOR_THREAD) ||
         !nativeExists(hash::SETUP_SCRIPT_THREAD_PAUSED) || !nativeExists(hash::TERMINATE_THREAD))

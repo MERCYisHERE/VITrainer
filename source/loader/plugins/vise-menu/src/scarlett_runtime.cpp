@@ -2741,15 +2741,12 @@ bool item_has_trait_cached(uintptr_t item,
     return false;
 }
 
-bool item_has_trait(uintptr_t item, uint32_t trait_id) noexcept {
-    ReadableRegionCache item_cache{};
-    ReadableRegionCache trait_cache{};
-    return item_has_trait_cached(item, trait_id, item_cache, trait_cache);
-}
 
 } // namespace
 
-bool read_vehicle_mods(vise::NativeHandle vehicle, std::vector<uint32_t>& installed, uint32_t& plate_style) {
+bool read_vehicle_mods(vise::NativeHandle vehicle, std::vector<uint32_t>& installed, uint32_t& plate_style,
+                       VehicleFactoryState* factory_state) {
+    if (factory_state) *factory_state = {};
     const auto base = game_image_base();
     if (!vehicle.valid() || base == 0 || !is_exec_rva(kRvaVehicleResolve) || !is_exec_rva(kRvaVehicleModComp)) return false;
 
@@ -2764,16 +2761,31 @@ bool read_vehicle_mods(vise::NativeHandle vehicle, std::vector<uint32_t>& instal
     if (component != 0 && (!safe_read(component + 0x304u, count) || count > 256u ||
         !safe_read(component + 0x308u, items))) return false;
 
+    const auto read_state = [component]() {
+        return read_factory_state(component, [](uintptr_t address, VehicleFactoryState& result) {
+            return safe_read(address, result);
+        });
+    };
+    const auto before = factory_state ? read_state() : VehicleFactoryState{};
+    ReadableRegionCache list_cache{}, item_cache{}, trait_cache{};
     std::vector<uint32_t> mods;
     mods.reserve(count);
     uint32_t style = 0;
     for (uint32_t i = 0; i < count; ++i) {
         uintptr_t item = 0;
         uint32_t hash = 0;
-        if (!safe_read(items + i * sizeof(uintptr_t), item) || item == 0 ||
-            !safe_read(item + 0x20u, hash) || hash == 0) return false;
+        if (!safe_read_cached(items + i * sizeof(uintptr_t), item, list_cache) || item == 0 ||
+            !safe_read_cached(item + 0x20u, hash, item_cache) || hash == 0) return false;
         if (std::ranges::find(mods, hash) == mods.end()) mods.push_back(hash);
-        if (item_has_trait(item, kTraitPlateStyle)) style = hash;
+        if (item_has_trait_cached(item, kTraitPlateStyle, item_cache, trait_cache)) style = hash;
+    }
+    if (factory_state && component) {
+        uint32_t after_count = 0;
+        uintptr_t after_items = 0;
+        if (before != read_state() || !safe_read(component + 0x304u, after_count) ||
+            !safe_read(component + 0x308u, after_items) || after_count != count || after_items != items)
+            return false;
+        *factory_state = before;
     }
     installed = std::move(mods);
     plate_style = style;

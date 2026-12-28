@@ -174,8 +174,7 @@ struct Extended030State {
 
     // Entity pool capacity cache (allows any-thread poolCapacity calls on live game).
     std::array<PoolCacheEntry, 3> pool_cache{};
-    bool pool_cache_seeded = false;
-    bool pool_cache_requested = false;
+    uint32_t pool_requests = 0u;
     uint64_t last_pool_refresh_ms = 0u;
 
     // Tracked vehicle handling overrides (for vehicleHandlingReset(null) and plugin unload).
@@ -302,7 +301,7 @@ bool layer_recording_active() noexcept
 
 void layer_auto_end() noexcept
 {
-    if (g_layer_tls.active_layer > 0)
+    if (layer_recording_active())
         layerEnd();
 }
 
@@ -984,7 +983,15 @@ void extended030_tick() noexcept
     try {
         auto& st = ext030_state();
         vise_gameui_api_v1 api{};
-        const bool has_ui = ui_api(api) && api.available;
+        bool need_ui = false;
+        {
+            std::scoped_lock lock(st.mutex);
+            need_ui = !st.pending_page_closes.empty() || !st.pending_pause_ui_removes.empty() ||
+                      !st.pending_settings_row_removes.empty() || !st.pending_settings_sec_removes.empty() ||
+                      !st.pending_radio_removes.empty() || !st.pause_rows.empty() || !st.alerts.empty() ||
+                      !st.settings_sections.empty() || !st.settings_rows.empty();
+        }
+        const bool has_ui = need_ui && ui_api(api) && api.available;
         const uint64_t now_ms = GetTickCount64();
 
         // 1. Drain deferred page, UI row, radio, and item catalog removals.
@@ -1287,7 +1294,7 @@ void extended030_tick() noexcept
         }
 
         // 7. Entity ownership 1-second sweep for dead entities.
-        if (nativeExists(vise::natives::ENTITY::DOES_ENTITY_EXIST)) {
+        {
             std::vector<EntityOwnerRec> candidates;
             {
                 std::scoped_lock lock(st.mutex);
@@ -1296,7 +1303,7 @@ void extended030_tick() noexcept
                     candidates = st.entity_owners;
                 }
             }
-            if (!candidates.empty()) {
+            if (!candidates.empty() && nativeExists(vise::natives::ENTITY::DOES_ENTITY_EXIST)) {
                 std::vector<std::pair<uint64_t, uint64_t>> dead;
                 for (const auto& rec : candidates) {
                     if (!invoke_bool(vise::natives::ENTITY::DOES_ENTITY_EXIST, {rec.a, rec.b}))
@@ -1382,13 +1389,15 @@ void extended030_tick() noexcept
         // 9. Drain deferred vehicle handling resets and refresh pool capacity cache.
         {
             std::vector<std::pair<uint64_t, uint64_t>> handling_resets;
-            bool refresh_pools = false;
+            uint32_t refresh_pools = 0u;
             {
                 std::scoped_lock lock(st.mutex);
                 handling_resets.swap(st.pending_handling_resets);
-                if (!st.pool_cache_seeded ||
-                    (st.pool_cache_requested && now_ms - st.last_pool_refresh_ms >= 100u)) {
-                    refresh_pools = true;
+                // Counting a pool visits every occupied slot. Consume each
+                // off-thread request once, even when the world is not ready.
+                if (st.pool_requests && now_ms - st.last_pool_refresh_ms >= 100u) {
+                    refresh_pools = std::exchange(st.pool_requests, 0u);
+                    st.last_pool_refresh_ms = now_ms;
                 }
             }
             if (!handling_resets.empty() && nativeExists(vise::core::reset_vehicle_handling_hash)) {
@@ -1398,8 +1407,9 @@ void extended030_tick() noexcept
             if (refresh_pools && nativeExists(vise::core::pool_get_capacity_hash) &&
                 nativeExists(vise::core::pool_get_count_hash)) {
                 std::array<PoolCacheEntry, 3> next_cache{};
-                bool any_ok = false;
                 for (int k = VH_WORLD_PEDS; k <= VH_WORLD_OBJECTS; ++k) {
+                    if (!(refresh_pools & (1u << k)))
+                        continue;
                     vise_native_ctx_v1 cap_call{};
                     vise_native_ctx_v1 cnt_call{};
                     if (invoke_game_ctx(vise::core::pool_get_capacity_hash,
@@ -1412,15 +1422,13 @@ void extended030_tick() noexcept
                         const int used_val = static_cast<int>(static_cast<int32_t>(cnt_call.returns[0]));
                         if (max_val > 0 && used_val >= 0) {
                             next_cache[static_cast<size_t>(k)] = PoolCacheEntry{true, used_val, max_val};
-                            any_ok = true;
                         }
                     }
                 }
                 std::scoped_lock lock(st.mutex);
-                st.last_pool_refresh_ms = now_ms;
-                if (any_ok) {
-                    st.pool_cache = next_cache;
-                    st.pool_cache_seeded = true;
+                for (size_t k = 0; k < next_cache.size(); ++k) {
+                    if (next_cache[k].valid)
+                        st.pool_cache[k] = next_cache[k];
                 }
             }
         }
@@ -1605,8 +1613,7 @@ void extended030_cleanup(HMODULE owner) noexcept
                 st.pending_wheel_removals.clear();
                 st.pending_handling_resets.clear();
                 st.pool_cache = {};
-                st.pool_cache_seeded = false;
-                st.pool_cache_requested = false;
+                st.pool_requests = 0u;
                 st.last_pool_refresh_ms = 0u;
             }
         }
@@ -1983,6 +1990,7 @@ VH_API void layerFree(int layer)
             st.phone_overlay_claimed = false;
         }
     }
+    vh_parity_on_layer_freed(layer);
     if (release_overlay) {
         vise_gameui_api_v1 api{};
         if (ui_api(api) && VH_UI_HAS(api, phone_overlay_set))
@@ -2342,7 +2350,8 @@ VH_API BOOL phoneScreenOpen(void)
     return FALSE;
 }
 
-VH_API BOOL phoneScreenShow(int layer)
+namespace {
+BOOL phone_screen_show(int layer, HMODULE owner, int expected_layer = 0)
 {
     vise_gameui_api_v1 api{};
     if (!ui_api(api) || !api.available || !VH_UI_HAS(api, phone_screen_rect) ||
@@ -2354,10 +2363,14 @@ VH_API BOOL phoneScreenShow(int layer)
         {
             auto& st = ext030_state();
             std::scoped_lock lock(st.mutex);
-            st.phone_screen_layer = 0;
-            st.phone_screen_owner = nullptr;
-            release = st.phone_overlay_claimed;
-            st.phone_overlay_claimed = false;
+            // Since 0.33.0: 0 leaves another plugin's layer on and still returns TRUE.
+            if ((!expected_layer || st.phone_screen_layer == expected_layer) &&
+                (!owner || !st.phone_screen_owner || st.phone_screen_owner == owner)) {
+                st.phone_screen_layer = 0;
+                st.phone_screen_owner = nullptr;
+                release = st.phone_overlay_claimed;
+                st.phone_overlay_claimed = false;
+            }
         }
         if (release && VH_UI_HAS(api, phone_overlay_set))
             (void)api.phone_overlay_set(api.ctx, kPhoneOverlayToken, 0, nullptr);
@@ -2365,7 +2378,6 @@ VH_API BOOL phoneScreenShow(int layer)
     }
     if (layer < 0 || static_cast<size_t>(layer) > kMaxLayers)
         return FALSE;
-    const HMODULE owner = caller_owner(_ReturnAddress());
     auto& st = ext030_state();
     std::scoped_lock lock(st.mutex);
     if (!st.layers[static_cast<size_t>(layer - 1)].alive)
@@ -2373,6 +2385,26 @@ VH_API BOOL phoneScreenShow(int layer)
     st.phone_screen_layer = layer;
     st.phone_screen_owner = owner;
     return TRUE;
+}
+} // namespace
+
+VH_API BOOL phoneScreenShow(int layer)
+{
+    HMODULE owner = nullptr;
+    {
+        auto& rt = runtime();
+        std::scoped_lock lock(rt.mutex);
+        owner = current_script_module(rt, _ReturnAddress());
+        // A host call also has a return-address module. Only a registered
+        // script or a plugin callback is restricted to clearing its own layer.
+        if (layer == 0 && !g_in_plugin_callback &&
+            std::ranges::none_of(rt.scripts, [owner](const auto& script) {
+                return !script->unregister_requested && script->module == owner;
+            })) {
+            owner = nullptr;
+        }
+    }
+    return phone_screen_show(layer, owner);
 }
 
 namespace {
@@ -3497,13 +3529,14 @@ VH_API BOOL poolCapacity(int kind, int* used, int* max)
     const bool on_script = script_context();
     if (!on_script) {
         std::scoped_lock lock(st.mutex);
-        st.pool_cache_requested = true;
+        st.pool_requests |= 1u << kind;
         const auto& cached = st.pool_cache[static_cast<size_t>(kind)];
         if (cached.valid && cached.capacity > 0) {
             if (used) *used = cached.used;
             if (max) *max = cached.capacity;
             return TRUE;
         }
+        return FALSE;
     }
 
     vise_native_ctx_v1 cap_call{};
@@ -3524,8 +3557,7 @@ VH_API BOOL poolCapacity(int kind, int* used, int* max)
     {
         std::scoped_lock lock(st.mutex);
         st.pool_cache[static_cast<size_t>(kind)] = PoolCacheEntry{true, used_val, max_val};
-        st.pool_cache_seeded = true;
-        st.last_pool_refresh_ms = GetTickCount64();
+        st.pool_requests &= ~(1u << kind);
     }
     if (used) *used = used_val;
     if (max) *max = max_val;

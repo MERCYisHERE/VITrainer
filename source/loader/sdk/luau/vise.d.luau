@@ -7272,6 +7272,7 @@ type ViseBuiltinNativeName =
     | "VISE::_GAME_MEMORY"
     | "VISE::_STORE_RACKS_WATCH"
     | "VISE::_STORE_COUNTER_OPEN"
+    | "VISE::_VEHICLE_KIT_ADD"
     | "VISE::_PHONE_NOTIFY"
     | "VISE::_PHONE_PLAY_SOUND"
     | "VISE::_SMS_SEND"
@@ -7404,9 +7405,11 @@ type VisePadAxis = "LX" | "LY" | "RX" | "RY" | "LT" | "RT" | string
 type VisePadType = "dualsense" | "dualshock" | "xbox" | "nintendo" | "generic" | "none"
 
 -- Active gamepad backend returned by vise.input.pad_backend().
-type VisePadBackend = "sdl3" | "xinput" | "gameinput" | "evdev" | "none"
+type VisePadBackend = "sdl3" | "xinput" | "gameinput" | "hid" | "evdev" | "none"
 
 type ViseInputApi = {
+    -- Shared Mods key from [luau] in vise.ini, nil if absent or invalid.
+    mods_key: () -> string?,
     -- Polls a Win32 virtual-key code (0..255). Returns false when unavailable or out of range.
     is_key_down: (vk: number) -> boolean,
     -- Polls whether a key (numeric VK 0..255 or friendly name like "F7", "SPACE", "NUMPAD5")
@@ -7416,7 +7419,7 @@ type ViseInputApi = {
     -- Rising-edge key press detector (true once per press per script tick, Win32 and Linux evdev).
     -- Accepts numeric VK 0..255 or friendly key name. Returns false when offline/invalid.
     just_pressed: (vk_or_name: ViseKeyCode) -> boolean,
-    -- True while a gamepad is connected via SDL3, XInput, or the game's GameInput devices
+    -- True while a gamepad is connected via SDL3, XInput, the game's GameInput devices, or HID
     -- (false when disconnected/offline).
     pad_connected: () -> boolean,
     -- True while a gamepad button is held. LT / RT count as held past the trigger threshold.
@@ -7432,7 +7435,7 @@ type ViseInputApi = {
     pad_type: () -> VisePadType,
     -- Display name of the active controller (e.g. "DualSense Wireless Controller"), or nil if disconnected.
     pad_name: () -> string?,
-    -- Active gamepad backend ("sdl3", "xinput", "gameinput", "evdev", or "none").
+    -- Active gamepad backend ("sdl3", "xinput", "gameinput", "hid", "evdev", or "none").
     pad_backend: () -> VisePadBackend,
 }
 
@@ -8092,6 +8095,11 @@ type ViseGameUiApi = {
     page_close: (handle: ViseGameUiKey) -> (boolean, string?),
     picture_load: (path: string, name: string?) -> (string | boolean, string?),
     picture_rgba: (name: string, width: number, height: number, pixels: buffer | string) -> (string | boolean, string?),
+    -- Software-raster a command buffer into one picture. A second return of
+    -- "unchanged" means the previous picture was kept. "retained" means the
+    -- last good picture was kept after a bad command list or a time budget.
+    raster_frame: (name: string, width: number, height: number, commands: buffer, images: { { id: number, width: number, height: number, rgba: buffer | string } }?) -> (string | boolean, string?),
+    sprite_budget: () -> ({ frame: number, current: number, peak: number, cap: number, warn: number, over: boolean, other: number } | boolean, string?),
     picture_release: (key: ViseGameUiKey) -> (boolean, string?),
     picture_bind: (asset_key: ViseGameUiKey, picture_key: ViseGameUiKey?) -> (boolean, string?),
     mission_flag: () -> (boolean?, string?),
@@ -8209,6 +8217,57 @@ type ViseStoryMission = {
 type ViseStoryFlowStatus =
     "idle" | "queued" | "running" | "completed" | "blocked" | "unavailable" | "faulted"
 
+type ViseStoryEntry = {
+    hash: number,
+    pc: number,
+    argc: number,
+}
+
+type ViseStoryScriptInfo = {
+    loaded: boolean,
+    hash: number,
+    entry_count: number,
+    first_hash: number,
+    first_pc: number,
+    first_argc: number,
+    entries: { ViseStoryEntry },
+}
+
+type ViseStoryArgKind = "reference" | "value"
+
+-- type_hash is "0x" plus 16 uppercase hex digits. Numbers below 256 select a local index.
+type ViseStoryTypeInfo = {
+    found: boolean,
+    program_hash: number,
+    type_hash: string,
+    local_index: number,
+    kind: number,
+    flags: number,
+    arg_kind: ViseStoryArgKind,
+    payload_size: number,
+    has_ctor: boolean,
+}
+
+type ViseStoryLaunchOptions = {
+    type_hash: (string | number)?,
+    entry_hash: number?,
+    stage_hash: number?,
+    type_index: number?,
+    skip_guid: boolean?,
+    skip_unpause: boolean?,
+}
+
+type ViseStoryLaunchResult =
+    "idle" | "queued" | "started" | "busy" | "not_loaded" | "no_entry" | "need_descriptor"
+    | "size_mismatch" | "invalid_type" | "pointer_slot" | "unavailable" | "gc_changed"
+    | "start_failed" | "setup_failed" | "timeout" | "expired"
+
+type ViseStoryLaunchStatus = {
+    result: ViseStoryLaunchResult,
+    thread_id: number,
+    request_id: number,
+}
+
 type ViseStoryApi = {
     -- Queues a story flow jump during a script tick. Use a numeric flow node, 0x hash,
     -- content ID or unique title. True means queued. The game may advance story progress.
@@ -8229,6 +8288,20 @@ type ViseStoryApi = {
     flow_refresh: () -> (boolean?, string?),
     -- Passes a node with result_code 0..4 (default 0). False means the game refused.
     flow_pass_node: (node_hash: number, result_code: number?) -> (boolean?, string?),
+    -- Loaded program entries. A missing program returns loaded = false. Unbound core returns nil, "unbound".
+    -- A string without a 0x prefix is a JOAAT script name.
+    inspect_script: (name_or_hash: number | string) -> (ViseStoryScriptInfo?, string?),
+    -- Type row. A number in 0..255 is a local index. Any other number or string is a type hash.
+    -- found is false when the program has no such type. Unbound core returns nil, "unbound".
+    inspect_type: (script_name_or_hash: number | string, type_hash_or_index: number | string) -> (ViseStoryTypeInfo?, string?),
+    -- Up to limit types (default 256, max 256). Empty when the program is missing.
+    list_script_types: (script_name_or_hash: number | string, limit: number?) -> ({ ViseStoryTypeInfo }?, string?),
+    -- Queues one parameterized launch. payload is a byte string or an array of 0..255.
+    -- Returns request_id, "queued" or "started". Failures return nil and a ViseStoryLaunchResult.
+    -- A nonzero thread id comes from launch_script_status, including when setup later fails.
+    launch_with_args: (name_or_hash: number | string, payload: (string | { number })?, opts: ViseStoryLaunchOptions?) -> (number?, string?),
+    -- Polls the last launch, or the request id argument. result "started" carries thread_id.
+    launch_script_status: (request_id: number?) -> (ViseStoryLaunchStatus?, string?),
 }
 
 type ViseSubtitleApi = {
@@ -8485,6 +8558,143 @@ type ViseVehicleAddonsApi = {
     has: (model_or_hash: string | number) -> boolean,
 }
 
+type ViseModshopPartStatus = {
+    id: string,
+    mod_id: string,
+    source: "declarative" | "runtime",
+    -- True when startup PSO row injection succeeded for this part.
+    installed: boolean,
+    -- True when the 1.0.2.1 ModShop PSO hooks are verified.
+    available: boolean,
+    item_hash: number,
+    part_hash: number,
+    slot_hash: number,
+    shop_hash: number,
+    list_hash: number,
+    strength: number?,
+    price: number?,
+    dent_scale: number,
+    coverage: number,
+    -- Nil when installed; short status reason otherwise (for example "missing" or "runtime_only").
+    reason: string?,
+}
+
+type ViseModshopPartRegisterOptions = {
+    -- Required 1..64 byte identifier, unique across owners.
+    id: string,
+    mod_id: string?,
+    label: string?,
+    item: (number | string)?,
+    part: (number | string)?,
+    slot: (number | string)?,
+    shop: (number | string)?,
+    list: (number | string)?,
+    category: (number | string)?,
+    fits: (number | string)?,
+    price: number?,
+    strength: number?,
+    coverage: number?,
+    dent_scale: number?,
+}
+
+type ViseModshopStats = {
+    mods_queued: number,
+    parts_registered: number,
+    files_edited: number,
+    files_skipped: number,
+    files_rejected: number,
+    duplicate_rows: number,
+    live_price_sites: number,
+    reader_calls: number,
+    edited_mask: number,
+}
+
+type ViseModshopApi = {
+    -- False on offline hosts, Linux, or a prologue mismatch. Never errors.
+    is_available: () -> boolean,
+    -- Short status string: "ready" | "offline" | "prologue_mismatch" | "unbound" | "idle".
+    status: () -> string,
+    -- Declarative + runtime rows accepted in this process. Empty table when unbound.
+    list_registered: () -> { ViseModshopPartStatus },
+    -- Shop name or JOAAT hash (0 or nil matches all shops). Empty table when unbound.
+    list_shop_items: (shop_hash_or_name: (number | string)?) -> { ViseModshopPartStatus },
+    -- Nil id returns nil. Unknown id returns a status with installed=false and reason="missing".
+    get_part_status: (id: string) -> ViseModshopPartStatus?,
+    -- Registers or updates a runtime-tracked part entry owned by this script.
+    -- Automatically removed on hot-reload and unload.
+    register_part: (opts: ViseModshopPartRegisterOptions) -> (boolean, string?),
+    -- Removes one runtime part registered by this script.
+    remove_part: (id: string) -> (boolean, string?),
+    -- Removes all runtime parts registered by this script (declarative owner 0 rows stay).
+    clear: () -> (boolean, string?),
+    -- Updates a live published ModShop price patch site (item name or JOAAT hash).
+    set_price: (item_hash_or_name: number | string, price: number) -> (boolean, string?),
+    -- Reads a live published ModShop price patch site, or nil when absent.
+    get_price: (item_hash_or_name: number | string) -> number?,
+    -- True when a part hash (or JOAAT name) is tracked in the ModShop registry.
+    has_part: (part_hash_or_name: number | string) -> boolean,
+    -- Live ModShop telemetry snapshot (zeros when unbound).
+    stats: () -> ViseModshopStats,
+}
+
+type ViseCrumpleRule = {
+    -- 1..63 byte identifier ([A-Za-z0-9_:-.]), unique across owners.
+    id: string,
+    -- Inclusive lower strength bound (>= 0).
+    min_strength: number,
+    -- Exclusive upper strength bound; 0 or nil means unbounded.
+    max_strength: number?,
+    -- New-dent delta scale in [0, 1] (1 = stock dent, 0 = no new dent).
+    dent_scale: number,
+}
+
+type ViseDurabilityStats = {
+    crashes: number,
+    dents_applied: number,
+    dents_suppressed: number,
+    glass_hits: number,
+    glass_kept: number,
+    ejections: number,
+    ejections_blocked: number,
+    rules: number,
+    glass_safe_owners: number,
+    windscreen_safe_owners: number,
+    hooks_mask: number,
+    faults: number,
+    fast_forwards: number,
+    wanted_u: number,
+    kept_u: number,
+}
+
+type ViseVehicleDurabilityApi = {
+    -- True once the 1.0.2.1 crumple and glass durability hooks are verified.
+    is_available: () -> boolean,
+    -- Registers or updates an owner-scoped crumple scaling rule.
+    -- Automatically cleared on hot-reload and unload.
+    add_crumple_rule: (rule: ViseCrumpleRule) -> (boolean, string?),
+    -- Removes one crumple rule registered by this script.
+    remove_crumple_rule: (id: string) -> (boolean, string?),
+    -- Removes all crumple rules registered by this script (owner 0 declarative rules stay).
+    clear_crumple_rules: () -> (boolean, string?),
+    -- Per-vehicle dent scale override (scale <= 0 clears this vehicle's override).
+    -- Automatically cleared on hot-reload and unload.
+    set_vehicle_dent_scale: (veh: number | string, scale: number) -> (boolean, string?),
+    -- Owner-refcounted crash-glass protection for bulletproof vehicles.
+    -- Automatically released on hot-reload and unload.
+    set_bulletproof_glass_crash_safe: (enabled: boolean) -> (boolean, string?),
+    -- Owner-refcounted windscreen-ejection protection for bulletproof vehicles.
+    -- Automatically released on hot-reload and unload.
+    set_bulletproof_windscreen_eject_safe: (enabled: boolean) -> (boolean, string?),
+    -- Live vehicle durability telemetry snapshot (zeros when unbound).
+    stats: () -> ViseDurabilityStats,
+}
+
+type ViseVehicleApi = {
+    -- Convenience alias for vise.vehicle.durability.is_available().
+    durability_available: () -> boolean,
+    durability: ViseVehicleDurabilityApi,
+}
+
 type ViseShopObservedCollection = {
     -- Collection slot, 0..4.
     collection_id: number,
@@ -8669,6 +8879,185 @@ type ViseWeaponApi = {
     is_registered: (key: number | string) -> boolean,
     registered_count: () -> number,
     list_registered: () -> { ViseWeaponRegistration },
+    -- Live CWeaponInfo overrides belong to the script instance that set them.
+    tuning: ViseWeaponTuningApi,
+}
+
+type ViseTimecycleModifier = {
+    name_hash: number,
+    index: number,
+    var_count: number,
+    flags: number,
+    priority: number,
+    curve_index: number,
+    strength_scale: number,
+    child_count: number,
+}
+
+type ViseTimecycleActiveModifier = {
+    name_hash: number,
+    modifier_index: number,
+    strength: number,
+    priority: number,
+    flags: number,
+    -- 0 = extra pass, 1 = main pass.
+    pass: number,
+    is_vise_layer: boolean,
+}
+
+type ViseTimecycleScriptState = {
+    script_modifier_index: number,
+    script_modifier_hash: number,
+    script_modifier_strength: number,
+    transition_modifier_index: number,
+    transition_modifier_hash: number,
+    transition_strength: number,
+    transition_rate: number,
+    transitioning_out: boolean,
+    interior_blend: number,
+    global_modifier_scale: number,
+}
+
+type ViseTimecycleVar = {
+    name_hash: number,
+    index: number,
+    blend_type: number,
+    default_value: number,
+    game_value: number,
+    effective_value: number,
+    overridden: boolean,
+}
+
+-- Supply a modifier name or JOAAT32 hash in modifier or name.
+type ViseTimecyclePush = {
+    -- 1..63 byte layer id owned by this script.
+    id: string,
+    -- Strength in [0, 10].
+    strength: number,
+    fade_seconds: number?,
+    -- Omitted uses the modifier's built-in priority.
+    priority: number?,
+    layer_order: number?,
+} & ({ modifier: number | string } | { name: number | string })
+
+-- Supply a variable name, friendly alias, or JOAAT32 hash in var or name.
+type ViseTimecycleVarOverride = {
+    id: string,
+    value: number,
+    -- Blend factor in [0, 1]. Defaults to 1.
+    alpha: number?,
+    fade_seconds: number?,
+    -- 0 replace, 1 add, 2 multiply, 3 min, 4 max. `blend_mode` is an alias.
+    blend: number?,
+    blend_mode: number?,
+    priority: number?,
+} & ({ var: number | string } | { name: number | string })
+
+type ViseTimecycleStats = {
+    loaded_modifiers: number,
+    loaded_vars: number,
+    active_game_modifiers: number,
+    active_vise_modifiers: number,
+    active_var_overrides: number,
+    declarative_presets: number,
+    hook_installed: number,
+    frames_processed: number,
+    modifiers_pushed: number,
+    var_writes: number,
+    faults: number,
+}
+
+type ViseTimecycleApi = {
+    -- True once the 1.0.2.1 atmosphere image is bound.
+    is_available: () -> boolean,
+    -- "ready", "armed", "offline", "prologue_mismatch", "faulted", "shutdown", or "unbound".
+    status: () -> string,
+    -- Nil when the bridge is unbound.
+    get_script_state: () -> ViseTimecycleScriptState?,
+    -- Name or JOAAT32 hash. Nil when missing or unbound.
+    find_modifier: (key: number | string) -> ViseTimecycleModifier?,
+    list_modifiers: () -> { ViseTimecycleModifier },
+    list_active_modifiers: () -> { ViseTimecycleActiveModifier },
+    -- Name, alias, or JOAAT32 hash. Nil when missing or unbound.
+    get_var: (key: number | string) -> ViseTimecycleVar?,
+    -- Reload removes the outgoing script's layers on success and only the candidate's on failure.
+    set_var: (opts: ViseTimecycleVarOverride) -> (boolean, string?),
+    -- Omitting var removes every variable in the layer.
+    reset_var: (id: string, var: (number | string)?, fade_seconds: number?) -> (boolean, string?),
+    push_modifier: (opts: ViseTimecyclePush) -> (boolean, string?),
+    remove_modifier: (id: string, fade_seconds: number?) -> (boolean, string?),
+    -- fade_seconds omitted uses the preset's own fade.
+    apply_preset: (json: string, fade_seconds: number?) -> (boolean, string?),
+    clear: () -> (boolean, string?),
+    stats: () -> ViseTimecycleStats,
+}
+
+type ViseWeaponTuningScalar = "f32" | "u32" | "i32"
+
+type ViseWeaponTuningField = {
+    field_id: number,
+    scalar: ViseWeaponTuningScalar,
+    scalar_type: number,
+    target_block: number,
+    byte_offset: number,
+    flags: number,
+    min_value: number,
+    max_value: number,
+    name: string,
+}
+
+type ViseWeaponTuningValue = {
+    scalar: ViseWeaponTuningScalar,
+    scalar_type: number,
+    value: number,
+}
+
+type ViseWeaponTuningStats = {
+    available: boolean,
+    weapons_discovered: number,
+    active_overrides: number,
+    tracked_slots: number,
+    active_owners: number,
+    reads: number,
+    writes: number,
+    restores: number,
+    faults: number,
+}
+
+type ViseWeaponTuningApi = {
+    is_available: () -> boolean,
+    -- Nil when the weapon or field is absent, or the bridge is unbound.
+    get_field: (weapon: number | string, field: number | string) -> ViseWeaponTuningValue?,
+    get_original_field: (weapon: number | string, field: number | string) -> ViseWeaponTuningValue?,
+    -- Set clamp to true to limit a representable scalar to the field bounds.
+    -- Unload removes this script's overrides. A failed reload preserves the running script.
+    set_field: (weapon: number | string, field: number | string, value: number, clamp: boolean?) -> (boolean, string?),
+    reset_field: (weapon: number | string, field: number | string) -> (boolean, string?),
+    clear: () -> (boolean, string?),
+    list_fields: () -> { ViseWeaponTuningField },
+    find_field: (name: string) -> ViseWeaponTuningField?,
+    list_weapons: () -> { number },
+    stats: () -> ViseWeaponTuningStats,
+}
+
+type ViseScreenExportOptions = {
+    x: number?,
+    y: number?,
+    w: number?,
+    h: number?,
+    max_width: number?,
+    max_height: number?,
+}
+
+type ViseScreenApi = {
+    -- Captures one frame of the foreground game window via Windows Graphics Capture
+    -- and writes a PNG under <scripts_dir>/vise_exports/<rel_path>.
+    -- Returns (true, width, height) or (false, reason).
+    capture_png: (path: string, opts: ViseScreenExportOptions?) -> (boolean, number | string, number?),
+    -- Encodes tightly packed RGBA8 pixels (string or buffer, up to 4096x4096) to a PNG
+    -- under <scripts_dir>/vise_exports/<rel_path>.
+    -- Returns (true, width, height) or (false, reason).
+    save_rgba_png: (path: string, width: number, height: number, pixels: string | buffer, opts: ViseScreenExportOptions?) -> (boolean, number | string, number?),
 }
 
 type ViseMod = {
@@ -8721,12 +9110,16 @@ type ViseApi = {
     audio: ViseAudioApi,
     menu: ViseMenuApi,
     ui: ViseUiApi,
+    screen: ViseScreenApi,
     gameui: ViseGameUiApi,
     story: ViseStoryApi,
     subtitle: ViseSubtitleApi,
     wardrobe: ViseWardrobeApi,
     anim: ViseAnimApi,
     vehicle_addons: ViseVehicleAddonsApi,
+    modshop: ViseModshopApi,
+    timecycle: ViseTimecycleApi,
+    vehicle: ViseVehicleApi,
     shop: ViseShopApi,
     item: ViseItemApi,
     weapon: ViseWeaponApi,

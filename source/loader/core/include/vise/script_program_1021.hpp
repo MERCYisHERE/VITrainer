@@ -1,5 +1,9 @@
 #pragma once
 
+#include <vise_story_script.h>
+
+#include <algorithm>
+#include <cstring>
 #include <cstddef>
 #include <cstdint>
 
@@ -60,32 +64,29 @@ struct LoadedProgramSlot {
 };
 static_assert(sizeof(LoadedProgramSlot) == 16u);
 
-struct ProgramEntryRecord {
-    uint32_t hash;
-    uint32_t pc;
-    uint32_t arg_count;
-};
-static_assert(sizeof(ProgramEntryRecord) == 12u);
-
-inline bool inspect_loaded_program_1021(uintptr_t base, uint32_t script_hash, ScriptProgramInfo& out_info) noexcept {
-    out_info = {};
+#if defined(__clang__)
+// MSVC-compatible Windows builds need SEH for concurrent program unloads.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wlanguage-extension-token"
+#endif
+inline uintptr_t loaded_program_1021(uintptr_t base, uint32_t script_hash) noexcept {
     if (base == 0u || script_hash == 0u) {
-        return false;
+        return 0;
     }
     __try {
         const uintptr_t table_ptr_addr = base + kLoadedScrProgramsArrayRva;
         const uintptr_t count_addr = base + kLoadedScrProgramsCountRva;
         if (!script_program_readable(table_ptr_addr, sizeof(uintptr_t)) ||
             !script_program_readable(count_addr, sizeof(uint16_t))) {
-            return false;
+            return 0;
         }
         const uintptr_t table_ptr = *reinterpret_cast<const uintptr_t*>(table_ptr_addr);
         const uint16_t count = *reinterpret_cast<const uint16_t*>(count_addr);
         if (table_ptr == 0u || count == 0u || count > 4096u) {
-            return false;
+            return 0;
         }
         if (!script_program_readable(table_ptr, static_cast<size_t>(count) * sizeof(LoadedProgramSlot))) {
-            return false;
+            return 0;
         }
         const auto* slots = reinterpret_cast<const LoadedProgramSlot*>(table_ptr);
         uint32_t lo = 0u;
@@ -105,36 +106,90 @@ inline bool inspect_loaded_program_1021(uintptr_t base, uint32_t script_hash, Sc
             }
         }
         if (prog == 0u || !script_program_readable(prog, 0x108u)) {
-            return false;
+            return 0;
         }
         const uint32_t hdr_hash = *reinterpret_cast<const uint32_t*>(prog + 0x10u);
         if (hdr_hash != script_hash) {
-            return false;
+            return 0;
         }
-        const uint32_t entry_count = *reinterpret_cast<const uint32_t*>(prog + 0xC8u);
-        const uintptr_t entry_table = *reinterpret_cast<const uintptr_t*>(prog + 0x100u);
-        out_info.loaded = true;
-        out_info.script_hash = hdr_hash;
-        out_info.entry_count = entry_count;
-        if (entry_count > 0u && entry_count <= 4096u &&
-            entry_table != 0u && script_program_readable(entry_table, sizeof(ProgramEntryRecord))) {
-            const auto* first = reinterpret_cast<const ProgramEntryRecord*>(entry_table);
-            out_info.first_entry_valid = true;
-            out_info.first_entry_hash = first->hash;
-            out_info.first_entry_pc = first->pc;
-            out_info.first_entry_arg_count = first->arg_count;
-        }
-        return true;
+        return prog;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
-        out_info = {};
-        return false;
+        return 0;
     }
 }
 #else
-inline bool inspect_loaded_program_1021(uintptr_t, uint32_t, ScriptProgramInfo& out) noexcept {
-    out = {};
-    return false;
+inline uintptr_t loaded_program_1021(uintptr_t, uint32_t) noexcept { return 0; }
+inline bool script_program_readable(uintptr_t, size_t) noexcept { return false; }
+#endif
+
+using ProgramEntryRecord = vise_story_entry_v1;
+static_assert(sizeof(ProgramEntryRecord) == 12u);
+
+// The reader must validate the complete span before any field is copied.
+// Live callers additionally guard against the program unloading during a read.
+struct ScriptProgramView {
+    uintptr_t program;
+    bool (*readable)(uintptr_t, size_t) = script_program_readable;
+
+    template<class T>
+    static T field(uintptr_t address) noexcept {
+        const volatile uintptr_t raw = address;
+        if (raw == 0u) {
+            return T{};
+        }
+        T value{};
+        std::memcpy(&value, reinterpret_cast<const void*>(static_cast<uintptr_t>(raw)), sizeof(value));
+        return value;
+    }
+
+    bool valid(uintptr_t address, size_t size) const noexcept {
+        return address && size && address <= UINTPTR_MAX - size && readable(address, size);
+    }
+
+    bool entries(uint32_t hash, ScriptProgramInfo& info, ProgramEntryRecord* out = nullptr,
+                 uint32_t capacity = 0) const noexcept {
+        info = {};
+        if (!hash || !valid(program, 0x108u) || field<uint32_t>(program + 0x10u) != hash)
+            return false;
+        const auto count = field<uint32_t>(program + 0xC8u);
+        const auto table = field<uintptr_t>(program + 0x100u);
+        if (count > VISE_STORY_MAX_ENTRIES ||
+            (count && !valid(table, count * sizeof(ProgramEntryRecord))))
+            return false;
+        info.loaded = true;
+        info.script_hash = hash;
+        info.entry_count = count;
+        if (count) {
+            const auto first = field<ProgramEntryRecord>(table);
+            info.first_entry_valid = true;
+            info.first_entry_hash = first.hash;
+            info.first_entry_pc = first.pc;
+            info.first_entry_arg_count = first.arg_count;
+            if (out && capacity)
+                std::memcpy(out, reinterpret_cast<const void*>(table),
+                            (std::min)(count, capacity) * sizeof(ProgramEntryRecord));
+        }
+        return true;
+    }
+};
+
+inline bool inspect_loaded_program_1021(uintptr_t base, uint32_t hash, ScriptProgramInfo& info,
+                                        ProgramEntryRecord* entries = nullptr,
+                                        uint32_t capacity = 0) noexcept {
+#if defined(_WIN32) && defined(_MSC_VER)
+    __try {
+#endif
+        return ScriptProgramView{loaded_program_1021(base, hash)}.entries(hash, info, entries, capacity);
+#if defined(_WIN32) && defined(_MSC_VER)
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        info = {};
+        return false;
+    }
+#endif
 }
+
+#if defined(_WIN32) && defined(_MSC_VER) && defined(__clang__)
+#pragma clang diagnostic pop
 #endif
 
 } // namespace vise::core

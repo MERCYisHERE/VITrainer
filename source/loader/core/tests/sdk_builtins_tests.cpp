@@ -247,7 +247,7 @@ struct BuiltinSpec {
     uint64_t hash;
 };
 
-constexpr std::array<BuiltinSpec, 165> kAllBuiltins{{
+constexpr std::array<BuiltinSpec, 166> kAllBuiltins{{
     // vise::subtitle (2)
     {"VISE::_SHOW_SUBTITLE", vise::subtitle::show_native_hash},
     {"VISE::_CLEAR_SUBTITLE", vise::subtitle::clear_native_hash},
@@ -270,7 +270,7 @@ constexpr std::array<BuiltinSpec, 165> kAllBuiltins{{
     {"VISE::_CREATE_RELEASE", vise::spawn::create_release_hash},
     {"VISE::_GIVE_ITEM_TO_PED", vise::spawn::give_item_to_ped_hash},
     {"VISE::_SET_ENTITY_CAN_BREAK", vise::spawn::set_entity_can_break_hash},
-    // vise::vehicle (31)
+    // vise::vehicle (32)
     {"VISE::_GET_VEHICLE_PART_PARAM_F32", vise::vehicle::get_part_param_f32_hash},
     {"VISE::_SET_VEHICLE_PART_PARAM_F32", vise::vehicle::set_part_param_f32_hash},
     {"VISE::_GET_VEHICLE_PART_PARAM_I32", vise::vehicle::get_part_param_i32_hash},
@@ -302,6 +302,7 @@ constexpr std::array<BuiltinSpec, 165> kAllBuiltins{{
     {"VISE::_GET_VEHICLE_PRESET_AT", vise::vehicle::get_preset_at_hash},
     {"VISE::_GET_VEHICLE_LIGHT_GROUP_COUNT", vise::vehicle::get_light_group_count_hash},
     {"VISE::_GET_VEHICLE_LIGHT_GROUP_AT", vise::vehicle::get_light_group_at_hash},
+    {"VISE::_VEHICLE_KIT_ADD", vise::vehicle::add_kit_hash},
     // vise::ui (5)
     {"VISE::_SHOW_HINT", vise::ui::show_hint_hash},
     {"VISE::_SET_INTERACTION_PROMPT_TEXT", vise::ui::set_interaction_prompt_text_hash},
@@ -942,6 +943,14 @@ vise_status_t mock_dispatch(void* user, vise::core::NativeCallContext& ctx) noex
     } else if constexpr (Hash == vise::vehicle::get_light_group_at_hash) {
         CHECK(ctx.arg_count == 1u && ctx.arg_i32(0) == 2);
         ctx.set_return_u64(0x90A0B0C0u);
+    } else if constexpr (Hash == vise::vehicle::add_kit_hash) {
+        CHECK(ctx.arg_count == 8u && ctx.arg_u64(0) == 0x1234u);
+        CHECK(std::strcmp(static_cast<const char*>(ctx.arg_ptr(1)), "emerus") == 0);
+        CHECK(static_cast<const uint32_t*>(ctx.arg_ptr(2))[1] == 10u && ctx.arg_u64(3) == 2u);
+        CHECK(std::strcmp(static_cast<const char*>(ctx.arg_ptr(4)), "Red Emerus") == 0);
+        CHECK(ctx.arg_ptr(5) == nullptr);
+        CHECK(static_cast<const uint32_t*>(ctx.arg_ptr(6))[0] == 0xAA01u && ctx.arg_u64(7) == 1u);
+        ctx.set_return_i32(1);
     } else if constexpr (Hash == vise::pools::get_capacity_hash) {
         CHECK(ctx.arg_count == 1u && ctx.arg_i32(0) == 0);
         ctx.set_return_i32(512);
@@ -1188,6 +1197,11 @@ void run_wrapper_checks(vise::Host host)
     CHECK(vise::vehicle::get_preset_at(host, 4) == 0x50607080u);
     CHECK(vise::vehicle::get_light_group_count(host) == 16);
     CHECK(vise::vehicle::get_light_group_at(host, 2) == 0x90A0B0C0u);
+    const uint32_t shop_types[]{2u, 10u};
+    const uint32_t kit_part = 0xAA01u;
+    CHECK(vise::vehicle::add_kit(host, 0x1234u, nullptr, shop_types, 2u, "Red Emerus", nullptr, &kit_part, 1u) ==
+          std::nullopt);
+    CHECK(vise::vehicle::add_kit(host, 0x1234u, "emerus", shop_types, 2u, "Red Emerus", nullptr, &kit_part, 1u) == 1);
 
     // 5. vise::ui (5)
     CHECK(vise::ui::show_hint(host, nullptr, nullptr) == std::nullopt);

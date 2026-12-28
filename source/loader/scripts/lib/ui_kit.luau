@@ -40,6 +40,10 @@ local World = require("ui_kit_world")
 
 local UI = {}
 UI.draw = Draw
+
+function UI.phone_surface(on: boolean)
+    Draw.phone_mode(on)
+end
 UI.input = Input
 UI.parts = Parts
 UI.look = Look
@@ -636,11 +640,13 @@ end
 -- shared by every script that uses the kit (F7 or LB + RB opens it). The kits
 -- tell each other their lists on an event; the one whose id sorts first shows
 -- the page, and picking another script's row asks that script to open it.
--- F7 is the default so VIctory Bogdy can keep F10 for its graphics/FPS menu.
--- Assign UI.mods_key or UI.mods_pad before the first UI.register to override.
+-- Each script starts with the same [luau] mods_key from vise.ini (F7 by default).
+-- If overriding UI.mods_key or UI.mods_pad, set the same values in every
+-- script before its first UI.register. Only the host handles the shortcut.
 
 local MODS_EVENT = "vise.ui_kit.mods"
-UI.mods_key, UI.mods_pad = "F7", { "LB", "RB" }
+local mods_key = vise and vise.input and vise.input.mods_key
+UI.mods_key, UI.mods_pad = (mods_key and mods_key()) or "F7", { "LB", "RB" }
 local own_mods: { [string]: { target: any, desc: string? } } = {}
 local all_mods: { [string]: { owner: string, name: string, desc: string? } } = {}
 local mods_bound = false

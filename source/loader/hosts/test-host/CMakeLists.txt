@@ -63,6 +63,48 @@ if(BUILD_TESTING)
     add_test(NAME vise.offline.core.shop_catalog COMMAND vise_shop_catalog_tests)
     set_tests_properties(vise.offline.core.shop_catalog PROPERTIES TIMEOUT 15)
 
+    add_executable(vise_story_script_tests story_script_tests.cpp)
+    target_link_libraries(vise_story_script_tests PRIVATE vise::offline_core)
+    vise_offline_warnings(vise_story_script_tests)
+    add_test(NAME vise.offline.core.story_script COMMAND vise_story_script_tests)
+    set_tests_properties(vise.offline.core.story_script PROPERTIES TIMEOUT 15)
+
+    add_executable(vise_modshop_tables_tests modshop_tables_tests.cpp)
+    target_link_libraries(vise_modshop_tables_tests PRIVATE vise::offline_core)
+    vise_offline_warnings(vise_modshop_tables_tests)
+    add_test(NAME vise.offline.core.modshop_tables COMMAND vise_modshop_tables_tests)
+    set_tests_properties(vise.offline.core.modshop_tables PROPERTIES TIMEOUT 15)
+
+    add_executable(vise_weapon_tuning_tests weapon_tuning_tests.cpp)
+    target_link_libraries(vise_weapon_tuning_tests PRIVATE vise::offline_core)
+    if(MSVC)
+        target_compile_options(vise_weapon_tuning_tests PRIVATE /W4 /WX /permissive- /utf-8)
+    else()
+        target_compile_options(vise_weapon_tuning_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endif()
+    add_test(NAME vise.offline.core.weapon_tuning COMMAND vise_weapon_tuning_tests)
+    set_tests_properties(vise.offline.core.weapon_tuning PROPERTIES TIMEOUT 15)
+
+    add_executable(vise_core_modshop_durability_export_tests
+        core_modshop_durability_export_tests.cpp
+    )
+    target_link_libraries(vise_core_modshop_durability_export_tests PRIVATE vise::offline_core)
+    vise_offline_warnings(vise_core_modshop_durability_export_tests)
+    if(WIN32 AND TARGET vise_core_dll)
+        file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/core_export_smoke_config.hpp" CONTENT [=[
+#pragma once
+constexpr auto core_dll_path = u8R"vise($<TARGET_FILE:vise_core_dll>)vise";
+]=])
+        target_include_directories(vise_core_modshop_durability_export_tests PRIVATE
+            "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
+        target_compile_definitions(vise_core_modshop_durability_export_tests PRIVATE
+            VISE_HAS_CORE_EXPORT_SMOKE_DLL=1)
+        add_dependencies(vise_core_modshop_durability_export_tests vise_core_dll)
+    endif()
+    add_test(NAME vise.offline.core.modshop_durability_exports
+             COMMAND vise_core_modshop_durability_export_tests)
+    set_tests_properties(vise.offline.core.modshop_durability_exports PROPERTIES TIMEOUT 15)
+
     file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/native_map_fixture_config.hpp"
         CONTENT "#pragma once\nconstexpr auto natives_1021_path = u8R\"vise(${PROJECT_SOURCE_DIR}/profiles/natives.1.0.2.1.json)vise\";\n")
 
@@ -118,6 +160,54 @@ if(BUILD_TESTING)
     set_tests_properties(vise.offline.core.call_hook vise.offline.core.jump_hook
                          vise.offline.core.plugin_hook PROPERTIES TIMEOUT 90)
     set_tests_properties(vise.offline.core.entry_hook PROPERTIES TIMEOUT 150)
+
+    add_executable(vise_early_hook_tests early_hook_tests.cpp)
+    target_link_libraries(vise_early_hook_tests PRIVATE vise::offline_core)
+    vise_offline_warnings(vise_early_hook_tests)
+    if(WIN32 AND TARGET vise_core_dll)
+        add_library(vise_early_hook_fixture SHARED early_hook_fixture.cpp)
+        target_link_libraries(vise_early_hook_fixture PRIVATE vise::sdk_cpp)
+        set_target_properties(vise_early_hook_fixture PROPERTIES
+            PREFIX ""
+            OUTPUT_NAME "early-hook-fixture"
+            SUFFIX ".asi"
+        )
+        vise_offline_warnings(vise_early_hook_fixture)
+        file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/early_hook_config.hpp" CONTENT [=[
+#pragma once
+constexpr auto core_dll_path = u8R"vise($<TARGET_FILE:vise_core_dll>)vise";
+constexpr auto early_hook_fixture_path = u8R"vise($<TARGET_FILE:vise_early_hook_fixture>)vise";
+]=])
+        target_include_directories(vise_early_hook_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
+        target_compile_definitions(vise_early_hook_tests PRIVATE VISE_HAS_EARLY_HOOK_CORE_DLL=1)
+        add_dependencies(vise_early_hook_tests vise_core_dll vise_early_hook_fixture)
+    endif()
+    add_test(NAME vise.offline.core.early_hook COMMAND vise_early_hook_tests)
+    if(WIN32)
+        set_tests_properties(vise.offline.core.early_hook PROPERTIES TIMEOUT 90)
+    else()
+        set_tests_properties(vise.offline.core.early_hook PROPERTIES TIMEOUT 15)
+    endif()
+
+    if(WIN32 AND TARGET vise_compat_vicehook)
+        add_executable(vise_vicehook_idle_tests vicehook_idle_tests.cpp)
+        target_link_libraries(vise_vicehook_idle_tests PRIVATE vise::offline_core vise::compat_vicehook)
+        vise_offline_warnings(vise_vicehook_idle_tests)
+        add_custom_command(TARGET vise_vicehook_idle_tests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:vise_compat_vicehook>" "$<TARGET_FILE_DIR:vise_vicehook_idle_tests>")
+        add_test(NAME vise.compat.vicehook_idle COMMAND vise_vicehook_idle_tests)
+        set_tests_properties(vise.compat.vicehook_idle PROPERTIES TIMEOUT 30)
+
+        add_executable(vise_vicehook_hook_bridge_tests vicehook_hook_bridge_tests.cpp)
+        target_link_libraries(vise_vicehook_hook_bridge_tests PRIVATE vise::offline_core vise::compat_vicehook)
+        vise_offline_warnings(vise_vicehook_hook_bridge_tests)
+        add_custom_command(TARGET vise_vicehook_hook_bridge_tests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:vise_compat_vicehook>" "$<TARGET_FILE_DIR:vise_vicehook_hook_bridge_tests>")
+        add_test(NAME vise.compat.vicehook_hook_bridge COMMAND vise_vicehook_hook_bridge_tests)
+        set_tests_properties(vise.compat.vicehook_hook_bridge PROPERTIES TIMEOUT 90)
+    endif()
 
     add_executable(vise_inline_hook_tests inline_hook_tests.cpp)
     target_link_libraries(vise_inline_hook_tests PRIVATE vise::offline_core)
@@ -191,6 +281,16 @@ if(BUILD_TESTING)
     add_test(NAME vise.offline.core.outfit_items COMMAND vise_outfit_items_tests)
     set_tests_properties(vise.offline.core.outfit_items PROPERTIES TIMEOUT 15)
 
+    add_executable(vise_timecycle_tests timecycle_tests.cpp)
+    target_link_libraries(vise_timecycle_tests PRIVATE vise::offline_core)
+    if(MSVC)
+        target_compile_options(vise_timecycle_tests PRIVATE /W4 /WX /permissive- /utf-8)
+    else()
+        target_compile_options(vise_timecycle_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endif()
+    add_test(NAME vise.offline.core.timecycle COMMAND vise_timecycle_tests)
+    set_tests_properties(vise.offline.core.timecycle PROPERTIES TIMEOUT 15)
+
     add_executable(vise_timecycle_vars_tests timecycle_vars_tests.cpp)
     target_link_libraries(vise_timecycle_vars_tests PRIVATE vise::offline_core)
 
@@ -214,6 +314,16 @@ if(BUILD_TESTING)
     vise_offline_warnings(vise_vehicle_create_tests)
     add_test(NAME vise.offline.core.vehicle_create COMMAND vise_vehicle_create_tests)
     set_tests_properties(vise.offline.core.vehicle_create PROPERTIES TIMEOUT 15)
+
+    add_executable(vise_vehicle_durability_tests vehicle_durability_tests.cpp)
+    target_link_libraries(vise_vehicle_durability_tests PRIVATE vise::offline_core)
+    vise_offline_warnings(vise_vehicle_durability_tests)
+    add_test(NAME vise.offline.core.vehicle_durability COMMAND vise_vehicle_durability_tests)
+    if(WIN32)
+        set_tests_properties(vise.offline.core.vehicle_durability PROPERTIES TIMEOUT 90)
+    else()
+        set_tests_properties(vise.offline.core.vehicle_durability PROPERTIES TIMEOUT 15)
+    endif()
 
     add_executable(vise_spawn_intercept_tests spawn_intercept_tests.cpp)
     target_link_libraries(vise_spawn_intercept_tests PRIVATE vise::offline_core)
@@ -246,6 +356,22 @@ if(BUILD_TESTING)
     vise_offline_warnings(vise_save_blob_tests)
     add_test(NAME vise.offline.core.save_blob COMMAND vise_save_blob_tests)
     set_tests_properties(vise.offline.core.save_blob PROPERTIES TIMEOUT 15)
+
+    if(WIN32)
+        foreach(runner IN ITEMS cointosser larpsandwich lmb091 patched_wrapper_blocks_query native_exe)
+            add_test(NAME vise.offline.core.save_blob_title_functions.${runner}
+                     COMMAND vise_save_blob_title_functions_tests ${runner})
+            set_tests_properties(vise.offline.core.save_blob_title_functions.${runner} PROPERTIES TIMEOUT 90)
+        endforeach()
+        foreach(test IN ITEMS save_blob_title_functions vehicle_fit_guard)
+            add_executable(vise_${test}_tests ${test}_tests.cpp)
+            target_link_libraries(vise_${test}_tests PRIVATE vise::offline_core)
+            vise_offline_warnings(vise_${test}_tests)
+            add_test(NAME vise.offline.core.${test} COMMAND vise_${test}_tests)
+            # Each patch snapshots system threads, like the hook tests above.
+            set_tests_properties(vise.offline.core.${test} PROPERTIES TIMEOUT 90)
+        endforeach()
+    endif()
 
     add_executable(vise_text_labels_tests text_labels_tests.cpp)
     target_link_libraries(vise_text_labels_tests PRIVATE vise::offline_core)

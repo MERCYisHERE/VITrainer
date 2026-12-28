@@ -73,6 +73,7 @@ constexpr uintptr_t kRvaMakeStrIndex                = 0x04D9EDB0u;
 constexpr uintptr_t kRvaIsLoaded                    = 0x04E51F40u;
 constexpr uintptr_t kRvaSetObjectHandle             = 0x05561790u;
 constexpr uintptr_t kRvaSetResourceFlag             = 0x055AEC40u;
+constexpr uintptr_t kRvaResourceFlagsPtr            = 0x0ABCC5B0u; // uint32_t*: one bit per str_index, written by SetResourceFlag
 constexpr uintptr_t kRvaMapTypesStore               = 0x07C21AC8u;
 constexpr uintptr_t kRvaMapTypesVtable              = 0x061D0ED0u;
 // The static initializer at 0x05BB1EA0 runs the constructor (0x05BB1EE0, which
@@ -614,39 +615,69 @@ bool seh_register_addon(RegisterStreamingFileFn fn_original_register,
 #endif
 }
 
-MapTypesRequestResult seh_request_map_types(uintptr_t base, GetStreamingModuleFn get_module,
-                                           uint32_t str_index) noexcept {
+MapTypesRequestDetail seh_request_map_types(uintptr_t base, GetStreamingModuleFn get_module,
+                                            uint32_t str_index) noexcept {
+    MapTypesRequestDetail out{};
 #if defined(_MSC_VER)
     __try {
 #endif
         uintptr_t manager = 0u;
         if (!safe_read_ptr(base + kRvaStreamingManagerPtr, manager) || manager == 0u) {
-            return MapTypesRequestResult::NotReady;
+            out.result = MapTypesRequestResult::NotReady;
+            out.reason = "CStreaming manager pointer (0x0764B240) not initialized yet";
+            return out;
         }
         void* const mod = get_module(kMapTypesFileTypeId);
         if (mod == nullptr) {
-            return MapTypesRequestResult::NotReady;
+            out.result = MapTypesRequestResult::NotReady;
+            out.reason = "MapTypesStore streaming module (typeId=74) not registered yet";
+            return out;
         }
         const auto mod_addr = reinterpret_cast<uintptr_t>(mod);
         uintptr_t vtable = 0u;
         uint32_t base_index = 0u;
         uint32_t pool_id = 0u;
-        if (mod_addr != base + kRvaMapTypesStore ||
-            !safe_read_ptr(mod_addr, vtable) ||
-            (vtable != base + kRvaMapTypesVtableFinal && vtable != base + kRvaMapTypesVtable) ||
-            !safe_read_u32(mod_addr + kModOffBaseIndex, base_index) ||
+        if (mod_addr != base + kRvaMapTypesStore) {
+            out.result = MapTypesRequestResult::Failed;
+            std::snprintf(out.detail, sizeof(out.detail),
+                          "failed to request the registered MapTypesStore resource: store address mismatch (got=0x%llX expected=0x%llX)",
+                          static_cast<unsigned long long>(mod_addr),
+                          static_cast<unsigned long long>(base + kRvaMapTypesStore));
+            return out;
+        }
+        if (!safe_read_ptr(mod_addr, vtable) ||
+            (vtable != base + kRvaMapTypesVtableFinal && vtable != base + kRvaMapTypesVtable)) {
+            out.result = MapTypesRequestResult::Failed;
+            std::snprintf(out.detail, sizeof(out.detail),
+                          "failed to request the registered MapTypesStore resource: unexpected vtable 0x%llX",
+                          static_cast<unsigned long long>(vtable));
+            return out;
+        }
+        if (!safe_read_u32(mod_addr + kModOffBaseIndex, base_index) ||
             !safe_read_u32(mod_addr + kModOffPoolId, pool_id) || str_index < base_index) {
-            return MapTypesRequestResult::Failed;
+            out.result = MapTypesRequestResult::Failed;
+            std::snprintf(out.detail, sizeof(out.detail),
+                          "failed to request the registered MapTypesStore resource: strIdx=%u < baseIdx=%u or unreadable header",
+                          static_cast<unsigned>(str_index), static_cast<unsigned>(base_index));
+            return out;
         }
         const uint32_t local_index = str_index - base_index;
         if (local_index >= kInvalidLocalSlot) {
-            return MapTypesRequestResult::Failed;
+            out.result = MapTypesRequestResult::Failed;
+            std::snprintf(out.detail, sizeof(out.detail),
+                          "failed to request the registered MapTypesStore resource: localIdx=%u out of range",
+                          static_cast<unsigned>(local_index));
+            return out;
         }
         const auto get_slot = addr_to_fn<GetModuleSlotFn>(base + kRvaGetModuleSlot);
         const uint32_t store_index = (pool_id & 0x3Fu) << 22u | local_index;
         uint8_t* const slot = get_slot(mod, store_index);
         if (slot == nullptr) {
-            return MapTypesRequestResult::Failed;
+            out.result = MapTypesRequestResult::Failed;
+            std::snprintf(out.detail, sizeof(out.detail),
+                          "failed to request the registered MapTypesStore resource: GetModuleSlot returned null (localIdx=%u)",
+                          static_cast<unsigned>(local_index));
+            return out;
         }
 
         // Stock data-file loader at +0x05807E81 marks the MapTypesStore slot and
@@ -657,12 +688,41 @@ MapTypesRequestResult seh_request_map_types(uintptr_t base, GetStreamingModuleFn
         MapTypesRequestLookup lookup{};
         const auto request = addr_to_fn<RequestPermanentMapTypesFn>(base + kRvaRequestPermanentMapTypes);
         request(&lookup, &store_index, &str_index, &request_flags);
-        return lookup.inserted <= 1u ? MapTypesRequestResult::Requested : MapTypesRequestResult::Failed;
+        if (lookup.inserted <= 1u) {
+            out.result = MapTypesRequestResult::Requested;
+            std::snprintf(out.detail, sizeof(out.detail),
+                          "requested a permanent MapTypesStore reference (strIdx=%u localIdx=%u %s)",
+                          static_cast<unsigned>(str_index), static_cast<unsigned>(local_index),
+                          lookup.inserted == 1u ? "inserted" : "existing");
+            return out;
+        }
+        out.result = MapTypesRequestResult::Failed;
+        std::snprintf(out.detail, sizeof(out.detail),
+                      "failed to request the registered MapTypesStore resource: unexpected insert state %u",
+                      static_cast<unsigned>(lookup.inserted));
+        return out;
 #if defined(_MSC_VER)
     } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return MapTypesRequestResult::Failed;
+        out.result = MapTypesRequestResult::Failed;
+        std::snprintf(out.detail, sizeof(out.detail),
+                      "failed to request the registered MapTypesStore resource: SEH exception (strIdx=%u)",
+                      static_cast<unsigned>(str_index));
+        return out;
     }
 #endif
+}
+
+// The bit SetResourceFlag writes. An unreadable one counts as set, so a raw file
+// never takes the place of what may be a resource.
+bool slot_is_resource(uintptr_t game_base, uint32_t str_index) noexcept {
+    const uint32_t bit = str_index & 0x0FFFFFFFu;
+    uintptr_t flags = 0u;
+    uint32_t word = 0u;
+    if (!safe_read_bytes(game_base + kRvaResourceFlagsPtr, &flags, sizeof(flags)) || flags == 0u ||
+        !safe_read_bytes(flags + static_cast<uintptr_t>(bit >> 5u) * sizeof(word), &word, sizeof(word))) {
+        return true;
+    }
+    return ((word >> (bit & 31u)) & 1u) != 0u;
 }
 
 bool seh_replace_object_handle(SetObjectHandleFn fn_set_handle,
@@ -742,8 +802,10 @@ std::size_t bind_pending_entries_live(StreamIndex* index,
 
             uint16_t raw_idx = kInvalidRawEntryIndex;
             StreamAssetMeta meta{};
+            const std::string raw_path = raw_streamer_path_for_local_file(entry.local_utf8_path);
+            const bool via_xg = (raw_path != entry.local_utf8_path);
             const bool call_ok = seh_bind_raw_file(
-                raw_streamer, raw_vtable, entry.local_utf8_path.c_str(), &raw_idx, &meta);
+                raw_streamer, raw_vtable, raw_path.c_str(), &raw_idx, &meta);
 
             if (!call_ok || raw_idx == kInvalidRawEntryIndex ||
                 meta.file_type_id >= kInvalidFileTypeId ||
@@ -763,6 +825,15 @@ std::size_t bind_pending_entries_live(StreamIndex* index,
                 continue;
             }
 
+            if (const char* rejected = resource_bind_error(entry, meta)) {
+                index->mark_entry_state_if_generation(gen, i, StreamEntryState::Failed);
+                index->record_bind_failure();
+                ++fail_count;
+                emit_stream_log(log_fn, log_user, StreamEventKind::BindFailed,
+                                entry.local_utf8_path.c_str(), rejected);
+                continue;
+            }
+
             if (uint64_t number = 0u;
                 parse_entry_number_stem(entry.stem, number) && is_mount_only_stream_type(meta.file_type_id)) {
                 index->mark_entry_state_if_generation(gen, i, StreamEntryState::Failed);
@@ -779,10 +850,11 @@ std::size_t bind_pending_entries_live(StreamIndex* index,
                 ++bound_count;
                 char detail[128];
                 std::snprintf(detail, sizeof(detail),
-                              "rawIdx=%u typeId=%u rsc=%u",
+                              "rawIdx=%u typeId=%u rsc=%u%s",
                               static_cast<unsigned>(raw_idx),
                               static_cast<unsigned>(meta.file_type_id),
-                              meta.is_resource ? 1u : 0u);
+                              meta.is_resource ? 1u : 0u,
+                              via_xg ? " via=xg:" : "");
                 emit_stream_log(log_fn, log_user, StreamEventKind::Bound,
                                 entry.local_utf8_path.c_str(), detail);
             }
@@ -856,6 +928,7 @@ uint32_t* register_streaming_file_detour(uint32_t* out_str_index, uint32_t handl
             try {
                 StreamAssetMeta meta{};
                 if (seh_query_collection_asset(fn_get_collection, game_base, handle, &meta)) {
+                    bool raw_resource = false;
                     if (index->lookup_override(
                             meta.file_type_id,
                             meta.hash32,
@@ -863,10 +936,18 @@ uint32_t* register_streaming_file_detour(uint32_t* out_str_index, uint32_t handl
                             &matched_raw_idx,
                             &matched_entry_idx,
                             &matched_path,
-                            &matched_gen) &&
+                            &matched_gen, &raw_resource) &&
                         matched_raw_idx != kInvalidRawEntryIndex) {
                         StreamAssetMeta stock{}, loose{};
-                        if ((meta.file_type_id != kDrawableType && !is_mount_only_stream_type(meta.file_type_id)) ||
+                        // A stock asset that does not say what it is may be a resource.
+                        if (!raw_resource &&
+                            (!seh_query_collection_asset(fn_get_collection, game_base, handle, &stock, true) ||
+                             stock.is_resource)) {
+                            index->mark_entry_state_if_generation(matched_gen, matched_entry_idx, StreamEntryState::Failed);
+                            index->record_bind_failure();
+                            emit_stream_log(log_fn, log_user, StreamEventKind::BindFailed,
+                                            matched_path.c_str(), unreadable_resource_error(matched_path));
+                        } else if ((meta.file_type_id != kDrawableType && !is_mount_only_stream_type(meta.file_type_id)) ||
                             (seh_query_collection_asset(fn_get_collection, game_base, handle, &stock, true,
                                                         &stock_collection) &&
                              seh_query_collection_asset(fn_get_collection, game_base, matched_raw_idx, &loose, true) &&
@@ -1243,10 +1324,11 @@ StreamSyncSummary sync_stream_entries(StreamIndex& stream_index, RegisterStreami
 
                     char detail[160];
                     std::snprintf(detail, sizeof(detail),
-                                  "registered add-on: rawIdx=%u typeId=%u strIdx=%u",
+                                  "registered add-on: rawIdx=%u typeId=%u strIdx=%u rsc=%u",
                                   static_cast<unsigned>(entry.raw_entry_idx),
                                   static_cast<unsigned>(entry.file_type_id),
-                                  static_cast<unsigned>(new_str_index));
+                                  static_cast<unsigned>(new_str_index),
+                                  entry.is_resource ? 1u : 0u);
                     emit_stream_log(active_log_fn, active_log_user,
                                     StreamEventKind::RegisteredAddon,
                                     entry.local_utf8_path.c_str(), detail);
@@ -1258,6 +1340,13 @@ StreamSyncSummary sync_stream_entries(StreamIndex& stream_index, RegisterStreami
                                     entry.local_utf8_path.c_str(),
                                     "RegisterStreamingFile failed or returned an invalid streaming index");
                 }
+            } else if (plan.action == StreamSyncAction::ReplaceLate && !entry.is_resource &&
+                       slot_is_resource(g_stream_hook.game_base, plan.str_index)) {
+                index->mark_entry_state_if_generation(gen, i, StreamEntryState::Failed);
+                index->record_bind_failure();
+                ++summary.failures;
+                emit_stream_log(active_log_fn, active_log_user, StreamEventKind::BindFailed,
+                                entry.local_utf8_path.c_str(), unreadable_resource_error(entry.local_utf8_path));
             } else if (plan.action == StreamSyncAction::ReplaceLate) {
                 if (seh_replace_object_handle(g_stream_hook.fn_set_object_handle,
                                               g_stream_hook.fn_set_resource_flag,
@@ -1339,6 +1428,9 @@ StreamSyncSummary StreamHook::sync_pending_on_main_thread() noexcept {
                 call.original()));
             return sync_stream_entries(*g_stream_hook.index, original, nullptr);
         }
+        StreamSyncSummary busy{};
+        busy.contended = true;
+        return busy;
     }
 #endif
     return {};

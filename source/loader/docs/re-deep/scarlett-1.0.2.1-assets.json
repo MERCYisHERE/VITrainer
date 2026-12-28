@@ -5167,7 +5167,7 @@
           ],
           "return_type": "void",
           "subsystem": "siren",
-          "notes": "Toggles emergency vehicle siren."
+          "notes": "Does not turn the siren on: only flips bit 5 of CVehicleECS_C11 + 0x18. Use VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS (0x1B9107B9A2DDFF65)."
         },
         {
           "name": "VEHICLE::IS_VEHICLE_SIREN_ON",
@@ -5272,7 +5272,7 @@
           ],
           "return_type": "BOOL",
           "subsystem": "siren",
-          "notes": "Tests whether vehicle is in specified siren state."
+          "notes": "Static: looks misnamed. Tests an indicator light group, 0xE91D4563 (left) if the argument is non-zero, else 0xF9C8D7FC (right), not the siren state."
         },
         {
           "name": "VEHICLE::SET_VEHICLE_LIGHTS",

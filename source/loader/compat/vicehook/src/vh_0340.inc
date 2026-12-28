@@ -2019,6 +2019,7 @@ VH_API BOOL keyIsDown(int vk)
 
     const uint64_t last_tick = rt.last_tick_ms.load(std::memory_order_acquire);
     const uint64_t now_ms = GetTickCount64();
+    rt.last_key_query_ms.store(now_ms, std::memory_order_release);
     if (last_tick == 0u || now_ms < last_tick || (now_ms - last_tick) >= 500u)
         return FALSE;
 

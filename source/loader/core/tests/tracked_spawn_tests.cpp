@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <unordered_map>
+#include <vector>
 
 namespace {
 
@@ -44,6 +45,14 @@ struct FakeTaskRecord {
     bool unpinned = false;
 };
 
+struct CleanupEvent {
+    vise::core::TrackedSpawnKind kind = vise::core::TrackedSpawnKind::unknown;
+    uint64_t handle_lo = 0u;
+    uint64_t handle_hi = 0u;
+    uint64_t owner_id = 0u;
+    uint32_t request_id = 0u;
+};
+
 struct FakeGameEnv {
     bool on_script_thread = true;
     uintptr_t collector_owner = 0x11223344u;
@@ -64,14 +73,21 @@ struct FakeGameEnv {
     uint32_t last_vehicle_token_seen = 0u;
     uint64_t next_task_ptr = 0x200000u;
     bool return_zero_task = false;
+    bool empty_pin_holder = false;
+    bool fault_on_unpin = false;
+    bool cleanup_return_value = true;
+    bool fault_on_cleanup = false;
+    uint64_t active_owner = 0u;
     int pin_calls = 0;
     int unpin_calls = 0;
+    std::vector<CleanupEvent> cleanups;
     std::unordered_map<uint32_t, FakeTaskRecord> tasks;
 };
 
 FakeGameEnv* g_env = nullptr;
 
 bool fake_thread_ready() noexcept { return g_env && g_env->on_script_thread; }
+uint64_t fake_current_owner() noexcept { return g_env ? g_env->active_owner : 0u; }
 uintptr_t fake_collector() noexcept
 {
     if (!g_env)
@@ -110,12 +126,15 @@ void fake_pin_task(void* holder, void* task)
     if (!g_env || !holder || !task)
         return;
     ++g_env->pin_calls;
-    const uint32_t strong = g_env->next_strong++;
     auto* words = static_cast<uint32_t*>(holder);
-    words[0] = strong;
+    words[0] = 0u;
     words[1] = 0u;
     words[2] = 0u;
     words[3] = 0u;
+    if (g_env->empty_pin_holder)
+        return;
+    const uint32_t strong = g_env->next_strong++;
+    words[0] = strong;
     g_env->tasks[strong] = FakeTaskRecord{};
 }
 
@@ -124,11 +143,30 @@ void fake_unpin_task(void* holder, void*)
     if (!g_env || !holder)
         return;
     ++g_env->unpin_calls;
+    if (g_env->fault_on_unpin) {
+        const volatile uintptr_t addr = 0x40u;
+        *reinterpret_cast<volatile int*>(addr) = 1;
+        return;
+    }
     auto* words = static_cast<uint32_t*>(holder);
     const uint32_t strong = words[0];
     if (auto it = g_env->tasks.find(strong); it != g_env->tasks.end())
         it->second.unpinned = true;
     words[0] = 0u;
+}
+
+bool fake_cleanup_entity(vise::core::TrackedSpawnKind kind, uint64_t handle_lo, uint64_t handle_hi,
+                         uint64_t owner_id, uint32_t request_id)
+{
+    if (!g_env)
+        return false;
+    if (g_env->fault_on_cleanup) {
+        const volatile uintptr_t addr = 0x40u;
+        *reinterpret_cast<volatile int*>(addr) = 1;
+        return false;
+    }
+    g_env->cleanups.push_back(CleanupEvent{kind, handle_lo, handle_hi, owner_id, request_id});
+    return g_env->cleanup_return_value;
 }
 
 bool fake_probe_task(uintptr_t collector, uint32_t strong_handle,
@@ -516,6 +554,407 @@ void test_loaded_model_skips_request_and_single_collector_lookup()
     CHECK(std::strcmp(fault_step, "has_model_loaded") == 0);
 }
 
+void test_pending_release_vs_pending_cancel_late_cleanup()
+{
+    FakeGameEnv env{};
+    vise::core::NativeRegistry registry{};
+    vise::core::TrackedSpawnNative state{};
+    setup_fixture(env, registry, state);
+    state.cleanup_entity = &fake_cleanup_entity;
+    state.current_owner = &fake_current_owner;
+    env.active_owner = 0x1010ull;
+
+    // 1. _CREATE_RELEASE on a pending ped preserves exact release semantics (no cleanup).
+    const uint32_t rel_ped = submit_ped(registry, 0x1111ull, 1.0f, 2.0f, 3.0f, 0.0f);
+    CHECK(rel_ped == 1u);
+    CHECK(release_request(registry, rel_ped) == 1);
+    CHECK(poll_result(registry, rel_ped).state ==
+          static_cast<int32_t>(vise::core::TrackedSpawnState::unknown));
+    env.tasks[100u] = {true, true, 0xAAAA0001ull, 0xBBBB0001ull, false};
+    vise::core::collect_tracked_spawns(state);
+    CHECK(env.unpin_calls == 1);
+    CHECK(env.cleanups.empty());
+
+    // 2. Pending cancel on ped, vehicle, and object triggers late-arrival cleanup on completion.
+    const uint32_t can_ped = submit_ped(registry, 0x2222ull, 2.0f, 3.0f, 4.0f, 0.5f);
+    const uint32_t can_veh = submit_vehicle(registry, 0x3333ull, 3.0f, 4.0f, 5.0f, 1.0f);
+    const uint32_t can_obj = submit_object(registry, 0x4444ull, 4.0f, 5.0f, 6.0f, true);
+    const uint32_t can_fail = submit_ped(registry, 0x5555ull, 5.0f, 6.0f, 7.0f, 0.0f);
+    CHECK(can_ped != 0u && can_veh != 0u && can_obj != 0u && can_fail != 0u);
+
+    CHECK(vise::core::cancel_tracked_spawn(state, can_ped) ==
+          vise::core::TrackedSpawnDisposition::cancel_pending);
+    // Repeated cancel while still pending is idempotent.
+    CHECK(vise::core::cancel_tracked_spawn(state, can_ped) ==
+          vise::core::TrackedSpawnDisposition::cancel_pending);
+    CHECK(poll_result(registry, can_ped).state ==
+          static_cast<int32_t>(vise::core::TrackedSpawnState::unknown));
+    // Stale _CREATE_RELEASE after cancel returns 0 and does not disarm late cleanup.
+    CHECK(release_request(registry, can_ped) == 0);
+
+    // Invoke cancel via the native handler entrypoint as well.
+    {
+        vise::core::NativeCallContext ctx{};
+        ctx.push_u64(can_veh);
+        CHECK(vise::core::tracked_spawn_cancel_native(&state, ctx) == VISE_OK);
+        CHECK(ctx.return_i32(0) ==
+              static_cast<int32_t>(vise::core::TrackedSpawnDisposition::cancel_pending));
+    }
+    CHECK(vise::core::cancel_tracked_spawn(state, can_obj) ==
+          vise::core::TrackedSpawnDisposition::cancel_pending);
+    CHECK(vise::core::cancel_tracked_spawn(state, can_fail) ==
+          vise::core::TrackedSpawnDisposition::cancel_pending);
+    CHECK(env.cleanups.empty());
+
+    // Complete all four tasks ticks later (3 succeed, 1 fails).
+    env.tasks[101u] = {true, true, 0x11110001ull, 0x22220001ull, false};
+    env.tasks[102u] = {true, true, 0x11110002ull, 0x22220002ull, false};
+    env.tasks[103u] = {true, true, 0x11110003ull, 0x22220003ull, false};
+    env.tasks[104u] = {true, false, 0u, 0u, false};
+    vise::core::collect_tracked_spawns(state);
+
+    CHECK(state.pending.load() == 0u);
+    CHECK(state.live_mask == 0u);
+    CHECK(env.cleanups.size() == 3u);
+    CHECK(env.cleanups[0].kind == vise::core::TrackedSpawnKind::ped &&
+          env.cleanups[0].handle_lo == 0x11110001ull &&
+          env.cleanups[0].handle_hi == 0x22220001ull &&
+          env.cleanups[0].owner_id == 0x1010ull && env.cleanups[0].request_id == can_ped);
+    CHECK(env.cleanups[1].kind == vise::core::TrackedSpawnKind::vehicle &&
+          env.cleanups[1].handle_lo == 0x11110002ull &&
+          env.cleanups[1].request_id == can_veh);
+    CHECK(env.cleanups[2].kind == vise::core::TrackedSpawnKind::object &&
+          env.cleanups[2].handle_lo == 0x11110003ull &&
+          env.cleanups[2].request_id == can_obj);
+
+    CHECK(vise::core::query_tracked_spawn_disposition(state, can_ped) ==
+          vise::core::TrackedSpawnDisposition::cleaned_up);
+    CHECK(vise::core::query_tracked_spawn_disposition(state, can_fail) ==
+          vise::core::TrackedSpawnDisposition::failed);
+    // Repeated cancel after completion returns the same disposition without double cleanup.
+    CHECK(vise::core::cancel_tracked_spawn(state, can_ped) ==
+          vise::core::TrackedSpawnDisposition::cleaned_up);
+    CHECK(env.cleanups.size() == 3u);
+
+    // 3. Cancel immediately after completion (while Ready) cleans up immediately once.
+    const uint32_t ready_ped = submit_ped(registry, 0x6666ull, 6.0f, 7.0f, 8.0f, 0.0f);
+    env.tasks[105u] = {true, true, 0x99990001ull, 0x88880001ull, false};
+    CHECK(poll_result(registry, ready_ped).state ==
+          static_cast<int32_t>(vise::core::TrackedSpawnState::ready));
+    CHECK(vise::core::cancel_tracked_spawn(state, ready_ped) ==
+          vise::core::TrackedSpawnDisposition::cleaned_up);
+    CHECK(env.cleanups.size() == 4u);
+    CHECK(env.cleanups[3].handle_lo == 0x99990001ull &&
+          env.cleanups[3].request_id == ready_ped);
+    CHECK(vise::core::cancel_tracked_spawn(state, ready_ped) ==
+          vise::core::TrackedSpawnDisposition::cleaned_up);
+    CHECK(env.cleanups.size() == 4u);
+}
+
+void test_timeout_retains_late_cleanup_tag()
+{
+    FakeGameEnv env{};
+    vise::core::NativeRegistry registry{};
+    vise::core::TrackedSpawnNative state{};
+    setup_fixture(env, registry, state);
+    state.cleanup_entity = &fake_cleanup_entity;
+    state.current_owner = &fake_current_owner;
+    env.active_owner = 0x2020ull;
+
+    const uint32_t id = submit_ped(registry, 0x7777ull, 10.0f, 20.0f, 5.0f, 0.0f);
+    CHECK(id != 0u);
+    CHECK(poll_result(registry, id).state ==
+          static_cast<int32_t>(vise::core::TrackedSpawnState::pending));
+
+    // Caller times out while still pending: wait ends, late-cleanup tag retained.
+    CHECK(vise::core::timeout_tracked_spawn(state, id) ==
+          vise::core::TrackedSpawnDisposition::cancel_pending);
+    CHECK(poll_result(registry, id).state ==
+          static_cast<int32_t>(vise::core::TrackedSpawnState::unknown));
+    CHECK(release_request(registry, id) == 0);
+    // Repeated timeout or cancel stays idempotent.
+    CHECK(vise::core::timeout_tracked_spawn(state, id) ==
+          vise::core::TrackedSpawnDisposition::cancel_pending);
+    CHECK(vise::core::cancel_tracked_spawn(state, id) ==
+          vise::core::TrackedSpawnDisposition::cancel_pending);
+    CHECK(env.cleanups.empty());
+
+    // Entity finishes spawning ticks later -> automatic reaper fires.
+    env.tasks[100u] = {true, true, 0xCAFE0001ull, 0xBEEF0001ull, false};
+    vise::core::collect_tracked_spawns(state);
+
+    CHECK(state.pending.load() == 0u);
+    CHECK(env.cleanups.size() == 1u);
+    CHECK(env.cleanups[0].kind == vise::core::TrackedSpawnKind::ped);
+    CHECK(env.cleanups[0].handle_lo == 0xCAFE0001ull &&
+          env.cleanups[0].handle_hi == 0xBEEF0001ull);
+    CHECK(env.cleanups[0].owner_id == 0x2020ull && env.cleanups[0].request_id == id);
+
+    vise::core::TrackedSpawnRecoveryRecord rec{};
+    CHECK(vise::core::query_tracked_spawn_disposition(state, id, &rec) ==
+          vise::core::TrackedSpawnDisposition::cleaned_up);
+    CHECK(rec.timed_out);
+    CHECK(rec.handle_lo == 0xCAFE0001ull && rec.handle_hi == 0xBEEF0001ull);
+}
+
+void test_luau_reload_owner_bulk_cancel_and_adoption()
+{
+    FakeGameEnv env{};
+    vise::core::NativeRegistry registry{};
+    vise::core::TrackedSpawnNative state{};
+    setup_fixture(env, registry, state);
+    state.cleanup_entity = &fake_cleanup_entity;
+    state.current_owner = &fake_current_owner;
+
+    constexpr uint64_t owner_v1 = 0xA001ull;
+    constexpr uint64_t owner_v2 = 0xC003ull;
+    constexpr uint64_t owner_other = 0xB002ull;
+
+    env.active_owner = owner_v1;
+    const uint32_t ped_adopted = submit_ped(registry, 0x1001ull, 1.0f, 1.0f, 1.0f, 0.0f);
+    const uint32_t ped_pending = submit_ped(registry, 0x1002ull, 2.0f, 2.0f, 2.0f, 0.0f);
+    const uint32_t ped_ready = submit_ped(registry, 0x1003ull, 3.0f, 3.0f, 3.0f, 0.0f);
+
+    env.active_owner = owner_other;
+    const uint32_t ped_other = submit_ped(registry, 0x2001ull, 4.0f, 4.0f, 4.0f, 0.0f);
+
+    // ped_ready finishes before reload while still awaiting handback.
+    env.tasks[102u] = {true, true, 0xABCD0003ull, 0xDCBA0003ull, false};
+    CHECK(poll_result(registry, ped_ready).state ==
+          static_cast<int32_t>(vise::core::TrackedSpawnState::ready));
+
+    // Wrong expected owner cannot hijack ownership.
+    CHECK(!vise::core::adopt_tracked_spawn(state, ped_adopted, owner_v2, owner_other));
+    // Replacement script v2 adopts ped_adopted before v1 unloads.
+    CHECK(vise::core::adopt_tracked_spawn(state, ped_adopted, owner_v2, owner_v1));
+
+    // Old script v1 unloads -> bulk-cancels only its remaining slots (ped_pending + ped_ready).
+    CHECK(vise::core::cancel_owner_tracked_spawns(state, 0u) == 0u);
+    CHECK(vise::core::cancel_owner_tracked_spawns(state, owner_v1) == 2u);
+
+    // ped_ready was cleaned up immediately; ped_pending waits for late completion.
+    CHECK(env.cleanups.size() == 1u);
+    CHECK(env.cleanups[0].request_id == ped_ready && env.cleanups[0].handle_lo == 0xABCD0003ull);
+    CHECK(vise::core::query_tracked_spawn_disposition(state, ped_pending) ==
+          vise::core::TrackedSpawnDisposition::cancel_pending);
+    CHECK(vise::core::query_tracked_spawn_disposition(state, ped_adopted) ==
+          vise::core::TrackedSpawnDisposition::pending);
+    CHECK(vise::core::query_tracked_spawn_disposition(state, ped_other) ==
+          vise::core::TrackedSpawnDisposition::pending);
+
+    // Complete all remaining tasks: ped_pending gets reaped; ped_adopted and ped_other succeed!
+    env.tasks[100u] = {true, true, 0xABCD0001ull, 0xDCBA0001ull, false};
+    env.tasks[101u] = {true, true, 0xABCD0002ull, 0xDCBA0002ull, false};
+    env.tasks[103u] = {true, true, 0xABCD0004ull, 0xDCBA0004ull, false};
+    vise::core::collect_tracked_spawns(state);
+
+    CHECK(env.cleanups.size() == 2u);
+    CHECK(env.cleanups[1].request_id == ped_pending && env.cleanups[1].handle_lo == 0xABCD0002ull);
+
+    const PollOut adopted_out = poll_result(registry, ped_adopted);
+    CHECK(adopted_out.state == static_cast<int32_t>(vise::core::TrackedSpawnState::ready));
+    CHECK(adopted_out.lo == 0xABCD0001ull && adopted_out.hi == 0xDCBA0001ull);
+
+    const PollOut other_out = poll_result(registry, ped_other);
+    CHECK(other_out.state == static_cast<int32_t>(vise::core::TrackedSpawnState::ready));
+    CHECK(other_out.lo == 0xABCD0004ull && other_out.hi == 0xDCBA0004ull);
+
+    // Off-script-thread owner unload on a ready slot defers cleanup to the next script tick.
+    env.on_script_thread = false;
+    CHECK(vise::core::cancel_owner_tracked_spawns(state, owner_v2) == 1u);
+    CHECK(env.cleanups.size() == 2u);
+    CHECK(state.cleanup_mask != 0u);
+    CHECK(vise::core::query_tracked_spawn_disposition(state, ped_adopted) ==
+          vise::core::TrackedSpawnDisposition::cancel_pending);
+
+    env.on_script_thread = true;
+    vise::core::collect_tracked_spawns(state);
+    CHECK(state.cleanup_mask == 0u);
+    CHECK(env.cleanups.size() == 3u);
+    CHECK(env.cleanups[2].request_id == ped_adopted && env.cleanups[2].handle_lo == 0xABCD0001ull);
+    CHECK(vise::core::query_tracked_spawn_disposition(state, ped_adopted) ==
+          vise::core::TrackedSpawnDisposition::cleaned_up);
+}
+
+void test_identical_models_out_of_order_protection_and_world_change()
+{
+    FakeGameEnv env{};
+    vise::core::NativeRegistry registry{};
+    vise::core::TrackedSpawnNative state{};
+    setup_fixture(env, registry, state);
+    state.cleanup_entity = &fake_cleanup_entity;
+
+    // Two identical models completing out of order: only the cancelled request is cleaned.
+    const uint32_t id1 = submit_ped(registry, 0xCAFEBABEull, 1.0f, 2.0f, 3.0f, 0.0f);
+    const uint32_t id2 = submit_ped(registry, 0xCAFEBABEull, 1.0f, 2.0f, 3.0f, 0.0f);
+    CHECK(vise::core::cancel_tracked_spawn(state, id1) ==
+          vise::core::TrackedSpawnDisposition::cancel_pending);
+
+    env.tasks[101u] = {true, true, 0x20000002ull, 0x20000003ull, false};
+    const PollOut kept = poll_result(registry, id2);
+    CHECK(kept.state == static_cast<int32_t>(vise::core::TrackedSpawnState::ready));
+    CHECK(kept.lo == 0x20000002ull && kept.hi == 0x20000003ull);
+    CHECK(env.cleanups.empty());
+
+    env.tasks[100u] = {true, true, 0x10000001ull, 0x10000002ull, false};
+    vise::core::collect_tracked_spawns(state);
+    CHECK(env.cleanups.size() == 1u);
+    CHECK(env.cleanups[0].request_id == id1 && env.cleanups[0].handle_lo == 0x10000001ull);
+    CHECK(release_request(registry, id2) == 1);
+
+    // Protected / seated rider: cleanup callback declines (returns false) -> unresolved record kept.
+    env.cleanup_return_value = false;
+    const uint32_t seated = submit_ped(registry, 0xDEAD0001ull, 5.0f, 6.0f, 7.0f, 0.0f);
+    CHECK(vise::core::cancel_tracked_spawn(state, seated) ==
+          vise::core::TrackedSpawnDisposition::cancel_pending);
+    env.tasks[102u] = {true, true, 0x5EA7ED01ull, 0x5EA7ED02ull, false};
+    vise::core::collect_tracked_spawns(state);
+    CHECK(vise::core::query_tracked_spawn_disposition(state, seated) ==
+          vise::core::TrackedSpawnDisposition::unresolved);
+
+    vise::core::TrackedSpawnRecoveryRecord unresolved[4]{};
+    CHECK(vise::core::find_unresolved_tracked_spawns(state, unresolved, 4u) == 1u);
+    CHECK(unresolved[0].request_id == seated);
+    CHECK(unresolved[0].handle_lo == 0x5EA7ED01ull && unresolved[0].handle_hi == 0x5EA7ED02ull);
+    CHECK(vise::core::acknowledge_tracked_spawn_recovery(state, seated));
+    CHECK(vise::core::find_unresolved_tracked_spawns(state, unresolved, 4u) == 0u);
+
+    // Faulting cleanup callback is caught by invoke_guarded and recorded as unresolved.
+    static const char* cleanup_fault_step = nullptr;
+    cleanup_fault_step = nullptr;
+    state.on_fault = [](const char* step, const void*, const vise::core::FaultReport&) noexcept {
+        cleanup_fault_step = step;
+    };
+    env.fault_on_cleanup = true;
+    const uint32_t fault_id = submit_ped(registry, 0xDEAD0002ull, 5.0f, 6.0f, 7.0f, 0.0f);
+    CHECK(vise::core::cancel_tracked_spawn(state, fault_id) ==
+          vise::core::TrackedSpawnDisposition::cancel_pending);
+    env.tasks[103u] = {true, true, 0xFA017001ull, 0xFA017002ull, false};
+    vise::core::collect_tracked_spawns(state);
+    CHECK(cleanup_fault_step != nullptr && std::strcmp(cleanup_fault_step, "cleanup_entity") == 0);
+    CHECK(vise::core::query_tracked_spawn_disposition(state, fault_id) ==
+          vise::core::TrackedSpawnDisposition::unresolved);
+    CHECK(vise::core::acknowledge_tracked_spawn_recovery(state, fault_id));
+
+    // World change prevents stale-handle deletion after session/world transition.
+    env.fault_on_cleanup = false;
+    env.cleanup_return_value = true;
+    const std::size_t cleanups_before_world = env.cleanups.size();
+    const uint32_t stale_id = submit_ped(registry, 0xDEAD0003ull, 5.0f, 6.0f, 7.0f, 0.0f);
+    CHECK(vise::core::cancel_tracked_spawn(state, stale_id) ==
+          vise::core::TrackedSpawnDisposition::cancel_pending);
+    CHECK(vise::core::notify_tracked_spawn_world_change(state) == 1u);
+    env.tasks[104u] = {true, true, 0x57A1E001ull, 0x57A1E002ull, false};
+    vise::core::collect_tracked_spawns(state);
+    CHECK(env.cleanups.size() == cleanups_before_world);
+    CHECK(vise::core::query_tracked_spawn_disposition(state, stale_id) ==
+          vise::core::TrackedSpawnDisposition::stale_world);
+}
+
+void test_post_dispatch_pin_failure_and_unpin_fault_preserve_handles()
+{
+    FakeGameEnv env{};
+    vise::core::NativeRegistry registry{};
+    vise::core::TrackedSpawnNative state{};
+    setup_fixture(env, registry, state);
+    state.cleanup_entity = &fake_cleanup_entity;
+
+    // 1. Pre-dispatch refusal is distinct from post-dispatch pin failure.
+    env.ped_token = 0u;
+    CHECK(submit_ped(registry, 0x1111ull, 1.0f, 2.0f, 3.0f, 0.0f) == 0u);
+    CHECK(state.last_submit_outcome == vise::core::TrackedSpawnSubmitOutcome::refused_before_dispatch);
+    CHECK(state.uncertain_dispatch_count == 0u);
+    CHECK(vise::core::find_unresolved_tracked_spawns(state, nullptr, 0u) == 0u);
+
+    // 2. Dispatch occurs (task != 0) but pin leaves holder empty -> uncertain_after_dispatch.
+    env.ped_token = 0x101u;
+    env.empty_pin_holder = true;
+    CHECK(submit_ped(registry, 0x2222ull, 1.0f, 2.0f, 3.0f, 0.0f) == 0u);
+    CHECK(state.last_submit_outcome == vise::core::TrackedSpawnSubmitOutcome::uncertain_after_dispatch);
+    CHECK(state.uncertain_dispatch_count == 1u);
+    vise::core::TrackedSpawnRecoveryRecord recs[4]{};
+    CHECK(vise::core::find_unresolved_tracked_spawns(state, recs, 4u) == 1u);
+    CHECK(recs[0].pin_lost_after_dispatch && recs[0].model_hash == 0x2222ull &&
+          recs[0].kind == vise::core::TrackedSpawnKind::ped);
+    CHECK(vise::core::acknowledge_tracked_spawn_recovery(state, 0u));
+
+    // 3. Unpin fault after a successful probe preserves the spawned handle on an active ped.
+    env.empty_pin_holder = false;
+    const uint32_t keep_id = submit_ped(registry, 0x3333ull, 1.0f, 2.0f, 3.0f, 0.0f);
+    CHECK(keep_id != 0u);
+    static const char* unpin_fault_step = nullptr;
+    unpin_fault_step = nullptr;
+    state.on_fault = [](const char* step, const void*, const vise::core::FaultReport&) noexcept {
+        unpin_fault_step = step;
+    };
+    env.fault_on_unpin = true;
+    env.tasks[100u] = {true, true, 0x77770001ull, 0x88880002ull, false};
+    const PollOut kept = poll_result(registry, keep_id);
+    CHECK(state.disabled.load());
+    CHECK(unpin_fault_step != nullptr && std::strcmp(unpin_fault_step, "unpin_task") == 0);
+    CHECK(kept.state == static_cast<int32_t>(vise::core::TrackedSpawnState::ready));
+    CHECK(kept.lo == 0x77770001ull && kept.hi == 0x88880002ull);
+    CHECK(release_request(registry, keep_id) == 1);
+
+    // 4. Unpin fault on a cancelled ped still invokes late cleanup with exact handle.
+    state.disabled.store(false);
+    env.fault_on_unpin = false;
+    const uint32_t cancel_id = submit_ped(registry, 0x4444ull, 1.0f, 2.0f, 3.0f, 0.0f);
+    CHECK(vise::core::cancel_tracked_spawn(state, cancel_id) ==
+          vise::core::TrackedSpawnDisposition::cancel_pending);
+    env.fault_on_unpin = true;
+    env.tasks[101u] = {true, true, 0x99990001ull, 0xAAAA0002ull, false};
+    vise::core::collect_tracked_spawns(state);
+    CHECK(env.cleanups.size() == 1u);
+    CHECK(env.cleanups[0].request_id == cancel_id && env.cleanups[0].handle_lo == 0x99990001ull);
+    vise::core::TrackedSpawnRecoveryRecord rec{};
+    CHECK(vise::core::query_tracked_spawn_disposition(state, cancel_id, &rec) ==
+          vise::core::TrackedSpawnDisposition::cleaned_up);
+    CHECK(rec.unpin_faulted);
+}
+
+void test_over_64_sequential_requests_return_to_baseline()
+{
+    FakeGameEnv env{};
+    vise::core::NativeRegistry registry{};
+    vise::core::TrackedSpawnNative state{};
+    setup_fixture(env, registry, state);
+    state.cleanup_entity = &fake_cleanup_entity;
+
+    constexpr std::size_t total = 96u;
+    for (std::size_t i = 0u; i < total; ++i) {
+        const uint32_t strong = env.next_strong;
+        const uint32_t id = submit_ped(registry, 0x50000ull + i, 1.0f, 2.0f, 3.0f, 0.0f);
+        CHECK(id != 0u);
+        const std::size_t mode = i % 3u;
+        if (mode == 0u) {
+            env.tasks[strong] = {true, true, 0x1000ull + i, 0x2000ull + i, false};
+            CHECK(poll_result(registry, id).state ==
+                  static_cast<int32_t>(vise::core::TrackedSpawnState::ready));
+            CHECK(release_request(registry, id) == 1);
+        } else if (mode == 1u) {
+            CHECK(vise::core::cancel_tracked_spawn(state, id) ==
+                  vise::core::TrackedSpawnDisposition::cancel_pending);
+            env.tasks[strong] = {true, true, 0x1000ull + i, 0x2000ull + i, false};
+            vise::core::collect_tracked_spawns(state);
+        } else {
+            CHECK(vise::core::timeout_tracked_spawn(state, id) ==
+                  vise::core::TrackedSpawnDisposition::cancel_pending);
+            env.tasks[strong] = {true, true, 0x1000ull + i, 0x2000ull + i, false};
+            vise::core::collect_tracked_spawns(state);
+        }
+    }
+
+    CHECK(state.pending.load() == 0u);
+    CHECK(state.live_mask == 0u);
+    CHECK(state.cleanup_mask == 0u);
+    CHECK(env.pin_calls == static_cast<int>(total));
+    CHECK(env.unpin_calls == static_cast<int>(total));
+    CHECK(env.cleanups.size() == 64u);
+    for (const auto& slot : state.slots)
+        CHECK(!slot.occupied);
+}
+
 } // namespace
 
 int main()
@@ -525,6 +964,12 @@ int main()
     test_ids_never_reused_while_held_and_capacity_refuses();
     test_script_thread_only_interceptor_and_stopping();
     test_loaded_model_skips_request_and_single_collector_lookup();
+    test_pending_release_vs_pending_cancel_late_cleanup();
+    test_timeout_retains_late_cleanup_tag();
+    test_luau_reload_owner_bulk_cancel_and_adoption();
+    test_identical_models_out_of_order_protection_and_world_change();
+    test_post_dispatch_pin_failure_and_unpin_fault_preserve_handles();
+    test_over_64_sequential_requests_return_to_baseline();
     if (g_failures != 0) {
         std::fprintf(stderr, "tracked_spawn_tests: %d failure(s)\n", g_failures);
         return EXIT_FAILURE;

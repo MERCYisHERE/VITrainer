@@ -27,6 +27,15 @@ typedef vise_status_t (VISE_CALL *vise_luau_watch_directory_fn)(vise_str_view_t 
 #define VISE_LUAU_WATCH_DIRECTORY \
     VISE_PLUGIN_ENTRY_LINKAGE VISE_PLUGIN_EXPORT vise_status_t VISE_CALL vise_luau_watch_directory
 
+/* Optional extended watcher. A host with a nested scripts_dir can identify
+ * the trusted VISE root for the shared Mods key without searching ancestors.
+ * The original entry point remains available to older hosts. */
+typedef vise_status_t (VISE_CALL *vise_luau_watch_directory_with_root_fn)(
+    vise_str_view_t directory, vise_str_view_t root);
+
+#define VISE_LUAU_WATCH_DIRECTORY_WITH_ROOT \
+    VISE_PLUGIN_ENTRY_LINKAGE VISE_PLUGIN_EXPORT vise_status_t VISE_CALL vise_luau_watch_directory_with_root
+
 /* Color targets for vise_luau_ui_bridge_v1::push_color. */
 typedef enum vise_luau_ui_color_target {
     VISE_LUAU_UI_COLOR_WINDOW_BG = 0,

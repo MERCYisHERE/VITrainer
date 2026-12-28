@@ -1,5 +1,7 @@
 #include "luau_config.hpp"
 
+#include "input_keys.hpp"
+
 #include <vise/mod_package.hpp>
 
 #include <algorithm>
@@ -104,6 +106,21 @@ bool parse_unsigned_clamped(std::string_view text, std::size_t min_val, std::siz
         return true;
     }
     out = static_cast<std::size_t>(val);
+    return true;
+}
+
+bool is_mods_toggle(std::string_view name) noexcept
+{
+    const int vk = resolve_virtual_key(name);
+    if (vk < 0)
+        return false;
+
+    // UI kit actions must still navigate an open page. Compare virtual keys
+    // so aliases (ENTER/RETURN, BACKSPACE/BACK, SPACEBAR/SPACE) agree.
+    for (const auto* action : {"UP", "DOWN", "LEFT", "RIGHT", "RETURN", "BACK", "SPACE", "F", "Q", "E"}) {
+        if (vk == resolve_virtual_key(action))
+            return false;
+    }
     return true;
 }
 
@@ -243,9 +260,10 @@ LuauLimits clamp_luau_limits(LuauLimits limits) noexcept
     return limits;
 }
 
-LuauLimits parse_luau_limits_from_ini(std::string_view ini_text) noexcept
+LuauConfig parse_luau_config_from_ini(std::string_view ini_text) noexcept
 {
-    LuauLimits limits{};
+    LuauConfig config{};
+    auto& limits = config.limits;
     try {
         if (ini_text.size() >= 3u &&
             static_cast<unsigned char>(ini_text[0]) == 0xEFu &&
@@ -254,6 +272,7 @@ LuauLimits parse_luau_limits_from_ini(std::string_view ini_text) noexcept
             ini_text.remove_prefix(3u);
         }
 
+        bool luau_section = false;
         bool active_section = true; // Allow top-level or [vise] / [luau] keys.
         std::size_t offset = 0u;
         while (offset <= ini_text.size()) {
@@ -274,7 +293,8 @@ LuauLimits parse_luau_limits_from_ini(std::string_view ini_text) noexcept
             if (line.front() == '[') {
                 if (line.back() == ']' && line.size() >= 2u) {
                     const std::string sec = to_lower_copy(trim_ascii(line.substr(1u, line.size() - 2u)));
-                    active_section = (sec == "vise" || sec == "luau");
+                    luau_section = sec == "luau";
+                    active_section = (sec == "vise" || luau_section);
                 } else {
                     active_section = false;
                 }
@@ -290,7 +310,10 @@ LuauLimits parse_luau_limits_from_ini(std::string_view ini_text) noexcept
 
             const std::string key = to_lower_copy(trim_ascii(line.substr(0u, eq)));
             const std::string_view val = trim_ascii(line.substr(eq + 1u));
-            if (key == "max_scripts") {
+            if (luau_section && key == "mods_key") {
+                if (is_mods_toggle(val))
+                    config.mods_key.assign(val);
+            } else if (key == "max_scripts") {
                 std::size_t parsed = limits.max_scripts;
                 if (parse_unsigned_clamped(val, min_max_scripts, upper_max_scripts, parsed))
                     limits.max_scripts = parsed;
@@ -309,30 +332,36 @@ LuauLimits parse_luau_limits_from_ini(std::string_view ini_text) noexcept
             }
         }
     } catch (...) {
-        return clamp_luau_limits(limits);
+        // Keep settings parsed before the failure.
     }
 
-    return clamp_luau_limits(limits);
+    limits = clamp_luau_limits(limits);
+    return config;
 }
 
-LuauLimits load_luau_limits_for_scripts_dir(const std::filesystem::path& scripts_dir) noexcept
+LuauConfig load_luau_config_for_scripts_dir(
+    const std::filesystem::path& scripts_dir, const std::filesystem::path& root) noexcept
 {
     try {
         if (scripts_dir.empty() || !scripts_dir.is_absolute())
-            return LuauLimits{};
+            return {};
 
         const std::filesystem::path normalized_dir = normalize_dir_path(scripts_dir);
-        const std::filesystem::path parent_ini = normalized_dir.parent_path() / "vise.ini";
-        if (auto text = read_bounded_ini_file(parent_ini))
-            return parse_luau_limits_from_ini(*text);
+        auto text = read_bounded_ini_file(normalized_dir.parent_path() / "vise.ini");
+        if (!text)
+            text = read_bounded_ini_file(normalized_dir / "vise.ini");
+        auto config = text ? parse_luau_config_from_ini(*text) : LuauConfig{};
 
-        const std::filesystem::path local_ini = normalized_dir / "vise.ini";
-        if (auto text = read_bounded_ini_file(local_ini))
-            return parse_luau_limits_from_ini(*text);
+        // Nested scripts_dir: the host knows the root. Never walk up looking
+        // for it or change the directory-local limits of an existing setup.
+        if (root.is_absolute() && normalize_dir_path(root) != normalized_dir.parent_path()) {
+            if (auto ini = read_bounded_ini_file(root / "vise.ini"))
+                config.mods_key = parse_luau_config_from_ini(*ini).mods_key;
+        }
+        return config;
     } catch (...) {
-        return LuauLimits{};
+        return {};
     }
-    return LuauLimits{};
 }
 
 namespace {

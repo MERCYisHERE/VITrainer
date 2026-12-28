@@ -637,6 +637,9 @@ fn root_page(g: &Game<'_>) -> Page {
             Row::submenu("Lucia Emotes").description("Native emote wheel, animation choices, custom poses and settings."),
             Row::submenu("VISF - VI Sex Framework").detail(visf_detail())
                 .description("BBC's paired animation framework: animation packs, phone apps (WhatUp!, Fappages, Pester), companions, flirting, the strip club job and pole dancing, with all of its settings and keys."),
+            crate::integrated_mods::tire_smoke_row(),
+            Row::toggle("Legal Open Carry", crate::open_carry::enabled())
+                .description("Hold a gun or wear it on your back and nobody minds, police included. Aiming at people, shooting and killing still get the usual reaction, and so does the gun while you are wanted."),
         ],
     );
     for (row_idx, row) in page.rows.iter_mut().enumerate() {
@@ -1093,7 +1096,13 @@ pub fn event(
             }
         }
     }
-    if crate::integrated_mods::event(g, menu, event)? { return Ok(true); }
+    if crate::integrated_mods::event(g, menu, event)? {
+        // Mods shows the tire smoke's On / Off next to its name.
+        if page == crate::integrated_mods::TIRE_SMOKE {
+            if let Some(p) = menu.open_page_mut(PAGE_ROOT) { crate::refill(p, root_page(g)); }
+        }
+        return Ok(true);
+    }
     if visf_event(g, menu, event)? { return Ok(true); }
     if !owns(page) {
         return Ok(false);
@@ -1114,6 +1123,7 @@ pub fn event(
             9 => crate::integrated_mods::open(menu, crate::integrated_mods::TRANSMISSION),
             10 => menu.push(lucia_page(g)),
             11 => menu.push(visf_page(g, PAGE_VISF)),
+            12 => crate::integrated_mods::open_tire_smoke(g, menu),
             _ => {}
         },
         Event::Toggled { page: PAGE_ROOT, row, on } => match row {
@@ -1124,6 +1134,14 @@ pub fn event(
                     crate::say(g, "Could not save Car Trunk Wardrobe.");
                 }
                 refresh_open_pages(g, menu);
+            }
+            13 => {
+                let done = crate::open_carry::set(g, on);
+                refresh_open_pages(g, menu);
+                match done {
+                    Ok(()) => crate::say(g, if on { "Legal Open Carry: On" } else { "Legal Open Carry: Off" }),
+                    Err(error) => crate::say(g, &alloc::format!("Legal Open Carry could not be changed: {error}")),
+                }
             }
             _ => {}
         },

@@ -1,4 +1,4 @@
-VITrainer v1.0.3
+VITrainer v1.0.4
 Windows x64 • GTA VI story mode • Game build 1.0.2.1
 
 Close the runner, extract the full ZIP, and run VITrainer-Setup.exe

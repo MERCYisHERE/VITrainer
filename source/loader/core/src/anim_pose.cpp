@@ -605,6 +605,42 @@ bool pose_fk_prologue_matches(const std::uint8_t* bytes, std::size_t size) noexc
     return std::memcmp(bytes, kPoseFkPrologue, kPoseFkPrologueSize) == 0;
 }
 
+bool pose_fk_prologue_matches_or_chained(const std::uint8_t* bytes, std::size_t size) noexcept
+{
+    if (pose_fk_prologue_matches(bytes, size)) {
+        return true;
+    }
+    if (bytes == nullptr || size < kPoseFkPrologueSize) {
+        return false;
+    }
+
+    std::size_t jump_len = 0u;
+    if (bytes[0] == 0xE9u) {
+        jump_len = 5u;
+    } else if (bytes[0] == 0xFFu && bytes[1] == 0x25u) {
+        std::int32_t disp = 0;
+        std::memcpy(&disp, bytes + 2u, sizeof(disp));
+        jump_len = (disp == 0) ? 14u : 6u;
+    } else if (bytes[0] == 0x48u && bytes[1] == 0xB8u && bytes[10] == 0xFFu && bytes[11] == 0xE0u) {
+        jump_len = 12u;
+    } else {
+        return false;
+    }
+
+    const std::size_t min_tail = jump_len <= 12u ? 4u : 2u;
+    const std::size_t max_used =
+        jump_len <= 12u ? (kPoseFkPrologueSize - min_tail) : jump_len;
+    for (std::size_t used = jump_len; used <= max_used; ++used) {
+        if (std::memcmp(bytes + used, kPoseFkPrologue + used, kPoseFkPrologueSize - used) == 0) {
+            return true;
+        }
+        if (used == max_used || (bytes[used] != 0x90u && bytes[used] != 0xCCu)) {
+            return false;
+        }
+    }
+    return false;
+}
+
 std::uint32_t pose_skeleton_bone_count(const void* state, PoseReadableFn readable) noexcept
 {
     if (state == nullptr || readable == nullptr) {

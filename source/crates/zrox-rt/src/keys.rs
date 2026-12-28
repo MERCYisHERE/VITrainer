@@ -378,6 +378,42 @@ pub fn read_keyboard() -> KeyTable {
     table
 }
 
+/// How old Windows' part of [`read_keyboard_at`] may be (ms).
+const WINDOWS_KEYS_MS: u64 = 8;
+
+/// [`read_keyboard`] for the runtime's updates. They come from the game's input handler and from
+/// its scripts, often within the same frame, and Windows is asked about every key each time: that
+/// part is shared between updates closer together than [`WINDOWS_KEYS_MS`]. The game's own table
+/// is always read afresh.
+pub fn read_keyboard_at(now_ms: u64) -> KeyTable {
+    struct Seen {
+        at: u64,
+        focused: bool,
+        down: [u64; 4],
+    }
+    static SEEN: crate::sys::Mutex<Seen> = crate::sys::Mutex::new(Seen { at: 0, focused: false, down: [0; 4] });
+    let mut table = read_game_keyboard();
+    let mut seen = SEEN.lock();
+    if seen.at == 0 || now_ms < seen.at || now_ms - seen.at >= WINDOWS_KEYS_MS {
+        seen.at = now_ms;
+        seen.focused = crate::win32::focused_window().is_some();
+        seen.down = [0; 4];
+        if seen.focused {
+            for &k in Key::ALL {
+                if crate::win32::async_key_down(i32::from(k.vk())) {
+                    seen.down[k.vk() as usize >> 6] |= 1 << (k.vk() & 63);
+                }
+            }
+        }
+    }
+    if seen.focused {
+        for &k in Key::ALL {
+            merge_windows_key(&mut table, k, seen.down[k.vk() as usize >> 6] & (1 << (k.vk() & 63)) != 0);
+        }
+    }
+    table
+}
+
 fn merge_windows_key(table: &mut KeyTable, key: Key, down: bool) {
     let state = &mut table.0[key.vk() as usize];
     if matches!(key, Key::Up | Key::Down | Key::Numpad8 | Key::Numpad2) {

@@ -76,3 +76,23 @@ TEST_CASE("from a standstill (unknown ratio) the drop is to idle: a clutch dump 
     CHECK(k.update(reading(false, 120.0f, 1.0f, 0.0f, 1), t, 1.0f));
     CHECK(k.extra() > 0.5f);
 }
+
+TEST_CASE("letting the clutch go at too few revs bogs the engine down, for a moment") {
+    KickReading r{};
+    r.idle = 80.0f, r.top = 700.0f, r.engine = 120.0f, r.throttle = 0.8f, r.gear = 1;
+    CHECK(bogs(r));
+    CHECK_FALSE(bogs([&] { auto q = r; q.engine = 500.0f; return q; }()));     // revved up: a launch
+    CHECK_FALSE(bogs([&] { auto q = r; q.road_speed = 9.0f; return q; }()));   // rolling
+    CHECK_FALSE(bogs([&] { auto q = r; q.throttle = 0.0f; return q; }()));     // no gas
+    CHECK(bog_scale(0) == doctest::Approx(clutch_kick::kBogTorque));
+    CHECK(bog_scale(clutch_kick::kBogMs) == 1.0f);
+    ClutchKick k;
+    r.clutch = true;
+    k.update(r, 1000, 1.0f);
+    CHECK_FALSE(k.bogged());
+    r.clutch = false;
+    CHECK_FALSE(k.update(r, 1200, 1.0f));
+    CHECK(k.bogged());
+    k.update(r, 1216, 1.0f);
+    CHECK_FALSE(k.bogged());
+}

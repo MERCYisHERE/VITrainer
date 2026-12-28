@@ -65,7 +65,10 @@ pub fn write(msg: &str) {
     let callback = s.callback;
     drop(s);
     if let Some(f) = callback {
+        // The host keeps the log. The debugger channel raises an exception for every line, which
+        // goes through every handler in the process.
         f(line.trim_end_matches(['\r', '\n']));
+        return;
     }
     let mut dbg: Vec<u8> = Vec::with_capacity(line.len() + 8);
     dbg.extend_from_slice(b"zrox: ");

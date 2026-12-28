@@ -34,18 +34,18 @@ std::optional<float> revs_share_after(const GearboxView& b, std::span<const floa
 }
 
 GearChoice decide(const GearboxView& b, std::int32_t held, std::int32_t pending, float over_rev_limit,
-                  std::span<const float> ratios, const EngineReading& e, bool stopped) {
+                  std::span<const float> ratios, const EngineReading& e, float road_speed) {
     return decide(
         b, held, pending, over_rev_limit, [&](std::int32_t g) { return revs_share_after(b, ratios, e, g); },
-        stopped);
+        road_speed);
 }
 
-GearLimits limits_for(const GearboxView& b, std::int32_t gear) {
+GearLimits limits_for(const GearboxView& b, std::int32_t gear, bool game_reverse) {
     if (can_hold_reverse(b) && gear == b.reverse) return {b.reverse, b.reverse};
     const std::int32_t lo = std::max(b.lowest, b.first);
     const std::int32_t hi = std::max(b.highest, b.first);
     gear = std::clamp(gear, lo, std::max(lo, hi));
-    const bool keep_reverse = gear == b.first && b.reverse >= 0 && b.reverse < b.first;
+    const bool keep_reverse = game_reverse && gear == b.first && b.reverse >= 0 && b.reverse < b.first;
     return {gear, keep_reverse ? std::min(b.lowest, b.reverse) : gear};
 }
 

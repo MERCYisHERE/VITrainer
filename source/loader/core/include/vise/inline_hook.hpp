@@ -29,6 +29,54 @@ bool decode_lmb_relay(std::uintptr_t entry, std::span<const uint8_t> expected,
 bool inspect_lmb_relay(const void* entry, std::span<const uint8_t> expected,
                        LmbRelay& out) noexcept;
 
+// LMB 0.9's converted title replaces a function's first five bytes with a jump
+// to an import stub (jmp qword ptr [rip + disp32], followed by int3 padding)
+// and leaves the rest of the function alone. True when `entry` starts that way
+// and the stub's aligned pointer slot leads to executable code. Callers verify
+// stock bytes from offset 5 onwards. `out_slot` receives the pointer slot address.
+bool decode_native_relay(std::uintptr_t entry, HookCodeReader read_code,
+                         HookCodeReader read_data, void* user,
+                         std::uintptr_t& destination,
+                         std::uintptr_t* out_slot = nullptr) noexcept;
+bool inspect_native_relay(const void* entry, std::uintptr_t& destination,
+                          std::uintptr_t* out_slot = nullptr) noexcept;
+
+// Hooks targeting LMB's native import relays wait until the first real game
+// script runs (after LMB's startup integrity checks finish). Returns the
+// number of queued relay pointers that could not be swapped; every later
+// install goes live at once. Cheap to call repeatedly.
+std::size_t arm_native_relays(std::size_t* out_armed = nullptr) noexcept;
+bool native_relays_armed() noexcept;
+void reset_native_relays_for_test() noexcept;
+
+// Only the listed 1.0.2.1 UI entries have verified bodies and stack layouts.
+// Intercept the common continuation for text, button and picture hooks.
+// Other UI hooks forward through the verified previous jump, if present.
+class GameUiHook {
+public:
+    static constexpr std::size_t signature_size = 46u;
+    static bool matches(const void* entry, uint32_t rva) noexcept;
+    bool install(void* entry, uint32_t rva, void* detour, std::atomic<void*>& original,
+                 std::string& error);
+    bool uninstall() noexcept;
+    bool installed() const noexcept { return site_ != nullptr; }
+    GameUiHook() = default;
+    ~GameUiHook() noexcept { (void)uninstall(); }
+    GameUiHook(const GameUiHook&) = delete;
+    GameUiHook& operator=(const GameUiHook&) = delete;
+private:
+    uint8_t* site_ = nullptr;
+#if defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__))
+    std::array<uint8_t, signature_size> original_{};
+    std::array<uint8_t, signature_size> patched_{};
+    std::size_t offset_ = 0u;
+    void** relay_slot_ = nullptr;
+    uint8_t* relay_stub_ = nullptr;
+    void* relay_original_ = nullptr;
+    uint8_t* relay_trampoline_ = nullptr;
+#endif
+};
+
 // A portable patch image. Both application and restoration require ownership
 // of the entire window; a successor's patch must never be overwritten.
 struct InlineHookPatch {

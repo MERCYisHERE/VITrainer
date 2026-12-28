@@ -5,6 +5,10 @@
 #include <cstdint>
 #include <string_view>
 
+namespace vise::core {
+struct SonyPadState;
+}
+
 namespace vise::luau {
 
 // Button bits. The low 16 are the documented XInput `wButtons` layout; the bits above them
@@ -55,6 +59,7 @@ enum class PadBackendKind : std::uint8_t {
     XInput,
     Evdev,
     GameInput,
+    Hid,
 };
 
 namespace sdl3 {
@@ -187,6 +192,10 @@ PadState make_sdl3_pad_state(std::uint32_t buttons, std::int16_t left_trigger,
                              std::int16_t rx, std::int16_t ry,
                              PadType type = PadType::Generic,
                              std::string_view name = {}) noexcept;
+
+// Turns a PlayStation controller read from its HID reports into a PadState, by the same dead
+// zones and trigger threshold as make_pad_state().
+PadState make_sony_pad_state(const vise::core::SonyPadState& raw) noexcept;
 
 // Injects a mock SDL3 API table for offline testing (pass nullptr to restore dynamic runtime
 // probing). Resets cached backend state and closes any open handles cleanly.

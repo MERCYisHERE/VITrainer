@@ -1,4 +1,45 @@
-# VITrainer v1.0.3 — VISE 1.0.1, BBC Mods 0.7.86, TEQUILA Support, Full Emergency/Military/Marine Customization, Weaponized Variants, Motorcycle Stance & Setup Upgrades
+# VITrainer v1.0.4 — VISE 1.2.0, Volumetric Tire Smoke, Legal Open Carry, New Manual Transmission, Weather That Stays & Stutter Fixes
+
+### New mods
+- **Volumetric Tire Smoke** (Mods > Volumetric Tire Smoke): real rolling smoke that follows your RPM and wheel speed. Tires have to heat up first, drift trails hang in the air, and it only appears on hard surfaces such as asphalt and concrete. Turn it on or off and change every setting while you play; off brings back the game's own smoke.
+- **Legal Open Carry** (Mods > Legal Open Carry): hold a gun or wear it on your back, shoulder or hip and nobody minds, police patrols included. Aiming, shooting and killing still get the game's own reaction, and so does the gun while you are wanted. No restart needed.
+- Setup now offers all **14 optional mods**. If you had everything selected before, Volumetric Tire Smoke is added for you, and extra copies left from its earlier separate download are cleaned up so the smoke never doubles.
+
+### Manual Transmission 0.3.0 — feels like a real manual with clutch
+- The gear decides the direction: **Right Trigger** drives, and drives backwards in **R**. **Left Trigger** is only ever the brake; it no longer puts the car in reverse.
+- One gear at a time: R, 1, 2, 3... Below 1st is R once you are nearly stopped. Standing still, one downshift from any gear goes straight to 1st.
+- With the clutch held (**LB** by default) a shift is instant. Without it the shift is slower, unless the car has the Level 3 transmission upgrade.
+- Letting the clutch go at low revs bogs the engine down for a moment. It never stalls.
+- Defaults: **B** upshift, **X** downshift, **LB** clutch. All of them can be changed in the menu.
+
+### Weather
+- **The weather you pick now stays.** Many translation layers have a "Weather Fix" that kept bringing the natural weather back after a while, which showed up as flickering. A weather chosen in World > Weather now holds until you pick another one or Natural.
+
+### Vehicles
+- **Tire Grip and Wheel Angle are saved per exact car** and put back when you get in, also after a restart.
+- **Engine Swap and induction sounds:** fixed strange turbo and supercharger noises after an engine swap. Turbo spool and blow-off are now one **Turbo Sound** slider next to **Supercharger Sound**. Each changes only its own sound and is saved with the car.
+- Only the upgrade you fitted is heard: a car that is supercharged from the factory no longer keeps whining under a new turbo, and the other way round.
+
+### Player & clothing
+- **Fast Run** rebuilt: running and sprinting are twice as fast with the game's own collisions; walking stays normal.
+- **No Ragdoll** rebuilt: cars, falls, shoves, trips, hits, explosions and scripts never knock you over (only dying does).
+- **Your whole look stays.** Taking off a hat, glasses, mask, parachute or armor in the game changes only that piece; hair, makeup, tattoos and other clothes chosen in the trainer stay on, for Jason, Lucia and swapped characters.
+- **Shower:** clothes come off properly. "Exit and Dress" puts back what you wore; "Exit" leaves you undressed.
+
+### Performance
+- Fixed the short freezes and stutters the menu caused: saving settings, reading controls and memory checks no longer hold the game up.
+
+### VISE 1.2.0 (from 1.0.1)
+- Mods can have their own pages in the game's Settings.
+- PlayStation controllers work without SDL3 or XInput.
+- New weapon, time cycle and mod shop tools for script makers, and custom full vehicle kits.
+- Texture and story save fixes for TEQUILA, LMB and other native runners.
+- All VITrainer loader changes were carried over, so existing scripts and plugins keep working.
+
+### Installation
+Download **`VITrainer-Setup.exe`** directly (standalone web installer) or extract **`VITrainer-v1.0.4-Windows-x64.zip`** and double-click **`VITrainer-Setup.exe`**. Close the game first, select your runner (`LMB`, `VODKA`, `TEQUILA`, `Whiskey`, `Larp`, etc.), click **Install now** (or **Update now**), and open the menu in-game with **F4** or **RB + D-pad Left**. [README](README.md) · [Installation and removal](docs/INSTALL.md).
+
+## VITrainer v1.0.3 — VISE 1.0.1, BBC Mods 0.7.86, TEQUILA Support, Full Emergency/Military/Marine Customization, Weaponized Variants, Motorcycle Stance & Setup Upgrades
 
 ### VISE 1.0.1 Runtime & BBC Mods 0.7.86 Upgrade
 - **VISE Script Extender Upgraded (`0.9.1` → `1.0.1`):**
@@ -35,9 +76,6 @@
   - Hovering over any detected runner chip in `VITrainer-Setup.exe` reveals a matching top-right **`×`** button. Clicking it removes that runner from the list and persists it in `hidden_runners.json` so it stays hidden across sessions unless you manually add it again via **Browse...**.
 - **Live Runner List Refresh Button:**
   - Added a **Refresh** button next to the runner list so you can re-scan runners and immediately clear "close this runner" warnings once you close a running translation layer, without restarting Setup.
-
-### Installation
-Download **`VITrainer-Setup.exe`** directly (standalone web installer) or extract **`VITrainer-v1.0.3-Windows-x64.zip`** and double-click **`VITrainer-Setup.exe`**. Select your runner (`LMB`, `VODKA`, `TEQUILA`, `Whiskey`, `Larp`, etc.), click **Install now** (or **Update now**), and open the menu in-game with **F4** or **RB + D-pad Left**. [README](README.md) · [Installation and removal](docs/INSTALL.md).
 
 ## VITrainer v1.0.2 — Duffel Bags, Wheel Angle, Multi-Language, Total-Freedom Layering & UI Overhaul
 

@@ -372,6 +372,7 @@ inline constexpr uint64_t SET_MIN_PETROL_LEVEL_FRACTION      = 0x6B5AE56CDDA2D72
 // NOTE: IS_VEHICLE_EXTRA_TURNED_ON (0xDAE82BAE3137EEBD) is MISNAMED in 1.0.2.1 (queries CVehicleDoor bit 17, NOT extras) — never call it as an extras check.
 // NOTE: IS_VEHICLE_WHEEL_DESTROYED (0xD1B461FC37233075) takes (Vehicle, i32* outReason) — NEVER pass an integer wheel index (0 dereferences NULL!).
 inline constexpr uint64_t SET_VEHICLE_SIREN                  = 0xBF8DB1700AE93DC1ULL; // (Vehicle, b) -> void (3 -> 0)
+inline constexpr uint64_t SET_VEHICLE_SPECIAL_LIGHTS         = 0x1B9107B9A2DDFF65ULL;
 inline constexpr uint64_t IS_VEHICLE_SIREN_ON                = 0x2BD8340A7E0612F6ULL; // (Vehicle) -> b (2 -> 1)
 inline constexpr uint64_t IS_VEHICLE_SIREN_AUDIO_ON          = 0xC32047AEEAF9E21BULL; // (Vehicle) -> b (2 -> 1)
 inline constexpr uint64_t SET_VEHICLE_HAS_MUTED_SIRENS       = 0xA8F21F3C1960BF50ULL; // (Vehicle, b) -> void (3 -> 0)

@@ -4929,6 +4929,18 @@ void test_paints_rpm_hazards_light_groups_and_plates() {
         CHECK(extras.subtitle == "SIRENS, LIGHTS & APPEARANCE");
         CHECK(find_row(extras, "Force All Lights On") == nullptr);
 
+        const MenuRow* siren_row = find_row(extras, "Emergency Siren");
+        CHECK(siren_row != nullptr && siren_row->kind == RowKind::Toggle && siren_row->on_toggle);
+        for (const bool on : {true, false}) {
+            mock.calls.clear();
+            siren_row->on_toggle(on);
+            trainer.on_script_tick(0.016);
+            const auto* c_siren = find_last(natives::hash::SET_VEHICLE_SPECIAL_LIGHTS);
+            CHECK(c_siren != nullptr && c_siren->arg_count == 3u &&
+                  c_siren->args[0] == mock.veh.lo && c_siren->args[1] == mock.veh.hi &&
+                  c_siren->args[2] == (on ? 1u : 0u));
+        }
+
         const MenuRow* hazard_row = find_row(extras, "Hazard Lights");
         CHECK(hazard_row != nullptr && hazard_row->kind == RowKind::Toggle && hazard_row->on_toggle);
         mock.calls.clear();
@@ -7064,7 +7076,7 @@ void test_wave4_freecam_favorites_reset_and_timescale() {
                 if (row.picture.key) ++previews_seen;
             }
         }
-        CHECK(presets_seen == 3344u && previews_seen == 3253u);
+        CHECK(presets_seen == 3345u && previews_seen == 3254u);
         CHECK(trainer.build_page("veh_versions_nonexistent").rows.empty());
         const auto super_page = trainer.build_page("veh_cat_super");
         const auto* model_row = find_row(super_page, "Progen Emerus");
@@ -13420,7 +13432,9 @@ void test_fast_run_scripted_multiplier() {
     CHECK(count(mock, natives::hash::RESET_SCRIPTED_PLAYER_MOVE_SPEED_MULTIPLIER) == 1u);
     CHECK(count(mock, natives::hash::CLEAR_PED_MOVE_RATE_OVERRIDE) == 1u);
     for (const int group : {0, 2}) {
-        for (const char* action : {"INPUT_ATTACK", "INPUT_PHONE", "INPUT_GAME_MENU_UP"}) {
+        for (const char* action : {"INPUT_ATTACK", "INPUT_PHONE", "INPUT_GAME_MENU_UP", "INPUT_MOVE_LR",
+                                   "INPUT_LOOK_UD", "INPUT_VEH_MOVE_LR", "INPUT_VEH_ACCELERATE", "INPUT_VEH_HORN",
+                                   "INPUT_SELECT_NEXT_WEAPON", "INPUT_MELEE_ATTACK"}) {
             CHECK(std::any_of(mock.calls.begin(), mock.calls.end(), [&](const CallRec& c) {
                 return c.hash == natives::hash::DISABLE_CONTROL_ACTION && c.argc == 3u &&
                        c.args[0] == static_cast<uint64_t>(group) && c.args[1] == natives::joaat32(action) &&
@@ -13428,11 +13442,30 @@ void test_fast_run_scripted_multiplier() {
             }));
         }
     }
+    auto input_settings = trainer.menu_settings();
+    input_settings.lock_game_input = false;
+    trainer.set_menu_settings(input_settings);
+    mock.calls.clear();
+    trainer.on_script_tick(0.016);
+    CHECK(count(mock, natives::hash::DISABLE_CONTROL_ACTION) == 0u);
+    input_settings.lock_game_input = true;
+    trainer.set_menu_settings(input_settings);
+    mock.calls.clear();
+    trainer.on_script_tick(0.016);
+    CHECK(count(mock, natives::hash::DISABLE_CONTROL_ACTION) > 0u);
+    CHECK(std::any_of(mock.calls.begin(), mock.calls.end(), [](const CallRec& c) {
+        return c.hash == natives::hash::SET_PLAYER_CONTROL && c.argc == 3u && c.args[0] == 0u &&
+               c.args[1] == 0u && c.args[2] == 0u;
+    }));
     trainer.set_menu_input_state(false, false);
     mock.calls.clear();
     trainer.on_script_tick(0.016);
     CHECK(count(mock, natives::hash::RESET_SCRIPTED_PLAYER_MOVE_SPEED_MULTIPLIER) == 0u);
     CHECK(count(mock, natives::hash::DISABLE_CONTROL_ACTION) == 0u);
+    CHECK(std::any_of(mock.calls.begin(), mock.calls.end(), [](const CallRec& c) {
+        return c.hash == natives::hash::SET_PLAYER_CONTROL && c.argc == 3u && c.args[0] == 0u &&
+               c.args[1] == 1u && c.args[2] == 0u;
+    }));
 
     const MenuPage self = trainer.build_page("self");
     const auto focus = std::find_if(self.rows.begin(), self.rows.end(), [](const MenuRow& row) {
@@ -13629,6 +13662,30 @@ void test_toggle_keys_do_not_collide() {
     CHECK(menu_toggle_key_label(0x73) == "F4 or Insert");
     CHECK(menu_toggle_key_label(0x74) == "F5");
     CHECK(menu_toggle_key_label(0x24) == "Home");
+}
+
+void test_menu_font_density_matches_painted_size() {
+    using vise_menu::compute_menu_layout;
+    using vise_menu::kMenuFontPx;
+    using vise_menu::menu_font_density;
+    vise_menu::MenuSettings s{};
+
+    // Glyphs are rasterized at the size the rows are painted at.
+    for (const float height : {1080.0f, 1440.0f, 2160.0f}) {
+        const float width = height * 16.0f / 9.0f;
+        const float painted = compute_menu_layout(s, width, height, false).body_size;
+        CHECK(approx_eq(menu_font_density(s, width, height, false) * kMenuFontPx, painted, 0.01f));
+    }
+
+    // Never below the font's own size, never past the cap.
+    CHECK(approx_eq(menu_font_density(s, 1280.0f, 720.0f, false), 1.0f));
+    s.ui_scale = 1.5f;
+    s.font_scale = 1.5f;
+    CHECK(approx_eq(menu_font_density(s, 7680.0f, 4320.0f, false), vise_menu::kMaxMenuFontDensity));
+
+    // Sizes past the CJK cap ask for the same atlas, so resizing does not rebuild it.
+    CHECK(menu_font_density(s, 3840.0f, 2152.0f, true) == vise_menu::kMaxCjkFontDensity);
+    CHECK(menu_font_density(s, 3840.0f, 2160.0f, true) == vise_menu::kMaxCjkFontDensity);
 }
 
 void test_menu_layout_scales_with_ui_scale_and_resolution() {
@@ -18234,6 +18291,7 @@ int main() {
     test_fast_run_scripted_multiplier();
     test_world_poi_and_scenario_catalogs();
     test_toggle_keys_do_not_collide();
+    test_menu_font_density_matches_painted_size();
     test_menu_layout_scales_with_ui_scale_and_resolution();
     test_handling_submenu_and_i18n_ui_rendering();
     test_vehicle_handling_and_spawn_options();

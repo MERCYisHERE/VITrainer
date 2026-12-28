@@ -2191,6 +2191,13 @@ MenuLayout compute_menu_layout(const MenuSettings& settings, float screen_w, flo
     return l;
 }
 
+float menu_font_density(const MenuSettings& settings, float screen_w, float screen_h,
+                        bool full_cjk) noexcept {
+    const float density = compute_menu_layout(settings, screen_w, screen_h, false).body_size / kMenuFontPx;
+    const float max_density = full_cjk ? kMaxCjkFontDensity : kMaxMenuFontDensity;
+    return std::isfinite(density) ? std::clamp(density, 1.0f, max_density) : 1.0f;
+}
+
 MenuUi::MenuUi() = default;
 
 void MenuUi::set_feedback_callback(std::function<void(MenuSoundEvent)> cb) {

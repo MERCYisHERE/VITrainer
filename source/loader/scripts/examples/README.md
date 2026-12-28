@@ -107,7 +107,7 @@ are included automatically by the offline package inventory.
 
 ### UI Kit Examples
 
-Your own menus, pages, alerts and HUD pieces in the game's own look: [`docs/ui/kit.md`](../../docs/ui/kit.md) (start at *Try it*), with a picture of every piece in the [gallery](../../docs/ui/gallery.md). They need `lib/ui_kit*.luau` and `lib/ui_kit_atlas.png` (in the bundle's `scripts/lib`); the ones that show pictures also need the folder [`ui_kit_examples`](ui_kit_examples) beside them. Each one is also on the shared **Mods** page (**F10** or **LB + RB**).
+Your own menus, pages, alerts and HUD pieces in the game's own look: [`docs/ui/kit.md`](../../docs/ui/kit.md) (start at *Try it*), with a picture of every piece in the [gallery](../../docs/ui/gallery.md). They need `lib/ui_kit*.luau` and `lib/ui_kit_atlas.png` (in the bundle's `scripts/lib`); the ones that show pictures also need the folder [`ui_kit_examples`](ui_kit_examples) beside them. Each one is also on the shared **Mods** page (**F7** by default or **LB + RB**).
 
 | Script | What it shows | Opens with |
 | :--- | :--- | :--- |

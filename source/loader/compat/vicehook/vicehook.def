@@ -315,3 +315,44 @@ EXPORTS
     savesBackup @313
     savesRestore @314
     savesCancel @315
+    drawBlur @316
+    catalogGet @317
+    catalogGetError @318
+    vehiclePartValue @319
+    thumbGet @320
+    thumbGetError @321
+    vehicleSirenTraffic @322
+    weaponStatGet @323
+    weaponStatSet @324
+    weaponStatClear @325
+    pedAmmo @326
+    pedAmmoSet @327
+    awardAdd @328
+    awardRemove @329
+    awardHas @330
+    vehicleWheels @331
+    updatesState @332
+    updatesAnswer @333
+    updatesCheck @334
+    updatesStatus @335
+    updatesList @336
+    hudTextCard @337
+    hudTextCardStatus @338
+    hudTextCardOpened @339
+    hudTextCardClear @340
+    textureSwapAdd @341
+    textureSwapRemove @342
+    textureReplace @343
+    textureSwapReads @344
+    pedsDressed @345
+    pedWorn @346
+    pedWornRemove @347
+    pedWornRemoveCategories @348
+    pedWornKeys @349
+    pedWornEquip @350
+    pedBody @351
+    pedBodySet @352
+    phoneContacts @353
+    phoneSims @354
+    phoneSimThreads @355
+    phoneCall @356

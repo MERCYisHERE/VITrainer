@@ -423,6 +423,7 @@ inline constexpr uint64_t get_preset_count_hash = 0x5649534556505243ull;        
 inline constexpr uint64_t get_preset_at_hash = 0x5649534556505241ull;             // "VISEVPRA"
 inline constexpr uint64_t get_light_group_count_hash = 0x56495345564C4743ull;     // "VISEVLGC"
 inline constexpr uint64_t get_light_group_at_hash = 0x56495345564C4741ull;        // "VISEVLGA"
+inline constexpr uint64_t add_kit_hash = 0x56495345564B4144ull;                   // "VISEVKAD"
 
 enum class PartParamTag : int32_t {
     unknown = 0,
@@ -864,6 +865,29 @@ get_mod_kit_item_count(vise::Host host, uint32_t kit_hash, int32_t group_index) 
     if (host.invoke_native(get_light_group_at_hash, call) != VISE_OK || call.ctx.return_count < 1u)
         return std::nullopt;
     return call.return_u32();
+}
+
+// VISE::_VEHICLE_KIT_ADD(kit_hash, model, shop_types, shop_count, name, description, parts,
+// part_count) -> i32 (1 on sale, <0 refused). description may be null.
+[[nodiscard]] inline std::optional<int32_t>
+add_kit(vise::Host host, uint32_t kit_hash, const char* model, const uint32_t* shop_types,
+        uint32_t shop_count, const char* name, const char* description, const uint32_t* parts,
+        uint32_t part_count) noexcept
+{
+    if (!model || !shop_types || !name || !parts)
+        return std::nullopt;
+    vise::NativeCall call{};
+    if (!call.push_u32(kit_hash) || !vise::builtins::detail::push_cstr(call, model) ||
+        !vise::builtins::detail::push_ptr(call, const_cast<uint32_t*>(shop_types)) ||
+        !call.push_u32(shop_count) || !vise::builtins::detail::push_cstr(call, name) ||
+        !vise::builtins::detail::push_cstr(call, description) ||
+        !vise::builtins::detail::push_ptr(call, const_cast<uint32_t*>(parts)) ||
+        !call.push_u32(part_count)) {
+        return std::nullopt;
+    }
+    if (host.invoke_native(add_kit_hash, call) != VISE_OK || call.ctx.return_count < 1u)
+        return std::nullopt;
+    return call.return_i32();
 }
 
 } // namespace vise::vehicle

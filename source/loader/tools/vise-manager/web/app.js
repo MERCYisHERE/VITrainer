@@ -2,7 +2,7 @@
 (() => {
   "use strict";
 
-  const PAGES = ["play", "mods", "hub", "config", "logs"];
+  const PAGES = ["play", "mods", "profiles", "config", "logs"];
 
   const ONBOARDING_STEPS = [
     {
@@ -37,6 +37,18 @@
     mods: { plugins: [], scripts: [], assets: [] },
     modsFilter: "all",
     modsQuery: "",
+    modsView: "installed",
+    installedScroll: 0,
+    hubScroll: 0,
+    profilesView: "profiles",
+    selectedProfile: "",
+    expandedBuilds: new Set(),
+    showEmpty: false,
+    libraryRequest: 0,
+    libraryBusy: false,
+    libraryStatusTimer: null,
+    libraryBar: null,
+    library: { profiles: [], active: "", builds: [], vault: [], warnings: [] },
     modsExpanded: new Set(),
     hub: {
       loading: false,
@@ -134,6 +146,13 @@
   }
 
   function showToast(message, tone = "info") {
+    if (state.page === "profiles" && tone === "success") {
+      const status = $("#library-status");
+      status.textContent = message;
+      clearTimeout(state.libraryStatusTimer);
+      state.libraryStatusTimer = setTimeout(() => { status.textContent = ""; }, 3200);
+      return;
+    }
     const stack = $("#toast-stack");
     const el = document.createElement("div");
     el.className = `toast ${tone}`;
@@ -145,6 +164,83 @@
       el.style.transition = "opacity 180ms ease";
       setTimeout(() => el.remove(), 200);
     }, duration);
+  }
+
+  function isHub() {
+    return state.page === "mods" && state.modsView === "hub";
+  }
+
+  function markView(bar, view) {
+    if (!bar) return;
+    bar.querySelectorAll(".sub-tab").forEach((btn) => {
+      const on = btn.dataset.view === view;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function saveModsScroll() {
+    if (state.modsView === "hub") {
+      const el = $("#hub-list");
+      if (el) state.hubScroll = el.scrollTop;
+    } else {
+      const el = state.modsFilter === "patches" ? $("#preset-groups") : $("#mod-list");
+      if (el) state.installedScroll = el.scrollTop;
+    }
+  }
+
+  function applyModsView(restore) {
+    const hub = state.modsView === "hub";
+    const installed = $("#installed-panel");
+    const hubPanel = $("#hub-panel");
+    if (installed) installed.hidden = hub;
+    if (hubPanel) hubPanel.hidden = !hub;
+    const actions = $("#installed-actions");
+    const source = $("#hub-source");
+    const sub = $("#mods-sub");
+    if (actions) actions.hidden = hub;
+    if (source) source.hidden = !hub;
+    if (sub) sub.hidden = hub;
+    markView($("#mods-view"), state.modsView);
+    if (!restore) return;
+    const scroller = hub
+      ? $("#hub-list")
+      : state.modsFilter === "patches"
+      ? $("#preset-groups")
+      : $("#mod-list");
+    if (scroller) scroller.scrollTop = hub ? state.hubScroll : state.installedScroll;
+  }
+
+  function setModsView(view) {
+    if (view !== "hub" && view !== "installed") return;
+    if (state.modsView !== view) saveModsScroll();
+    state.modsView = view;
+    applyModsView(true);
+    syncInputGlyphs();
+    clearGamepadFocus();
+    if (view === "hub") {
+      const h = state.hub;
+      const key = JSON.stringify([state.data?.settings?.hub_url || h.hubUrl, activeRunner()?.id]);
+      if (!h.items.length || h.updateKey !== key) loadHubCatalog(h.updateKey !== key ? 1 : h.page || 1, h.updateKey !== key);
+    }
+  }
+
+  function setProfilesView(view) {
+    if (view !== "profiles" && view !== "saves") return;
+    state.profilesView = view;
+    state.libraryBar = null;
+    markView($("#profiles-view"), view);
+    $("#library-list").scrollTop = 0;
+    renderLibrary();
+    if (view === "saves") loadLibrary();
+  }
+
+  function paintHubBadge() {
+    const sup = $("#sup-hub");
+    if (!sup) return;
+    const n = Object.keys(state.hub.updates || {}).length;
+    sup.textContent = String(n);
+    sup.hidden = n < 1;
   }
 
   function activeRunner() {
@@ -211,6 +307,8 @@
     } else {
       supMods.hidden = true;
     }
+    paintHubBadge();
+    applyModsView(false);
     $("#dot-conflicts").hidden = !(data.conflict_count > 0);
     $("#dot-dirty").hidden = !state.configDirty;
 
@@ -277,14 +375,14 @@
       const needsUpdate = !active.installed || active.needs_update;
       secondaryHint.hidden = mode === "keyboard";
       $("#hud-secondary-label").textContent = needsUpdate ? "Update" : "Release Notes";
-    } else if (state.page === "mods") {
+    } else if (state.page === "mods" && state.modsView === "installed") {
       primaryHint.hidden = mode === "keyboard";
       $("#hud-primary-label").textContent = "Toggle";
       secondaryHint.hidden = mode === "keyboard";
       $("#hud-secondary-label").textContent = "Filter";
-    } else if (state.page === "hub") {
+    } else if (isHub() || state.page === "profiles") {
       primaryHint.hidden = mode === "keyboard";
-      $("#hud-primary-label").textContent = "Details";
+      $("#hud-primary-label").textContent = isHub() ? "Details" : "Select";
       secondaryHint.hidden = true;
     } else if (state.page === "config") {
       primaryHint.hidden = !state.configDirty && mode === "keyboard";
@@ -326,7 +424,7 @@
   function getFocusableList() {
     if (!$("#modal-backdrop").hidden) {
       return $$(
-        "#modal-backdrop .cfg-row, #modal-backdrop .modal-footer button, #modal-backdrop #modal-close"
+        "#modal-backdrop .cfg-row, #modal-backdrop .modal-footer button, #modal-backdrop #modal-close, #modal-body .library-option"
       ).filter(isVisibleFocusable);
     }
     if ($("#activity-drawer").classList.contains("open")) {
@@ -337,21 +435,26 @@
         return $$("#onboarding-wrap button").filter(isVisibleFocusable);
       }
       return $$(
-        "#play-hero .cta-primary, #play-hero .cta-secondary, #play-hero .proxy-strip, #play-hero .hero-util-link, #install-menu .install-item, #btn-update-all, #quick-stats .qstat"
+        "#play-hero .cta-primary, #play-hero .cta-secondary, #launch-mode .active, #play-hero .proxy-strip, #play-hero .hero-util-link, #install-menu .install-item, #btn-update-all, #quick-stats .qstat"
       ).filter(isVisibleFocusable);
     }
     if (state.page === "mods") {
+      const view = $("#mods-view .active");
+      if (isHub()) {
+        return [view, ...$$("#hub-list .hub-card, #hub-list .hub-pager button, #hub-list .hub-empty-actions button"), $("#btn-hub-refresh")].filter(isVisibleFocusable);
+      }
       if (state.modsFilter === "patches") {
-        return $$("#patch-panel .preset-tile, #conflict-toggle, #btn-open-presets-folder").filter(isVisibleFocusable);
+        return [view, ...$$("#patch-panel .preset-tile, #conflict-toggle, #btn-open-presets-folder")].filter(isVisibleFocusable);
       }
       return [
+        view,
         ...$$("#page-mods .mod-row, #page-mods .mod-child-row"),
         $("#btn-browse-mod"),
         $("#btn-open-mods-folder"),
       ].filter(isVisibleFocusable);
     }
-    if (state.page === "hub") {
-      return $$("#page-hub .hub-card, #btn-hub-refresh, #hub-installed").filter(isVisibleFocusable);
+    if (state.page === "profiles") {
+      return [$("#profiles-view .active"), ...$$("#library-actions button, #library-list button, #library-list input, #library-list select")].filter(isVisibleFocusable);
     }
     if (state.page === "config") {
       if (state.configSubtab === "guided") {
@@ -383,6 +486,14 @@
       return;
     }
 
+    if (dx && state.gpFocused.closest(".view-switch")) {
+      const buttons = state.gpFocused.parentElement.children;
+      const next = buttons[dx > 0 ? buttons.length - 1 : 0];
+      if (next !== state.gpFocused) next.click();
+      focusElement(next);
+      return;
+    }
+
     // Special intuitive horizontal jump on Play page: Hero <-> Installations
     if (state.page === "play" && dx !== 0 && $("#modal-backdrop").hidden && !$("#activity-drawer").classList.contains("open")) {
       const inPanel = Boolean(state.gpFocused.closest(".play-panel"));
@@ -405,7 +516,7 @@
 
     // Mods page: D-pad Left/Right collapses/expands focused collapsible group row
     if (
-      state.page === "mods" &&
+      state.page === "mods" && state.modsView === "installed" &&
       dx !== 0 &&
       state.modsFilter !== "patches" &&
       $("#modal-backdrop").hidden &&
@@ -453,6 +564,16 @@
     if (!target) return;
     focusElement(target);
 
+    if (target.matches("#library-list input:not([type=checkbox])")) {
+      target.focus();
+      target.select();
+      return;
+    }
+    if (target.matches("#library-list select")) {
+      target.selectedIndex = (target.selectedIndex + 1) % target.options.length;
+      target.dispatchEvent(new Event("change"));
+      return;
+    }
     if (target.matches(".hub-card")) {
       const btn = target.querySelector(".hub-title");
       if (btn && !btn.disabled) {
@@ -506,7 +627,7 @@
       const needsUpdate = !active.installed || active.needs_update;
       if (needsUpdate) runUpdate(active.id, false);
       else showReleaseNotes();
-    } else if (state.page === "mods") {
+    } else if (state.page === "mods" && state.modsView === "installed") {
       const order = ["all", "user", "script", "assets", "core", "patches"];
       const next = order[(order.indexOf(state.modsFilter) + 1) % order.length];
       const btn = document.querySelector(`#mods-filter .sub-tab[data-filter="${next}"]`);
@@ -537,6 +658,12 @@
       syncInputGlyphs();
       return;
     }
+    if (state.page === "profiles" && state.libraryBar) {
+      if (state.profilesView === "saves") return onSaveAction("cancel-bar");
+      state.libraryBar = null;
+      renderLibrary();
+      return;
+    }
     if (state.page !== "play") {
       switchPage("play");
     }
@@ -547,7 +674,7 @@
       (!$("#modal-backdrop").hidden && $("#modal-body")) ||
       ($("#activity-drawer").classList.contains("open") && $("#activity-list")) ||
       (state.page === "logs" && $("#log-terminal")) ||
-      document.querySelector(`#page-${state.page} .scroll-region`) ||
+      $$(`#page-${state.page} .scroll-region`).find(isVisibleFocusable) ||
       (state.page === "play" && $("#install-menu"));
     if (el) el.scrollTop += dy;
   }
@@ -716,7 +843,7 @@
     const kickerParts = [`GTA VI ${active.target_build || "1.0.2.1"}`, `${launcherClean} Launcher`];
     if (active.is_native_mode) kickerParts.push("Native Build");
     if (active.is_default) kickerParts.push("Default");
-    if (active.is_custom) kickerParts.push("Custom");
+    if (active.is_custom && launcherClean !== "Custom") kickerParts.push("Added manually");
 
     const needsUpdate = !active.installed || active.needs_update;
     const isRepair = Boolean(active.installed && active.needs_update && rel && active.version === rel.version);
@@ -777,11 +904,15 @@
         </button>
       </div>
 
+      ${active.layout_warning ? `<div class="hero-warning">${esc(active.layout_warning)}</div>` : ""}
       ${active.manifest_error && active.installed ? `<div class="hero-warning">${esc(active.manifest_error)}</div>` : ""}
       ${!active.installed && active.existing_mod_count > 0 ? `<div class="hero-note">${esc(active.existing_mod_count)} existing mod / model asset${active.existing_mod_count === 1 ? "" : "s"} detected — preserved${active.legacy_mods_asi_count > 0 ? " & migrated cleanly" : ""} when VISE installs.</div>` : ""}
-      ${active.is_script_hook ? `<div class="hero-note">Script hook mode — ${active.installed ? `add <code>vise_kelvaroq_hook.dll</code> in ${esc(active.launcher)}'s Mods tab.` : `installs VISE-Kelvaroq cleanly into its own <code>VISE-Hook</code> folder (never drops <code>xinput1_4.dll</code>).`}</div>` : ""}
+      ${active.is_script_hook ? `<div class="hero-note">Script hook mode — ${active.installed ? active.launcher === "Kelvaroq" ? "VISE registers the hook in Kelvaroq settings during install and update." : `add <code>vise_kelvaroq_hook.dll</code> in ${esc(active.launcher)}'s Mods tab.` : `installs VISE-Kelvaroq cleanly into its own <code>VISE-Hook</code> folder (never drops <code>xinput1_4.dll</code>).`}</div>` : ""}
+
+      ${!active.is_script_hook && !data.game_dir_valid ? `<div class="hero-warning">GTA VI 1.0.2.1 folder not found yet — set it before launching runners that need it.</div>` : ""}
 
       <div class="hero-cta-row">${ctaButtons}</div>
+      <div class="sub-tabs view-switch" id="launch-mode" role="group" aria-label="Launch mode" hidden></div>
 
       <div class="hero-utils">
         ${active.is_script_hook ? `<button type="button" class="hero-util-link" id="hero-reveal-hook-btn" ${!active.hook_dll_path ? "disabled" : ""}>Reveal Hook DLL</button>` : `<label class="proxy-strip" title="Toggle xinput1_4.dll proxy">
@@ -791,6 +922,7 @@
             <span class="geo-track"></span>
           </span>
         </label>`}
+        ${!active.is_script_hook ? `<button type="button" class="hero-util-link" id="hero-game" title="${esc(data.game_dir_valid ? "GTA VI folder: " + data.game_dir : "Select your GTA VI 1.0.2.1 folder")}">${data.game_dir_valid ? "Game Folder" : "Set Game Folder"}</button>` : ""}
         <button type="button" class="hero-util-link" id="hero-notes-btn" ${!rel ? "disabled" : ""}>Release Notes</button>
         <button type="button" class="hero-util-link" id="hero-reinstall-btn" ${!active.installed || data.busy ? "disabled" : ""}>Reinstall</button>
         <button type="button" class="hero-util-link danger" id="hero-uninstall-btn" ${!active.installed || data.busy ? "disabled" : ""}>Uninstall</button>
@@ -798,12 +930,32 @@
       </div>
     `;
 
+    const modes = active.launch_modes || [];
+    if (modes.length > 1) {
+      const bar = $("#launch-mode");
+      bar.hidden = false;
+      const labels = { native: "Native", classic: modes.includes("launcher") ? "START.cmd" : "Classic", launcher: "Launcher" };
+      const saved = data.settings.launch_mode?.[active.id];
+      const selected = modes.includes(saved) ? saved : modes.includes("launcher") ? "classic" : modes[0];
+      bar.innerHTML = modes.map(mode => `<button type="button" class="sub-tab" data-view="${esc(mode)}">${esc(labels[mode])}</button>`).join("");
+      markView(bar, selected);
+      bar.onclick = async e => {
+        const mode = e.target.dataset.view;
+        if (!mode) return;
+        const result = await callApi("set_launch_mode", mode, active.id);
+        if (!result.ok) return showToast(result.error, "error");
+        (state.data.settings.launch_mode ||= {})[active.id] = mode;
+        markView(bar, mode);
+      };
+    }
     const relLink = $("#hero-rel-link");
     if (relLink) relLink.onclick = showReleaseNotes;
     $("#hero-copy-path").onclick = () => copyPath(active.runner_dir);
     $("#hero-open-folder").onclick = () => callApi("open_path", active.runner_dir);
     const uBtn = $("#hero-update-cta");
     if (uBtn) uBtn.onclick = () => runUpdate(active.id, false);
+    const gameBtn = $("#hero-game");
+    if (gameBtn) gameBtn.onclick = () => browseGameFolder();
     const pBtn = $("#hero-play-cta");
     if (pBtn) pBtn.onclick = () => runLaunch(active.id);
     const proxyToggle = $("#hero-proxy-toggle");
@@ -1421,15 +1573,30 @@
   }
 
   function renderHubCatalogPreservingScroll() {
-    const pageEl = $("#page-hub");
-    const scroller = pageEl && pageEl.scrollHeight > pageEl.clientHeight ? pageEl : $("#main-stage");
-    const prevTop = scroller ? scroller.scrollTop : 0;
+    const scroller = $("#hub-list");
+    const prevTop = scroller ? scroller.scrollTop : state.hubScroll;
     renderHubCatalog();
-    if (scroller && prevTop > 0) {
+    const next = $("#hub-list");
+    if (next && prevTop > 0) {
+      state.hubScroll = prevTop;
       requestAnimationFrame(() => {
-        scroller.scrollTop = prevTop;
+        next.scrollTop = prevTop;
       });
     }
+  }
+
+  function hubEntrySlug(entry) {
+    if (typeof entry === "string") return entry;
+    return entry && typeof entry.slug === "string" ? entry.slug : "";
+  }
+
+  function hubInstalledSlugSet(list) {
+    const out = new Set();
+    for (const entry of list || []) {
+      const s = hubEntrySlug(entry);
+      if (s) out.add(s);
+    }
+    return out;
   }
 
   function refreshHubStatusInPlace() {
@@ -1439,16 +1606,23 @@
     const check = h.check = callApi("check_hub_updates");
     check.then((status) => {
       if (h.check !== check) return;
-      h.updates = status.updates || {};
-      h.installed = status.installed || [];
+      if (Array.isArray(status.installed)) {
+        h.installed = status.installed;
+      }
+      if (status.ok && status.updates && typeof status.updates === "object") {
+        h.updates = status.updates;
+      }
       if (Array.isArray(h.items) && h.items.length) {
-        const installedSet = new Set(h.installed);
+        const installedSet = hubInstalledSlugSet(h.installed);
         h.items.forEach((item) => {
           item.installed = installedSet.has(item.slug);
-          item.has_update = Boolean(h.updates[item.slug]);
+          const hasUpd = Boolean(h.updates && h.updates[item.slug]);
+          item.update_available = hasUpd;
+          item.has_update = hasUpd;
         });
       }
-      if (!h.loading && state.page === "hub") renderHubCatalogPreservingScroll();
+      if (!h.loading && isHub()) renderHubCatalogPreservingScroll();
+      paintHubBadge();
     });
   }
 
@@ -1457,11 +1631,12 @@
     const res = await callApi("uninstall_hub_mod", slug, activeRunner()?.id);
     showToast(res.ok ? "Mod uninstalled." : res.error, res.ok ? "success" : "error");
     if (res.ok) {
-      state.hub.installed = (state.hub.installed || []).filter((s) => s !== slug);
+      state.hub.installed = (state.hub.installed || []).filter((entry) => hubEntrySlug(entry) !== slug);
       delete state.hub.updates[slug];
       (state.hub.items || []).forEach((item) => {
         if (item.slug === slug) {
           item.installed = false;
+          item.update_available = false;
           item.has_update = false;
         }
       });
@@ -1472,8 +1647,11 @@
 
   async function openInstallPrompt(slug) {
     if (!slug) return;
-    if (state.page !== "hub") {
-      await switchPage("hub", { silent: true });
+    state.modsView = "hub";
+    if (state.page !== "mods") {
+      await switchPage("mods", { silent: true });
+    } else {
+      applyModsView(true);
     }
     await openHubDetail(slug, { fromLink: true });
   }
@@ -1540,15 +1718,14 @@
     const listEl = $("#hub-list");
     const footEl = $("#hub-foot");
     const h = state.hub;
-    $("#hub-source").textContent = h.hubUrl + "  /  " + (activeRunner()?.title || "Select an installation on Play");
-    $("#hub-installed").textContent = "Installed (" + h.installed.length + ")";
+    const source = $("#hub-source");
+    if (source) source.textContent = h.hubUrl + "  /  " + (activeRunner()?.title || "Select an installation on Play");
     const typeLabels = { script: "LUAU", plugin: "ASI", preset: "VPATCH", texture: "TEXTURE", pack: "PACK" };
 
     for (const item of h.items) {
       if (item.update_available) h.updates[item.slug] = item;
     }
-    const updates = Object.keys(h.updates || {}).length;
-    if (updates) $("#hub-installed").textContent += " / " + updates + (updates === 1 ? " update" : " updates");
+    paintHubBadge();
     if (h.loading) {
       listEl.innerHTML = `<div class="empty-block"><strong>Loading catalog...</strong></div>`;
       footEl.innerHTML = `<span>Source: ${esc(h.hubUrl)}</span><span>SHA-256 verified downloads</span>`;
@@ -1888,25 +2065,24 @@
       groups.get(f.group).push(f);
     });
 
-    $("#config-guided-groups").innerHTML = Array.from(groups.entries())
-      .map(([group, fields]) => {
-        const rows = fields
-          .map((f) => {
-            const k = `${f.section}.${f.key}`;
-            const cur = state.guidedDraft[k] ?? f.default;
-            let ctrl = "";
-            if (f.kind === "bool") {
-              const checked = ["true", "1", "yes", "on"].includes(String(cur).toLowerCase());
-              ctrl = `<label class="geo-switch"><input type="checkbox" data-ini-key="${esc(k)}" ${checked ? "checked" : ""}><span class="geo-track"></span></label>`;
-            } else if (f.kind === "select") {
-              const opts = f.options.includes(cur) ? f.options : [...f.options, cur];
-              ctrl = `<select class="ctrl-input" data-ini-key="${esc(k)}">${opts
-                .map((o) => `<option value="${esc(o)}" ${o === cur ? "selected" : ""}>${esc(o)}</option>`)
-                .join("")}</select>`;
-            } else {
-              ctrl = `<input type="number" class="ctrl-input" data-ini-key="${esc(k)}" min="${f.min}" max="${f.max}" value="${esc(cur)}">`;
-            }
-            return `
+    const groupHtml = (group, fields) => {
+      const rows = fields
+        .map((f) => {
+          const k = `${f.section}.${f.key}`;
+          const cur = state.guidedDraft[k] ?? f.default;
+          let ctrl = "";
+          if (f.kind === "bool") {
+            const checked = ["true", "1", "yes", "on"].includes(String(cur).toLowerCase());
+            ctrl = `<label class="geo-switch"><input type="checkbox" data-ini-key="${esc(k)}" ${checked ? "checked" : ""}><span class="geo-track"></span></label>`;
+          } else if (f.kind === "select") {
+            const opts = f.options.includes(cur) ? f.options : [...f.options, cur];
+            ctrl = `<select class="ctrl-input" data-ini-key="${esc(k)}">${opts
+              .map((o) => `<option value="${esc(o)}" ${o === cur ? "selected" : ""}>${esc(o)}</option>`)
+              .join("")}</select>`;
+          } else {
+            ctrl = `<input type="number" class="ctrl-input" data-ini-key="${esc(k)}" min="${f.min}" max="${f.max}" value="${esc(cur)}">`;
+          }
+          return `
               <div class="cfg-row">
                 <div>
                   <div class="cfg-title">${esc(f.title)}</div>
@@ -1914,10 +2090,31 @@
                 </div>
                 ${ctrl}
               </div>`;
-          })
-          .join("");
-        return `<div class="cfg-group"><h3>${esc(group)}</h3>${rows}</div>`;
-      })
+        })
+        .join("");
+      return `<div class="cfg-group" data-cfg-group="${esc(group)}"><h3>${esc(group)}</h3>${rows}</div>`;
+    };
+
+    // Runtime (4) stays left. In-Game (3) and Luau Runtime (2) share the right
+    // column so neither side exceeds five compact rows.
+    const columnNames = [["Runtime"], ["In-Game", "Luau Runtime"]];
+    const placed = new Set();
+    const columns = columnNames.map((names) =>
+      names
+        .filter((name) => groups.has(name))
+        .map((name) => {
+          placed.add(name);
+          return groupHtml(name, groups.get(name));
+        })
+        .join("")
+    );
+    for (const [name, fields] of groups) {
+      if (placed.has(name)) continue;
+      const target = columns[0].length <= columns[1].length ? 0 : 1;
+      columns[target] += groupHtml(name, fields);
+    }
+    $("#config-guided-groups").innerHTML = columns
+      .map((html) => `<div class="cfg-col">${html}</div>`)
       .join("");
   }
 
@@ -2066,14 +2263,36 @@
     ]);
   }
 
+  async function browseGameFolder() {
+    const res = await callApi("set_game_dir");
+    if (!res.ok) {
+      if (!res.cancelled) showToast(res.error || "Could not set Game Folder", "error");
+      return false;
+    }
+    state.data = res.state;
+    renderGlobal();
+    const label = $("#pref-game-path");
+    if (label) label.textContent = res.state.game_dir;
+    return true;
+  }
+
   function openPreferencesModal() {
     const curTheme = (state.data && state.data.settings.theme) || "vice-dusk";
     const autoCheck = state.data ? Boolean(state.data.settings.auto_check_updates) : true;
     const hubUrl = (state.data && state.data.settings.hub_url) || "https://vise.website";
+    const hasStartMenu = Boolean(state.data?.app?.start_menu_shortcut);
+    const hasDesktop = Boolean(state.data?.app?.desktop_shortcut);
     openModal(
       "Preferences",
       `
       <div class="cfg-row" style="padding-top:2px">
+        <div>
+          <div class="cfg-title">Game Folder</div>
+          <div class="cfg-desc" id="pref-game-path" style="overflow-wrap:anywhere">${esc(state.data?.game_dir_valid ? state.data.game_dir : "Optional · Choose the GTA VI 1.0.2.1 folder containing game_scarlett_master.exe.")}</div>
+        </div>
+        <button type="button" class="btn-white" id="pref-game">Browse…</button>
+      </div>
+      <div class="cfg-row">
         <div>
           <div class="cfg-title">Theme</div>
           <div class="cfg-desc">Matches vise.website Vice Dusk and Midnight palettes.</div>
@@ -2117,6 +2336,20 @@
         </div>
         <button class="btn-outline btn-xs" id="pref-register">${state.data && state.data.app && state.data.app.protocol_registered ? "Re-register" : "Register"}</button>
       </div>
+      <div class="cfg-row">
+        <div>
+          <div class="cfg-title">Start Menu shortcut</div>
+          <div class="cfg-desc">Add VISE Manager to the Start Menu to find it in Windows search. Re-create it if you moved the app.</div>
+        </div>
+        <button type="button" class="btn-outline btn-xs" id="pref-shortcut-start">${hasStartMenu ? "Re-create in Start Menu" : "Add to Start Menu"}</button>
+      </div>
+      <div class="cfg-row">
+        <div>
+          <div class="cfg-title">Desktop shortcut</div>
+          <div class="cfg-desc">Place a VISE Manager shortcut on your desktop. Re-create it if you moved the app.</div>
+        </div>
+        <button type="button" class="btn-outline btn-xs" id="pref-shortcut-desktop">${hasDesktop ? "Re-create on Desktop" : "Add to Desktop"}</button>
+      </div>
       <div class="cfg-row" style="border-bottom:none">
         <div>
           <div class="cfg-title">Settings folder</div>
@@ -2128,10 +2361,24 @@
       [{ label: "Done", cls: "btn-white", onClick: closeModal }]
     );
 
+    $("#pref-game").onclick = browseGameFolder;
     $("#pref-register").onclick = async () => {
       const result = await callApi("register_protocol");
       showToast(result.ok ? "Registered vise:// links." : result.error, result.ok ? "success" : "error");
     };
+    const addShortcut = async (btn, place, label, message) => {
+      btn.disabled = true;
+      const res = await callApi("create_shortcut", place);
+      btn.disabled = false;
+      if (!res.ok) return showToast(res.error || "Could not create the shortcut", "error");
+      state.data = res.state;
+      btn.textContent = label;
+      showToast(message, "success");
+    };
+    $("#pref-shortcut-start").onclick = (e) =>
+      addShortcut(e.currentTarget, "start_menu", "Re-create in Start Menu", "Added VISE Manager to the Start Menu.");
+    $("#pref-shortcut-desktop").onclick = (e) =>
+      addShortcut(e.currentTarget, "desktop", "Re-create on Desktop", "Added VISE Manager to the desktop.");
     $("#pref-theme").onchange = async (e) => {
       const res = await callApi("update_preferences", { theme: e.target.value });
       if (res.ok) {
@@ -2153,7 +2400,7 @@
       if (res.ok) {
         state.data = res.state;
         showToast(`Mod Hub set to ${res.state.settings.hub_url}`, "info");
-        if (state.page === "hub") loadHubCatalog(1, true);
+        if (isHub()) loadHubCatalog(1, true);
       } else {
         showToast(res.error || "Invalid Hub URL", "error");
       }
@@ -2182,18 +2429,546 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Navigation & Actions
+  // Profiles & Saves
   // ---------------------------------------------------------------------------
 
-  async function refreshActivePage({ forceHub = false } = {}) {
-    if (state.page === "mods") await loadMods();
-    else if (state.page === "hub") {
-      const h = state.hub;
-      const key = JSON.stringify([state.data?.settings?.hub_url || h.hubUrl, activeRunner()?.id]);
-      if (forceHub || !h.items.length || h.updateKey !== key) {
-        await loadHubCatalog(h.updateKey !== key ? 1 : (h.page || 1), true);
+  function enabledModCounts() {
+    const plugins = (state.mods.plugins || []).filter((p) => p.enabled).length;
+    const scripts = (state.mods.scripts || []).filter((s) => s.enabled && !s.is_module).length;
+    const assets = (state.mods.assets || []).filter((a) => a.enabled).length;
+    const patches = (state.presets.presets || []).filter((p) => p.enabled).length;
+    return { plugins, scripts, assets, patches };
+  }
+
+  function fmtWhen(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString();
+  }
+
+  function slotRank(slot) {
+    if (slot.name === "Player") return 100;
+    if (slot.name === "SettingsProfileSettings") return 101;
+    const m = /^SARC(\d+)$/.exec(slot.name || "");
+    return m ? Number(m[1]) : 200;
+  }
+
+
+  async function loadLibrary() {
+    const runner = activeRunner();
+    const request = ++state.libraryRequest;
+    const [profiles, saves] = await Promise.all([
+      runner ? callApi("get_profiles", runner.id) : { ok: true },
+      callApi("get_all_saves"),
+    ]);
+    if (request !== state.libraryRequest) return;
+    if (!profiles.ok) showToast(profiles.error || "Could not load profiles", "error");
+    state.library = {
+      profiles: profiles.profiles || [],
+      active: profiles.active || "",
+      builds: saves.builds || [],
+      vault: saves.vault || [],
+      warnings: saves.ok ? saves.warnings || [] : [saves.error || "Could not load saves"],
+    };
+    if (!state.library.profiles.some((p) => p.id === state.selectedProfile)) state.selectedProfile = "";
+    renderLibrary();
+  }
+
+  function renderLibrary() {
+    const actions = $("#library-actions");
+    const list = $("#library-list");
+    const saves = state.profilesView === "saves";
+    const focused = state.gpFocused || document.activeElement;
+    const action = focused?.dataset.lib;
+    const owner = focused?.closest("[data-build], [data-snapshot]");
+    const rowId = owner?.dataset.build || owner?.dataset.snapshot;
+    const runner = activeRunner();
+    const { builds, vault, profiles } = state.library;
+    markView($("#profiles-view"), state.profilesView);
+    const count = builds.filter((b) => b.has_saves).length;
+    $("#profiles-sub").textContent = saves
+      ? `${count} build${count === 1 ? "" : "s"} with saves · ${vault.length} shared backup${vault.length === 1 ? "" : "s"}`
+      : runner?.title || "Select an installation on Play.";
+    if (!saves) {
+      const selected = profiles.find((p) => p.id === state.selectedProfile);
+      actions.innerHTML = `
+        <button type="button" class="btn-outline" data-lib="new">New</button>
+        <button type="button" class="btn-outline" data-lib="import">Import</button>
+        <button type="button" class="btn-outline" data-lib="collection">Import Collection</button>
+        <button type="button" class="btn-white" data-lib="export" ${selected ? "" : "hidden"}>Export</button>`;
+      list.innerHTML = renderProfilesBody(runner);
+    } else {
+      actions.innerHTML = `
+        <button type="button" class="btn-outline" data-lib="import-zip">+ Import Zip</button>
+        <button type="button" class="btn-white" data-lib="rescan">Rescan Saves</button>`;
+      list.innerHTML = renderSavesBody();
+      if (focused?.matches("#save-name, #save-target")) {
+        libraryFocus(document.getElementById(focused.id));
+      } else if (action) {
+        const row = rowId ? list.querySelector(`[data-build="${CSS.escape(rowId)}"], [data-snapshot="${CSS.escape(rowId)}"]`) : $("#page-profiles");
+        libraryFocus(row?.querySelector(`[data-lib="${action}"]`));
       }
     }
+    bindLibrary();
+  }
+
+  function renderProfilesBody(runner) {
+    if (!runner) {
+      return `<div class="empty-block"><strong>No installation selected</strong>Choose a runner on Play first.</div>`;
+    }
+    const bar = state.libraryBar && state.libraryBar.kind === "new" ? captureBar() : "";
+    const rows = state.library.profiles;
+    if (!rows.length) {
+      return `${bar}<div class="empty-block"><strong>No profiles for this installation.</strong>
+        <div class="hub-empty-actions"><button type="button" class="btn-white btn-xs" data-lib="new">New Profile</button></div></div>`;
+    }
+    const html = rows.map((p) => {
+      const on = p.id === state.library.active;
+      const linked = state.library.vault.find((v) => v.id === p.save_snapshot_id || v.id === `legacy:${runner.id}:${p.save_snapshot_id}`);
+      const sel = p.id === state.selectedProfile ? " selected" : "";
+      const renaming = state.libraryBar && state.libraryBar.kind === "rename" && state.libraryBar.id === p.id;
+      const duplicating = state.libraryBar && state.libraryBar.kind === "duplicate" && state.libraryBar.id === p.id;
+      const name = renaming || duplicating
+        ? `<input class="ctrl-input ctrl-xs" id="profile-name" value="${esc(duplicating ? p.name + " copy" : p.name)}" maxlength="48">`
+        : `<span class="mod-name">${esc(p.name)}</span>`;
+      return `<div class="mod-row profile-row${sel}${on ? " is-active" : ""}" data-profile="${esc(p.id)}">
+        <div class="mod-name-wrap">
+          ${name}
+          ${on ? `<span class="mod-ext">ACTIVE</span>` : ""}
+          ${p.has_save ? `<span class="mod-ext" title="${esc(linked?.name || "Backup missing")}">+ SAVE</span>` : ""}
+          ${p.has_ini ? `<span class="mod-ext">+ INI</span>` : ""}
+        </div>
+        <div class="row-actions">
+          ${renaming || duplicating ? `<button type="button" class="text-btn" data-lib="commit-name">Save</button>` : `
+          <button type="button" class="text-btn" data-lib="switch">Switch</button>
+          <button type="button" class="text-btn" data-lib="rename">Rename</button>
+          <button type="button" class="text-btn" data-lib="duplicate">Duplicate</button>
+          <button type="button" class="text-btn" data-lib="export">Export</button>
+          <button type="button" class="text-btn" data-lib="delete">Delete</button>`}
+        </div>
+      </div>`;
+    }).join("");
+    return bar + html;
+  }
+
+  function captureBar() {
+    const c = enabledModCounts();
+    return `<form class="inline-bar" id="capture-bar">
+      <input class="ctrl-input" id="profile-name" placeholder="Profile name" maxlength="48" autocomplete="off">
+      <select class="ctrl-input" id="capture-save" aria-label="Linked save">
+        <option value="">No linked save</option>
+        <option value="live">Back up current saves</option>
+        ${state.library.vault.filter((v) => v.file_count).map((v) => `<option value="${esc(v.id)}">${esc(v.name)} · ${esc(v.source_label)}</option>`).join("")}
+      </select>
+      <label class="inline-check"><input type="checkbox" id="capture-ini"> Include vise.ini keys</label>
+      <span class="library-path">${c.plugins} plugins · ${c.scripts} scripts · ${c.assets} assets · ${c.patches} patches</span>
+      <button type="submit" class="btn-white btn-xs">Capture</button>
+      <button type="button" class="btn-outline btn-xs" data-lib="cancel-bar">Cancel</button>
+    </form>`;
+  }
+
+
+  function saveStats(item) {
+    return `${item.slot_count} slot${item.slot_count === 1 ? "" : "s"} · ${formatSize(item.total_bytes)}`;
+  }
+
+  function saveButton(action, title, cls = "") {
+    return `<button type="button" class="text-btn ${cls}" data-lib="${action}" title="${esc(title)}">${esc(title)}</button>`;
+  }
+
+  function saveTargets(exclude) {
+    return state.library.builds.filter((b) => b.install_id !== exclude && b.root && !b.error);
+  }
+
+  function saveEditor(id) {
+    const bar = state.libraryBar;
+    if (!bar || bar.id !== id) return "";
+    const transfer = bar.kind === "copy" || bar.kind === "restore";
+    const labels = { backup: "Backup", rename: "Rename", import: "Import", copy: "Copy", restore: "Restore" };
+    const targets = transfer ? saveTargets(bar.kind === "copy" ? id : null) : [];
+    const selected = bar.target || targets.find((b) => b.is_active)?.install_id;
+    const field = transfer
+      ? `<select class="ctrl-input" id="save-target" aria-label="Destination build">
+          ${targets.map((b) => `<option value="${esc(b.install_id)}" ${b.install_id === selected ? "selected" : ""}>${esc(b.label)}${b.has_saves ? "" : " · Empty"}</option>`).join("")}
+        </select>
+        <span class="safety-note">Existing saves are backed up before replacement.</span>`
+      : `<input class="ctrl-input" id="save-name" aria-label="Backup name" required maxlength="120" autocomplete="off" value="${esc(bar.name)}">`;
+    return `<form class="inline-bar save-editor" id="save-editor">
+      ${field}
+      <button type="submit" class="btn-white btn-xs">${labels[bar.kind]}</button>
+      <button type="button" class="btn-outline btn-xs" data-lib="cancel-bar">Cancel</button>
+    </form>`;
+  }
+
+  function buildRow(build) {
+    const id = build.install_id;
+    const expanded = state.expandedBuilds.has(id);
+    const details = build.error || (build.has_saves ? saveStats(build) : "No saves yet");
+    const slots = [...build.slots].sort((a, b) => slotRank(a) - slotRank(b));
+    const accounts = new Set(slots.map((s) => s.id.slice(0, s.id.lastIndexOf("/"))));
+    const slotRows = expanded ? slots.map((s) => `
+      <div class="save-slot" data-slot="${esc(s.id)}">
+        <span class="mod-name">${esc(s.label)}</span>
+        <span class="library-path" title="${esc(s.id)}">${esc(accounts.size > 1 ? s.id : s.container)}</span>
+        <span class="mod-size">${formatSize(s.size)}</span>
+        <time>${esc(fmtWhen(s.modified))}</time>
+        ${saveButton("delete-slot", "Delete", "save-danger")}
+      </div>`).join("") : "";
+    return `<section data-build="${esc(id)}">
+      <div class="mod-row save-row ${build.is_active ? "save-active" : ""}">
+        <button type="button" class="save-toggle" data-lib="expand" aria-expanded="${expanded}">
+          <span class="save-caret" aria-hidden="true">${expanded ? "−" : "+"}</span>
+          <span class="mod-name" title="${esc(build.label)}">${esc(build.label)}</span>
+          ${build.is_active ? `<span class="mod-core-mark">Active</span>` : ""}
+          <span class="save-meta ${build.error ? "save-warning" : ""}" title="${esc(details)}">${esc(details)}</span>
+        </button>
+        <div class="row-actions">
+          ${build.has_saves ? saveButton("backup", "Backup", "accent-link") : ""}
+          ${build.has_saves && saveTargets(id).length ? saveButton("copy", "Copy to…") : ""}
+          ${build.has_saves ? saveButton("export", "Export") : ""}
+          ${build.open_path ? saveButton("open", "Open") : ""}
+          ${build.has_saves ? saveButton("delete", "Delete", "save-danger") : ""}
+        </div>
+      </div>
+      ${saveEditor(id)}
+      ${expanded ? `<div class="save-details"><div class="library-path" title="${esc(build.root)}">${esc(build.error || build.root)}</div>${slotRows}</div>` : ""}
+    </section>`;
+  }
+
+  function vaultRow(entry) {
+    const targets = saveTargets();
+    const active = targets.find((b) => b.is_active);
+    const canRestore = entry.file_count > 0;
+    const activeName = active?.label.replace(/ \(.*\)$/, "");
+    return `<section data-snapshot="${esc(entry.id)}">
+      <div class="mod-row save-row vault-row">
+        <div class="vault-info">
+          <div class="mod-name-wrap">
+            <span class="mod-name" title="${esc(entry.name)}">${esc(entry.name)}</span>
+            ${entry.is_safety_backup ? `<span class="mod-core-mark">Safety</span>` : ""}
+            <span class="mod-ext" title="${esc(entry.source_label)}">${esc(entry.source_label)}</span>
+          </div>
+          <div class="save-meta">${saveStats(entry)} · ${esc(fmtWhen(entry.created_at))}</div>
+        </div>
+        <div class="row-actions">
+          ${canRestore && active ? saveButton("quick-restore", `Restore to ${activeName}`, "accent-link quick-restore") : ""}
+          ${canRestore && targets.length ? saveButton("restore", "Restore to…") : ""}
+          ${saveButton("rename", "Rename")}
+          ${canRestore ? saveButton("export", "Export") : ""}
+          ${saveButton("delete", "Delete", "save-danger")}
+        </div>
+      </div>
+      ${saveEditor(entry.id)}
+    </section>`;
+  }
+
+  function renderSavesBody() {
+    const { builds, vault, warnings } = state.library;
+    const visible = builds.filter((b) => b.has_saves || b.is_active || b.error);
+    const empty = builds.filter((b) => !b.has_saves && !b.is_active && !b.error);
+    return `${saveEditor("import")}
+      ${warnings.map((w) => `<p class="safety-note save-warning">${esc(w)}</p>`).join("")}
+      <h2 class="mod-group-head">Detected builds with saves
+        ${empty.length ? `<button type="button" class="text-btn" data-lib="empty" aria-expanded="${state.showEmpty}">${state.showEmpty ? "Hide" : "Show"} empty builds (${empty.length})</button>` : ""}
+      </h2>
+      ${visible.map(buildRow).join("")}
+      ${!builds.length ? `<p class="safety-note">No builds detected. Add a runner on Play or import a ZIP.</p>` : ""}
+      ${state.showEmpty || !visible.length ? empty.map(buildRow).join("") : ""}
+      <h2 class="mod-group-head">Named Save Vault <span>${vault.length}</span></h2>
+      ${vault.length ? vault.map(vaultRow).join("") : `<p class="safety-note">Back up a build or import a ZIP to save a copy here.</p>`}`;
+  }
+
+  function libraryFocus(el) {
+    if (!el) return;
+    if (state.inputMode === "keyboard") el.focus();
+    else focusElement(el);
+  }
+
+  function editSave(bar) {
+    state.libraryBar = bar;
+    renderLibrary();
+    const field = $("#save-editor input, #save-editor select");
+    libraryFocus(field);
+    if (field?.tagName === "INPUT") field.select();
+  }
+
+  async function saveOperation(method, args, message) {
+    if (state.libraryBusy) return;
+    state.libraryBusy = true;
+    try {
+      const res = await callApi(method, ...args);
+      if (!res.ok) return showToast(res.error || "Save operation failed", "error");
+      state.libraryBar = null;
+      showToast(message + (res.safety_id ? " · Safety backup stored" : ""), "success");
+      await loadLibrary();
+    } finally {
+      state.libraryBusy = false;
+    }
+  }
+
+  function submitSave(e) {
+    e.preventDefault();
+    const { kind, id, path } = state.libraryBar;
+    const target = $("#save-target")?.value;
+    const name = $("#save-name")?.value.trim();
+    if (kind === "copy") return saveOperation("copy_saves_between", [id, target], "Saves copied");
+    if (kind === "restore") return saveOperation("restore_snapshot_to", [id, target], "Backup restored");
+    if (!name) return showToast("Enter a backup name.", "warn");
+    if (kind === "backup") return saveOperation("backup_saves_named", [id, name], "Backup stored");
+    if (kind === "rename") return saveOperation("rename_snapshot", [id, name], "Backup renamed");
+    if (kind === "import") return saveOperation("import_saves_zip_to_vault", [path, name], "Backup imported");
+  }
+
+  async function onSaveAction(action, row, slotId) {
+    if (state.libraryBusy) return;
+    if (action === "rescan") {
+      const res = await callApi("refresh_runners");
+      if (!res.ok) return showToast(res.error || "Rescan failed", "error");
+      state.data = res.state;
+      state.libraryBar = null;
+      renderGlobal();
+      return loadLibrary();
+    }
+    if (action === "import-zip") {
+      const path = await pickLibraryFile("saves", false);
+      if (path) editSave({ kind: "import", id: "import", path, name: path.split(/[\\/]/).pop().replace(/\.zip$/i, "") });
+      return;
+    }
+    if (action === "cancel-bar") {
+      const { kind, id } = state.libraryBar;
+      state.libraryBar = null;
+      renderLibrary();
+      const source = kind === "import" ? $("#library-actions") : $("#library-list").querySelector(`[data-build="${CSS.escape(id)}"], [data-snapshot="${CSS.escape(id)}"]`);
+      libraryFocus(source?.querySelector(`[data-lib="${kind === "import" ? "import-zip" : kind}"]`));
+      return;
+    }
+    if (action === "empty") {
+      state.showEmpty = !state.showEmpty;
+      renderLibrary();
+      return;
+    }
+    const id = row.dataset.build || row.dataset.snapshot;
+    const build = state.library.builds.find((b) => b.install_id === row.dataset.build);
+    const entry = state.library.vault.find((v) => v.id === row.dataset.snapshot);
+    if (action === "expand") {
+      if (state.expandedBuilds.has(id)) state.expandedBuilds.delete(id);
+      else state.expandedBuilds.add(id);
+      renderLibrary();
+      return;
+    }
+    if (action === "open") {
+      const res = await callApi("open_path", build.open_path);
+      if (!res.ok) showToast(res.error || "Could not open save folder", "error");
+      return;
+    }
+    if (action === "export") return exportSavesZip(build ? "live" : id, build?.install_id);
+    if (action === "backup") return editSave({ kind: action, id, name: `${build.label} — ${new Date().toLocaleDateString()}` });
+    if (action === "rename") return editSave({ kind: action, id, name: entry.name });
+    if (action === "copy" || action === "restore") return editSave({ kind: action, id });
+    if (action === "quick-restore") {
+      const active = state.library.builds.find((b) => b.is_active);
+      return saveOperation("restore_snapshot_to", [id, active.install_id], "Backup restored");
+    }
+    if (action === "delete" || action === "delete-slot") {
+      const slot = build?.slots.find((s) => s.id === slotId);
+      if (action === "delete-slot" && !slot) return;
+      const what = entry ? entry.name : `${slot ? slot.label : "All saves"} · ${build.label}`;
+      const note = entry ? "This permanently removes the backup. Profiles linked to it will lose access." : "A full safety backup will be stored in the vault first.";
+      const container = slot ? `<p class="library-path" title="${esc(slot.id)}">${esc(slot.id)}</p>` : "";
+      const method = entry ? "delete_snapshot" : slot ? "delete_live_save_slot" : "delete_live_saves";
+      openModal(entry ? "Delete backup" : "Delete live saves", `<p>Delete <strong>${esc(what)}</strong>?</p>${container}<p>${note}</p>`, [
+        { label: "Cancel", onClick: closeModal },
+        { label: "Delete", cls: "btn-danger", onClick: () => {
+          closeModal();
+          saveOperation(method, slot ? [id, slot.id] : [id], entry ? "Backup deleted" : "Live saves deleted");
+        } },
+      ]);
+      libraryFocus($("#modal-footer button"));
+    }
+  }
+
+  function bindLibrary() {
+    const editor = $("#save-editor");
+    if (editor) {
+      editor.onsubmit = submitSave;
+      editor.oninput = (e) => {
+        if (e.target.id === "save-name") state.libraryBar.name = e.target.value;
+      };
+      editor.onchange = (e) => {
+        if (e.target.id === "save-target") state.libraryBar.target = e.target.value;
+      };
+    }
+    const capture = $("#capture-bar");
+    if (capture) {
+      capture.onsubmit = async (e) => {
+        e.preventDefault();
+        const name = $("#profile-name").value.trim();
+        if (!name) return showToast("Name the profile first.", "warn");
+        const runner = activeRunner();
+        const save = $("#capture-save").value;
+        const res = await callApi("capture_profile", name, save === "live", $("#capture-ini").checked, runner.id, "", save === "live" ? "" : save);
+        if (!res.ok) return showToast(res.error || "Capture failed", "error");
+        state.libraryBar = null;
+        state.selectedProfile = res.id || "";
+        showToast(`Captured ${res.name || name}`, "success");
+        await loadLibrary();
+      };
+    }
+  }
+
+  async function onLibraryAction(action, row, slotId) {
+    if (state.profilesView === "saves") return onSaveAction(action, row, slotId);
+    const runner = activeRunner();
+    if (!runner) return showToast("Select an installation on Play first.", "warn");
+    const profileId = row?.dataset.profile || state.selectedProfile;
+    if (action === "new") {
+      state.profilesView = "profiles";
+      state.libraryBar = { kind: "new" };
+      if (!(state.mods.plugins || []).length) {
+        const mods = await callApi("get_mods", runner.id);
+        if (mods.ok) state.mods = { plugins: mods.plugins || [], scripts: mods.scripts || [], assets: mods.assets || [] };
+      }
+      renderLibrary();
+      const input = $("#profile-name");
+      if (input) input.focus();
+      return;
+    }
+    if (action === "cancel-bar") {
+      state.libraryBar = null;
+      renderLibrary();
+      return;
+    }
+    if (action === "import") return importProfile(runner.id);
+    if (action === "collection") return importCollection(runner.id);
+    if (action === "export") return exportProfile(profileId, runner.id);
+    if (action === "switch") return applyProfile(profileId, runner.id);
+    if (action === "rename") {
+      state.libraryBar = { kind: "rename", id: profileId };
+      renderLibrary();
+      return;
+    }
+    if (action === "duplicate") {
+      state.libraryBar = { kind: "duplicate", id: profileId };
+      renderLibrary();
+      return;
+    }
+    if (action === "commit-name") {
+      const name = $("#profile-name")?.value.trim();
+      if (!name) return showToast("Name the profile first.", "warn");
+      const dup = state.libraryBar && state.libraryBar.kind === "duplicate";
+      const res = await callApi(dup ? "duplicate_profile" : "rename_profile", profileId, name, runner.id);
+      if (!res.ok) return showToast(res.error || "Could not save name", "error");
+      state.libraryBar = null;
+      state.selectedProfile = res.id || profileId;
+      await loadLibrary();
+      return;
+    }
+    if (action === "delete") return confirmDeleteProfile(profileId, runner.id);
+  }
+
+  async function applyProfile(id, installId) {
+    const res = await callApi("apply_profile", id, installId);
+    if (!res.ok) return showToast(res.error || "Could not switch profile", "error");
+    const fresh = await callApi("get_state");
+    if (fresh && fresh.app) state.data = fresh;
+    showToast(`Switched to ${res.name || "profile"}`, "success");
+    renderGlobal();
+    await loadLibrary();
+  }
+
+  function confirmDeleteProfile(id, installId) {
+    const profile = state.library.profiles.find((p) => p.id === id);
+    openModal("Delete profile", `<p>Delete <strong>${esc(profile?.name || id)}</strong>? Mods and save snapshots stay on disk.</p>`, [
+      { label: "Cancel", cls: "btn-outline", onClick: closeModal },
+      { label: "Delete", cls: "btn-danger", onClick: async () => {
+        closeModal();
+        const res = await callApi("delete_profile", id, installId);
+        if (!res.ok) return showToast(res.error || "Delete failed", "error");
+        if (state.selectedProfile === id) state.selectedProfile = "";
+        showToast("Profile deleted", "success");
+        await loadLibrary();
+      } },
+    ]);
+  }
+
+  async function pickLibraryFile(kind, save) {
+    const picked = await callApi("library_dialog", kind, save);
+    if (picked.cancelled) return null;
+    if (!picked.ok) {
+      showToast(picked.error || "Could not open the file dialog", "error");
+      return null;
+    }
+    return picked.path;
+  }
+
+  async function exportProfile(id, installId) {
+    if (!id) return showToast("Select a profile first.", "warn");
+    const profile = state.library.profiles.find((p) => p.id === id);
+    const path = await pickLibraryFile(profile?.has_save ? "linked" : "profile", true);
+    if (!path) return;
+    const res = await callApi("export_profile", id, path, installId);
+    showToast(res.ok ? "Profile exported" : res.error || "Export failed", res.ok ? "success" : "error");
+  }
+
+  async function importProfile(installId) {
+    const path = await pickLibraryFile("profile", false);
+    if (!path) return;
+    const res = await callApi("import_profile", path, installId);
+    if (!res.ok) return showToast(res.error || "Import failed", "error");
+    state.selectedProfile = res.id || "";
+    showToast(`Imported ${res.name || "profile"}`, "success");
+    await loadLibrary();
+  }
+
+  async function importCollection(installId) {
+    const path = await pickLibraryFile("collection", false);
+    if (!path) return;
+    const preview = await callApi("import_hub_collection", path, installId);
+    if (!preview.ok) return showToast(preview.error || "Collection unreadable", "error");
+    const slugs = preview.slugs || [];
+    if (!slugs.length && preview.id) {
+      state.selectedProfile = preview.id;
+      await loadLibrary();
+      return;
+    }
+    openModal("Import collection", `<p>Install ${slugs.length} Hub mod${slugs.length === 1 ? "" : "s"}, then capture a profile?</p><pre>${esc(slugs.join("\n"))}</pre>`, [
+      { label: "Cancel", cls: "btn-outline", onClick: closeModal },
+      { label: "Install", cls: "btn-white", onClick: async () => {
+        closeModal();
+        const res = await callApi("import_hub_collection", path, installId, slugs);
+        if (!res.ok) return showToast(res.error || "Collection install failed", "error");
+        state.selectedProfile = res.id || "";
+        showToast("Collection installed and captured", "success");
+        const fresh = await callApi("get_state");
+        if (fresh && fresh.app) state.data = fresh;
+        renderGlobal();
+        await loadLibrary();
+      } },
+    ]);
+  }
+
+  async function exportSavesZip(id, installId) {
+    const path = await pickLibraryFile("saves", true);
+    if (!path) return;
+    const res = await callApi("export_saves_zip", id || "live", path, installId);
+    showToast(res.ok ? "Saves exported" : res.error || "Export failed", res.ok ? "success" : "error");
+  }
+
+  async function refreshActivePage({ forceHub = false } = {}) {
+    if (state.page === "mods") {
+      applyModsView(false);
+      if (isHub()) {
+        const h = state.hub;
+        const key = JSON.stringify([state.data?.settings?.hub_url || h.hubUrl, activeRunner()?.id]);
+        if (forceHub || !h.items.length || h.updateKey !== key) {
+          await loadHubCatalog(h.updateKey !== key ? 1 : (h.page || 1), true);
+        } else {
+          renderHubCatalog();
+        }
+      } else {
+        await loadMods();
+      }
+    } else if (state.page === "profiles") await loadLibrary();
     else if (state.page === "config") await loadConfig();
     else if (state.page === "logs") await loadLogs();
   }
@@ -2205,6 +2980,7 @@
     const goingLeft = nextIdx < prevIdx;
 
     if (!silent && prevIdx !== nextIdx) tickSound(goingLeft ? 460 : 540);
+    if (state.page === "mods") saveModsScroll();
     state.page = targetPage;
     clearGamepadFocus();
 
@@ -2264,11 +3040,16 @@
     if (!res.ok && res.error) showToast(res.error, "error");
   }
 
-  async function runLaunch(runnerId) {
+  async function runLaunch(runnerId, retry = true) {
     tickSound(660);
     const res = await callApi("launch_runner", runnerId);
     if (res.ok) showToast(`Launched ${res.exe}`, "success");
-    else showToast(res.error || "Could not launch runner", "error");
+    else {
+      showToast(res.error || "Could not launch runner", "error");
+      if (retry && res.error_code === "no_game_dir" && await browseGameFolder()) {
+        await runLaunch(runnerId, false);
+      }
+    }
   }
 
   async function copyPath(text) {
@@ -2377,20 +3158,27 @@
       const slug = payload.slug || state.hub.installingSlug || "";
       state.hub.installingSlug = "";
       if (slug) {
-        if (!state.hub.installed.includes(slug)) state.hub.installed = [...state.hub.installed, slug];
+        if (!hubInstalledSlugSet(state.hub.installed).has(slug)) {
+          const matched = (state.hub.items || []).find((it) => it.slug === slug);
+          state.hub.installed = [
+            ...(state.hub.installed || []),
+            { slug, title: matched?.title || slug, version: matched?.latest_version || "" },
+          ];
+        }
         delete state.hub.updates[slug];
         (state.hub.items || []).forEach((item) => {
           if (item.slug === slug) {
             item.installed = true;
+            item.update_available = false;
             item.has_update = false;
           }
         });
       }
-      if (state.page === "hub") {
+      if (isHub()) {
         renderHubCatalogPreservingScroll();
         refreshHubStatusInPlace();
-      }
-      if (state.page === "mods") loadMods();
+      } else if (state.page === "mods") loadMods();
+      paintHubBadge();
     } else if (event === "hub_install_failed" && payload) {
       state.hub.installingSlug = "";
       renderHubCatalogPreservingScroll();
@@ -2524,6 +3312,34 @@
       }
       if (res.errors && res.errors.length) showToast(res.errors[0], "error");
     };
+    $("#mods-view").onclick = (e) => {
+      const btn = e.target.closest("[data-view]");
+      if (!btn || btn.classList.contains("active")) return;
+      tickSound(500);
+      setModsView(btn.dataset.view);
+    };
+    $("#profiles-view").onclick = (e) => {
+      const btn = e.target.closest("[data-view]");
+      if (!btn || btn.classList.contains("active")) return;
+      tickSound(500);
+      setProfilesView(btn.dataset.view);
+    };
+    $("#library-actions").onclick = (e) => {
+      const btn = e.target.closest("[data-lib]");
+      if (btn) onLibraryAction(btn.dataset.lib, null);
+    };
+    $("#library-list").onclick = (e) => {
+      const btn = e.target.closest("[data-lib]");
+      const row = e.target.closest("[data-profile], [data-build], [data-snapshot]");
+      if (btn) {
+        onLibraryAction(btn.dataset.lib, row, btn.closest("[data-slot]")?.dataset.slot);
+        return;
+      }
+      if (row?.dataset.profile && !e.target.closest("input")) {
+        state.selectedProfile = row.dataset.profile;
+        renderLibrary();
+      }
+    };
     $("#mods-filter").onclick = (e) => {
       const btn = e.target.closest("[data-filter]");
       if (!btn) return;
@@ -2538,19 +3354,6 @@
     $("#hub-search").oninput = () => {
       clearTimeout(state.hubSearchTimer);
       state.hubSearchTimer = setTimeout(() => loadHubCatalog(1), 240);
-    };
-    $("#hub-installed").onclick = () => {
-      const rows = (state.hub.installed || []).map(m => `
-        <div class="cfg-row">
-          <span>${esc(m.title)} / ${esc(m.version)}</span>
-          ${state.hub.updates[m.slug] ? '<button class="text-btn" data-update="' + esc(m.slug) + '">Update available</button>' : ""}
-          <button class="btn-outline btn-xs" data-remove="${esc(m.slug)}">Uninstall</button>
-        </div>`);
-      openModal("Installed mods", rows.join("") || "No Hub mods installed.");
-      $("#modal-body").onclick = e => {
-        if (e.target.dataset.remove) removeHubMod(e.target.dataset.remove);
-        if (e.target.dataset.update) installFromHub(e.target.dataset.update);
-      };
     };
     $("#hub-list").onclick = e => {
       const card = e.target.closest("[data-hub-slug]");
@@ -2803,6 +3606,12 @@
       const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 
       if (e.key === "Escape") {
+        if (state.page === "profiles" && state.libraryBar && $("#modal-backdrop").hidden) {
+          if (state.profilesView === "saves") return onSaveAction("cancel-bar");
+          state.libraryBar = null;
+          renderLibrary();
+          return;
+        }
         closeModal();
         toggleDrawer(false);
         return;
@@ -2817,7 +3626,27 @@
         saveConfig();
         return;
       }
+      if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && e.target.closest && e.target.closest(".view-switch")) {
+        e.preventDefault();
+        const tabs = [...e.target.closest(".view-switch").querySelectorAll(".sub-tab")];
+        const index = tabs.indexOf(e.target);
+        const next = tabs[index + (e.key === "ArrowRight" ? 1 : -1)];
+        if (next) next.focus(), next.click();
+        return;
+      }
       if (typing || e.ctrlKey || e.altKey || e.metaKey) return;
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && (state.page === "mods" || state.page === "profiles") && $("#modal-backdrop").hidden) {
+        e.preventDefault();
+        if (state.page === "profiles") {
+          const list = getFocusableList();
+          const index = list.indexOf(document.activeElement);
+          const step = e.key === "ArrowDown" ? 1 : -1;
+          libraryFocus(list[index < 0 ? 0 : (index + step + list.length) % list.length]);
+        } else {
+          moveGamepadFocus(0, e.key === "ArrowDown" ? 1 : -1);
+        }
+        return;
+      }
 
       const low = e.key.toLowerCase();
       if (low === "q") {

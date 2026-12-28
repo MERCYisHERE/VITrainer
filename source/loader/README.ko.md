@@ -103,7 +103,7 @@ VODKA Launcher, AmericasLauncher, Ignition, XSEmu, VILauncher, ViceLauncher, Min
 | 동작 | 키보드 | 컨트롤러 (Xbox / PlayStation DualSense) |
 | :--- | :--- | :--- |
 | **VISE 메뉴 열기 / 닫기** | `Insert`(신규 설치) 또는 `F4`(업데이트) | `LB / L1 + 방향 패드 오른쪽` 또는 `RB + 방향 패드 왼쪽` (변경 가능) |
-| **공용 모드 허브 (UI Kit)** | `F10` | `LB + RB` / `L1 + R1` |
+| **공용 모드 허브 (UI Kit)** | [`F7` (기본값)](docs/ui/kit.md#one-mods-menu-for-every-mod) | `LB + RB` / `L1 + R1` |
 | **게임 내 네이티브 콘솔** | `~` (`vise-console.asi` 활성화 필요) | 없음 |
 | **이동** | 화살표 키 또는 숫자 키패드 `8 / 2 / 4 / 6` | 방향 패드 / 왼쪽 스틱 |
 | **선택 / 전환** | `Enter` 또는 숫자 키패드 `5` | `A` / `×` |

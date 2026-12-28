@@ -232,7 +232,7 @@ local function disable_lightshow_on(veh: string?)
     if not ok_ex or not exists then
         return
     end
-    pcall(vise.native.call, "VEHICLE::SET_VEHICLE_SIREN", "h,b->", veh, false)
+    pcall(vise.native.call, "VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS", "h,b->", veh, false)
     pcall(vise.native.call, "VEHICLE::SET_VEHICLE_FULLBEAM", "h,b->", veh, false)
     pcall(vise.native.call, "VEHICLE::_SET_VEHICLE_ALL_LIGHTS_ON", "h,b->", veh, false)
     pcall(vise.native.call, "VEHICLE::SET_VEHICLE_INDICATOR_LIGHTS", "h,b,b->", veh, true, false)
@@ -400,7 +400,7 @@ vise.on_tick(function(dt: number)
         strobe_timer_s = 0.0
         if lightshow_on then
             last_lightshow_veh = veh
-            pcall(vise.native.call, "VEHICLE::SET_VEHICLE_SIREN", "h,b->", veh, true)
+            pcall(vise.native.call, "VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS", "h,b->", veh, true)
             pcall(vise.native.call, "VEHICLE::SET_VEHICLE_FULLBEAM", "h,b->", veh, true)
             -- Clear hazards so alternating left/right indicators can strobe cleanly.
             pcall(vise.native.call, "VEHICLE::_SET_VEHICLE_ALL_LIGHTS_ON", "h,b->", veh, false)
@@ -421,7 +421,7 @@ vise.on_tick(function(dt: number)
         if last_lightshow_veh ~= nil and last_lightshow_veh ~= veh then
             disable_lightshow_on(last_lightshow_veh)
             last_lightshow_veh = veh
-            pcall(vise.native.call, "VEHICLE::SET_VEHICLE_SIREN", "h,b->", veh, true)
+            pcall(vise.native.call, "VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS", "h,b->", veh, true)
             -- Clear hazards so alternating left/right indicators can strobe cleanly.
             pcall(vise.native.call, "VEHICLE::_SET_VEHICLE_ALL_LIGHTS_ON", "h,b->", veh, false)
         end

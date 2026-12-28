@@ -67,14 +67,14 @@
       "proof": "0x04A9F860 compares CVehicleModelInfo+0x60 (MM3-64) against 0x0088A1133A093AAD, 0xEFB66E4C27A507ED (.rdata:0x066CEA10 LUT) and 0xFDA9BEA1D416F987 (.rdata:0x066CEA20 LUT). No-op for all other models unless presetIdx == -1 (clears C32+0x154 = 0)."
     },
     {
-      "id": "SET_VEHICLE_SPECIAL_LIGHTS_IS_SIREN_MODE_4",
+      "id": "SET_VEHICLE_SPECIAL_LIGHTS_IS_EMERGENCY_SIREN",
       "native": "VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS",
       "hash": "0x1B9107B9A2DDFF65",
       "stub_rva": "0x04A94780",
       "impl_rva": "0x05A26520",
       "core_rva": "0x01CD18D0",
       "severity": "clarification",
-      "proof": "0x01CD18D0 -> 0x019B8030 -> 0x019B8100 (same core as _SET_EMERGENCY_VEHICLE_SIREN_STATE) with dl=4, r8d=toggle, r9b=1. Controls emergency/special siren light mode, not neon/underbody lights."
+      "proof": "0x01CD18D0 -> 0x019B8030 -> 0x019B8100 (same core as _SET_EMERGENCY_VEHICLE_SIREN_STATE) with dl=4, r8d=toggle, r9b=1. Turns the emergency siren on (state 1) or off (state 0), not neon/underbody lights. dl=4 looks like who is asking, not a siren mode (static)."
     },
     {
       "id": "GET_PURCHASABLE_PAINT_RGB_TAKES_MOD_ITEM_HASH",
@@ -470,7 +470,7 @@
       {"name": "VEHICLE::_SET_VEHICLE_HAS_OVERRIDDEN_LIGHTS", "hash": "0xF407B85AD006F6F0", "stub_rva": "0x04A93660", "impl_rva": "0x04A9D4E0", "args": "+0x00 Vehicle (16B)", "ret": "void", "status": "ACTIVE (sets C1C+0x61 |= 2)"},
       {"name": "VEHICLE::_SET_VEHICLE_HEADLIGHTS_DISABLED", "hash": "0x815106AA134B48C1", "stub_rva": "0x04A937E0", "impl_rva": "0x04A9D440", "args": "+0x00 Vehicle (16B), +0x10 BOOL disabled", "ret": "void", "status": "ACTIVE (C1C+0x61 bit 3)"},
       {"name": "VEHICLE::_SET_VEHICLE_LIGHTS_FORCED_OFF", "hash": "0xD5CB7CBD91099B78", "stub_rva": "0x04A93BB0", "impl_rva": "0x04A9CEF0", "core_rva": "0x04EC4230", "args": "+0x00 Vehicle (16B), +0x10 BOOL forcedOff", "ret": "void", "status": "ACTIVE"},
-      {"name": "VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS", "hash": "0x1B9107B9A2DDFF65", "stub_rva": "0x04A94780", "impl_rva": "0x05A26520", "core_rva": "0x019B8030", "args": "+0x00 Vehicle (16B), +0x10 BOOL on", "ret": "void", "status": "ACTIVE (emergency siren mode 4, NOT neon)"},
+      {"name": "VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS", "hash": "0x1B9107B9A2DDFF65", "stub_rva": "0x04A94780", "impl_rva": "0x05A26520", "core_rva": "0x019B8030", "args": "+0x00 Vehicle (16B), +0x10 BOOL on", "ret": "void", "status": "ACTIVE (emergency siren on/off, NOT neon)"},
       {"name": "VEHICLE::GET_IS_LEFT_VEHICLE_HEADLIGHT_DAMAGED", "hash": "0x91C3DD274DB23C2B", "stub_rva": "0x04A838A0", "impl_rva": "0x04AB1AE0", "args": "+0x00 Vehicle (16B)", "ret": "BOOL", "status": "ACTIVE"},
       {"name": "VEHICLE::GET_IS_RIGHT_VEHICLE_HEADLIGHT_DAMAGED", "hash": "0xBC956B2BF73179A5", "stub_rva": "0x04A83900", "impl_rva": "0x04AB1950", "args": "+0x00 Vehicle (16B)", "ret": "BOOL", "status": "ACTIVE"}
     ],

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "natives.hpp"
+#include "vehicle_factory_read.hpp"
 #include "object_ped_catalog.hpp"
 
 #include <algorithm>
@@ -413,7 +414,7 @@ inline constexpr std::array<VerifiedModPart, 6> kVerifiedModParts = {{
                                          uint32_t& out_part_hash) noexcept;
 
 [[nodiscard]] bool read_vehicle_mods(vise::NativeHandle vehicle, std::vector<uint32_t>& installed,
-                                    uint32_t& plate_style);
+                                    uint32_t& plate_style, VehicleFactoryState* factory_state = nullptr);
 [[nodiscard]] std::vector<uint32_t> read_vehicle_light_groups();
 
 // ---------------------------------------------------------------------------

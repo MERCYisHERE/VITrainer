@@ -116,6 +116,18 @@ private:
     HANDLE lock_ = nullptr;
 };
 
+// Shared native-relay import-pointer hook queue used by EntryHook and GameUiHook.
+// While arm_native_relays() has not run yet, pointer swaps are queued in install
+// order so LMB's startup integrity checks see unmodified code and IAT pointers.
+using NativeRelayPrepareFn = bool (*)(void* effective_target, void* user) noexcept;
+using NativeRelayRollbackFn = void (*)(void* user) noexcept;
+
+bool install_native_relay_hook(void** slot, void* current_target, void* stub,
+                               NativeRelayPrepareFn prepare,
+                               NativeRelayRollbackFn rollback,
+                               void* user, void** out_chained_target) noexcept;
+bool remove_native_relay_hook(void** slot, void* stub, void* chained_target) noexcept;
+
 } // namespace vise::core::hook_memory
 
 #endif

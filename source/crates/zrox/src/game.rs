@@ -293,8 +293,12 @@ impl State {
         }
         if let Some(h) = w.weather {
             // Compare indexes: the game may hold a type that stands in for the one asked for.
-            if engine::weather_index(h).is_some_and(|i| engine::persisting_weather_index() != Some(i)) {
-                engine::set_weather(h);
+            if let Some(i) = engine::weather_index(h) {
+                if zrox_rt::weather_hold::ready() {
+                    zrox_rt::weather_hold::hold(Some(i));
+                } else if engine::persisting_weather_index() != Some(i) {
+                    engine::set_weather(h);
+                }
             }
         }
         if let Some(s) = w.time_scale {

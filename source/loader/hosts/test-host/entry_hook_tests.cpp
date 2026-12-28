@@ -1,4 +1,5 @@
 #include <vise/entry_hook.hpp>
+#include <vise/inline_hook.hpp>
 
 #include "hook_test_page.hpp"
 
@@ -554,6 +555,147 @@ bool test_refuses_bad_places()
     return true;
 }
 
+using RelayFn = uint64_t (*)(uint64_t);
+void* g_relay_orig_1 = nullptr;
+void* g_relay_orig_2 = nullptr;
+void* g_relay_orig_3 = nullptr;
+
+uint64_t relay_detour_1(uint64_t x)
+{
+    return void_to_fn_ptr<RelayFn>(g_relay_orig_1)(x) + 10u;
+}
+
+uint64_t relay_detour_2(uint64_t x)
+{
+    return void_to_fn_ptr<RelayFn>(g_relay_orig_2)(x) + 100u;
+}
+
+uint64_t relay_detour_3(uint64_t x)
+{
+    return void_to_fn_ptr<RelayFn>(g_relay_orig_3)(x) + 1000u;
+}
+
+// LMB 0.9: the first five bytes jump to an import stub (FF 25 [rip+disp32] +
+// 10x CC), the rest is stock code. Hooks go through the import pointer without
+// modifying code bytes and stay deferred until arm_native_relays() runs.
+bool test_chains_native_relay()
+{
+    vise::core::reset_native_relays_for_test();
+    CHECK(!vise::core::native_relays_armed());
+
+    CodePage page;
+    CHECK(page.allocate());
+    const uint8_t stock[] = {0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0xC3};
+    auto* const entry = page.bytes;
+    std::memcpy(entry, stock, sizeof(stock));
+    const uint8_t jump[] = {0xE9, 0xFB, 0x00, 0x00, 0x00}; // to page + 0x100
+    std::memcpy(entry, jump, sizeof(jump));
+    auto* const stub = page.bytes + 0x100u;
+    std::memset(stub, 0xCC, 16u);
+    const uint8_t import_stub[] = {0xFF, 0x25, 0xFA, 0x00, 0x00, 0x00}; // pointer at page + 0x200
+    std::memcpy(stub, import_stub, sizeof(import_stub));
+    const uint8_t relay_body[] = {0x48, 0x8D, 0x41, 0x02, 0xC3}; // lea rax, [rcx + 2]; ret
+    std::memcpy(page.bytes + 0x300u, relay_body, sizeof(relay_body));
+    void* const relay = page.bytes + 0x300u;
+    std::memcpy(page.bytes + 0x200u, &relay, sizeof(relay));
+    CHECK(page.protect(0u, CodePage::size, PAGE_EXECUTE_READ));
+    std::array<uint8_t, sizeof(stock)> before{};
+    std::memcpy(before.data(), entry, before.size());
+    const auto call_entry = void_to_fn_ptr<RelayFn>(entry);
+    CHECK(call_entry(40u) == 42u);
+
+    // Non-relay stub (missing CC padding) is rejected.
+    {
+        CodePage bad_page;
+        CHECK(bad_page.allocate());
+        std::memcpy(bad_page.bytes, stock, sizeof(stock));
+        std::memcpy(bad_page.bytes, jump, sizeof(jump));
+        std::memset(bad_page.bytes + 0x100u, 0x00, 16u);
+        std::memcpy(bad_page.bytes + 0x100u, import_stub, sizeof(import_stub));
+        std::memcpy(bad_page.bytes + 0x300u, relay_body, sizeof(relay_body));
+        void* const bad_relay = bad_page.bytes + 0x300u;
+        std::memcpy(bad_page.bytes + 0x200u, &bad_relay, sizeof(bad_relay));
+        CHECK(bad_page.protect(0u, CodePage::size, PAGE_EXECUTE_READ));
+        EntryHook bad_hook;
+        CHECK(bad_hook.install(bad_page.bytes, fn_ptr_to_void(&relay_detour_1), stock) ==
+              EntryHookResult::bytes_differ);
+        CHECK(bad_hook.install(bad_page.bytes, fn_ptr_to_void(&relay_detour_1), {}) ==
+              EntryHookResult::unsupported);
+    }
+
+    EntryHook hook;
+    const char* reason = nullptr;
+    g_relay_orig_1 = nullptr;
+    g_relay_orig_2 = nullptr;
+    g_relay_orig_3 = nullptr;
+    // Bytes after offset 5 must still match stock.
+    auto wrong = std::to_array(stock);
+    wrong[7] ^= 0x01u;
+    CHECK(hook.install(entry, fn_ptr_to_void(&relay_detour_1), wrong, &g_relay_orig_1, &reason) ==
+          EntryHookResult::bytes_differ);
+    // Too-short non-matching expected bytes (<= 5) cannot bypass verification.
+    CHECK(hook.install(entry, fn_ptr_to_void(&relay_detour_1),
+                       std::span<const uint8_t>(stock, 5u), &g_relay_orig_1, &reason) ==
+          EntryHookResult::bytes_differ);
+    // Detour equal to the relay target is refused.
+    CHECK(hook.install(entry, relay, stock, &g_relay_orig_1, &reason) == EntryHookResult::busy);
+
+    // Deferred install: neither code nor IAT pointer changes before arm_native_relays().
+    CHECK(hook.install(entry, fn_ptr_to_void(&relay_detour_1), stock, &g_relay_orig_1, &reason) ==
+          EntryHookResult::ok);
+    CHECK(g_relay_orig_1 != nullptr && void_to_fn_ptr<RelayFn>(g_relay_orig_1)(40u) == 42u);
+    CHECK(std::memcmp(entry, before.data(), before.size()) == 0);
+    void* held = nullptr;
+    std::memcpy(&held, page.bytes + 0x200u, sizeof(held));
+    CHECK(held == relay);
+    CHECK(call_entry(40u) == 42u); // still calls LMB directly while unarmed
+
+    // Second hook chains on top before arming; out-of-order uninstall is refused.
+    EntryHook second;
+    CHECK(second.install(entry, fn_ptr_to_void(&relay_detour_2), stock, &g_relay_orig_2, &reason) ==
+          EntryHookResult::ok);
+    CHECK(g_relay_orig_2 != nullptr && g_relay_orig_2 != g_relay_orig_1);
+    CHECK(!hook.uninstall()); // second goes through hook
+    CHECK(second.uninstall());
+    // Re-install second and arm both at once.
+    CHECK(second.install(entry, fn_ptr_to_void(&relay_detour_2), stock, &g_relay_orig_2, &reason) ==
+          EntryHookResult::ok);
+    std::size_t armed_count = 0u;
+    CHECK(vise::core::arm_native_relays(&armed_count) == 0u);
+    CHECK(armed_count == 2u && vise::core::native_relays_armed());
+    // Repeated arm_native_relays() is a cheap no-op.
+    CHECK(vise::core::arm_native_relays(&armed_count) == 0u && armed_count == 0u);
+    std::memcpy(&held, page.bytes + 0x200u, sizeof(held));
+    CHECK(held != relay);
+    CHECK(std::memcmp(entry, before.data(), before.size()) == 0);
+    CHECK(call_entry(40u) == 152u); // 40 + 2 + 10 + 100
+
+    // Installing a third hook AFTER arming goes live immediately.
+    EntryHook third;
+    CHECK(third.install(entry, fn_ptr_to_void(&relay_detour_3), {}, &g_relay_orig_3, &reason) ==
+          EntryHookResult::ok);
+    CHECK(call_entry(40u) == 1152u); // 40 + 2 + 10 + 100 + 1000
+    CHECK(std::memcmp(entry, before.data(), before.size()) == 0);
+
+    // Disarming hook 1 bypasses only hook 1 while hooks 2 and 3 keep working.
+    CHECK(hook.disarm());
+    CHECK(call_entry(40u) == 1142u); // 40 + 2 + 100 + 1000
+
+    // Out-of-order uninstall still refused; LIFO uninstall restores original IAT pointer.
+    CHECK(!second.uninstall());
+    CHECK(third.uninstall());
+    CHECK(call_entry(40u) == 142u);
+    CHECK(second.uninstall());
+    CHECK(hook.uninstall());
+    std::memcpy(&held, page.bytes + 0x200u, sizeof(held));
+    CHECK(held == relay);
+    CHECK(call_entry(40u) == 42u);
+    CHECK(std::memcmp(entry, before.data(), before.size()) == 0);
+
+    vise::core::reset_native_relays_for_test();
+    return true;
+}
+
 bool test_refuses_thread_inside_jump()
 {
     CodePage page;
@@ -761,9 +903,9 @@ int main()
         return 1;
 #if VISE_TEST_WIN64
     if (!test_hooks_and_restores() || !test_moved_instructions_still_work() ||
-        !test_refuses_bad_places() || !test_refuses_thread_inside_jump() ||
-        !test_two_threads_patch_at_once() || !test_waits_for_another_patch() ||
-        !test_gives_up_on_a_stuck_patch())
+        !test_refuses_bad_places() || !test_chains_native_relay() ||
+        !test_refuses_thread_inside_jump() || !test_two_threads_patch_at_once() ||
+        !test_waits_for_another_patch() || !test_gives_up_on_a_stuck_patch())
         return 1;
 #else
     if (!test_reports_unsupported_platform())

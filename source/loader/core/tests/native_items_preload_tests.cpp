@@ -348,6 +348,10 @@ void run()
         CHECK(published_hash != 0u);
         CHECK(published_words == "Fallback Jacket");
     }
+    // An item's description takes the same way as its name.
+    CHECK(vise::core::native_item_register_labeled(item_a, template_hash, "Jacket", 0u, 0u, nullptr, nullptr,
+                                                   "Fallback Description") != -4);
+    CHECK(published_words == "Fallback Description");
     publish_accept = false;
     {
         const char words[] = "Refused";

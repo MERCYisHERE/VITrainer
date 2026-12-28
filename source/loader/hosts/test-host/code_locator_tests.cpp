@@ -695,6 +695,51 @@ bool test_rva_bounds_and_overflow_guards()
     return true;
 }
 
+bool test_native_relay_expect()
+{
+    const auto loaded = load_profile_file(std::filesystem::path(sample_profile_path));
+    CHECK(loaded.error == ProfileError::none);
+    CHECK(loaded.profile.text_labels.has_value());
+    const std::span<const LocatorStep> labels_locator = loaded.profile.text_labels->locate;
+
+    Image image(0x80000u, 0x1000u, 0x60000u);
+    const auto placed = lay_out(labels_locator, image, 0x2000u, 0x70000u);
+
+    const auto install_relay = [&](uint32_t fn_rva, uint32_t stub_rva, uint32_t slot_rva) {
+        image.bytes[fn_rva] = std::byte{0xE9u};
+        image.rel32(fn_rva + 1u, stub_rva);
+        image.bytes[stub_rva] = std::byte{0xFFu};
+        image.bytes[stub_rva + 1u] = std::byte{0x25u};
+        image.rel32(stub_rva + 2u, slot_rva);
+        for (uint32_t i = 6u; i < 16u; ++i)
+            image.bytes[stub_rva + i] = std::byte{0xCCu};
+    };
+
+    const uint32_t lock_rva = placed.find("lock")->second;
+    const uint32_t find_rva = placed.find("find_entry")->second;
+    install_relay(lock_rva, 0x58000u, 0x78000u);
+    install_relay(find_rva, 0x58020u, 0x78008u);
+
+    const auto ok = locate_code(labels_locator, image.view());
+    CHECK(ok.ok);
+    CHECK(ok.rva("lock") == lock_rva);
+    CHECK(ok.rva("find_entry") == find_rva);
+
+    // Changing a byte from offset 5 onwards still fails expect verification.
+    const std::byte saved_tail = image.bytes[lock_rva + 7u];
+    image.bytes[lock_rva + 7u] = std::byte{static_cast<uint8_t>(std::to_integer<uint8_t>(saved_tail) ^ 1u)};
+    CHECK(!locate_code(labels_locator, image.view()).ok);
+    image.bytes[lock_rva + 7u] = saved_tail;
+
+    // A jump to a stub without 0xCC padding is not an LMB native relay and fails.
+    image.bytes[0x58000u + 8u] = std::byte{0x90u};
+    CHECK(!locate_code(labels_locator, image.view()).ok);
+    image.bytes[0x58000u + 8u] = std::byte{0xCCu};
+    CHECK(locate_code(labels_locator, image.view()).ok);
+
+    return true;
+}
+
 } // namespace
 
 int main()
@@ -712,6 +757,7 @@ int main()
         {"profile_locators_find_their_layout", test_profile_locators_find_their_layout},
         {"overlapping_code_ranges_deduplicated", test_overlapping_code_ranges_deduplicated},
         {"rva_bounds_and_overflow_guards", test_rva_bounds_and_overflow_guards},
+        {"native_relay_expect", test_native_relay_expect},
     };
     int failed = 0;
     for (const auto& test : tests) {

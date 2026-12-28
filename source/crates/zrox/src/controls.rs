@@ -70,6 +70,106 @@ pub const FRONTEND_PAUSE: Control = Control::named("INPUT_FRONTEND_PAUSE");
 /// The player's controls (pad 0).
 const PAD: i32 = 0;
 
+/// The bodies of the control commands, called without the lock the commands take.
+///
+/// Every script command holds one lock shared by all of the game's roughly 6,700 of them, and a
+/// caller that finds it taken spins for 1.6 to 2 ms before it sleeps (measured in the game, on
+/// three out of four of the runtime's updates), holding up the game's own scripts with it. The
+/// control commands need none of that: their bodies only use the control table, which has its own
+/// lock taken inside, and the game's own code calls the disabling part from some 70 other places.
+/// If a body isn't the one expected (another build or a mod's hook), the command is called instead.
+mod body {
+    use core::sync::atomic::{AtomicU8, Ordering};
+
+    pub struct Body {
+        rva: u32,
+        code: [u8; 32],
+        /// 0: not checked yet, 1: as expected, 2: not.
+        state: AtomicU8,
+    }
+
+    impl Body {
+        const fn new(rva: u32, code: [u8; 32]) -> Self {
+            Self { rva, code, state: AtomicU8::new(0) }
+        }
+
+        /// The body's address, when it is the code this was written for.
+        pub fn address(&self) -> Option<usize> {
+            let mut state = self.state.load(Ordering::Relaxed);
+            if state == 0 {
+                let ok = zrox_rt::link::game_timestamp() == 0x6af7_83d4
+                    && zrox_rt::sys::read_readable(zrox_rt::link::game_addr(self.rva), self.code.len()) == self.code;
+                state = if ok { 1 } else { 2 };
+                self.state.store(state, Ordering::Relaxed);
+            }
+            (state == 1).then(|| zrox_rt::link::game_addr(self.rva))
+        }
+    }
+
+    /// `(i32 pad, u32 control) -> bool`
+    pub static PRESSED: Body = Body::new(0x00B1_AFB0, [
+        0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x40, 0x89, 0xd6, 0xe8, 0x72, 0x00, 0x00, 0x00, 0x48, 0x8d,
+        0x5c, 0x24, 0x34, 0x48, 0x8d, 0x88, 0xc0, 0x02, 0x00, 0x00, 0x41, 0x89, 0xf0, 0x48, 0x89, 0xc7]);
+    pub static RELEASED: Body = Body::new(0x04BE_8180, [
+        0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x40, 0x89, 0xd6, 0xe8, 0xa2, 0x2e, 0xf3, 0xfb, 0x48, 0x8d,
+        0x5c, 0x24, 0x34, 0x48, 0x8d, 0x88, 0xc0, 0x02, 0x00, 0x00, 0x41, 0x89, 0xf0, 0x48, 0x89, 0xc7]);
+    pub static JUST_PRESSED: Body = Body::new(0x04BE_8280, [
+        0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x40, 0x89, 0xd6, 0xe8, 0xa2, 0x2d, 0xf3, 0xfb, 0x48, 0x8d,
+        0x5c, 0x24, 0x34, 0x48, 0x8d, 0x88, 0xc0, 0x02, 0x00, 0x00, 0x41, 0x89, 0xf0, 0x48, 0x89, 0xc7]);
+    pub static JUST_RELEASED: Body = Body::new(0x04BE_8200, [
+        0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x40, 0x89, 0xd6, 0xe8, 0xc2, 0xb3, 0xe4, 0xfb, 0x48, 0x8d,
+        0x5c, 0x24, 0x34, 0x48, 0x8d, 0x88, 0xc0, 0x02, 0x00, 0x00, 0x41, 0x89, 0xf0, 0x48, 0x89, 0xc7]);
+    /// `(i32 pad, u32 control) -> f32`
+    pub static NORMAL: Body = Body::new(0x00A3_3560, [
+        0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x40, 0x89, 0xd6, 0xe8, 0x62, 0x00, 0x00, 0x00, 0x48, 0x8d,
+        0x5c, 0x24, 0x34, 0x48, 0x8d, 0x88, 0xc0, 0x02, 0x00, 0x00, 0x41, 0x89, 0xf0, 0x48, 0x89, 0xc7]);
+    pub static UNBOUND_NORMAL: Body = Body::new(0x04BE_B8A0, [
+        0x56, 0x57, 0x53, 0x48, 0x83, 0xec, 0x40, 0x89, 0xd6, 0xe8, 0x22, 0x7d, 0xe4, 0xfb, 0x48, 0x8d,
+        0x5c, 0x24, 0x34, 0x48, 0x8d, 0x88, 0xc0, 0x02, 0x00, 0x00, 0x41, 0x89, 0xf0, 0x48, 0x89, 0xc7]);
+    /// `(i32 pad, u32 control, bool related)`
+    pub static DISABLE: Body = Body::new(0x04BE_D290, [
+        0x41, 0x57, 0x41, 0x56, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xec, 0x30, 0x44, 0x89,
+        0xc3, 0x89, 0xd7, 0x89, 0xcd, 0xe8, 0x26, 0x63, 0xe4, 0xfb, 0x4c, 0x8d, 0xb0, 0xc0, 0x02, 0x00]);
+}
+
+fn state(b: &body::Body, c: &Command, control: Control) -> bool {
+    match b.address() {
+        Some(at) => {
+            // SAFETY: checked above: the body of a control command, (i32 pad, u32 control) -> bool.
+            let read: extern "C" fn(i32, u32) -> u8 = unsafe { core::mem::transmute(at) };
+            read(PAD, control.0) != 0
+        }
+        None => query(c, control).bool(),
+    }
+}
+
+fn axis(b: &body::Body, c: &Command, control: Control) -> f32 {
+    match b.address() {
+        Some(at) => {
+            // SAFETY: checked above: the body of a control command, (i32 pad, u32 control) -> f32.
+            let read: extern "C" fn(i32, u32) -> f32 = unsafe { core::mem::transmute(at) };
+            read(PAD, control.0)
+        }
+        None => query(c, control).f32(),
+    }
+}
+
+fn block(control: Control, related: bool) {
+    match body::DISABLE.address() {
+        Some(at) => {
+            // SAFETY: checked above: DISABLE_CONTROL_ACTION's body, (i32 pad, u32 control, bool).
+            let disable: extern "C" fn(i32, u32, u32) = unsafe { core::mem::transmute(at) };
+            disable(PAD, control.0, u32::from(related));
+        }
+        None => {
+            let mut a = Args::new();
+            a.i32(PAD).u32(control.0).bool(related);
+            // SAFETY: (i32 pad, u32 control, bool).
+            unsafe { raw::call(&cmd::DISABLE_CONTROL_ACTION, &a, 0) };
+        }
+    }
+}
+
 fn query(c: &Command, control: Control) -> raw::Results {
     let mut a = Args::new();
     a.i32(PAD).u32(control.0);
@@ -79,37 +179,37 @@ fn query(c: &Command, control: Control) -> raw::Results {
 
 /// Whether the control is held, for the runtime (no [`Game`] at hand).
 pub(crate) fn held_raw(control: Control) -> bool {
-    query(&cmd::IS_CONTROL_PRESSED, control).bool()
+    state(&body::PRESSED, &cmd::IS_CONTROL_PRESSED, control)
 }
 
 /// Whether the control is held.
 pub fn pressed(_: &Game<'_>, control: Control) -> bool {
-    query(&cmd::IS_CONTROL_PRESSED, control).bool()
+    state(&body::PRESSED, &cmd::IS_CONTROL_PRESSED, control)
 }
 
 /// Whether the control is up.
 pub fn released(_: &Game<'_>, control: Control) -> bool {
-    query(&cmd::IS_CONTROL_RELEASED, control).bool()
+    state(&body::RELEASED, &cmd::IS_CONTROL_RELEASED, control)
 }
 
 /// Whether the control went down in the game's last input update.
 pub fn just_pressed(_: &Game<'_>, control: Control) -> bool {
-    query(&cmd::IS_CONTROL_JUST_PRESSED, control).bool()
+    state(&body::JUST_PRESSED, &cmd::IS_CONTROL_JUST_PRESSED, control)
 }
 
 /// Whether the control went up in the game's last input update.
 pub fn just_released(_: &Game<'_>, control: Control) -> bool {
-    query(&cmd::IS_CONTROL_JUST_RELEASED, control).bool()
+    state(&body::JUST_RELEASED, &cmd::IS_CONTROL_JUST_RELEASED, control)
 }
 
 /// The control's value: -1.0 to 1.0 for sticks, 0.0 to 1.0 for buttons and triggers.
 pub fn value(_: &Game<'_>, control: Control) -> f32 {
-    query(&cmd::GET_CONTROL_NORMAL, control).f32()
+    axis(&body::NORMAL, &cmd::GET_CONTROL_NORMAL, control)
 }
 
 /// The control's raw value, not clamped (mouse movement can exceed 1.0).
 pub fn raw_value(_: &Game<'_>, control: Control) -> f32 {
-    query(&cmd::GET_CONTROL_UNBOUND_NORMAL, control).f32()
+    axis(&body::UNBOUND_NORMAL, &cmd::GET_CONTROL_UNBOUND_NORMAL, control)
 }
 
 /// Disables the control action for the game's current input update: it reads as up and does
@@ -117,10 +217,7 @@ pub fn raw_value(_: &Game<'_>, control: Control) -> f32 {
 /// its own scripts use it, every frame. Z-ROX's code runs a few times a second, not every frame, so
 /// it can't hold a control disabled; this is for blocking one press at the moment you check it.
 pub fn disable(_: &Game<'_>, control: Control) {
-    let mut a = Args::new();
-    a.i32(PAD).u32(control.0).bool(false);
-    // SAFETY: (i32 pad, u32 control, bool).
-    unsafe { raw::call(&cmd::DISABLE_CONTROL_ACTION, &a, 0) };
+    block(control, false);
 }
 
 /// Like [`disable`], but also disables related actions bound to the same input (`disableRelatedActions = true`).
@@ -128,14 +225,10 @@ pub fn disable_with_related(_: &Game<'_>, control: Control) {
     disable_with_related_raw(control);
 }
 
-/// Thread-safe internal helper: `DISABLE_CONTROL_ACTION` takes its own engine locks (`0x144BC94F0`
-/// / `0x14198C8A0`), so the runtime can call it on every hook tick (~30 Hz) across worker threads
+/// Thread-safe internal helper: the control table has its own lock (taken in `0x14198C8A0`), so the runtime can call it on every hook tick (~30 Hz) across worker threads
 /// to keep menu-conflicting controls (Up/phone, Esc/map) continuously blocked without gaps.
 pub(crate) fn disable_with_related_raw(control: Control) {
-    let mut a = Args::new();
-    a.i32(PAD).u32(control.0).bool(true);
-    // SAFETY: (i32 pad, u32 control, bool); verified lock-protected in the game.
-    unsafe { raw::call(&cmd::DISABLE_CONTROL_ACTION, &a, 0) };
+    block(control, true);
 }
 
 /// Thread-safe internal helper: like [`disable`], for the runtime (no [`Game`] at hand). Only the
@@ -143,10 +236,7 @@ pub(crate) fn disable_with_related_raw(control: Control) {
 /// an input with the action, and the frontend directions share the left stick with walking and
 /// steering.
 pub(crate) fn disable_raw(control: Control) {
-    let mut a = Args::new();
-    a.i32(PAD).u32(control.0).bool(false);
-    // SAFETY: (i32 pad, u32 control, bool); verified lock-protected in the game.
-    unsafe { raw::call(&cmd::DISABLE_CONTROL_ACTION, &a, 0) };
+    block(control, false);
 }
 
 /// Enables a disabled control action again.
@@ -175,6 +265,29 @@ pub struct PadAxes {
     pub rt: f32,
     /// Raw XInput `wButtons` bitmask (`0x0040` = LS, `0x0080` = RS, `0x0100` = LB, `0x0200` = RB).
     pub buttons: u16,
+}
+
+/// Which XInput slots to ask. Windows looks for a new device every time an empty slot is asked,
+/// which can take longer than everything else in an update, so an empty slot is asked again only
+/// every [`PadSlots::EMPTY_MS`]; one with a controller in it is always asked.
+pub(crate) struct PadSlots([core::sync::atomic::AtomicU64; 4]);
+
+impl PadSlots {
+    const EMPTY_MS: u64 = 1500;
+
+    pub(crate) const fn new() -> Self {
+        Self([const { core::sync::atomic::AtomicU64::new(0) }; 4])
+    }
+
+    pub(crate) fn due(&self, slot: u32, now: u64) -> bool {
+        self.0[slot as usize & 3].load(core::sync::atomic::Ordering::Relaxed) <= now
+    }
+
+    pub(crate) fn answered(&self, slot: u32, found: bool, now: u64) {
+        // The slots take turns, so no update pays for all of the empty ones.
+        let next = if found { 0 } else { now + Self::EMPTY_MS + u64::from(slot) * 130 };
+        self.0[slot as usize & 3].store(next, core::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 fn deadzone_stick(raw: i16, dz: f32) -> f32 {
@@ -226,9 +339,16 @@ pub fn host_pad_axes() -> Option<PadAxes> {
     let get: GetState = unsafe { core::mem::transmute(addr) };
     let mut connected = false;
     let mut out = PadAxes::default();
+    static SLOTS: PadSlots = PadSlots::new();
+    let now = zrox_rt::sys::now_ms();
     for user in 0..4u32 {
+        if !SLOTS.due(user, now) {
+            continue;
+        }
         let mut s = XInputState::default();
-        if unsafe { get(user, &mut s) } == 0 {
+        let found = unsafe { get(user, &mut s) } == 0;
+        SLOTS.answered(user, found, now);
+        if found {
             connected = true;
             let lx = deadzone_stick(s.thumbs[0], 0.16);
             let ly = deadzone_stick(s.thumbs[1], 0.16);

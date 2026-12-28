@@ -26,8 +26,13 @@ use zip::ZipArchive;
 pub const DISABLED_DIR_NAME: &str = ".disabled";
 pub const PROXY_NAME: &str = "xinput1_4.dll";
 pub const PROXY_DISABLED_NAME: &str = "xinput1_4.dll.off";
-pub const MAX_MOD_ARCHIVE_ENTRIES: usize = 4096;
-pub const MAX_MOD_ARCHIVE_BYTES: u64 = 512 * 1024 * 1024;
+pub const MAX_MOD_ARCHIVE_ENTRIES: usize = 25_000;
+pub const MAX_MOD_ARCHIVE_BYTES: u64 = 3 * 1024 * 1024 * 1024;
+const MAX_COMPRESSION_RATIO: u64 = 200;
+
+pub(crate) fn exceeds_compression_ratio(size: u64, compressed: u64) -> bool {
+    size > compressed.saturating_mul(MAX_COMPRESSION_RATIO)
+}
 
 pub const PLUGIN_EXTENSIONS: &[&str] = &[".asi"];
 pub const SCRIPT_EXTENSIONS: &[&str] = &[".luau"];
@@ -2111,6 +2116,54 @@ pub fn is_proxy_enabled(runner_dir: &Path) -> bool {
     active.is_file() && !disabled.exists()
 }
 
+/// Recognize an installed bundle by its checksum, or a legacy proxy by its
+/// exported marker. Inspect bytes only, never load a DLL into Manager.
+fn verified_proxy(path: &Path) -> ViseResult<bool> {
+    use sha2::{Digest,Sha256};
+    let mut image = Vec::new();
+    File::open(path)?.take(16*1024*1024+1).read_to_end(&mut image)?;
+    if image.len() > 16*1024*1024 || !image.starts_with(b"MZ") { return Ok(false); }
+    let sums = path.with_file_name("SHA256SUMS.txt");
+    if sums.is_file() && !crate::updater::is_reparse_path(&sums) {
+        let mut text = String::new();
+        File::open(sums)?.take(4*1024*1024).read_to_string(&mut text)?;
+        for line in text.lines() {
+            if let Some((digest,file)) = line.split_once(char::is_whitespace) {
+                if file.trim().trim_start_matches('*').eq_ignore_ascii_case(PROXY_NAME)
+                    && hex::encode(Sha256::digest(&image)).eq_ignore_ascii_case(digest) {
+                    return Ok(true);
+                }
+            }
+        }
+    }
+    Ok(has_proxy_export(&image).unwrap_or(false))
+}
+
+fn has_proxy_export(image: &[u8]) -> Option<bool> {
+    let word = |pos: usize| Some(u16::from_le_bytes(image.get(pos..pos+2)?.try_into().ok()?) as usize);
+    let dword = |pos: usize| Some(u32::from_le_bytes(image.get(pos..pos+4)?.try_into().ok()?) as usize);
+    let pe = dword(0x3c)?;
+    if image.get(pe..pe+4)? != b"PE\0\0" || word(pe+24)? != 0x20b { return None; }
+    let sections = pe + 24 + word(pe+20)?;
+    let count = word(pe+6)?.min(96);
+    let offset = |rva:usize| {
+        for i in 0..count {
+            let header = sections + i*40;
+            if let Some(delta) = rva.checked_sub(dword(header+12)?) {
+                if delta < dword(header+16)? { return Some(dword(header+20)? + delta); }
+            }
+        }
+        None
+    };
+    let exports = offset(dword(pe+24+112)?)?;
+    let names = offset(dword(exports+32)?)?;
+    for i in 0..dword(exports+24)?.min(4096) {
+        let start = offset(dword(names+i*4)?)?;
+        if image.get(start..)?.starts_with(b"vise_xinput_") { return Some(true); }
+    }
+    Some(false)
+}
+
 /// Enable or disable the VISE proxy and return the resulting enabled state.
 pub fn set_proxy_enabled(runner_dir: &Path, enabled: bool) -> ViseResult<bool> {
     let active = runner_dir.join(PROXY_NAME);
@@ -2153,6 +2206,9 @@ pub fn set_proxy_enabled(runner_dir: &Path, enabled: bool) -> ViseResult<bool> {
                 runner_dir.display()
             )));
         }
+        if !verified_proxy(&disabled)? {
+            return Err(ViseError::mod_err("This xinput1_4.dll.off is not the VISE proxy."));
+        }
         fs::rename(&disabled, &active)
             .map_err(|e| ViseError::mod_err(format!("Failed to enable VISE proxy: {}", e)))?;
         return Ok(is_proxy_enabled(runner_dir));
@@ -2191,10 +2247,39 @@ pub fn is_protected_runtime_name(filename: &str) -> bool {
     low.starts_with("scripthook") && low.ends_with(".dll")
 }
 
-/// True for dangerous executable / script extensions refused everywhere.
+/// True for dangerous executable / script extensions refused everywhere unless
+/// permitted as a nested companion helper executable inside a mod subfolder.
 pub fn is_blocked_executable_name(filename: &str) -> bool {
     let ext = ext_with_dot_lower(filename);
     !ext.is_empty() && BLOCKED_EXECUTABLE_EXTENSIONS.iter().any(|&e| e == ext)
+}
+
+/// Companion helper `.exe` tools (e.g. mesh/asset converters invoked by a native plugin)
+/// are permitted only when nested inside a mod subfolder under `plugins/<mod>/...` or
+/// `packages/<id>/...`, never at archive root and never as setup/installer executables.
+pub fn is_allowed_companion_exe_parts(parts: &[String]) -> bool {
+    if parts.len() < 3 {
+        return false;
+    }
+    let leaf = match parts.last() {
+        Some(l) => l.to_ascii_lowercase(),
+        None => return false,
+    };
+    if !leaf.ends_with(".exe") {
+        return false;
+    }
+    let stem = &leaf[..leaf.len() - 4];
+    if stem.is_empty() {
+        return false;
+    }
+    for tok in stem.split(|c: char| !c.is_ascii_alphanumeric()) {
+        if matches!(tok, "setup" | "installer" | "install" | "uninst" | "uninstall") {
+            return false;
+        }
+    }
+    parts[..parts.len() - 2]
+        .iter()
+        .any(|seg| seg.eq_ignore_ascii_case("plugins") || seg.eq_ignore_ascii_case("packages"))
 }
 
 fn is_doc_filename(filename: &str) -> bool {
@@ -2340,7 +2425,7 @@ pub fn validate_routed_dest(dest: &str, allow_disabled: bool) -> ViseResult<Path
             dest
         )));
     }
-    if is_blocked_executable_name(leaf) {
+    if is_blocked_executable_name(leaf) && !is_allowed_companion_exe_parts(&parts) {
         return Err(ViseError::mod_err(format!(
             "Blocked executable file is not allowed: {}",
             dest
@@ -2478,7 +2563,9 @@ pub fn plan_mod_archive<R: Read + io::Seek>(
         total_uncompressed = total_uncompressed
             .checked_add(file.size())
             .ok_or_else(|| ViseError::mod_err("Archive exceeds installation limits."))?;
-        if total_uncompressed > max_bytes {
+        if total_uncompressed > max_bytes
+            || exceeds_compression_ratio(file.size(), file.compressed_size())
+        {
             return Err(ViseError::mod_err("Archive exceeds installation limits."));
         }
 
@@ -2509,7 +2596,7 @@ pub fn plan_mod_archive<R: Read + io::Seek>(
         }
 
         let leaf = parts.last().unwrap();
-        if is_blocked_executable_name(leaf) {
+        if is_blocked_executable_name(leaf) && !is_allowed_companion_exe_parts(&parts) {
             return Err(ViseError::mod_err(format!(
                 "Blocked executable file is not allowed in mod archive: {}",
                 orig
@@ -3396,6 +3483,8 @@ pub fn install_mod_file(
                 let mut stream_in = archive.by_index(idx).map_err(|e| {
                     ViseError::mod_err(format!("Failed to read archive entry '{}': {}", entry.dest, e))
                 })?;
+                let declared_size = stream_in.size();
+                let start = total_bytes_written;
                 let mut stream_out = File::create(&dest)?;
                 loop {
                     let n = stream_in.read(&mut buf)?;
@@ -3405,7 +3494,9 @@ pub fn install_mod_file(
                     total_bytes_written = total_bytes_written
                         .checked_add(n as u64)
                         .ok_or_else(|| ViseError::mod_err("Archive exceeds installation limits."))?;
-                    if total_bytes_written > MAX_MOD_ARCHIVE_BYTES {
+                    if total_bytes_written > MAX_MOD_ARCHIVE_BYTES
+                        || total_bytes_written - start > declared_size
+                    {
                         drop(stream_out);
                         let _ = fs::remove_file(&dest);
                         return Err(ViseError::mod_err("Archive exceeds installation limits."));
@@ -3456,6 +3547,19 @@ pub fn install_mod_file(
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
+pub(crate) fn asset_pack(count: usize) -> ZipArchive<io::Cursor<Vec<u8>>> {
+    let mut zip = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+    let options =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for i in 0..count {
+        zip.start_file(format!("mods/stream/cards/{i}.ztd"), options)
+            .unwrap();
+        zip.write_all(b"card").unwrap();
+    }
+    ZipArchive::new(zip.finish().unwrap()).unwrap()
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::HashSet;
@@ -3472,6 +3576,8 @@ mod tests {
         fs::write(root.join("plugins").join("vise-luau.asi"), b"asi:vise-luau.asi").unwrap();
         fs::write(root.join("plugins").join("hello.asi"), b"asi:hello.asi").unwrap();
         fs::write(root.join("scripts").join("example.luau"), b"print('hi')\n").unwrap();
+        use sha2::{Digest,Sha256};
+        fs::write(root.join("SHA256SUMS.txt"),format!("{}  xinput1_4.dll\n",hex::encode(Sha256::digest(b"MZ-PROXY")))).unwrap();
         if enabled_proxy {
             fs::write(root.join(PROXY_NAME), b"MZ-PROXY").unwrap();
         } else {
@@ -3489,6 +3595,30 @@ mod tests {
             zw.write_all(data).unwrap();
         }
         zw.finish().unwrap();
+    }
+
+    #[test]
+    fn large_asset_pack_respects_count_size_and_ratio_limits() {
+        assert_eq!(MAX_MOD_ARCHIVE_ENTRIES, 25_000);
+        assert_eq!(MAX_MOD_ARCHIVE_BYTES, 3 * 1024 * 1024 * 1024);
+        let plan = |zip: &mut ZipArchive<io::Cursor<Vec<u8>>>| {
+            plan_mod_archive(
+                zip,
+                "cards.zip",
+                None,
+                MAX_MOD_ARCHIVE_ENTRIES,
+                MAX_MOD_ARCHIVE_BYTES,
+            )
+        };
+        assert_eq!(plan(&mut asset_pack(25_000)).unwrap().entries.len(), 25_000);
+        assert!(plan(&mut asset_pack(25_001)).is_err());
+
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("bomb.zip");
+        write_zip(&path, &[("scripts/test.luau", &vec![0; 1024 * 1024])]);
+        let result = install_mod_file(dir.path(), &path, false, None);
+        assert!(result.unwrap_err().message.contains("limits"));
+        assert!(!dir.path().join("scripts/test.luau").exists());
     }
 
     #[test]
@@ -3663,6 +3793,10 @@ mod tests {
         // Missing files / missing dir
         let empty = TempDir::new().unwrap();
         assert!(set_proxy_enabled(empty.path(), true).is_err());
+        fs::write(empty.path().join(PROXY_DISABLED_NAME),b"MZ foreign XInput").unwrap();
+        assert!(set_proxy_enabled(empty.path(),true).is_err());
+        assert!(!empty.path().join(PROXY_NAME).exists());
+        fs::remove_file(empty.path().join(PROXY_DISABLED_NAME)).unwrap();
         assert!(set_proxy_enabled(empty.path(), false).is_err());
         assert!(set_proxy_enabled(&empty.path().join("nope"), false).is_err());
     }
@@ -4182,6 +4316,34 @@ mod tests {
         let err = install_mod_file(&runner, &exe_zip, false, None).unwrap_err();
         assert!(err.message.contains("Blocked executable"));
         assert!(!runner.join("plugins/Good.asi").exists());
+
+        // Setup exe even inside plugins/<mod>/ is still blocked
+        let nested_setup_zip = staging.join("nested_setup.zip");
+        write_zip(
+            &nested_setup_zip,
+            &[
+                ("plugins/MyMod.asi", b"MZ"),
+                ("plugins/MyMod/Setup.exe", b"MZ-SETUP"),
+            ],
+        );
+        let err = install_mod_file(&runner, &nested_setup_zip, false, None).unwrap_err();
+        assert!(err.message.contains("Blocked executable"));
+
+        // Companion helper exe nested under plugins/<mod>/converter/ is allowed
+        let helper_zip = staging.join("extended_shops.zip");
+        write_zip(
+            &helper_zip,
+            &[
+                ("ExtendedShops-1.3.4/bin/plugins/ExtendedShops.asi", b"MZ-ASI"),
+                (
+                    "ExtendedShops-1.3.4/bin/plugins/ExtendedShops/converter/esconvert.exe",
+                    b"MZ-HELPER",
+                ),
+            ],
+        );
+        let (installed, _skipped) = install_mod_file(&runner, &helper_zip, false, None).unwrap();
+        assert!(installed.iter().any(|f| f.ends_with("plugins/ExtendedShops/converter/esconvert.exe")));
+        assert!(runner.join("plugins/ExtendedShops/converter/esconvert.exe").exists());
 
         // Dev/doc-only zip refused
         let dev_zip = staging.join("dev_only.zip");

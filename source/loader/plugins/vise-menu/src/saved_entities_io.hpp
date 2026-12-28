@@ -180,11 +180,13 @@ auto find(std::vector<Entry>& entries, std::string_view name) {
 
 template <typename Entry>
 bool decode(std::string_view raw, std::string_view key, std::vector<Entry>& entries,
-            bool (*read_entry)(const Value&, Entry&), std::size_t max_entries) {
+            bool (*read_entry)(const Value&, Entry&), std::size_t max_entries,
+            unsigned min_version = 1, unsigned max_version = 1) {
     Value root;
     unsigned version = 0;
     if (max_entries == 0 || max_entries > kMaxEntries) return false;
-    if (!Reader(raw).parse(root) || !read(root["version"], version) || version != 1) return false;
+    if (!Reader(raw).parse(root) || !read(root["version"], version) ||
+        version < min_version || version > max_version) return false;
     const auto& array = root[key];
     if (!array.is('[') || array.children.size() > max_entries) return false;
     std::vector<Entry> parsed;
@@ -200,11 +202,11 @@ bool decode(std::string_view raw, std::string_view key, std::vector<Entry>& entr
 
 template <typename Entry>
 std::string encode(const std::vector<Entry>& entries, std::string_view key,
-                   void (*write_entry)(std::ostream&, const Entry&)) {
+                   void (*write_entry)(std::ostream&, const Entry&), unsigned version = 1) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::boolalpha << std::setprecision(std::numeric_limits<float>::max_digits10)
-        << "{\n  \"version\": 1,\n  " << quote(key) << ": [";
+        << "{\n  \"version\": " << version << ",\n  " << quote(key) << ": [";
     for (std::size_t i = 0; i < entries.size(); ++i) {
         out << (i == 0 ? "\n    " : ",\n    ");
         write_entry(out, entries[i]);
@@ -217,9 +219,12 @@ template <typename Entry>
 class Store {
 public:
     Store(std::wstring_view filename, std::string_view key, bool (*reader)(const Value&, Entry&),
-          void (*writer)(std::ostream&, const Entry&), std::size_t max_entries = kMaxEntries)
+          void (*writer)(std::ostream&, const Entry&), std::size_t max_entries = kMaxEntries,
+          unsigned write_version = 1, unsigned min_read_version = 1)
         : filename_(filename), key_(key), reader_(reader), writer_(writer),
-          max_entries_(max_entries == 0 || max_entries > kMaxEntries ? kMaxEntries : max_entries) {}
+          max_entries_(max_entries == 0 || max_entries > kMaxEntries ? kMaxEntries : max_entries),
+          write_version_(write_version == 0 ? 1 : write_version),
+          min_read_version_(min_read_version == 0 || min_read_version > write_version_ ? write_version_ : min_read_version) {}
 
     [[nodiscard]] std::size_t limit() const { return max_entries_; }
 
@@ -238,7 +243,7 @@ public:
         std::string raw(static_cast<std::size_t>(size), '\0');
         if (!in.read(raw.data(), static_cast<std::streamsize>(raw.size())) ||
             in.peek() != std::char_traits<char>::eof() || in.bad()) return false;
-        writable_ = decode(raw, key_, entries_, reader_, max_entries_);
+        writable_ = decode(raw, key_, entries_, reader_, max_entries_, min_read_version_, write_version_);
         return writable_;
     }
 
@@ -279,8 +284,8 @@ public:
 private:
     bool commit(std::vector<Entry> updated) {
         if (!writable_) return false;
-        const auto text = encode(updated, key_, writer_);
-        if (!decode(text, key_, updated, reader_, max_entries_) ||
+        const auto text = encode(updated, key_, writer_, write_version_);
+        if (!decode(text, key_, updated, reader_, max_entries_, min_read_version_, write_version_) ||
             !menu_settings_detail::atomic_write_text_file(path_, text)) return false;
         entries_ = std::move(updated);
         return true;
@@ -291,6 +296,8 @@ private:
     bool (*reader_)(const Value&, Entry&);
     void (*writer_)(std::ostream&, const Entry&);
     std::size_t max_entries_ = kMaxEntries;
+    unsigned write_version_ = 1;
+    unsigned min_read_version_ = 1;
     std::filesystem::path path_;
     std::vector<Entry> entries_;
     bool writable_ = false;

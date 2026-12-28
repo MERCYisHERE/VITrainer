@@ -8,10 +8,12 @@ add_library(vise_offline_core STATIC
     src/entity_pools.cpp
     src/external_hud.cpp
     src/law_natives.cpp
+    src/modshop_tables.cpp
     src/shop_catalog.cpp
     src/entry_hook.cpp
     src/fault_guard.cpp
     src/fiber_scheduler.cpp
+    src/game_backdrop.cpp
     src/game_files.cpp
     src/kit_atlas.cpp
     src/unicode_glyph_atlas.cpp
@@ -20,6 +22,8 @@ add_library(vise_offline_core STATIC
     src/map_shapes.cpp
     src/perf_budget.cpp
     src/swf_raster.cpp
+    src/soft_raster.cpp
+    src/sprite_budget.cpp
     src/game_ui.cpp
     src/map_rows.cpp
     src/game_watchdog.cpp
@@ -34,22 +38,30 @@ add_library(vise_offline_core STATIC
     src/native_counter.cpp
     src/save_blob.cpp
     src/story_flow.cpp
+    src/story_script.cpp
     src/hud_hint.cpp
     src/hook_memory.cpp
     src/interaction_text.cpp
     src/item_give.cpp
     src/item_catalog.cpp
     src/weapon_register.cpp
+    src/weapon_tuning.cpp
     src/outfit_collections.cpp
     src/model_outfits.cpp
     src/outfit_items.cpp
     src/vehicle_create.cpp
     src/vehicle_cosmetics_natives.cpp
+    src/vehicle_durability.cpp
+    src/sony_pad.cpp
+    src/vehicle_fit_guard.cpp
     src/vehicle_handling_natives.cpp
+    src/vehicle_kits.cpp
     src/vehicle_mod_shop.cpp
     src/vehicle_part_params.cpp
+    src/vehicle_shop_event.cpp
     src/pose_weapon_natives.cpp
     src/weather_wind_natives.cpp
+    src/timecycle.cpp
     src/timecycle_vars.cpp
     src/inline_hook.cpp
     src/jump_hook.cpp

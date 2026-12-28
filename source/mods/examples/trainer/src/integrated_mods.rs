@@ -6,15 +6,23 @@ use zrox::menu::{Event, Menu, Page, Row};
 
 pub const FIRST_PERSON: u32 = 921;
 pub const TRANSMISSION: u32 = 922;
+pub const TIRE_SMOKE: u32 = 923;
 const FP_GATE: &str = "VITrainer-NativeFirstPerson.ini";
 const FP_INI: &str = "NativeFirstPerson.ini";
 const MT_INI: &str = "ManualTransmission.ini";
+/// The volumetric tire smoke plugin. It rereads its ini while the game runs, so every setting here,
+/// the on/off switch included, applies within about a second and never reloads the plugin.
+const SMOKE_INI: &str = "fumee_drift.ini";
+const SMOKE_ASI: &str = "fumee_drift.asi";
+const SMOKE_DEFAULTS: &str = include_str!("fumee_drift.ini");
 
 #[derive(Clone, Copy)]
 enum Kind {
     Toggle,
     Choice(&'static [&'static str]),
     Number { min: i32, max: i32, step: i32, divisor: i32, suffix: &'static str },
+    /// A share stored as a fraction (0.75) and shown as a percentage (75%).
+    Percent { min: i32, max: i32, step: i32 },
 }
 #[derive(Clone, Copy)]
 struct Setting {
@@ -51,6 +59,38 @@ const fn number(file: &'static str, key: &'static str, label: &'static str, defa
     min: i32, max: i32, step: i32, divisor: i32, suffix: &'static str, live: bool) -> Setting {
     Setting { file, key, label, default, kind: Kind::Number { min, max, step, divisor, suffix }, live }
 }
+const fn percent(key: &'static str, label: &'static str, default: &'static str, min: i32, max: i32, step: i32) -> Setting {
+    Setting { file: SMOKE_INI, key, label, default, kind: Kind::Percent { min, max, step }, live: true }
+}
+const fn smoke_number(key: &'static str, label: &'static str, default: &'static str,
+    min: i32, max: i32, step: i32, divisor: i32, suffix: &'static str) -> Setting {
+    number(SMOKE_INI, key, label, default, min, max, step, divisor, suffix, true)
+}
+const fn smoke_toggle(key: &'static str, label: &'static str) -> Setting {
+    Setting { file: SMOKE_INI, key, label, default: "1", kind: Kind::Toggle, live: true }
+}
+/// The limits are the ones the plugin itself clamps to.
+const SMOKE_SETTINGS: &[Setting] = &[
+    smoke_toggle("Actif", "Volumetric Tire Smoke"),
+    smoke_toggle("DynamicSmoke", "Smoke Follows RPM & Wheel Speed"),
+    percent("SmokeAtLowRPM", "Smoke At Low RPM", "0.03", 0, 100, 1),
+    percent("SmokeAtLimiter", "Smoke On The Rev Limiter", "2.2", 50, 300, 10),
+    smoke_number("EmissionRate", "Smoke Amount", "2.8", 1, 40, 1, 10, ""),
+    smoke_number("SmokeOpacity", "Smoke Thickness", "2.1", 1, 40, 1, 10, ""),
+    percent("SmokeBrightness", "Smoke Brightness", "1.15", 10, 400, 5),
+    smoke_number("LowerHalfLife", "Ground Smoke Fade Time", "14", 5, 200, 5, 10, " s"),
+    smoke_number("UpperHalfLife", "Rising Smoke Fade Time", "13", 5, 200, 5, 10, " s"),
+    smoke_number("Chauffe", "Tire Warm-Up Time", "2.2", 2, 50, 1, 10, " s"),
+    smoke_number("TireCooldown", "Tire Cooldown Time", "8", 1, 60, 1, 1, " s"),
+    smoke_toggle("HardSurfacesOnly", "Only On Hard Surfaces"),
+    smoke_toggle("EnleverFumeeOrigine", "Hide The Game's Own Tire Smoke"),
+    percent("Resolution", "Smoke Resolution", "0.75", 33, 100, 1),
+    smoke_number("FineRaySteps", "Smoke Detail", "144", 32, 192, 8, 1, ""),
+    smoke_number("RenderDistance", "Smoke Draw Distance", "400", 25, 400, 25, 1, " m"),
+];
+/// The row after the settings.
+const SMOKE_RESET: usize = SMOKE_SETTINGS.len();
+
 const FP_SETTINGS: &[Setting] = &[
     toggle(FP_GATE, "live_enabled", "Native First Person", "1"),
     number(FP_INI, "fov_on_foot", "FOV (On Foot)", "90", 70,120,1,1,"°",false),
@@ -95,7 +135,8 @@ fn read(file: &str) -> Option<String> {
 fn get<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     text.lines().find_map(|line| {
         let (k,v) = line.split_once('=')?;
-        k.trim().eq_ignore_ascii_case(key).then_some(v.trim())
+        // "Actif = 1 ; comment": the smoke plugin's ini explains its values on the same line.
+        k.trim().eq_ignore_ascii_case(key).then_some(v.split(';').next().unwrap_or(v).trim())
     })
 }
 fn read_value(spec: &Setting) -> String {
@@ -109,7 +150,12 @@ fn save(spec: &Setting, value: &str) -> bool {
     let mut found = false;
     for line in old.lines() {
         if line.split_once('=').is_some_and(|(k,_)| k.trim().eq_ignore_ascii_case(spec.key)) {
-            if !found { out.push_str(&format!("{} = {}\r\n",spec.key,value)); found = true; }
+            if !found {
+                out.push_str(&format!("{} = {}",spec.key,value));
+                if let Some((_,note)) = line.split_once(';') { out.push_str(&format!(" ; {}",note.trim())); }
+                out.push_str("\r\n");
+                found = true;
+            }
         } else { out.push_str(line); out.push_str("\r\n"); }
     }
     if !found { out.push_str(&format!("{} = {}\r\n",spec.key,value)); }
@@ -125,10 +171,10 @@ fn num_text(v: i32, divisor: i32) -> String {
     match divisor { 100 => format!("{:.2}", v as f32 / 100.0), 10 => format!("{:.1}",v as f32 / 10.0), _ => format!("{v}") }
 }
 fn settings(page: u32) -> &'static [Setting] {
-    if page == FIRST_PERSON { FP_SETTINGS } else { MT_SETTINGS }
+    match page { FIRST_PERSON => FP_SETTINGS, TIRE_SMOKE => SMOKE_SETTINGS, _ => MT_SETTINGS }
 }
 fn title(page: u32) -> &'static str {
-    if page == FIRST_PERSON { "Native First Person" } else { "Manual Transmission" }
+    match page { FIRST_PERSON => "Native First Person", TIRE_SMOKE => "Volumetric Tire Smoke", _ => "Manual Transmission" }
 }
 fn describe(spec: &Setting) -> &'static str {
     if spec.file == MT_INI {
@@ -136,14 +182,37 @@ fn describe(spec: &Setting) -> &'static str {
             "enabled" => return "Turns the plugin on or off (it reloads). While playing, LB + RB + Right Stick click switches it off and back on instantly.",
             "clutch_kick" => return "In manual: hold the clutch with the throttle down to rev the engine, then let go sharply; the stored revs hit the rear tyres as a burst of torque that breaks them loose (starts or extends a drift). Lifting off the throttle ends it.",
             "clutch_kick_strength" => return "How hard a clutch kick hits, as a share of the burst worked out from the revs you let go at. The plugin reloads after the setting changes.",
+            "start_manual" => return "Start every session in manual. The gear decides the direction: Right Trigger drives, in Reverse it drives backwards, and Left Trigger is only ever the brake.",
+            "shift_up" => return "Up through the gears, from Reverse to 1st. With the clutch held it shifts the moment you press; without the clutch the shift is slower, unless the vehicle has the Level 3 transmission upgrade.",
+            "shift_down" => return "Down through the gears, and below 1st into Reverse once you are nearly stopped. Standing still, one press drops any gear to 1st.",
+            "clutch" => return "Hold it to shift quickly, to rev the engine at a standstill, to coast, or for a clutch kick. Letting go at low revs bogs the engine down off the line.",
             _ => {}
         }
+    }
+    if spec.file == SMOKE_INI {
+        return match spec.key {
+            "Actif" => "Turns the tire smoke on or off right away, no restart needed. Off gives you the game's own tire smoke back.",
+            "DynamicSmoke" => "Low revs and slow wheels make thin wisps, the rev limiter makes the most smoke. Off: always the same amount.",
+            "SmokeAtLowRPM" => "How much smoke there is when the engine barely turns the wheels, as a share of Smoke Amount.",
+            "SmokeAtLimiter" => "How much smoke there is when you hit the rev limiter, as a share of Smoke Amount.",
+            "EmissionRate" => "How much smoke the tires make.",
+            "SmokeOpacity" => "How solid the smoke looks.",
+            "SmokeBrightness" => "Raise it for whiter smoke.",
+            "LowerHalfLife" => "How long smoke near the road takes to fade by half.",
+            "UpperHalfLife" => "How long the smoke that has risen takes to fade by half.",
+            "Chauffe" => "Seconds of full wheelspin until the tires are fully hot. They start to smoke before that.",
+            "TireCooldown" => "Seconds until hot tires are cold again. Warm tires smoke again sooner.",
+            "HardSurfacesOnly" => "Smoke only on asphalt, concrete, stone, metal, wood and tile. Off: everywhere.",
+            "EnleverFumeeOrigine" => "Hides the game's flat tire smoke while the volumetric smoke is on.",
+            "Resolution" | "FineRaySteps" => "Lower it if big clouds cost you frames.",
+            _ => "How far away smoke is still drawn.",
+        };
     }
     if spec.file == MT_INI && !spec.live { "The transmission plugin reloads after the setting changes." }
     else { "Applies live while the plugin is active. Left / Right changes the value." }
 }
 fn page(id: u32) -> Page {
-    let rows: Vec<Row> = settings(id).iter().map(|spec| {
+    let mut rows: Vec<Row> = settings(id).iter().map(|spec| {
         let raw = read_value(spec);
         match spec.kind {
             Kind::Toggle => Row::toggle(spec.label, on(&raw)).description(describe(spec)),
@@ -154,8 +223,16 @@ fn page(id: u32) -> Page {
                 Row::action(spec.label).detail(format!("{}{}",num_text(v,divisor),suffix))
                     .with_slider(pct).with_horizontal_adjustment(true).description(describe(spec))
             }
+            Kind::Percent { min,max,.. } => {
+                let v = num_value(&raw,min,max,100);
+                Row::action(spec.label).detail(format!("{v}%"))
+                    .with_slider(((v-min)*100/(max-min)) as u8).with_horizontal_adjustment(true).description(describe(spec))
+            }
         }
     }).collect();
+    if id == TIRE_SMOKE {
+        rows.push(Row::action("Restore Default Settings").description("Puts every tire smoke setting back to its default."));
+    }
     Page::new(id,title(id),rows)
 }
 pub fn open(menu: &mut Menu,id: u32) { menu.push(page(id)); }
@@ -177,7 +254,15 @@ pub fn event(g: &Game<'_>,menu: &mut Menu,event: &Event) -> Result<bool> {
         Event::Adjust {page,right} => (page,menu.page().map(|p| p.selected()).unwrap_or(usize::MAX),if right {1} else {-1},None),
         _ => return Ok(false),
     };
-    if !matches!(id,FIRST_PERSON|TRANSMISSION) { return Ok(false); }
+    if !matches!(id,FIRST_PERSON|TRANSMISSION|TIRE_SMOKE) { return Ok(false); }
+    if id == TIRE_SMOKE && row == SMOKE_RESET {
+        if matches!(event, Event::Selected {..}) {
+            let done = path(SMOKE_INI).is_some_and(|file| fs::write_host_file_atomic(&file,SMOKE_DEFAULTS.as_bytes()));
+            crate::say(g, if done { "Tire smoke settings restored." } else { "Could not save the mod configuration." });
+            if let Some(p)=menu.open_page_mut(id) {crate::refill(p,page(id));}
+        }
+        return Ok(true);
+    }
     let Some(spec) = settings(id).get(row) else { return Ok(true) };
     let current = read_value(spec);
     let value = match spec.kind {
@@ -190,12 +275,26 @@ pub fn event(g: &Game<'_>,menu: &mut Menu,event: &Event) -> Result<bool> {
             String::from(values[(i as i32+delta).rem_euclid(values.len() as i32) as usize])
         }
         Kind::Number {min,max,step,divisor,..} => num_text((num_value(&current,min,max,divisor)+delta*step).clamp(min,max),divisor),
+        Kind::Percent {min,max,step} => num_text((num_value(&current,min,max,100)+delta*step).clamp(min,max),100),
     };
     if !legal_binding(spec,&value) { crate::say(g,"Choose distinct shift bindings. LS + RS is reserved by the game."); }
     else {
         // The loader's gate uses GetPrivateProfileInt; preserve the user's physical native ASI.
-        let value = if spec.file == FP_GATE { if on(&value) {"1"} else {"0"} } else {value.as_str()};
+        let value = if spec.file == FP_GATE || (spec.file == SMOKE_INI && matches!(spec.kind,Kind::Toggle)) { if on(&value) {"1"} else {"0"} } else {value.as_str()};
+        // A deleted ini comes back with the defaults.
+        if spec.file == SMOKE_INI && read(SMOKE_INI).is_none() {
+            if let Some(file) = path(SMOKE_INI) { fs::write_host_file_atomic(&file,SMOKE_DEFAULTS.as_bytes()); }
+        }
         if save(spec,value) {
+            if spec.key == "Actif" {
+                // Someone may have switched the whole plugin off before.
+                if value == "1" && smoke_plugin() == Some(false) {
+                    if let Err(error) = crate::scripts_mods::set_plugin_active(SMOKE_ASI,true) { crate::say(g,&error); }
+                }
+                if let Some(p)=menu.open_page_mut(id) {crate::refill(p,page(id));}
+                crate::say(g, if value == "1" { "Volumetric Tire Smoke: On" } else { "Volumetric Tire Smoke: Off" });
+                return Ok(true);
+            }
             if spec.file == FP_GATE && value == "1" {
                 // An earlier install might have physically disabled the ASI.
                 if crate::scripts_mods::plugins().iter().any(|p| p.file.eq_ignore_ascii_case("NativeFirstPerson.asi") && !p.active) {
@@ -223,6 +322,21 @@ static MT_RELOAD: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUs
 pub fn start() {
     let enabled = read(FP_GATE).and_then(|text| get(&text, "live_enabled").map(on)).unwrap_or(true);
     FP_ENABLED.store(enabled, core::sync::atomic::Ordering::Release);
+    renew_smoke_defaults();
+}
+
+/// Longer, thicker drift trails for a tire smoke ini that still has the first defaults; an update
+/// keeps the ini, and anything you changed yourself stays.
+fn renew_smoke_defaults() {
+    const RENEWED: [(&str, f32, &str); 4] = [
+        ("SmokeOpacity", 1.8, "2.1"), ("LowerHalfLife", 10.0, "14.0"),
+        ("UpperHalfLife", 9.0, "13.0"), ("MovingEmission", 1.6, "1.9"),
+    ];
+    let Some(text) = read(SMOKE_INI) else { return };
+    let first = |key: &str, value: f32| get(&text, key).and_then(|v| v.parse::<f32>().ok()).is_some_and(|v| (v - value).abs() < 1e-4);
+    if !RENEWED.iter().all(|&(key, old, _)| first(key, old)) { return; }
+    let done = RENEWED.iter().all(|&(key, _, new)| save(&smoke_number(key, "", new, 0, 0, 0, 1, ""), new));
+    zrox::log!("tire smoke: new default trail length and thickness {}", if done { "set" } else { "could not be saved" });
 }
 
 fn schedule_transmission_reload(g: &Game<'_>) {
@@ -240,6 +354,29 @@ fn schedule_transmission_reload(g: &Game<'_>) {
         }
         Ok(())
     });
+}
+
+/// Whether the tire smoke plugin is installed, and if so whether it is in use (not in `.disabled`).
+fn smoke_plugin() -> Option<bool> {
+    crate::scripts_mods::plugins().iter().find(|p| p.file.eq_ignore_ascii_case(SMOKE_ASI)).map(|p| p.active)
+}
+
+pub fn tire_smoke_row() -> Row {
+    match smoke_plugin() {
+        None => Row::action("Volumetric Tire Smoke").detail("Not Installed")
+            .description("Run VITrainer-Setup.exe and select this mod under Optional Mods."),
+        Some(active) => Row::submenu("Volumetric Tire Smoke")
+            .detail(if active && on(&read_value(&SMOKE_SETTINGS[0])) { "On" } else { "Off" })
+            .description("Thick, rolling tire smoke that follows your RPM and wheel speed, on hard surfaces only. Turn it on or off while you play."),
+    }
+}
+
+pub fn open_tire_smoke(g: &Game<'_>, menu: &mut Menu) {
+    if smoke_plugin().is_none() {
+        crate::say(g, "This mod was not selected during installation. Run VITrainer-Setup.exe and select it under Optional Mods.");
+    } else {
+        open(menu, TIRE_SMOKE);
+    }
 }
 
 pub fn first_person_loaded() -> bool {

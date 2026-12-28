@@ -95,6 +95,61 @@ bool test_prologue_match_and_tamper()
     CHECK(!vise::pose_fk_prologue_matches(vise::kPoseFkPrologue, vise::kPoseFkPrologueSize - 1u));
     CHECK(!vise::pose_fk_prologue_matches(nullptr, vise::kPoseFkPrologueSize));
     static_assert(vise::kPoseFkRva == 0x04DA5740u);
+
+    // Cooperative entry detour checks: exact stock, E9 (+ optional 90/CC), 6-byte FF 25, 14-byte FF 25.
+    CHECK(vise::pose_fk_prologue_matches_or_chained(vise::kPoseFkPrologue, vise::kPoseFkPrologueSize));
+    CHECK(!vise::pose_fk_prologue_matches_or_chained(nullptr, vise::kPoseFkPrologueSize));
+    CHECK(!vise::pose_fk_prologue_matches_or_chained(vise::kPoseFkPrologue, vise::kPoseFkPrologueSize - 1u));
+
+    std::uint8_t chained[16]{};
+    std::memcpy(chained, vise::kPoseFkPrologue, sizeof(chained));
+    chained[0] = 0xE9u;
+    chained[1] = 0x10u;
+    chained[2] = 0x20u;
+    chained[3] = 0x30u;
+    chained[4] = 0x00u;
+    CHECK(vise::pose_fk_prologue_matches_or_chained(chained, sizeof(chained)));
+    chained[5] = 0x90u;
+    CHECK(vise::pose_fk_prologue_matches_or_chained(chained, sizeof(chained)));
+    chained[5] = 0xCCu;
+    CHECK(vise::pose_fk_prologue_matches_or_chained(chained, sizeof(chained)));
+    chained[15] ^= 0x01u;
+    CHECK(!vise::pose_fk_prologue_matches_or_chained(chained, sizeof(chained)));
+
+    std::memcpy(chained, vise::kPoseFkPrologue, sizeof(chained));
+    chained[0] = 0xFFu;
+    chained[1] = 0x25u;
+    chained[2] = 0x44u;
+    chained[3] = 0x01u;
+    chained[4] = 0x00u;
+    chained[5] = 0x00u;
+    CHECK(vise::pose_fk_prologue_matches_or_chained(chained, sizeof(chained)));
+
+    std::memcpy(chained, vise::kPoseFkPrologue, sizeof(chained));
+    chained[0] = 0xFFu;
+    chained[1] = 0x25u;
+    chained[2] = chained[3] = chained[4] = chained[5] = 0x00u;
+    chained[6] = 0x11u;
+    chained[13] = 0x01u;
+    CHECK(vise::pose_fk_prologue_matches_or_chained(chained, sizeof(chained)));
+    chained[14] ^= 0x01u;
+    CHECK(!vise::pose_fk_prologue_matches_or_chained(chained, sizeof(chained)));
+
+    std::memcpy(chained, vise::kPoseFkPrologue, sizeof(chained));
+    chained[0] = 0x48u;
+    chained[1] = 0xB8u;
+    chained[2] = 0x78u;
+    chained[9] = 0x01u;
+    chained[10] = 0xFFu;
+    chained[11] = 0xE0u;
+    CHECK(vise::pose_fk_prologue_matches_or_chained(chained, sizeof(chained)));
+    chained[12] ^= 0x01u;
+    CHECK(!vise::pose_fk_prologue_matches_or_chained(chained, sizeof(chained)));
+
+    std::memcpy(chained, vise::kPoseFkPrologue, sizeof(chained));
+    chained[0] = 0xEBu;
+    chained[1] = 0x04u;
+    CHECK(!vise::pose_fk_prologue_matches_or_chained(chained, sizeof(chained)));
     return true;
 }
 

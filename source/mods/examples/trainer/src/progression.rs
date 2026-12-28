@@ -63,7 +63,13 @@ fn manager() -> Option<Manager> {
     let getter: extern "C" fn() -> usize =
         unsafe { core::mem::transmute(link::game_addr(sites::MAP_FOG_MANAGER.rva)) };
     let address = getter();
-    region_at(address, 0x130).filter(|r| r.writable())?;
+    // The manager stays where it is: whether it can be written to is asked once per address.
+    static WRITABLE: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+    use core::sync::atomic::Ordering::Relaxed;
+    if WRITABLE.load(Relaxed) != address || !sys::can_read(address, 0x130) {
+        region_at(address, 0x130).filter(|r| r.writable())?;
+        WRITABLE.store(address, Relaxed);
+    }
     // SAFETY: the pinned manager fields fit in the checked readable range.
     let (buckets, count) = unsafe {
         (engine::rd::<usize>(address + 0x120), engine::rd::<u32>(address + 0x128) as usize)
@@ -102,7 +108,7 @@ impl Scan {
         if self.complete {
             return;
         }
-        if region_at(target.buckets, target.count * 8).is_none() {
+        if !sys::can_read(target.buckets, target.count * 8) {
             return;
         }
         // At most two bucket or layer checks per tick, including empty buckets. Page tables can
@@ -118,7 +124,7 @@ impl Scan {
                 self.chain = 0;
                 continue;
             }
-            if region_at(self.node, 0x18).is_none() {
+            if !engine::plausible(self.node) || !sys::can_read(self.node, 0x18) {
                 self.node = 0;
                 continue;
             }

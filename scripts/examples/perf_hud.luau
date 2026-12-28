@@ -7,7 +7,7 @@
 --
 -- Controls:
 --   F8  (or LB + VIEW) : Toggle the HUD
---   F10 (or LB + RB)   : Mods menu -> "Perf Profiler"
+--   F7 by default or LB + RB opens Mods -> "Perf Profiler"
 --
 -- Needs `scripts/lib/ui_kit*.luau`. `vise.perf.stats()` supplies script ticks.
 

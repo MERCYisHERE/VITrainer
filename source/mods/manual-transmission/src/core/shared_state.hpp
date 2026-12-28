@@ -8,6 +8,8 @@
 #include <bit>
 #include <cstdint>
 
+#include "core/pedals.hpp"
+
 namespace mt {
 
 // The game's word on whether the player sits in a vehicle (spike S4), or
@@ -110,10 +112,39 @@ struct SharedState {
     std::atomic<std::uint64_t> kick_ms{0};
     std::atomic<std::uint32_t> kicks{0};
 
+    // A shift made without the clutch: no drive until then (the gears take a moment to mesh).
+    std::atomic<std::uint64_t> grind_until{0};
+    // A Race transmission is fitted (VITrainer says so): it shifts cleanly without the clutch.
+    std::atomic<bool> race_gearbox{false};
+    // A clutch let go at too few revs: the engine bogs down from here on.
+    std::atomic<std::uint64_t> bog_ms{0};
+
+    // Pedals (the game's thread) <-> physics thread.
+    std::atomic<bool> pedals_on{false};            // the pedal hook is in: the brake never reverses
+    std::atomic<std::uint64_t> pedal_car{0};       // the gearbox of the car the driver's pedals are read for
+    std::atomic<std::uint64_t> pedal_ms{0};        // when they were last read
+    std::atomic<std::uint64_t> held_car{0};        // the gearbox a gear is held for
+    std::atomic<std::uint64_t> held_ms{0};         // when it last was
+    std::atomic<bool> held_reverse{false};         // that gear is reverse
+
     // Event counters for the log (the script tick logs what changed).
     std::atomic<std::uint32_t> toggles{0};
     std::atomic<std::uint32_t> refused{0};
     std::atomic<std::uint32_t> players_found{0};
+
+    // Whether the gear lever decides what the pedals of this car do right now.
+    bool lever_drives(std::uint64_t car, std::uint64_t now_ms) const {
+        const std::uint64_t at = held_ms.load(std::memory_order_relaxed);
+        return car != 0 && held_car.load(std::memory_order_relaxed) == car && now_ms >= at &&
+               now_ms - at < kHeldFreshMs && manual.load(std::memory_order_relaxed) &&
+               active.load(std::memory_order_relaxed);
+    }
+
+    // The car the pedals say the player drives, 0 when they haven't been read lately.
+    std::uint64_t pedal_car_now(std::uint64_t now_ms) const {
+        const std::uint64_t at = pedal_ms.load(std::memory_order_acquire);
+        return at != 0 && now_ms >= at && now_ms - at < kPedalCarFreshMs ? pedal_car.load(std::memory_order_relaxed) : 0;
+    }
 
     InVehicle vehicle() const { return static_cast<InVehicle>(in_vehicle.load(std::memory_order_relaxed)); }
 

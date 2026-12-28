@@ -37,13 +37,18 @@ can use our heading and button words.
   `0x02359A50(mgr, handle, headingHash, body)`.
 - `ButtonConfig` is 0x18 bytes: five u32 label hashes at `+0`, hold flags byte at `+0x14`. We create
   the heading/button hashes through the text hook, so custom words draw in the title's alert screen.
+  In the C ABI (`vise_gameui_api_v1`), `page_show` and `page_update_buttons` accept `0..5` buttons
+  (`buttons` may be `NULL` when `button_count == 0` to push or transition to a buttonless status or
+  backdrop alert); Luau's `vise.gameui.page` and `page_update` still require `1..5` buttons.
 - Body is a literal, up to 4 KiB, NUL-terminated, empty rejected; the title hashes it for the handle.
 - Background presets 1..6 map to the handbook's hashes (6 = `0x750CBA04`, 2 = `0x9E2894F1`, ...); 0
   means no art.
 - `page_poll` uses a detour on `WarningScreenMgr::OnButtonEvent` `0x02358620` (patch 16). It records the
   last action for our handles and always forwards the event to the title; it never swallows one.
   Actions map to slots 1=A (`0xBECD815A`), 2=B (`0x946F81F8`), 3=X (`0x2C7A6CD3`), 4=Y (`0x8980CFAB`),
-  5=fifth (`0xB93B4F98`); 0 means no press. Poll clears the slot.
+  5=fifth (`0xB93B4F98`); 0 means no press. Poll clears the slot and reads only VISE's mutex-guarded
+  event table without touching title memory or TLS, so it is safe to call from any thread (including
+  render/UI threads while script ticks are paused).
 - Pages are off (`NOT_SUPPORTED`) unless all six page/text symbols byte-match and both detours install.
   A fault in push/remove/update disables pages until restart.
 - Handles are the title's `(headingHash << 32) | bodyHash` value; two pages with the same heading and

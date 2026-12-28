@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <span>
 #include <cwchar>
@@ -15,11 +16,13 @@
 #include "core/game_facts.hpp"
 #include "core/gear_logic.hpp"
 #include "core/hud.hpp"
+#include "core/pedals.hpp"
 #include "core/player_detect.hpp"
 #include "plugin/host_log.hpp"
 #include "plugin/plugin_state.hpp"
 
 extern "C" __declspec(dllexport) float vitrainer_mt_torque_scale();
+extern "C" __declspec(dllexport) void vitrainer_mt_race_gearbox(int fitted);
 
 namespace mt::plugin {
 namespace {
@@ -35,6 +38,20 @@ using GearboxUpdateFn = void(void* gearbox, float throttle, float idle, float to
                              float a7, float a8, float a9, float a10, float a11, float a12, float a13, float a14);
 
 GearboxUpdateFn* g_original = nullptr;
+
+// The game's pedal rule and its burnout check (game_facts.hpp), and a vehicle's gearbox.
+using PedalsFn = void(void* input, float forward, float now, float* throttle, float* brake);
+using BurnoutFn = bool(void* controls, float gas, float brake, std::uint8_t a4, std::uint8_t a5, std::uint8_t a6);
+using GearboxOfFn = void*(std::uint32_t entity_id);
+PedalsFn* g_pedals_original = nullptr;
+BurnoutFn* g_burnout_original = nullptr;
+GearboxOfFn* g_gearbox_of = nullptr;
+vise_handle_t g_pedals_hook{};
+vise_handle_t g_burnout_hook{};
+
+// How long the drive is gone when a gear goes in without the clutch.
+constexpr std::uint64_t kGrindMs = 300;
+
 vise_handle_t g_hook{};
 vise_handle_t g_tick{};
 
@@ -78,6 +95,7 @@ void follow_kick(std::uintptr_t key, const GearboxView& b, const EngineReading& 
     if (g_kick.update(r, now, on ? config().clutch_kick_strength / 100.0f : 0.0f)) s.kicks.fetch_add(1, kRelaxed);
     s.kick_ms.store(g_kick.started(), kRelaxed);
     s.kick_extra.store(g_kick.extra());
+    if (g_kick.bogged()) s.bog_ms.store(now, kRelaxed);
     g_kick_busy.clear(std::memory_order_release);
 }
 
@@ -126,7 +144,8 @@ bool observe(std::uintptr_t key, float throttle, float rt, bool cut, std::uint64
 // rest of this step (the drivetrain after the update reads the drive state).
 void clutch_after(void* gearbox, std::uintptr_t key) {
     SharedState& s = shared();
-    if (!s.clutch.load(kRelaxed) || s.player.load(kRelaxed) != key) return;
+    if (s.player.load(kRelaxed) != key) return;
+    if (!s.clutch.load(kRelaxed) && now_ms() >= s.grind_until.load(kRelaxed)) return;
     const auto own = field<std::int32_t>(gearbox, gb::kDriveState);
     if (!clutch_may_replace(own)) return;
     g_saved_drive.store(own, kRelaxed);
@@ -155,11 +174,16 @@ void detour(void* gearbox, float throttle, float idle, float top, float speed, s
                         field<std::int32_t>(gearbox, gb::kCount),   field<std::int32_t>(gearbox, gb::kHighest),
                         field<std::int32_t>(gearbox, gb::kLowest),  field<std::int32_t>(gearbox, gb::kReverse),
                         field<std::int32_t>(gearbox, gb::kFirst)};
-    const EngineReading e{throttle, idle, top, speed};
+    const EngineReading e{std::fabs(throttle), idle, top, speed};
     SharedState& s = shared();
     const std::uint64_t now = now_ms();
 
-    const bool player = observe(key, throttle, s.rt.load(), throttle_may_be_cut(b, e), now);
+    // Backing up, the throttle is below 0; the trigger never is.
+    const float pressed = s.held_reverse.load(kRelaxed) && s.held_car.load(kRelaxed) == key ? std::fabs(throttle) : throttle;
+    const bool looks = observe(key, pressed, s.rt.load(), throttle_may_be_cut(b, e), now);
+    // The car whose pedals the game reads for the player is the player's, no guessing needed.
+    const std::uint64_t pedal_car = s.pedal_car_now(now);
+    const bool player = pedal_car != 0 ? pedal_car == key : looks;
     if (player) {
         if (s.player.load(kRelaxed) != key) s.new_player(key);
         s.player_seen_ms.store(now, kRelaxed);
@@ -194,19 +218,59 @@ void detour(void* gearbox, float throttle, float idle, float top, float speed, s
     std::array<float, kMaxGears> ratios{};
     std::copy_n(table, b.count, ratios.begin());
     const std::int32_t pending = s.pending.exchange(0, kRelaxed);
-    const bool stopped = s.road_speed.load() < kStoppedSpeed;
-    const GearChoice c = decide(b, s.held.load(kRelaxed), pending, config().over_rev_limit,
-                                std::span<const float>(ratios.data(), static_cast<std::size_t>(b.count)), e, stopped);
+    const std::int32_t before = s.held.load(kRelaxed);
+    const GearChoice c = decide(b, before, pending, config().over_rev_limit,
+                                std::span<const float>(ratios.data(), static_cast<std::size_t>(b.count)), e, s.road_speed.load());
     if (c.refused > 0) s.refused.fetch_add(static_cast<std::uint32_t>(c.refused), kRelaxed);
     s.held.store(c.gear, kRelaxed);
+    if (pending != 0 && c.gear != before && !s.clutch.load(kRelaxed) && !s.race_gearbox.load(kRelaxed))
+        s.grind_until.store(now + kGrindMs, kRelaxed);
+    s.held_reverse.store(can_hold_reverse(b) && c.gear == b.reverse, kRelaxed);
+    s.held_car.store(key, kRelaxed);
+    s.held_ms.store(now, kRelaxed);
 
-    const GearLimits limits = limits_for(b, c.gear);
+    const GearLimits limits = limits_for(b, c.gear, !s.pedals_on.load(kRelaxed));
     set_field<std::int32_t>(gearbox, gb::kHighest, limits.highest);
     set_field<std::int32_t>(gearbox, gb::kLowest, limits.lowest);
     g_original(gearbox, throttle, idle, top, speed, a6, a7, a8, a9, a10, a11, a12, a13, a14);
     set_field<std::int32_t>(gearbox, gb::kHighest, b.highest);
     set_field<std::int32_t>(gearbox, gb::kLowest, b.lowest);
     clutch_after(gearbox, key);
+}
+
+// ---- The pedals (the game's thread, once a frame for the vehicle the player drives) ----
+
+// The gearbox of the vehicle these controls belong to, 0 when it has none.
+std::uint64_t gearbox_of_controls(const void* controls) {
+    if (!pointer_ok(reinterpret_cast<std::uintptr_t>(controls))) return 0;
+    const auto vehicle = field<std::uintptr_t>(controls, game::kControlsVehicle) & ~std::uintptr_t{15};
+    if (!pointer_ok(vehicle)) return 0;
+    const auto component =
+        reinterpret_cast<std::uintptr_t>(g_gearbox_of(field<std::uint32_t>(reinterpret_cast<void*>(vehicle), game::kVehicleId)));
+    return pointer_ok(component) ? component + game::kGearboxInComponent : 0;
+}
+
+void pedals_detour(void* input, float forward, float throttle_now, float* throttle, float* brake) {
+    SharedState& s = shared();
+    const std::uint64_t now = now_ms();
+    const std::uint64_t car = gearbox_of_controls(field<void*>(input, game::kInputControls));
+    s.pedal_car.store(car, kRelaxed);
+    s.pedal_ms.store(car != 0 ? now : 0, std::memory_order_release);
+    if (!s.lever_drives(car, now)) {
+        g_pedals_original(input, forward, throttle_now, throttle, brake);
+        return;
+    }
+    const DriveInput d = drive_input(pedals_from(forward, throttle[-1], throttle[-2]), s.held_reverse.load(kRelaxed));
+    *throttle = d.throttle;
+    *brake = d.brake;
+    set_field<std::uint32_t>(input, game::kInputStoppedAt, 0);
+}
+
+// A burnout hands the raw pedals to the car, which in reverse would push it forward.
+bool burnout_detour(void* controls, float gas, float brake, std::uint8_t a4, std::uint8_t a5, std::uint8_t a6) {
+    const SharedState& s = shared();
+    if (s.held_reverse.load(kRelaxed) && s.lever_drives(gearbox_of_controls(controls), now_ms())) return false;
+    return g_burnout_original(controls, gas, brake, a4, a5, a6);
 }
 
 // ---- Script tick: the log -------------------------------------------------------
@@ -282,17 +346,21 @@ void VISE_CALL log_tick(void* /*user*/, double dt) {
             static_cast<int>(s.vehicle()));
 }
 
-// Tells VITrainer where the clutch kick's multiplier is (or that it's gone).
+// Tells VITrainer where the engine torque multiplier is and what to tell about the gearbox (or
+// that they're gone).
 void publish_kick(bool on) {
     wchar_t text[32] = L"";
-    if (on && config().clutch_kick)
-        swprintf(text, 32, L"%llx", static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(&vitrainer_mt_torque_scale)));
-    SetEnvironmentVariableW(L"VITRAINER_MT_TORQUE_SCALE", text[0] != 0 ? text : nullptr);
+    const auto publish = [&](const wchar_t* name, const void* f) {
+        if (on) swprintf(text, 32, L"%llx", static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(f)));
+        SetEnvironmentVariableW(name, on ? text : nullptr);
+    };
+    publish(L"VITRAINER_MT_TORQUE_SCALE", reinterpret_cast<const void*>(&vitrainer_mt_torque_scale));
+    publish(L"VITRAINER_MT_RACE_GEARBOX", reinterpret_cast<const void*>(&vitrainer_mt_race_gearbox));
 }
 
 }  // namespace
 
-bool gearbox_install(const vise_host_api_v1* host) {
+bool gearbox_install(const vise_host_api_v1* host, std::uint64_t game_base) {
     const vise::Host api(host);
     const vise_status_t st = api.register_hook<GearboxUpdateFn>(
         game::kGearboxUpdateRva, &detour, &g_original, &g_hook,
@@ -301,6 +369,21 @@ bool gearbox_install(const vise_host_api_v1* host) {
         MT_WARN("gearbox hook not registered (%s); staying idle", vise_status_name(st));
         return false;
     }
+    // The pedals: without both hooks the game's own rule stays, brake to reverse included.
+    g_gearbox_of = reinterpret_cast<GearboxOfFn*>(game_base + game::kGearboxOfRva);
+    const vise_status_t burnout =
+        api.register_hook<BurnoutFn>(game::kBurnoutRva, &burnout_detour, &g_burnout_original, &g_burnout_hook,
+                                     std::span<const std::uint8_t>(game::kBurnoutPrologue));
+    const vise_status_t pedals = burnout != VISE_OK
+                                     ? burnout
+                                     : api.register_hook<PedalsFn>(game::kPedalsRva, &pedals_detour, &g_pedals_original,
+                                                                   &g_pedals_hook,
+                                                                   std::span<const std::uint8_t>(game::kPedalsPrologue));
+    shared().pedals_on.store(pedals == VISE_OK, kRelaxed);
+    if (pedals == VISE_OK)
+        MT_INFO("pedal hooks registered: the gear decides the direction, the brake only brakes");
+    else
+        MT_WARN("pedal hooks not registered (%s); the brake still reverses the car in first", vise_status_name(pedals));
     host->register_tick(host->ctx, &log_tick, nullptr, &g_tick);
     publish_kick(true);
     MT_INFO("gearbox hook registered");
@@ -321,17 +404,23 @@ void gearbox_shutdown(const vise_host_api_v1* host) {
 
 }  // namespace mt::plugin
 
-// The clutch kick's torque multiplier right now (1 = none), for VITrainer's engine torque hook,
+// The torque multiplier right now (above 1: a clutch kick, below: bogged down, 1: none), for VITrainer's engine torque hook,
 // which applies it to the player's engine. Any thread; lock-free. VITrainer finds it through the
 // VITRAINER_MT_TORQUE_SCALE environment variable (this module's address of it, in hex), which
 // stays right across VISE's hot reloads.
 extern "C" __declspec(dllexport) float vitrainer_mt_torque_scale() {
     using namespace mt;
     const SharedState& s = plugin::shared();
+    if (!s.active.load(std::memory_order_relaxed) || !s.manual.load(std::memory_order_relaxed)) return 1.0f;
     const float extra = s.kick_extra.load();
-    if (!(extra > 0.0f) || !s.active.load(std::memory_order_relaxed) || !s.manual.load(std::memory_order_relaxed))
-        return 1.0f;
-    const std::uint64_t now = plugin::now_ms(), start = s.kick_ms.load(std::memory_order_relaxed);
-    if (now < start || !s.driving(now)) return 1.0f;
-    return kick_scale(extra, now - start);
+    const std::uint64_t now = plugin::now_ms(), start = s.kick_ms.load(std::memory_order_relaxed),
+                        bog = s.bog_ms.load(std::memory_order_relaxed);
+    if (!s.driving(now)) return 1.0f;
+    if (extra > 0.0f && now >= start) return kick_scale(extra, now - start);
+    return bog != 0 && now >= bog ? bog_scale(now - bog) : 1.0f;
+}
+
+// VITrainer says whether the player's car has a Race transmission, which needs no clutch to shift.
+extern "C" __declspec(dllexport) void vitrainer_mt_race_gearbox(int fitted) {
+    mt::plugin::shared().race_gearbox.store(fitted != 0, std::memory_order_relaxed);
 }

@@ -895,7 +895,7 @@
   "No tracker installed in TRACKER slot": "추적기 슬롯에 장착된 장치가 없습니다",
   "Inspect Boost & Tracker Slots": "부스트 및 추적기 슬롯 확인",
   "Reads current BOOST (0xCF237743) and TRACKER (0x8C570222) slot items on your vehicle.": "현재 차량의 부스트(0xCF237743)와 추적기(0x8C570222) 슬롯에 장착된 부품을 확인합니다.",
-  "Toggles emergency vehicle siren via SET_VEHICLE_SIREN.": "긴급 차량의 사이렌을 켜거나 끕니다.",
+  "Toggles emergency vehicle siren via _SET_VEHICLE_SPECIAL_LIGHTS.": "긴급 차량의 사이렌을 켜거나 끕니다.",
   "Mutes siren audio while keeping emergency lightbar active via SET_VEHICLE_HAS_MUTED_SIRENS.": "경광등을 켠 채 사이렌 소리만 끕니다.",
   "Inspect Siren Status": "사이렌 상태 확인",
   "Reads live IS_VEHICLE_SIREN_ON and IS_VEHICLE_SIREN_AUDIO_ON state.": "사이렌 작동 여부와 소리 상태를 실시간으로 확인합니다.",

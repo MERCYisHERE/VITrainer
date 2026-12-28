@@ -11,6 +11,10 @@ ShiftOutput ShiftInput::update(std::uint32_t buttons, std::uint64_t now, const S
 
     const bool hands_off = keys_.hands_off != 0 && (buttons & keys_.hands_off) != 0;
 
+    // In manual, in a car, the clutch button is the clutch's alone, held or not.
+    const bool ours = keys_.clutch != 0 && ctx.manual && ctx.in_car && !hands_off;
+    out.clutch = ours && (buttons & keys_.clutch) != 0;
+
     if (!ctx.driving || hands_off) {
         for (std::size_t i = 0; i < 2; ++i) {
             state_[i] = {(buttons & masks[i]) ? Key::Passed : Key::Up, 0, 0};
@@ -19,6 +23,16 @@ ShiftOutput ShiftInput::update(std::uint32_t buttons, std::uint64_t now, const S
         // Newly pressed: deciding.
         for (std::size_t i = 0; i < 2; ++i) {
             if ((buttons & masks[i]) && state_[i].key == Key::Up) state_[i] = {Key::Deciding, now, state_[i].pulse_until};
+        }
+        // Clutch in: the press itself is the shift, there's nothing to wait for.
+        if (out.clutch) {
+            for (std::size_t i = 0; i < 2; ++i) {
+                auto& s = state_[i];
+                if ((buttons & masks[i]) && (s.key == Key::Deciding || s.key == Key::Shift)) {
+                    out.shift += i == 0 ? 1 : -1;
+                    s.key = Key::Switch;
+                }
+            }
         }
         // Both deciding, close together: the switch.
         if (state_[0].key == Key::Deciding && state_[1].key == Key::Deciding) {
@@ -55,9 +69,6 @@ ShiftOutput ShiftInput::update(std::uint32_t buttons, std::uint64_t now, const S
         }
     }
 
-    // In manual, in a car, the clutch button is the clutch's alone, held or not.
-    const bool ours = keys_.clutch != 0 && ctx.manual && ctx.in_car && !hands_off;
-    out.clutch = ours && (buttons & keys_.clutch) != 0;
     if (ours) out.buttons &= ~keys_.clutch;
 
     // Hands-off in a car, once the game's view has opened: the gauge button

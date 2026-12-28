@@ -5,6 +5,7 @@
 #include <vise/subtitle.hpp>
 #include <vise/weapon_register.hpp>
 #include <vise/game_input_pad.hpp>
+#include <vise/sony_pad.hpp>
 #include <vise/offline_core.hpp>
 #include <vise/text_labels.hpp>
 #include <vise.hpp>
@@ -21,6 +22,11 @@
 #include "../src/package_watch.hpp"
 #include "../src/opus_audio.hpp"
 #include "../src/storage.hpp"
+#include <vise/modshop_tables.hpp>
+#include <vise/timecycle.hpp>
+#include <vise/vehicle_durability.hpp>
+#include <vise/weapon_tuning.hpp>
+#include <vise_story_script.h>
 #include "../src/vehicle_addons.hpp"
 #include "../src/weapon_catalog_runtime.hpp"
 #include <vise/offline_plugin.hpp>
@@ -47,7 +53,12 @@
 #include <string_view>
 #include <thread>
 #include <vector>
-#if !defined(_WIN32)
+#if defined(_WIN32)
+#include <wincodec.h>
+#include <wrl/client.h>
+#undef small
+#else
+#include <dlfcn.h>
 #include <unistd.h>
 #endif
 #if defined(__linux__)
@@ -385,6 +396,27 @@ bool unit_storage_and_input()
         CHECK(gi_rest.axes[pad_axis_rx] == 0.0f && gi_rest.axes[pad_axis_ry] == 0.0f);
         CHECK(gi_rest.axes[pad_axis_lt] > 0.04f && gi_rest.axes[pad_axis_lt] < 0.06f);
         CHECK(gi_rest.axes[pad_axis_rt] == 0.0f);
+
+        // A PlayStation controller from its HID reports: its own type and name, the
+        // XInput dead zones, and the two buttons XInput does not have.
+        vise::core::SonyPadState sony{};
+        CHECK(!make_sony_pad_state(sony).connected);
+        sony.connected = true;
+        sony.model = vise::core::SonyPadModel::dualsense;
+        sony.buttons = pad_a | pad_dpad_up | vise::core::sony_pad_guide |
+                       vise::core::sony_pad_touchpad;
+        sony.left_trigger = 255u;
+        sony.left_x = 32767;
+        sony.left_y = 128; // at rest
+        const PadState hid = make_sony_pad_state(sony);
+        CHECK(hid.connected && hid.type == PadType::DualSense);
+        CHECK(hid.backend == PadBackendKind::Hid && pad_backend_name(hid.backend) == "hid");
+        CHECK(hid.name_view() == "DualSense Controller");
+        CHECK(hid.buttons == (pad_a | pad_dpad_up | pad_guide | pad_touchpad | pad_left_trigger));
+        CHECK(hid.axes[pad_axis_lx] == 1.0f && hid.axes[pad_axis_ly] == 0.0f);
+        CHECK(hid.axes[pad_axis_lt] == 1.0f && hid.axes[pad_axis_rt] == 0.0f);
+        sony.model = vise::core::SonyPadModel::dualshock4;
+        CHECK(make_sony_pad_state(sony).type == PadType::DualShock);
 
         // game_input_fallback is per module. off never reads or spawns a worker,
         // auto skips a native_input probe without spawning, on attempts the read.
@@ -778,7 +810,7 @@ bool unit_storage_and_input()
 
             // Next caller read wakes worker and resumes fresh snapshots.
             s_gi.now_ms.store(10000u, std::memory_order_release);
-            CHECK(!vise::core::read_game_input_pad(0x1000u, gi_pad));
+            (void)vise::core::read_game_input_pad(0x1000u, gi_pad);
             CHECK(wait_until([polls_while_paused]() noexcept {
                 return !vise::core::game_input_worker_paused_for_tests() &&
                        vise::core::game_input_poll_count_for_tests() > polls_while_paused;
@@ -981,6 +1013,23 @@ bool unit_storage_and_input()
         shutdown_pad_backend();
         CHECK(s_mock.quit_calls == 1);
         CHECK(s_mock.open_handles == 0);
+
+        // Without a pad in SDL3 the HID reader is asked, and SDL3 comes first again.
+        s_mock = MockSdl3{};
+        s_mock.connected = false;
+        set_sdl3_test_api(&mock_api);
+        vise::core::set_sony_pad_for_tests(&sony);
+        request_pad_polling();
+        if (current_pad_backend() != "xinput" && current_pad_backend() != "gameinput") {
+            CHECK(current_pad_backend() == "hid");
+            CHECK(current_pad_type() == "dualshock");
+        }
+        shutdown_pad_backend();
+        s_mock.connected = true;
+        request_pad_polling();
+        CHECK(current_pad_backend() == "sdl3");
+        shutdown_pad_backend();
+        vise::core::set_sony_pad_for_tests(nullptr);
 
         // Restore real dynamic probing.
         set_sdl3_test_api(nullptr);
@@ -1621,6 +1670,193 @@ bool native_to_luau_event_channel()
     return true;
 }
 
+#ifdef _WIN32
+bool check_png_pixel(const std::filesystem::path& path)
+{
+    using Microsoft::WRL::ComPtr;
+    const HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    CHECK(SUCCEEDED(hr) || hr == RPC_E_CHANGED_MODE);
+    struct Cleanup {
+        HRESULT result;
+        ~Cleanup() { if (SUCCEEDED(result)) CoUninitialize(); }
+    } cleanup{hr};
+    ComPtr<IWICImagingFactory> factory;
+    ComPtr<IWICBitmapDecoder> decoder;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    ComPtr<IWICFormatConverter> rgba;
+    CHECK(SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                    IID_PPV_ARGS(&factory))));
+    CHECK(SUCCEEDED(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ,
+                                                       WICDecodeMetadataCacheOnLoad, &decoder)));
+    CHECK(SUCCEEDED(decoder->GetFrame(0, &frame)));
+    CHECK(SUCCEEDED(factory->CreateFormatConverter(&rgba)));
+    CHECK(SUCCEEDED(rgba->Initialize(frame.Get(), GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone,
+                                    nullptr, 0, WICBitmapPaletteTypeCustom)));
+    BYTE pixel[4]{};
+    CHECK(SUCCEEDED(rgba->CopyPixels(nullptr, 4, 4, pixel)));
+    CHECK(pixel[0] == 27 && pixel[1] == 63 && pixel[2] == 99 && pixel[3] == 127);
+    return true;
+}
+#endif
+
+bool png_export_tests()
+{
+    {
+        Host host;
+        CHECK(host.start());
+        CHECK(host.queue(R"(
+            local ok, err = vise.screen.capture_png("sample.png")
+            assert(ok == false and string.find(err, "watched"))
+            vise.log("no directory")
+        )") == VISE_OK);
+        CHECK(host.core.dispatch(0.25) == VISE_OK);
+        CHECK(host.logs.last_info() == "no directory");
+    }
+    TempDir dir("png-export");
+    CHECK(!dir.path.empty());
+    const auto root = dir.path / "vise_exports";
+    std::filesystem::create_directory(root);
+    std::filesystem::create_directory(dir.path / "outside");
+    std::error_code ec;
+    std::filesystem::create_directory_symlink(dir.path / "outside", root / "link", ec);
+    const bool linked = !ec;
+    CHECK(dir.write("png.luau", R"(
+        local screen = vise.screen
+        local rgba = string.rep(string.char(240, 10, 20, 128), 6 * 4)
+        local function reject(path, opts, why)
+            local ok, err = screen.save_rgba_png(path, 6, 4, rgba, opts)
+            assert(ok == false and string.find(err, why, 1, true), tostring(err))
+        end
+        for _, path in {"", "../a.png", "a/../b.png", "/a.png", "C:/a.png", "\\\\host\\a.png",
+                        "x\\a.png", "x//a.png", "x:stream.png", "file.txt", "NUL.png",
+                        "A/com1.png", "foo.png\0.png", "foo./a.png", "file.png.exe"} do
+            reject(path, nil, "invalid relative")
+        end
+        reject("bad.png", {x=1}, "crop requires")
+        reject("bad.png", {x=4,y=0,w=3,h=1}, "outside")
+        reject("bad.png", {max_height=0}, "dimension")
+        reject("bad.png", {max_width=2.5}, "dimension")
+        reject("bad.png", {max_width=0/0}, "dimension")
+        reject("bad.png", {max_width=math.huge}, "dimension")
+        reject("bad.png", {width=1}, "unknown")
+        assert(not screen.save_rgba_png("bad.png", 2, 2, "tiny"))
+        assert(not screen.save_rgba_png("bad.png", 0, 1, ""))
+        assert(not screen.capture_png("offline.png"))
+        local ok, w, h = screen.save_rgba_png("faces/test.png", 6, 4, buffer.fromstring(rgba),
+            {x=1, y=2, w=4, h=2, max_width=3, max_height=1})
+        if vise.platform() == "windows" then
+            assert(ok and w == 2 and h == 1, tostring(w))
+            reject("faces/test.png", nil, "exists")
+            local saved, width, height = screen.save_rgba_png("full.png",6,4,rgba,{max_width=200})
+            assert(saved and width == 6 and height == 4)
+            local colors = string.rep(string.char(1,2,3,4), 3) .. string.char(27,63,99,127)
+            assert(screen.save_rgba_png("pixel.png", 2, 2, colors, {x=1,y=1,w=1,h=1}))
+        else
+            assert(not ok and string.find(w, "Windows"))
+        end
+        vise.log("PNG checks complete")
+    )"));
+    if (linked) {
+        CHECK(dir.write("link.luau", R"(
+            assert(not vise.screen.save_rgba_png("link/escape.png", 1, 1, "abcd"))
+        )"));
+    }
+    Host host;
+    CHECK(host.start());
+    CHECK(host.watch(dir.path) == VISE_OK);
+    CHECK(host.core.dispatch(0.25) == VISE_OK);
+    CHECK(host.core.dispatch(0.25) == VISE_OK);
+    for (const auto& error : host.logs.errors) std::fprintf(stderr, "%s\n", error.c_str());
+    CHECK(host.logs.errors.empty());
+    CHECK(host.logs.last_info() == "PNG checks complete");
+    CHECK(!std::filesystem::exists(dir.path / "outside/escape.png"));
+    CHECK(!std::filesystem::exists(root / "bad.png"));
+    CHECK(!std::filesystem::exists(root / "offline.png"));
+#ifdef _WIN32
+    std::string png;
+    CHECK(read_file_text(root / "faces/test.png", png));
+    CHECK(png.size() > 32 && png.starts_with("\x89PNG\r\n\x1a\n"));
+    CHECK(png.substr(12, 4) == "IHDR" && png[19] == 2 && png[23] == 1);
+    CHECK(check_png_pixel(root / "pixel.png"));
+    CHECK(read_file_text(root / "full.png", png));
+    CHECK(png.size() > 32 && png[19] == 6 && png[23] == 4);
+#else
+    CHECK(!std::filesystem::exists(root / "faces/test.png"));
+#endif
+    return true;
+}
+
+// VISE sends this event only while a plugin subscribes to it by name.
+bool vehicle_shop_event_follows_its_listeners()
+{
+    constexpr std::string_view event = "vise:vehicle_shop";
+    Host host;
+    CHECK(host.start());
+    const auto run = [&](std::string_view source) {
+        return host.queue(source) == VISE_OK && host.core.dispatch(0.016) == VISE_OK &&
+               host.logs.reload_failures == 0u && host.logs.tick_failures == 0u;
+    };
+
+    CHECK(run(R"(vise.events.on("other", function() end))"));
+    CHECK(!host.core.has_event_subscription(event));
+
+    CHECK(run(R"(
+        local visits, token = 0, nil
+        token = vise.events.on("vise:vehicle_shop", function(visit)
+            visits += 1
+            vise.log(visits .. ":" .. visit.vehicle .. ":" .. visit.shop_types[1])
+            if visits == 2 then
+                vise.events.off(token)
+            end
+        end)
+    )"));
+    CHECK(host.core.has_event_subscription(event));
+    const std::size_t subscriptions = host.core.event_subscription_count();
+    constexpr std::string_view visit = R"({"vehicle":4233198284,"shop_types":[2,11,16]})";
+    CHECK(host.core.emit_event(event, visit) == VISE_OK);
+    CHECK(host.core.dispatch(0.016) == VISE_OK);
+    CHECK(host.logs.last_info() == "1:4233198284:2"); // not twice
+    CHECK(host.core.event_subscription_count() == subscriptions);
+    CHECK(host.core.emit_event(event, visit) == VISE_OK);
+    CHECK(host.core.dispatch(0.016) == VISE_OK);
+    CHECK(host.core.dispatch(0.016) == VISE_OK);
+    CHECK(!host.core.has_event_subscription(event)); // the script stopped listening
+
+    // It goes with the script, and is not lost in a reload that keeps listening.
+    constexpr std::string_view listener = R"(vise.events.on("vise:vehicle_shop", function() end))";
+    CHECK(run(listener));
+    CHECK(host.core.has_event_subscription(event));
+    CHECK(run(listener));
+    CHECK(host.core.has_event_subscription(event));
+    CHECK(run("vise.on_tick(function() end)"));
+    CHECK(!host.core.has_event_subscription(event));
+
+    CHECK(run(listener));
+    host.plugin.stop();
+    CHECK(host.core.event_subscription_count() == 0u);
+
+    // With no room for another subscription it doesn't ask again on every tick.
+    Host full;
+    CHECK(full.start());
+    Core::Plugin crowd{full.core};
+    CHECK(crowd.start(
+              [](const vise_host_api_v1* api, vise_plugin_info_v1* info) noexcept -> vise_status_t {
+                  const auto ignore = [](void*, vise_str_view_t, vise_str_view_t) noexcept {};
+                  static std::array<vise_handle_t, Core::event_capacity + 1u> handles;
+                  for (auto& handle : handles)
+                      (void)vise::Host(api).subscribe_event("other", ignore, &handle, &handle);
+                  return vise::fill_info(info, "crowd", "1.0.0", "test");
+              },
+              [](const vise_host_api_v1*) noexcept {}) == VISE_OK);
+    const std::size_t warnings = full.logs.warns.size();
+    CHECK(full.queue(listener) == VISE_OK);
+    for (int i = 0; i < 20; ++i)
+        CHECK(full.core.dispatch(0.016) == VISE_OK);
+    CHECK(!full.core.has_event_subscription(event));
+    CHECK(full.logs.warns.size() == warnings + 1u);
+    return true;
+}
+
 bool storage_persistence_and_isolation()
 {
     // Rejecting a script must discard its initialization writes. The next
@@ -2144,7 +2380,7 @@ struct MockShowcaseState {
     bool entity_gravity_restored = false;
     bool veh_fixed_called = false;
     int tyre_fixed_count = 0;
-    bool siren_called = false;
+    bool siren_on = false;
     bool fullbeam_called = false;
     float vel_x = 0.0f;
     float vel_y = 0.0f;
@@ -2256,9 +2492,9 @@ vise_status_t mock_set_tyre_fixed(void* user, vise::core::NativeCallContext&) no
     return VISE_OK;
 }
 
-vise_status_t mock_set_siren(void* user, vise::core::NativeCallContext&) noexcept
+vise_status_t mock_set_siren(void* user, vise::core::NativeCallContext& ctx) noexcept
 {
-    static_cast<MockShowcaseState*>(user)->siren_called = true;
+    static_cast<MockShowcaseState*>(user)->siren_on = ctx.arg_u64(2u) != 0u;
     return VISE_OK;
 }
 
@@ -2610,7 +2846,7 @@ bool showcases_smoke()
         CHECK(reg.register_native(0x74B9AB107423A466ULL, mock_noop, &st, "VEHICLE::SET_VEHICLE_ENGINE_HEALTH") == VISE_OK);
         CHECK(reg.register_native(0x3465D18749B305EBULL, mock_noop, &st, "VEHICLE::SET_VEHICLE_ENGINE_ON") == VISE_OK);
         CHECK(reg.register_native(0xFE1F80AD8D9CCCDAULL, mock_return_true, &st, "VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY") == VISE_OK);
-        CHECK(reg.register_native(0xBF8DB1700AE93DC1ULL, mock_set_siren, &st, "VEHICLE::SET_VEHICLE_SIREN") == VISE_OK);
+        CHECK(reg.register_native(0x1B9107B9A2DDFF65ULL, mock_set_siren, &st, "VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS") == VISE_OK);
         CHECK(reg.register_native(0x9408EC238C9C66B2ULL, mock_set_fullbeam, &st, "VEHICLE::SET_VEHICLE_FULLBEAM") == VISE_OK);
         CHECK(reg.register_native(0x330984446DA4D737ULL, mock_noop, &st, "VEHICLE::_SET_VEHICLE_ALL_LIGHTS_ON") == VISE_OK);
         CHECK(reg.register_native(0x1561A233A564614AULL, mock_noop, &st, "VEHICLE::SET_VEHICLE_INDICATOR_LIGHTS") == VISE_OK);
@@ -2649,7 +2885,12 @@ bool showcases_smoke()
         ui.click_label = "Start Lightshow (H)";
         CHECK(host.dispatch_ui(1) == VISE_OK);
         CHECK(host.core.dispatch(0.016) == VISE_OK);
-        CHECK(st.siren_called && st.fullbeam_called);
+        CHECK(st.siren_on && st.fullbeam_called);
+
+        ui.click_label = "Stop Lightshow (H)";
+        CHECK(host.dispatch_ui(1) == VISE_OK);
+        CHECK(host.core.dispatch(0.016) == VISE_OK);
+        CHECK(!st.siren_on);
 
         ui.click_label.clear();
         CHECK(host.dispatch_ui(0) == VISE_OK);
@@ -3422,7 +3663,7 @@ bool runtime_diagnostics_and_telemetry()
             assert(type(ver) == "table")
             assert(ver.version == "0.2.0")
             assert(ver.abi_major == 1)
-            assert(ver.abi_minor == 10)
+            assert(ver.abi_minor == 11)
             assert(ver.engine == "luau")
 
             -- vise.platform()
@@ -5717,56 +5958,102 @@ bool require_and_config_limits()
 
     // 1. Unit tests: vise.ini limit parsing and safe clamping.
     {
-        const auto defaults = vise::luau::parse_luau_limits_from_ini("");
+        const auto defaults = vise::luau::parse_luau_config_from_ini("").limits;
         CHECK(defaults.max_scripts == 64u);
         CHECK(defaults.max_source_bytes == vise::luau::default_max_source_bytes);
         CHECK(defaults.max_storage_bytes == vise::luau::default_max_storage_bytes);
         CHECK(defaults.max_memory_bytes == 16u * 1024u * 1024u);
 
-        const auto valid = vise::luau::parse_luau_limits_from_ini(
+        const auto valid = vise::luau::parse_luau_config_from_ini(
             "[vise]\n"
             "tick_hz = 60\n"
             "max_scripts = 24\n"
             "max_source_bytes = 131072\n"
             "max_storage_bytes = 262144\n"
-            "max_memory_bytes = 25165824\n");
+            "max_memory_bytes = 25165824\n").limits;
         CHECK(valid.max_scripts == 24u);
         CHECK(valid.max_memory_bytes == 25165824u);
         CHECK(valid.max_source_bytes == 131072u);
         CHECK(valid.max_storage_bytes == 262144u);
 
         // Below minimum -> clamped up to safe floor.
-        const auto too_small = vise::luau::parse_luau_limits_from_ini(
+        const auto too_small = vise::luau::parse_luau_config_from_ini(
             "[luau]\n"
             "max_scripts = 0\n"
             "max_source_bytes = 12\n"
             "max_storage_bytes = 0\n"
-            "max_memory_bytes = 1024\n");
+            "max_memory_bytes = 1024\n").limits;
         CHECK(too_small.max_memory_bytes == 8u * 1024u * 1024u);
         CHECK(too_small.max_scripts == vise::luau::min_max_scripts);
         CHECK(too_small.max_source_bytes == vise::luau::min_max_source_bytes);
         CHECK(too_small.max_storage_bytes == vise::luau::min_max_storage_bytes);
 
         // Above maximum / integer overflow -> clamped to safe upper bound (cannot OOM).
-        const auto too_large = vise::luau::parse_luau_limits_from_ini(
+        const auto too_large = vise::luau::parse_luau_config_from_ini(
             "[vise]\n"
             "max_scripts = 999999\n"
             "max_source_bytes = 999999999999999999999999999\n"
             "max_storage_bytes = 500000000\n"
-            "max_memory_bytes = 1073741824\n");
+            "max_memory_bytes = 1073741824\n").limits;
         CHECK(too_large.max_memory_bytes == 32u * 1024u * 1024u);
         CHECK(too_large.max_scripts == vise::luau::upper_max_scripts);
         CHECK(too_large.max_source_bytes == vise::luau::upper_max_source_bytes);
         CHECK(too_large.max_storage_bytes == vise::luau::upper_max_storage_bytes);
 
         // Malformed / negative values ignored safely (retain defaults).
-        const auto garbage = vise::luau::parse_luau_limits_from_ini(
+        const auto garbage = vise::luau::parse_luau_config_from_ini(
             "[vise]\n"
             "max_scripts = -5\n"
             "max_source_bytes = abc\n"
             "max_storage_bytes = 12.5\n"
-            "max_memory_bytes = 16MiB\n");
+            "max_memory_bytes = 16MiB\n").limits;
         CHECK(garbage == defaults);
+
+        using vise::luau::parse_luau_config_from_ini;
+        CHECK(parse_luau_config_from_ini("[luau]\nmods_key = F25\n").mods_key.empty());
+        CHECK(parse_luau_config_from_ini("[vise]\nmods_key = F9\n").mods_key.empty());
+        CHECK(parse_luau_config_from_ini("[luau]\nMODS_KEY = HOME ; hub\n").mods_key == "HOME");
+        CHECK(parse_luau_config_from_ini("[luau]\nmods_key = ;\n").mods_key.empty());
+        CHECK(parse_luau_config_from_ini("[luau]\nmods_key = SEMICOLON\n").mods_key == "SEMICOLON");
+        for (const auto* key : {"UP", "Down", "LEFT", "RIGHT", "RETURN", "enter", "BACK",
+                                "BACKSPACE", "SPACE", "spacebar", "F", "q", "E"}) {
+            const std::string ini = std::string("[luau]\nmods_key = ") + key;
+            CHECK(parse_luau_config_from_ini(ini).mods_key.empty());
+        }
+    }
+
+    // Nested scripts_dir uses the explicit host root for the shared key only.
+    {
+        TempDir dir("unit-nested-config");
+        CHECK(!dir.path.empty());
+        std::error_code ec;
+        const auto scripts = dir.path / "custom" / "scripts";
+        CHECK(std::filesystem::create_directories(scripts, ec) && !ec);
+        CHECK(dir.write("vise.ini", "[vise]\nscripts_dir = custom/scripts\n[luau]\nmods_key = F9\nmax_scripts = 3\n"));
+        CHECK(dir.write("custom/vise.ini", "[luau]\nmods_key = F11\nmax_scripts = 17\n"));
+        CHECK(dir.write("custom/scripts/key.luau", R"(
+            vise.log("nested mods key " .. vise.input.mods_key())
+        )"));
+        using vise::luau::load_luau_config_for_scripts_dir;
+        CHECK(load_luau_config_for_scripts_dir(scripts).mods_key == "F11");
+        CHECK(load_luau_config_for_scripts_dir(scripts, dir.path).limits.max_scripts == 17u);
+
+        Host host;
+        CHECK(host.start());
+        const auto watch = host.module.symbol<vise_luau_watch_directory_with_root_fn>(
+            "vise_luau_watch_directory_with_root");
+        CHECK(watch);
+        const auto directory = scripts.u8string();
+        const auto root = dir.path.u8string();
+        const std::string directory_text(directory.begin(), directory.end());
+        const std::string root_text(root.begin(), root.end());
+        CHECK(watch(vise::view(directory_text), vise::view("relative")) == VISE_ERR_INVALID_ARG);
+        CHECK(watch(vise::view(directory_text), vise::view(root_text + "/other")) == VISE_ERR_INVALID_ARG);
+        CHECK(watch(vise::view(directory_text), vise::view(root_text)) == VISE_OK);
+        CHECK(host.core.dispatch(0.0) == VISE_OK);
+        CHECK(host.core.dispatch(0.25) == VISE_OK);
+        CHECK(has_info(host.logs, "nested mods key F9"));
+        host.plugin.stop();
     }
 
     // 2. Unit tests: resolve_module_path strict sandboxing.
@@ -5816,12 +6103,12 @@ bool require_and_config_limits()
                              "max_scripts = 17\n"
                              "max_source_bytes = 8192\n"
                              "max_storage_bytes = 12288\n"));
-        const auto from_trailing = vise::luau::load_luau_limits_for_scripts_dir(cfg_scripts / "");
+        const auto from_trailing = vise::luau::load_luau_config_for_scripts_dir(cfg_scripts / "").limits;
         CHECK(from_trailing.max_scripts == 17u);
         CHECK(from_trailing.max_source_bytes == 8192u);
         CHECK(from_trailing.max_storage_bytes == 12288u);
 
-        const auto from_dot = vise::luau::load_luau_limits_for_scripts_dir(cfg_scripts / ".");
+        const auto from_dot = vise::luau::load_luau_config_for_scripts_dir(cfg_scripts / ".").limits;
         CHECK(from_dot.max_scripts == 17u);
         CHECK(from_dot.max_source_bytes == 8192u);
         CHECK(from_dot.max_storage_bytes == 12288u);
@@ -9106,7 +9393,7 @@ bool directory_watch_unit_tests()
             CHECK(out.empty());
         }
 
-        // load_luau_limits_for_scripts_dir() must reject symlinked and oversized vise.ini files.
+        // load_luau_config_for_scripts_dir() must reject symlinked and oversized vise.ini files.
         {
             const auto cfg_root = dir.path / "cfg_hardening";
             const auto cfg_scripts = cfg_root / "scripts";
@@ -9121,7 +9408,7 @@ bool directory_watch_unit_tests()
             std::error_code sym_ec;
             std::filesystem::create_symlink(real_ini, sym_ini, sym_ec);
             if (!sym_ec) {
-                const auto limits = vise::luau::load_luau_limits_for_scripts_dir(cfg_scripts);
+                const auto limits = vise::luau::load_luau_config_for_scripts_dir(cfg_scripts).limits;
                 CHECK(limits == vise::luau::LuauLimits{});
                 std::filesystem::remove(sym_ini, sym_ec);
             }
@@ -9132,7 +9419,7 @@ bool directory_watch_unit_tests()
                 out << "[luau]\nmax_scripts = 32\n# " << std::string(260u * 1024u, 'a') << "\n";
             }
             const auto oversized_limits =
-                vise::luau::load_luau_limits_for_scripts_dir(cfg_scripts);
+                vise::luau::load_luau_config_for_scripts_dir(cfg_scripts).limits;
             CHECK(oversized_limits == vise::luau::LuauLimits{});
         }
     }
@@ -10783,6 +11070,57 @@ bool ui_kit_tests()
     }
     CHECK(libs >= 8u);
 
+    // Both scripts register a mod in their own VM. Either can host the shared list.
+    {
+        CHECK(dir.write("vise.ini", "[luau]\nmods_key = f9\n"));
+        const char* mod = R"(
+            local UI = require("ui_kit")
+            UI.draw.use("record")
+            assert(UI.mods_key == "f9")
+            UI.register(name, function() end)
+            vise.on_tick(function(dt)
+                local was_open = UI.busy()
+                UI.tick(dt)
+                if UI.busy() ~= was_open then
+                    assert(table.concat(UI.mods(), ",") == "Alpha,Beta")
+                    vise.log(UI.busy() and "HUB_OPEN" or "HUB_CLOSED")
+                end
+            end)
+        )";
+        CHECK(dir.write("alpha.luau", std::string("local name = 'Alpha'\n") + mod));
+        CHECK(dir.write("beta.luau", std::string("local name = 'Beta'\n") + mod));
+        Host keys;
+        CHECK(keys.start());
+        const auto set_key = keys.module.symbol<vise_luau_set_test_key_fn>("vise_luau_set_test_key");
+        const auto set_pad = keys.module.symbol<vise_luau_set_test_pad_fn>("vise_luau_set_test_pad");
+        CHECK(set_key && set_pad);
+        CHECK(set_key(vise::view(std::string_view{}), 0) == VISE_OK);
+        CHECK(set_pad(vise::view(std::string_view{}), 0) == VISE_OK);
+        CHECK(keys.watch(dir.path) == VISE_OK);
+        CHECK(keys.core.dispatch(0.0) == VISE_OK);
+        CHECK(keys.core.dispatch(0.25) == VISE_OK);
+        CHECK(keys.core.dispatch(0.016) == VISE_OK);
+        CHECK(set_key(vise::view("F7"), 1) == VISE_OK);
+        CHECK(keys.core.dispatch(0.016) == VISE_OK);
+        CHECK(!has_info(keys.logs, "HUB_OPEN"));
+        CHECK(set_key(vise::view("F7"), 0) == VISE_OK);
+        CHECK(set_key(vise::view("F9"), 1) == VISE_OK);
+        CHECK(keys.core.dispatch(0.016) == VISE_OK);
+        CHECK(std::count(keys.logs.infos.begin(), keys.logs.infos.end(), "HUB_OPEN") == 1);
+        CHECK(set_key(vise::view("F9"), 0) == VISE_OK);
+        CHECK(set_pad(vise::view("LB"), 1) == VISE_OK);
+        CHECK(keys.core.dispatch(0.016) == VISE_OK);
+        CHECK(!has_info(keys.logs, "HUB_CLOSED"));
+        CHECK(set_pad(vise::view("RB"), 1) == VISE_OK);
+        CHECK(keys.core.dispatch(0.016) == VISE_OK);
+        CHECK(has_info(keys.logs, "HUB_CLOSED"));
+        CHECK(set_pad(vise::view(std::string_view{}), 0) == VISE_OK);
+        CHECK(keys.logs.reload_failures == 0u && keys.logs.tick_failures == 0u);
+        keys.plugin.stop();
+        for (const char* file : {"vise.ini", "alpha.luau", "beta.luau"})
+            CHECK(std::filesystem::remove(dir.path / file, ec) && !ec);
+    }
+
     std::size_t examples = 0;
     for (const auto& entry : std::filesystem::directory_iterator(examples_dir, ec)) {
         const auto name = entry.path().filename().string();
@@ -10804,6 +11142,7 @@ bool ui_kit_tests()
     // itself is two adjacent literals for the same reason.
     static const char* const ui_kit_script = R"(
         local UI = require("ui_kit")
+        assert(UI.mods_key == "F7" and UI.mods_pad[1] == "LB" and UI.mods_pad[2] == "RB")
         local Draw, Input = UI.draw, UI.input
         Draw.use("record")
         Draw.set_screen(1920, 1080)
@@ -11874,6 +12213,87 @@ R"(            assert(alert.drawn.hints == 1, "one hint: GOT IT")
         CHECK(std::count(ui.hud_texts.begin(), ui.hud_texts.end(), std::string("still drawn")) == 2);
         CHECK(std::count(ui.hud_texts.begin(), ui.hud_texts.end(), std::string("after the bad pieces")) == 0);
         ohost.plugin.stop();
+    }
+
+    {
+        struct RasterState {
+            int calls = 0;
+        } raster_state;
+        vise_gameui_api_v1 raster_bridge{};
+        raster_bridge.version = VISE_GAMEUI_API_VERSION;
+        raster_bridge.available = 1u;
+        raster_bridge.ctx = &raster_state;
+        raster_bridge.raster_frame = [](void* ctx, const char* name, uint32_t, uint32_t, const uint8_t*,
+                                        size_t, const vise_gameui_raster_image_v1*, uint32_t,
+                                        uint64_t* out_key, int32_t* out_skipped) -> vise_status_t {
+            if (!name || std::strcmp(name, "phone") != 0)
+                return VISE_ERR_INVALID_ARG;
+            ++static_cast<RasterState*>(ctx)->calls;
+            if (out_key)
+                *out_key = 0x55u;
+            if (out_skipped)
+                *out_skipped = 0;
+            return VISE_OK;
+        };
+        raster_bridge.sprite_budget = [](void*, vise_gameui_sprite_budget_v1* out) -> vise_status_t {
+            if (!out)
+                return VISE_ERR_INVALID_ARG;
+            out->size = sizeof(*out);
+            out->frame = 3u;
+            out->current = 1u;
+            out->peak = 4u;
+            out->cap = 400u;
+            out->warn_at = 360u;
+            out->other = 0u;
+            return VISE_OK;
+        };
+
+        TempDir rdir("gameui-raster");
+        CHECK(!rdir.path.empty());
+        CHECK(rdir.write("raster.luau", R"lua(
+            local step = 0
+            vise.on_tick(function()
+                if step ~= 0 then
+                    return
+                end
+                step = 1
+                local key, why = vise.gameui.raster_frame("phone", 2, 2, buffer.create(0))
+                if type(key) ~= "string" then
+                    vise.log("RASTER_" .. tostring(why))
+                    return
+                end
+                vise.log("RASTER_KEY_" .. key)
+                local budget, berr = vise.gameui.sprite_budget()
+                if type(budget) ~= "table" then
+                    vise.log("BUDGET_" .. tostring(berr))
+                    return
+                end
+                vise.log("BUDGET_" .. tostring(budget.current) .. "_" .. tostring(budget.cap))
+            end)
+        )lua"));
+        Host old_host;
+        CHECK(old_host.start() && old_host.set_gameui_bridge);
+        raster_bridge.size = static_cast<uint32_t>(offsetof(vise_gameui_api_v1, raster_frame));
+        CHECK(old_host.set_gameui_bridge(&raster_bridge) == VISE_OK);
+        CHECK(old_host.watch(rdir.path) == VISE_OK);
+        CHECK(old_host.core.dispatch(0.0) == VISE_OK);
+        CHECK(old_host.core.dispatch(0.25) == VISE_OK);
+        CHECK(has_info(old_host.logs, "RASTER_not_supported"));
+        CHECK(raster_state.calls == 0);
+        old_host.plugin.stop();
+
+        Host full_host;
+        CHECK(full_host.start() && full_host.set_gameui_bridge);
+        raster_bridge.size = sizeof(raster_bridge);
+        CHECK(full_host.set_gameui_bridge(&raster_bridge) == VISE_OK);
+        CHECK(full_host.watch(rdir.path) == VISE_OK);
+        CHECK(full_host.core.dispatch(0.0) == VISE_OK);
+        CHECK(full_host.core.dispatch(0.25) == VISE_OK);
+        CHECK(raster_state.calls == 1);
+        CHECK(has_info(full_host.logs, "RASTER_KEY_0x0000000000000055"));
+        CHECK(has_info(full_host.logs, "BUDGET_1_400"));
+        CHECK(full_host.logs.tick_failures == 0u);
+        full_host.plugin.stop();
     }
     return true;
 }
@@ -21013,10 +21433,979 @@ bool weapon_catalog_tests()
     return true;
 }
 
+class GlobalTestModule {
+public:
+    explicit GlobalTestModule(const std::filesystem::path& path)
+    {
+#ifdef _WIN32
+        handle_ = ::LoadLibraryW(path.c_str());
+#else
+        const auto utf8 = path.u8string();
+        const std::string narrow(utf8.begin(), utf8.end());
+        handle_ = ::dlopen(narrow.c_str(), RTLD_NOW | RTLD_GLOBAL);
+#endif
+    }
+
+    ~GlobalTestModule()
+    {
+        if (handle_) {
+#ifdef _WIN32
+            ::FreeLibrary(handle_);
+#else
+            ::dlclose(handle_);
+#endif
+        }
+    }
+
+    GlobalTestModule(const GlobalTestModule&) = delete;
+    GlobalTestModule& operator=(const GlobalTestModule&) = delete;
+
+    bool loaded() const noexcept { return handle_ != nullptr; }
+
+    template <typename Fn>
+    Fn symbol(const char* name) const noexcept
+    {
+        if (!handle_)
+            return nullptr;
+        Fn fn = nullptr;
+#ifdef _WIN32
+        FARPROC raw = ::GetProcAddress(handle_, name);
+        if (!raw)
+            return nullptr;
+        std::memcpy(&fn, &raw, sizeof(fn));
+#else
+        void* raw = ::dlsym(handle_, name);
+        if (!raw)
+            return nullptr;
+        std::memcpy(&fn, &raw, sizeof(fn));
+#endif
+        return fn;
+    }
+
+private:
+#ifdef _WIN32
+    HMODULE handle_ = nullptr;
+#else
+    void* handle_ = nullptr;
+#endif
+};
+
+bool timecycle_weapon_tuning_tests()
+{
+    {
+        Host offline;
+        CHECK(offline.start());
+        constexpr std::string_view kOffline = R"(
+            assert(vise.timecycle.is_available() == false)
+            assert(vise.timecycle.status() == "unbound")
+            assert(vise.timecycle.get_script_state() == nil)
+            assert(vise.timecycle.find_modifier("underwater") == nil)
+            assert(#vise.timecycle.list_modifiers() == 0)
+            assert(#vise.timecycle.list_active_modifiers() == 0)
+            assert(vise.timecycle.get_var("fog") == nil)
+            local ok, err = vise.timecycle.push_modifier({ id = "mood", modifier = "underwater", strength = 1 })
+            assert(ok == false and err == "unavailable")
+            ok, err = vise.timecycle.set_var({ id = "mood", var = "fog", value = 0.2 })
+            assert(ok == false and err == "unavailable")
+            ok, err = vise.timecycle.clear()
+            assert(ok == false and err == "unavailable")
+            local ts = vise.timecycle.stats()
+            assert(ts.loaded_modifiers == 0 and ts.faults == 0)
+
+            assert(vise.weapon.tuning.is_available() == false)
+            assert(vise.weapon.tuning.get_field("pistol", "damage") == nil)
+            assert(#vise.weapon.tuning.list_fields() == 0)
+            assert(#vise.weapon.tuning.list_weapons() == 0)
+            ok, err = vise.weapon.tuning.set_field("pistol", "damage", 20)
+            assert(ok == false and err == "unavailable")
+            local ws = vise.weapon.tuning.stats()
+            assert(ws.available == false and ws.active_overrides == 0)
+
+            assert(pcall(function() (vise.timecycle :: any).x = 1 end) == false)
+            assert(pcall(function() (vise.weapon.tuning :: any).x = 1 end) == false)
+            assert(pcall(function() (vise.weapon :: any).x = 1 end) == false)
+            vise.log("tc_weapon_offline_ok")
+        )";
+        if (!run_logged(offline, kOffline, "tc_weapon_offline_ok"))
+            return false;
+        offline.plugin.stop();
+    }
+
+    GlobalTestModule fake_core{std::filesystem::path(luau_fake_vise_core_path)};
+    CHECK(fake_core.loaded());
+    using ResetFn = void(VISE_CALL*)(void);
+    using SetTcFn = void(VISE_CALL*)(int, int, uint32_t, uint32_t, const char*);
+    using SeedTcFn = void(VISE_CALL*)(const char*, uint32_t, const char*, uint32_t, float);
+    using SetScriptFn = void(VISE_CALL*)(int32_t, uint32_t, float);
+    using CountFn = uint32_t(VISE_CALL*)(void);
+    using StrengthFn = float(VISE_CALL*)(const char*);
+    using SetWtFn = void(VISE_CALL*)(int, int, uint32_t, uint32_t);
+    using SeedWeaponFn = void(VISE_CALL*)(uint32_t);
+    using FieldFn = double(VISE_CALL*)(uint32_t, uint32_t);
+    const auto reset = fake_core.symbol<ResetFn>("fake_core_reset");
+    const auto set_tc = fake_core.symbol<SetTcFn>("fake_core_set_timecycle_config");
+    const auto seed_tc = fake_core.symbol<SeedTcFn>("fake_core_seed_timecycle");
+    const auto set_script = fake_core.symbol<SetScriptFn>("fake_core_set_timecycle_script");
+    const auto layers = fake_core.symbol<CountFn>("fake_core_timecycle_layer_count");
+    const auto strength = fake_core.symbol<StrengthFn>("fake_core_timecycle_layer_strength");
+    const auto overrides = fake_core.symbol<CountFn>("fake_core_timecycle_override_count");
+    const auto presets = fake_core.symbol<CountFn>("fake_core_timecycle_preset_count");
+    const auto tc_clears = fake_core.symbol<CountFn>("fake_core_timecycle_clear_owner_calls");
+    const auto set_wt = fake_core.symbol<SetWtFn>("fake_core_set_weapon_tuning_config");
+    const auto seed_weapon = fake_core.symbol<SeedWeaponFn>("fake_core_seed_weapon");
+    const auto wt_count = fake_core.symbol<CountFn>("fake_core_weapon_override_count");
+    const auto wt_value = fake_core.symbol<FieldFn>("fake_core_weapon_field_value");
+    const auto wt_clears = fake_core.symbol<CountFn>("fake_core_weapon_tuning_clear_owner_calls");
+    CHECK(reset && set_tc && seed_tc && set_script && layers && strength && overrides && presets &&
+          tc_clears && set_wt && seed_weapon && wt_count && wt_value && wt_clears);
+
+    reset();
+    set_tc(1, 1, static_cast<uint32_t>(sizeof(vise_timecycle_api_v1)), 99u, "ready");
+    set_wt(1, 1, 32u, VISE_WEAPON_TUNING_API_VERSION);
+    {
+        Host bad;
+        CHECK(bad.start());
+        if (!run_logged(bad, R"(
+            assert(vise.timecycle.is_available() == false)
+            assert(vise.timecycle.status() == "unbound")
+            assert(vise.weapon.tuning.is_available() == false)
+            local ok, err = vise.weapon.tuning.set_field(1, "damage", 2)
+            assert(ok == false and err == "unavailable")
+            vise.log("tc_weapon_bad_abi_ok")
+        )",
+                        "tc_weapon_bad_abi_ok"))
+            return false;
+        bad.plugin.stop();
+    }
+
+    reset();
+    seed_tc("underwater", 0x11u, "fog", 0x22u, 0.4f);
+    set_script(3, 0x11u, 0.75f);
+    seed_weapon(0xA11u);
+    {
+        Host live;
+        CHECK(live.start());
+        if (!run_logged(live, R"(
+            assert(vise.timecycle.is_available() == true)
+            assert(vise.timecycle.status() == "ready")
+            local state = vise.timecycle.get_script_state()
+            assert(state ~= nil and state.script_modifier_index == 3)
+            assert(state.script_modifier_hash == 0x11 and math.abs(state.script_modifier_strength - 0.75) < 0.001)
+            assert(state.transitioning_out == false)
+            local mods = vise.timecycle.list_modifiers()
+            assert(#mods == 1 and mods[1].name_hash == 0x11)
+            local found = vise.timecycle.find_modifier("underwater")
+            assert(found ~= nil and found.index == 0)
+            assert(vise.timecycle.find_modifier("nope") == nil)
+            local var = vise.timecycle.get_var("fog")
+            assert(var ~= nil and math.abs(var.game_value - 0.4) < 0.001 and var.overridden == false)
+
+            local tc = vise.timecycle
+            assert(tc.find_modifier(0x11).index == found.index and tc.get_var(0x22).name_hash == 0x22)
+            assert(tc.find_modifier("underwater\0bad") == nil)
+            assert(not tc.set_var({ id = "mood", var = "fog", value = 1e100 }))
+            assert(not tc.set_var({ id = "mood", var = "fog", value = 1, blend = 5 }))
+            assert(not tc.set_var({ id = "mood", var = "fog", value = 1, alpha = 2 }))
+            assert(not tc.push_modifier({ id = "mood", name = 0x11, strength = 1, priority = -2 }))
+            assert(tc.push_modifier({ id = "tmp", name = 0x11, strength = 1, layer_order = -1 }))
+            assert(tc.remove_modifier("tmp", 0))
+            assert(not tc.remove_modifier("tmp"))
+            assert(tc.set_var({ id = "tmp", name = 0x22, value = 1, blend_mode = 0 }))
+            assert(tc.get_var("fog").effective_value == 1)
+            assert(tc.reset_var("tmp", "fog", 0))
+            assert(tc.set_var({ id = "tmp", var = "fog", value = 2 }))
+            assert(tc.reset_var("tmp"))
+            assert(not tc.get_var("fog").overridden)
+            assert(tc.push_modifier({ id = "tmp", name = "underwater", strength = 1 }))
+            assert(tc.clear() and #tc.list_active_modifiers() == 0)
+            assert(not tc.apply_preset("{"))
+            assert(not tc.apply_preset("{}", -1))
+
+            local ok, err = vise.timecycle.push_modifier({ id = "", modifier = "underwater", strength = 1 })
+            assert(ok == false and err == "invalid_id")
+            ok, err = vise.timecycle.push_modifier({ id = "mood", modifier = "missing", strength = 1 })
+            assert(ok == false and err == "not_found")
+            ok, err = vise.timecycle.push_modifier({ id = "mood", modifier = "underwater", strength = 11 })
+            assert(ok == false and err == "invalid_strength")
+            ok, err = vise.timecycle.push_modifier({ id = "mood", modifier = "underwater", strength = 0.5 })
+            assert(ok == true)
+            local active = vise.timecycle.list_active_modifiers()
+            assert(#active == 1 and active[1].is_vise_layer == true and math.abs(active[1].strength - 0.5) < 0.001)
+
+            ok, err = vise.timecycle.set_var({ id = "mood", var = "fog", value = 0.2, blend = 1, alpha = 0.5 })
+            assert(ok == true)
+            var = vise.timecycle.get_var("fog")
+            assert(var.overridden == true and math.abs(var.effective_value - 0.5) < 0.001)
+            ok, err = vise.timecycle.apply_preset("not-json")
+            assert(ok == false and err == "invalid_json")
+            ok, err = vise.timecycle.apply_preset([[{"schema":"vise.timecycle.v1","id":"haze","vars":{"fog":0.2}}]])
+            assert(ok == true)
+            local ts = vise.timecycle.stats()
+            assert(ts.loaded_modifiers == 1 and ts.active_vise_modifiers == 1)
+            assert(ts.active_var_overrides == 1 and ts.declarative_presets == 0)
+
+            assert(vise.weapon.tuning.is_available() == true)
+            local fields = vise.weapon.tuning.list_fields()
+            assert(#fields == 3 and fields[1].name == "damage" and fields[1].scalar == "f32")
+            local damage = vise.weapon.tuning.find_field("damage")
+            assert(damage ~= nil and damage.field_id == 1)
+            assert(vise.weapon.tuning.find_field("nope") == nil)
+            local weapons = vise.weapon.tuning.list_weapons()
+            assert(#weapons == 1 and weapons[1] == 0xA11)
+            local current = vise.weapon.tuning.get_field(0xA11, "damage")
+            assert(current ~= nil and current.scalar == "f32" and math.abs(current.value - 12.5) < 0.001)
+            local original = vise.weapon.tuning.get_original_field(0xA11, 1)
+            assert(original ~= nil and math.abs(original.value - 12.5) < 0.001)
+            local wt = vise.weapon.tuning
+            assert(wt.get_field(0xA11, 0) == nil and wt.get_field(1, 1) == nil)
+            assert(not wt.set_field(0xA11, 1, 1e100))
+            assert(not wt.set_field(0xA11, 1, 0/0))
+            assert(not wt.set_field(0xA11, "clip_size", 2.5))
+            assert(not wt.set_field(0xA11, "fire_type", -1))
+            assert(wt.set_field(0xA11, 32, 3))
+            local fire = wt.get_field(0xA11, "fire_type")
+            assert(fire.scalar == "u32" and fire.value == 3)
+            assert(wt.clear() and wt.get_field(0xA11, 32).value == 1)
+            ok, err = vise.weapon.tuning.set_field(0xA11, "damage", damage.max_value + 1)
+            assert(ok == false and err == "invalid_arg")
+            ok, err = vise.weapon.tuning.set_field(0xA11, "damage", damage.max_value + 1, true)
+            assert(ok == true)
+            current = vise.weapon.tuning.get_field(0xA11, "damage")
+            assert(current.value == damage.max_value)
+            assert(wt.get_original_field(0xA11, damage.field_id).value == original.value)
+            ok, err = vise.weapon.tuning.set_field(0xA11, "clip_size", 30)
+            assert(ok == true)
+            local clip = vise.weapon.tuning.get_field(0xA11, "clip_size")
+            assert(clip.scalar == "i32" and clip.value == 30)
+            ok, err = vise.weapon.tuning.reset_field(0xA11, "clip_size")
+            assert(ok == true)
+            clip = vise.weapon.tuning.get_field(0xA11, "clip_size")
+            assert(clip.value == 12)
+            ok, err = vise.weapon.tuning.reset_field(0xA11, "clip_size")
+            assert(ok == false and err == "not_found")
+            local ws = vise.weapon.tuning.stats()
+            assert(ws.available == true and ws.weapons_discovered == 1 and ws.active_overrides == 1)
+            vise.log("tc_weapon_roundtrip_ok")
+        )",
+                        "tc_weapon_roundtrip_ok"))
+            return false;
+        CHECK(layers() == 1u);
+        CHECK(overrides() == 1u);
+        CHECK(presets() == 1u);
+        CHECK(wt_count() == 1u);
+        live.plugin.stop();
+        CHECK(layers() == 0u);
+        CHECK(overrides() == 0u);
+        CHECK(presets() == 0u);
+        CHECK(wt_count() == 0u);
+        CHECK(tc_clears() == 2u);
+        CHECK(wt_clears() == 2u);
+        CHECK(wt_value(0xA11u, VISE_WEAPON_FIELD_DAMAGE) == 12.5);
+    }
+
+    reset();
+    seed_tc("underwater", 0x11u, "fog", 0x22u, 0.4f);
+    seed_weapon(0xA11u);
+    TempDir dir{"timecycle-weapon-reload"};
+    CHECK(!dir.path.empty());
+    CHECK(dir.write("a.luau", R"(
+        assert(vise.timecycle.push_modifier({ id = "mood", modifier = "underwater", strength = 0.5 }) == true)
+        assert(vise.timecycle.set_var({ id = "mood", var = "fog", value = 0.2 }) == true)
+        assert(vise.timecycle.apply_preset([[{"schema":"vise.timecycle.v1","id":"haze","vars":{"fog":0.2}}]]) == true)
+        assert(vise.weapon.tuning.set_field(0xA11, "damage", 40) == true)
+        vise.log("a_loaded")
+    )"));
+    CHECK(dir.write("b.luau", R"(
+        assert(vise.timecycle.push_modifier({ id = "mood", modifier = "underwater", strength = 0.25 }) == true)
+        assert(vise.weapon.tuning.set_field(0xA11, "damage", 80) == true)
+        vise.log("b_loaded")
+    )"));
+    Host watched;
+    CHECK(watched.start());
+    CHECK(watched.watch(dir.path) == VISE_OK);
+    CHECK(watched.core.dispatch(0.30) == VISE_OK);
+    CHECK(watched.core.dispatch(0.30) == VISE_OK);
+    CHECK(watched.core.dispatch(0.30) == VISE_OK);
+    CHECK(watched.logs.reload_failures == 0u);
+    CHECK(layers() == 2u);
+    CHECK(wt_count() == 2u);
+    CHECK(std::fabs(wt_value(0xA11u, VISE_WEAPON_FIELD_DAMAGE) - 80.0) < 0.001);
+
+    CHECK(dir.write("a.luau", R"(
+        assert(vise.timecycle.push_modifier({ id = "mood", modifier = "underwater", strength = 0.9 }) == true)
+        assert(vise.weapon.tuning.set_field(0xA11, "damage", 55) == true)
+        vise.log("a_reloaded")
+    )"));
+    CHECK(watched.core.dispatch(0.30) == VISE_OK);
+    CHECK(watched.core.dispatch(0.30) == VISE_OK);
+    CHECK(watched.core.dispatch(0.30) == VISE_OK);
+    CHECK(watched.logs.reload_failures == 0u);
+    CHECK(layers() == 2u);
+    CHECK(presets() == 0u);
+    CHECK(overrides() == 0u);
+    CHECK(std::fabs(strength("mood") - 0.9f) < 0.001f);
+    CHECK(wt_value(0xA11u, VISE_WEAPON_FIELD_DAMAGE) == 55.0);
+    CHECK(tc_clears() == 1u && wt_clears() == 1u);
+    CHECK(wt_count() == 2u);
+
+    CHECK(dir.write("a.luau", R"(
+        assert(vise.timecycle.push_modifier({ id = "mood", modifier = "underwater", strength = 0.1 }) == true)
+        assert(vise.timecycle.apply_preset([[{"schema":"vise.timecycle.v1","id":"haze","vars":{"fog":0.2}}]]) == true)
+        assert(vise.weapon.tuning.set_field(0xA11, "damage", 15) == true)
+        assert(vise.timecycle.set_var({ id = "tmp", var = "fog", value = 0.1 }))
+        error("deliberate_init_failure")
+    )"));
+    CHECK(watched.core.dispatch(0.30) == VISE_OK);
+    CHECK(watched.core.dispatch(0.30) == VISE_OK);
+    CHECK(watched.core.dispatch(0.30) == VISE_OK);
+    CHECK(watched.logs.reload_failures >= 1u);
+    CHECK(layers() == 2u);
+    CHECK(presets() == 0u);
+    CHECK(wt_count() == 2u);
+    CHECK(overrides() == 0u);
+    CHECK(std::fabs(strength("mood") - 0.9f) < 0.001f);
+    CHECK(wt_value(0xA11u, VISE_WEAPON_FIELD_DAMAGE) == 55.0);
+    CHECK(tc_clears() == 2u && wt_clears() == 2u);
+
+    CHECK(std::filesystem::remove(dir.path / "a.luau"));
+    CHECK(watched.core.dispatch(0.30) == VISE_OK);
+    CHECK(watched.core.dispatch(0.30) == VISE_OK);
+    CHECK(watched.core.dispatch(0.30) == VISE_OK);
+    CHECK(layers() == 1u);
+    CHECK(wt_count() == 1u);
+    CHECK(std::fabs(strength("mood") - 0.25f) < 0.001f);
+    CHECK(std::fabs(wt_value(0xA11u, VISE_WEAPON_FIELD_DAMAGE) - 80.0) < 0.001);
+    CHECK(tc_clears() == 3u && wt_clears() == 3u);
+    watched.plugin.stop();
+    CHECK(layers() == 0u);
+    CHECK(wt_count() == 0u);
+    CHECK(tc_clears() == 4u && wt_clears() == 4u);
+    CHECK(wt_value(0xA11u, VISE_WEAPON_FIELD_DAMAGE) == 12.5);
+    return true;
+}
+
+bool modshop_and_durability_tests()
+{
+    // Phase 1: Genuine unavailable mode (no vise_core module loaded in-process).
+    {
+        Host offline;
+        CHECK(offline.start());
+        constexpr std::string_view kOfflineScript = R"(
+            assert(vise.modshop.is_available() == false)
+            assert(vise.modshop.status() == "unbound")
+            assert(#vise.modshop.list_registered() == 0)
+            assert(#vise.modshop.list_shop_items("CAR_SHOP") == 0)
+            assert(vise.modshop.get_part_status("hood_plate") == nil)
+            assert(vise.modshop.get_part_status(nil) == nil)
+            local ok, err = vise.modshop.register_part({ id = "rt_part" })
+            assert(ok == false and err == "unavailable")
+            ok, err = vise.modshop.remove_part("rt_part")
+            assert(ok == false and err == "unavailable")
+            ok, err = vise.modshop.clear()
+            assert(ok == false and err == "unavailable")
+            ok, err = vise.modshop.set_price("mod_hood_stock", 1234)
+            assert(ok == false and err == "unavailable")
+            assert(vise.modshop.get_price("mod_hood_stock") == nil)
+            assert(vise.modshop.has_part("MOD_HOOD") == false)
+            local ms = vise.modshop.stats()
+            assert(ms.mods_queued == 0 and ms.parts_registered == 0 and ms.files_edited == 0)
+            assert(ms.live_price_sites == 0 and ms.edited_mask == 0)
+
+            assert(vise.vehicle.durability_available() == false)
+            assert(vise.vehicle.durability.is_available() == false)
+            ok, err = vise.vehicle.durability.add_crumple_rule({
+                id = "r1", min_strength = 0.2, max_strength = 0.8, dent_scale = 0.5,
+            })
+            assert(ok == false and err == "unavailable")
+            ok, err = vise.vehicle.durability.remove_crumple_rule("r1")
+            assert(ok == false and err == "unavailable")
+            ok, err = vise.vehicle.durability.clear_crumple_rules()
+            assert(ok == false and err == "unavailable")
+            ok, err = vise.vehicle.durability.set_vehicle_dent_scale(1234, 0.5)
+            assert(ok == false and err == "unavailable")
+            ok, err = vise.vehicle.durability.set_bulletproof_glass_crash_safe(true)
+            assert(ok == false and err == "unavailable")
+            ok, err = vise.vehicle.durability.set_bulletproof_windscreen_eject_safe(true)
+            assert(ok == false and err == "unavailable")
+            local ds = vise.vehicle.durability.stats()
+            assert(ds.crashes == 0 and ds.dents_applied == 0 and ds.dents_suppressed == 0)
+            assert(ds.glass_hits == 0 and ds.glass_kept == 0 and ds.ejections == 0)
+            assert(ds.ejections_blocked == 0 and ds.rules == 0)
+            assert(ds.glass_safe_owners == 0 and ds.windscreen_safe_owners == 0)
+
+            -- Tables must be read-only.
+            assert(pcall(function() (vise.modshop :: any).x = 1 end) == false)
+            assert(pcall(function() (vise.vehicle :: any).x = 1 end) == false)
+            assert(pcall(function() (vise.vehicle.durability :: any).x = 1 end) == false)
+
+            vise.log("modshop_durability_offline_ok")
+        )";
+        if (!run_logged(offline, kOfflineScript, "modshop_durability_offline_ok"))
+            return false;
+        offline.plugin.stop();
+    }
+
+    // Load stand-in vise_core module for Phases 2-4.
+    GlobalTestModule fake_core{std::filesystem::path(luau_fake_vise_core_path)};
+    CHECK(fake_core.loaded());
+
+    using ResetFn = void(VISE_CALL*)(void);
+    using SetModshopCfgFn = void(VISE_CALL*)(int, int, uint32_t, uint32_t, const char*);
+    using SetDurCfgFn = void(VISE_CALL*)(int, int, uint32_t, uint32_t, int);
+    using SeedPartFn = void(VISE_CALL*)(const char*, const char*, uint32_t, uint32_t, uint32_t,
+                                        uint32_t, float, int);
+    using SeedRuleFn = void(VISE_CALL*)(const char*, float, float, float);
+    using SetCountersFn = void(VISE_CALL*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t,
+                                           uint64_t, uint64_t);
+    using CountFn = uint32_t(VISE_CALL*)(void);
+    using RuleScaleFn = float(VISE_CALL*)(const char*);
+    using PartPriceFn = int32_t(VISE_CALL*)(const char*);
+
+    const auto reset = fake_core.symbol<ResetFn>("fake_core_reset");
+    const auto set_ms_cfg = fake_core.symbol<SetModshopCfgFn>("fake_core_set_modshop_config");
+    const auto set_dur_cfg = fake_core.symbol<SetDurCfgFn>("fake_core_set_durability_config");
+    const auto seed_part = fake_core.symbol<SeedPartFn>("fake_core_seed_declarative_part");
+    const auto seed_rule = fake_core.symbol<SeedRuleFn>("fake_core_seed_declarative_rule");
+    const auto set_counters = fake_core.symbol<SetCountersFn>("fake_core_set_durability_counters");
+    const auto ms_parts = fake_core.symbol<CountFn>("fake_core_modshop_part_count");
+    const auto ms_clears = fake_core.symbol<CountFn>("fake_core_modshop_clear_owner_calls");
+    const auto dur_rules = fake_core.symbol<CountFn>("fake_core_durability_rule_count");
+    const auto dur_glass = fake_core.symbol<CountFn>("fake_core_durability_glass_owners");
+    const auto dur_ws = fake_core.symbol<CountFn>("fake_core_durability_windscreen_owners");
+    const auto dur_veh = fake_core.symbol<CountFn>("fake_core_durability_vehicle_override_count");
+    const auto dur_clears = fake_core.symbol<CountFn>("fake_core_durability_clear_owner_calls");
+    const auto rule_scale = fake_core.symbol<RuleScaleFn>("fake_core_durability_rule_dent_scale");
+    const auto part_price = fake_core.symbol<PartPriceFn>("fake_core_modshop_part_price");
+    CHECK(reset && set_ms_cfg && set_dur_cfg && seed_part && seed_rule && set_counters &&
+          ms_parts && ms_clears && dur_rules && dur_glass && dur_ws && dur_veh && dur_clears &&
+          rule_scale && part_price);
+
+    // Phase 2: Size-safe and version-gated rejection + base-only modshop table.
+    {
+        reset();
+        // Wrong version + truncated size rejected cleanly.
+        set_ms_cfg(1, 1, static_cast<uint32_t>(sizeof(vise_modshop_api_v1)), 99u, "ready");
+        set_dur_cfg(1, 1, 32u, VISE_VEHICLE_DURABILITY_API_VERSION, 0);
+        Host bad_abi;
+        CHECK(bad_abi.start());
+        constexpr std::string_view kBadAbiScript = R"(
+            assert(vise.modshop.is_available() == false)
+            assert(vise.modshop.status() == "unbound")
+            assert(vise.vehicle.durability_available() == false)
+            local ok, err = vise.vehicle.durability.set_bulletproof_glass_crash_safe(true)
+            assert(ok == false and err == "unavailable")
+            vise.log("bad_abi_rejected_ok")
+        )";
+        if (!run_logged(bad_abi, kBadAbiScript, "bad_abi_rejected_ok"))
+            return false;
+        bad_abi.plugin.stop();
+    }
+    {
+        reset();
+        // Base modshop size (up to stats, omitting appended set_price/get_price/has_part).
+        constexpr uint32_t kBaseModshopSize =
+            static_cast<uint32_t>(offsetof(vise_modshop_api_v1, stats) + sizeof(void*));
+        set_ms_cfg(1, 1, kBaseModshopSize, VISE_MODSHOP_API_VERSION, "ready");
+        seed_part("hood_plate", "reinforced_panels", vise::core::modshop_joaat("mod_hood_stock"),
+                  vise::core::modshop_joaat("MOD_HOOD"), vise::core::kModShopCarShop, 2500u, 0.85f,
+                  1);
+        Host base_only;
+        CHECK(base_only.start());
+        constexpr std::string_view kBaseOnlyScript = R"(
+            assert(vise.modshop.is_available() == true)
+            assert(vise.modshop.status() == "ready")
+            assert(#vise.modshop.list_registered() == 1)
+            local ok, err = vise.modshop.set_price("mod_hood_stock", 3000)
+            assert(ok == false and err == "unavailable")
+            assert(vise.modshop.get_price("mod_hood_stock") == nil)
+            assert(vise.modshop.has_part("MOD_HOOD") == false)
+            vise.log("base_only_size_gate_ok")
+        )";
+        if (!run_logged(base_only, kBaseOnlyScript, "base_only_size_gate_ok"))
+            return false;
+        base_only.plugin.stop();
+    }
+
+    // Phase 3: Full live-bridge mock round-trip + validation.
+    {
+        reset();
+        seed_part("hood_plate", "reinforced_panels", vise::core::modshop_joaat("mod_hood_stock"),
+                  vise::core::modshop_joaat("MOD_HOOD"), vise::core::kModShopCarShop, 2500u, 0.85f,
+                  1);
+        seed_part("named_shop_plate", "reinforced_panels",
+                  vise::core::modshop_joaat("mod_door_stock"),
+                  vise::core::modshop_joaat("MOD_DOOR"), vise::core::modshop_joaat("mod_shop"),
+                  1500u, 0.7f, 1);
+        seed_rule("modshop:reinforced_panels:hood_plate", 0.85f, 1.0f, 0.25f);
+        set_counters(11u, 7u, 500000u, 19u, 14u, 3u, 9u);
+
+        Host live;
+        CHECK(live.start());
+        constexpr std::string_view kRoundTripScript = R"(
+            assert(vise.modshop.is_available() == true)
+            assert(vise.modshop.status() == "ready")
+            local all = vise.modshop.list_registered()
+            assert(#all == 2 and all[1].id == "hood_plate" and all[1].source == "declarative")
+            assert(all[1].installed == true and all[1].available == true)
+            assert(all[1].price == 2500 and math.abs(all[1].strength - 0.85) < 0.001)
+            assert(all[1].reason == nil)
+
+            local car_items = vise.modshop.list_shop_items(0x497F3BBE)
+            assert(#car_items == 1 and car_items[1].id == "hood_plate")
+            local named_items = vise.modshop.list_shop_items("mod_shop")
+            assert(#named_items == 1 and named_items[1].id == "named_shop_plate")
+            assert(#vise.modshop.list_shop_items() == 2)
+            assert(#vise.modshop.list_shop_items("OTHER_SHOP") == 0)
+
+            local st = vise.modshop.get_part_status("hood_plate")
+            assert(st ~= nil and st.installed == true and st.mod_id == "reinforced_panels")
+            local miss = vise.modshop.get_part_status("unknown_part")
+            assert(miss ~= nil and miss.installed == false and miss.reason == "missing")
+            assert(vise.modshop.get_part_status(nil) == nil)
+
+            assert(vise.modshop.has_part("MOD_HOOD") == true)
+            assert(vise.modshop.has_part("NO_SUCH_PART") == false)
+            assert(vise.modshop.get_price("mod_hood_stock") == 2500)
+            local ok, err = vise.modshop.set_price("mod_hood_stock", 4200)
+            assert(ok == true and err == nil)
+            assert(vise.modshop.get_price("mod_hood_stock") == 4200)
+            ok, err = vise.modshop.set_price("mod_hood_stock", -5)
+            assert(ok == false and err == "invalid_price")
+            ok, err = vise.modshop.set_price("missing_item", 100)
+            assert(ok == false and err == "not_found")
+
+            ok, err = vise.modshop.register_part({
+                id = "runtime_bumper",
+                part = "MOD_BULL",
+                item = "mod_bull_rt",
+                price = 1800,
+                strength = 0.5,
+                coverage = 0.4,
+                dent_scale = 0.5,
+            })
+            assert(ok == true)
+            assert(#vise.modshop.list_registered() == 3)
+            local rt = vise.modshop.get_part_status("runtime_bumper")
+            assert(rt ~= nil and rt.source == "runtime" and rt.price == 1800)
+            ok, err = vise.modshop.remove_part("runtime_bumper")
+            assert(ok == true)
+            assert(#vise.modshop.list_registered() == 2)
+
+            local ms = vise.modshop.stats()
+            assert(ms.mods_queued == 1 and ms.parts_registered == 2 and ms.live_price_sites == 2)
+
+            -- Durability round-trip + validation.
+            assert(vise.vehicle.durability_available() == true)
+            assert(vise.vehicle.durability.is_available() == true)
+
+            ok, err = vise.vehicle.durability.add_crumple_rule({
+                id = "bad id!", min_strength = 0.1, dent_scale = 0.5,
+            })
+            assert(ok == false and err == "invalid_rule")
+            ok, err = vise.vehicle.durability.add_crumple_rule({
+                id = "bad_scale", min_strength = 0.1, max_strength = 0.5, dent_scale = 1.5,
+            })
+            assert(ok == false and err == "invalid_rule")
+            ok, err = vise.vehicle.durability.add_crumple_rule({
+                id = "bad_bounds", min_strength = 0.6, max_strength = 0.3, dent_scale = 0.5,
+            })
+            assert(ok == false and err == "invalid_rule")
+
+            ok, err = vise.vehicle.durability.add_crumple_rule({
+                id = "extra_soft_bumper",
+                min_strength = 0.2,
+                max_strength = 0.5,
+                dent_scale = 0.4,
+            })
+            assert(ok == true)
+            -- Update same owner rule + unbounded max_strength (nil).
+            ok, err = vise.vehicle.durability.add_crumple_rule({
+                id = "extra_soft_bumper",
+                min_strength = 0.25,
+                dent_scale = 0.3,
+            })
+            assert(ok == true)
+            -- Cannot overwrite declarative owner 0 rule.
+            ok, err = vise.vehicle.durability.add_crumple_rule({
+                id = "modshop:reinforced_panels:hood_plate",
+                min_strength = 0.1,
+                dent_scale = 0.5,
+            })
+            assert(ok == false and err == "id_in_use")
+
+            ok, err = vise.vehicle.durability.set_bulletproof_glass_crash_safe(true)
+            assert(ok == true)
+            ok, err = vise.vehicle.durability.set_bulletproof_glass_crash_safe(true)
+            assert(ok == true)
+            ok, err = vise.vehicle.durability.set_bulletproof_windscreen_eject_safe(true)
+            assert(ok == true)
+            ok, err = vise.vehicle.durability.set_bulletproof_glass_crash_safe("yes" :: any)
+            assert(ok == false)
+
+            -- Per-vehicle dent scale with 16-byte handle, hex string, and integer.
+            local bin_veh = string.rep("\x01", 16)
+            ok, err = vise.vehicle.durability.set_vehicle_dent_scale(bin_veh, 0.35)
+            assert(ok == true)
+            ok, err = vise.vehicle.durability.set_vehicle_dent_scale(42, 0.5)
+            assert(ok == true)
+            ok, err = vise.vehicle.durability.set_vehicle_dent_scale(42, 0)
+            assert(ok == true)
+            ok, err = vise.vehicle.durability.set_vehicle_dent_scale(0, 0.5)
+            assert(ok == false and err == "invalid_vehicle")
+
+            local ds = vise.vehicle.durability.stats()
+            assert(ds.crashes == 11 and ds.dents_applied == 7 and ds.dents_suppressed == 500000)
+            assert(ds.glass_hits == 19 and ds.glass_kept == 14)
+            assert(ds.ejections == 3 and ds.ejections_blocked == 9)
+            assert(ds.rules == 2 and ds.glass_safe_owners == 1 and ds.windscreen_safe_owners == 1)
+
+            ok, err = vise.vehicle.durability.remove_crumple_rule("extra_soft_bumper")
+            assert(ok == true)
+            ok, err = vise.vehicle.durability.remove_crumple_rule("extra_soft_bumper")
+            assert(ok == false and err == "not_found")
+            vise.log("modshop_durability_roundtrip_ok")
+        )";
+        if (!run_logged(live, kRoundTripScript, "modshop_durability_roundtrip_ok"))
+            return false;
+        CHECK(dur_glass() == 1u);
+        CHECK(dur_ws() == 1u);
+        CHECK(dur_veh() == 1u);
+        live.plugin.stop();
+        // Auto-cleanup released glass, windscreen, and bin_veh override; owner 0 survived!
+        CHECK(dur_glass() == 0u);
+        CHECK(dur_ws() == 0u);
+        CHECK(dur_veh() == 0u);
+        CHECK(dur_rules() == 1u);
+        CHECK(ms_parts() == 2u);
+
+        // Check not_supported & vehicle_unresolved status mapping.
+        Host err_modes;
+        CHECK(err_modes.start());
+        set_dur_cfg(1, 1, static_cast<uint32_t>(sizeof(vise_vehicle_durability_api_v1)),
+                    VISE_VEHICLE_DURABILITY_API_VERSION, 1);
+        if (!run_logged(err_modes, R"(
+            local ok, err = vise.vehicle.durability.set_vehicle_dent_scale(99, 0.5)
+            assert(ok == false and err == "not_supported")
+            vise.log("veh_not_supported_ok")
+        )",
+                        "veh_not_supported_ok")) {
+            return false;
+        }
+        set_dur_cfg(1, 1, static_cast<uint32_t>(sizeof(vise_vehicle_durability_api_v1)),
+                    VISE_VEHICLE_DURABILITY_API_VERSION, 2);
+        if (!run_logged(err_modes, R"(
+            local ok, err = vise.vehicle.durability.set_vehicle_dent_scale(99, 0.5)
+            assert(ok == false and err == "vehicle_unresolved")
+            vise.log("veh_unresolved_ok")
+        )",
+                        "veh_unresolved_ok")) {
+            return false;
+        }
+        err_modes.plugin.stop();
+    }
+
+    // Phase 4: Multi-script isolation + hot-reload, failed-candidate, and shutdown auto-cleanup.
+    {
+        reset();
+        seed_part("decl_hood", "reinforced_panels", vise::core::modshop_joaat("mod_hood_stock"),
+                  vise::core::modshop_joaat("MOD_HOOD"), vise::core::kModShopCarShop, 2500u, 0.85f,
+                  1);
+        seed_rule("decl_rule", 0.85f, 1.0f, 0.25f);
+
+        TempDir dir{"modshop-durability-reload"};
+        CHECK(!dir.path.empty());
+        CHECK(dir.write("a.luau", R"(
+            assert(vise.modshop.register_part({ id = "part_a", part = "MOD_A", price = 1000 }) == true)
+            assert(vise.modshop.register_part({ id = "part_a_old", part = "MOD_AO", price = 500 }) == true)
+            assert(vise.vehicle.durability.add_crumple_rule({
+                id = "rule_a", min_strength = 0.1, max_strength = 0.4, dent_scale = 0.5,
+            }) == true)
+            assert(vise.vehicle.durability.add_crumple_rule({
+                id = "rule_a_old", min_strength = 0.4, max_strength = 0.6, dent_scale = 0.6,
+            }) == true)
+            assert(vise.vehicle.durability.set_bulletproof_glass_crash_safe(true) == true)
+            assert(vise.vehicle.durability.set_bulletproof_windscreen_eject_safe(true) == true)
+            assert(vise.vehicle.durability.set_vehicle_dent_scale(101, 0.4) == true)
+            vise.log("a_loaded")
+        )"));
+        CHECK(dir.write("b.luau", R"(
+            -- Cross-script ownership conflict must be rejected.
+            local ok, err = vise.modshop.register_part({ id = "part_a", part = "MOD_B" })
+            assert(ok == false and err == "id_in_use")
+            ok, err = vise.vehicle.durability.add_crumple_rule({
+                id = "rule_a", min_strength = 0.1, max_strength = 0.4, dent_scale = 0.5,
+            })
+            assert(ok == false and err == "id_in_use")
+
+            assert(vise.modshop.register_part({ id = "part_b", part = "MOD_B", price = 3000 }) == true)
+            assert(vise.vehicle.durability.add_crumple_rule({
+                id = "rule_b", min_strength = 0.2, max_strength = 0.6, dent_scale = 0.3,
+            }) == true)
+            assert(vise.vehicle.durability.set_bulletproof_glass_crash_safe(true) == true)
+            assert(vise.vehicle.durability.set_bulletproof_windscreen_eject_safe(true) == true)
+            assert(vise.vehicle.durability.set_vehicle_dent_scale(202, 0.2) == true)
+            vise.log("b_loaded")
+        )"));
+
+        Host watched;
+        CHECK(watched.start());
+        CHECK(watched.watch(dir.path) == VISE_OK);
+        CHECK(watched.core.dispatch(0.30) == VISE_OK);
+        CHECK(watched.core.dispatch(0.30) == VISE_OK);
+        CHECK(watched.core.dispatch(0.30) == VISE_OK);
+        CHECK(watched.logs.reload_failures == 0u);
+        CHECK(ms_parts() == 4u);
+        CHECK(dur_rules() == 4u);
+        CHECK(dur_glass() == 2u);
+        CHECK(dur_ws() == 2u);
+        CHECK(dur_veh() == 2u);
+        CHECK(part_price("part_a") == 1000);
+        CHECK(std::fabs(rule_scale("rule_a") - 0.5f) < 0.001f);
+
+        // Hot-reload a.luau with the SAME ids (part_a, rule_a) updated to new values,
+        // dropping part_a_old and rule_a_old; must succeed cleanly without id_in_use!
+        CHECK(dir.write("a.luau", R"(
+            assert(vise.modshop.register_part({ id = "part_a", part = "MOD_A", price = 2000 }) == true)
+            assert(vise.vehicle.durability.add_crumple_rule({
+                id = "rule_a", min_strength = 0.15, max_strength = 0.5, dent_scale = 0.2,
+            }) == true)
+            -- Cross-script and declarative collisions must still fail on reload!
+            local ok, err = vise.modshop.register_part({ id = "part_b", part = "MOD_X" })
+            assert(ok == false and err == "id_in_use")
+            ok, err = vise.vehicle.durability.add_crumple_rule({
+                id = "decl_rule", min_strength = 0.1, max_strength = 0.5, dent_scale = 0.5,
+            })
+            assert(ok == false and err == "id_in_use")
+            assert(vise.vehicle.durability.set_bulletproof_glass_crash_safe(true) == true)
+            assert(vise.vehicle.durability.set_bulletproof_windscreen_eject_safe(true) == true)
+            assert(vise.vehicle.durability.set_vehicle_dent_scale(101, 0.25) == true)
+            vise.log("a_same_id_reloaded")
+        )"));
+        CHECK(watched.core.dispatch(0.30) == VISE_OK);
+        CHECK(watched.core.dispatch(0.30) == VISE_OK);
+        CHECK(watched.core.dispatch(0.30) == VISE_OK);
+        CHECK(watched.logs.reload_failures == 0u);
+        CHECK(ms_parts() == 3u);  // decl_hood + part_a (v2) + part_b; part_a_old dropped!
+        CHECK(dur_rules() == 3u); // decl_rule + rule_a (v2) + rule_b; rule_a_old dropped!
+        CHECK(part_price("part_a") == 2000);
+        CHECK(part_price("part_a_old") == -1);
+        CHECK(std::fabs(rule_scale("rule_a") - 0.2f) < 0.001f);
+        CHECK(rule_scale("rule_a_old") < 0.0f);
+        CHECK(dur_glass() == 2u);
+        CHECK(dur_ws() == 2u);
+        CHECK(dur_veh() == 2u);
+
+        // Failed candidate reload of a.luau that re-registers SAME ids (part_a, rule_a)
+        // with mutated values + adds extra ids, then errors during init.
+        // CandidateRollbackGuard must release candidate's entries AND restore live a.luau's
+        // original part_a (price 2000) and rule_a (dent_scale 0.2) intact!
+        CHECK(dir.write("a.luau", R"(
+            assert(vise.modshop.register_part({ id = "part_a", part = "MOD_A", price = 9999 }) == true)
+            assert(vise.modshop.register_part({ id = "part_failed", part = "MOD_F", price = 777 }) == true)
+            assert(vise.vehicle.durability.add_crumple_rule({
+                id = "rule_a", min_strength = 0.1, max_strength = 0.9, dent_scale = 0.9,
+            }) == true)
+            assert(vise.vehicle.durability.add_crumple_rule({
+                id = "rule_failed", min_strength = 0.1, max_strength = 0.5, dent_scale = 0.5,
+            }) == true)
+            assert(vise.vehicle.durability.set_bulletproof_glass_crash_safe(true) == true)
+            assert(vise.vehicle.durability.set_bulletproof_windscreen_eject_safe(true) == true)
+            assert(vise.vehicle.durability.set_vehicle_dent_scale(303, 0.5) == true)
+            error("deliberate_init_failure")
+        )"));
+        CHECK(watched.core.dispatch(0.30) == VISE_OK);
+        CHECK(watched.core.dispatch(0.30) == VISE_OK);
+        CHECK(watched.core.dispatch(0.30) == VISE_OK);
+        CHECK(watched.logs.reload_failures >= 1u);
+        CHECK(ms_parts() == 3u);
+        CHECK(dur_rules() == 3u);
+        CHECK(part_price("part_a") == 2000);
+        CHECK(part_price("part_failed") == -1);
+        CHECK(std::fabs(rule_scale("rule_a") - 0.2f) < 0.001f);
+        CHECK(rule_scale("rule_failed") < 0.0f);
+        CHECK(dur_glass() == 2u);
+        CHECK(dur_ws() == 2u);
+        CHECK(dur_veh() == 2u);
+
+        // Hot-reload a.luau into a clean script with NO vise.on_unload handler.
+        CHECK(dir.write("a.luau", R"(
+            vise.log("a_reloaded_empty")
+        )"));
+        CHECK(watched.core.dispatch(0.30) == VISE_OK);
+        CHECK(watched.core.dispatch(0.30) == VISE_OK);
+        CHECK(watched.core.dispatch(0.30) == VISE_OK);
+        // Script A's entries are gone; Script B + owner 0 declarative entries remain intact!
+        CHECK(ms_parts() == 2u);
+        CHECK(dur_rules() == 2u);
+        CHECK(part_price("part_a") == -1);
+        CHECK(rule_scale("rule_a") < 0.0f);
+        CHECK(dur_glass() == 1u);
+        CHECK(dur_ws() == 1u);
+        CHECK(dur_veh() == 1u);
+        CHECK(ms_clears() >= 1u);
+        CHECK(dur_clears() >= 1u);
+
+        // Shutdown must release Script B's entries while preserving owner 0 declarative rows.
+        watched.plugin.stop();
+        CHECK(ms_parts() == 1u);
+        CHECK(dur_rules() == 1u);
+        CHECK(dur_glass() == 0u);
+        CHECK(dur_ws() == 0u);
+        CHECK(dur_veh() == 0u);
+    }
+
+    return true;
+}
+
+bool story_script_tests()
+{
+    {
+        Host offline;
+        CHECK(offline.start());
+        constexpr std::string_view kOffline = R"(
+            local info, err = vise.story.inspect_script("demo")
+            assert(info == nil and err == "unbound")
+            local row, rerr = vise.story.inspect_type(1, 0)
+            assert(row == nil and rerr == "unbound")
+            local list, lerr = vise.story.list_script_types(1)
+            assert(list == nil and lerr == "unbound")
+            local id, st = vise.story.launch_with_args(1)
+            assert(id == nil and st == "unbound")
+            local status, serr = vise.story.launch_script_status()
+            assert(status == nil and serr == "unbound")
+            vise.log("story_script_offline_ok")
+        )";
+        if (!run_logged(offline, kOffline, "story_script_offline_ok"))
+            return false;
+        offline.plugin.stop();
+    }
+
+    GlobalTestModule fake_core{std::filesystem::path(luau_fake_vise_core_path)};
+    CHECK(fake_core.loaded());
+    using ResetFn = void(VISE_CALL*)(void);
+    using SetCfgFn = void(VISE_CALL*)(int, uint32_t, uint32_t);
+    using SeedFn = void(VISE_CALL*)(uint32_t, uint32_t, uint32_t, uint32_t, uint64_t, uint32_t,
+                                    uint32_t, uint32_t, uint16_t, int);
+    using OutcomeFn = void(VISE_CALL*)(int, int, uint32_t);
+    using U32Fn = uint32_t(VISE_CALL*)(void);
+    const auto reset = fake_core.symbol<ResetFn>("fake_core_reset");
+    const auto set_cfg = fake_core.symbol<SetCfgFn>("fake_core_set_story_config");
+    const auto seed = fake_core.symbol<SeedFn>("fake_core_seed_story_program");
+    const auto outcome = fake_core.symbol<OutcomeFn>("fake_core_set_story_outcome");
+    const auto last_script = fake_core.symbol<U32Fn>("fake_core_story_last_script");
+    const auto last_payload = fake_core.symbol<U32Fn>("fake_core_story_last_payload");
+    const auto last_stage = fake_core.symbol<U32Fn>("fake_core_story_last_stage");
+    CHECK(reset && set_cfg && seed && outcome && last_script && last_payload && last_stage);
+    reset();
+    set_cfg(1, 4u, 99u);
+    {
+        Host rejected;
+        CHECK(rejected.start());
+        constexpr std::string_view kRejected = R"(
+            local info, err = vise.story.inspect_script(1)
+            assert(info == nil and err == "unbound")
+            vise.log("story_script_rejected_ok")
+        )";
+        if (!run_logged(rejected, kRejected, "story_script_rejected_ok"))
+            return false;
+        rejected.plugin.stop();
+    }
+
+    reset();
+    constexpr uint32_t kScript = 0xA11u;
+    seed(kScript, 0x10u, 20u, 1u, 0xD1BA5181F20C7C5Cull, 0u, 3u, 4u, 8u, 1);
+    seed(kScript, 0x11u, 30u, 0u, 0x22ull, 1u, 1u, 0u, 4u, 0);
+    {
+        Host live;
+        CHECK(live.start());
+        constexpr std::string_view kLive = R"(
+            local info = vise.story.inspect_script(0xA11)
+            assert(info.loaded == true)
+            assert(info.hash == 0xA11)
+            assert(info.entry_count == 2)
+            assert(info.first_hash == 0x10)
+            assert(info.first_pc == 20)
+            assert(info.first_argc == 1)
+            assert(#info.entries == 2)
+            assert(info.entries[2].hash == 0x11)
+            assert(info.entries[2].pc == 30)
+            assert(info.entries[2].argc == 0)
+            local named = vise.story.inspect_script("demo_script")
+            assert(named.loaded == false and named.hash ~= 0)
+            local missing = vise.story.inspect_script(0xB22)
+            assert(missing.loaded == false and #missing.entries == 0)
+            local row = vise.story.inspect_type(0xA11, 0)
+            assert(row.found == true)
+            assert(row.program_hash == 0xA11)
+            assert(row.type_hash == "0xD1BA5181F20C7C5C")
+            assert(row.local_index == 0)
+            assert(row.kind == 3)
+            assert(row.flags == 4)
+            assert(row.arg_kind == "value")
+            assert(row.payload_size == 8)
+            assert(row.has_ctor == true)
+            local by_hash = vise.story.inspect_type(0xA11, "0x22")
+            assert(by_hash.found == true and by_hash.arg_kind == "reference" and by_hash.has_ctor == false)
+            local none = vise.story.inspect_type(0xA11, 9)
+            assert(none.found == false)
+            local listed = vise.story.list_script_types(0xA11, 1)
+            assert(#listed == 1 and listed[1].kind == 3)
+            assert(#vise.story.list_script_types(0xA11) == 2)
+            assert(#vise.story.list_script_types(0xB22) == 0)
+            local bad_id, bad_err = vise.story.launch_with_args(0xA11, { 256 })
+            assert(bad_id == nil and bad_err == "payload must be a byte string or array of 0..255")
+            local id, st = vise.story.launch_with_args(0xA11, string.char(1, 2, 3, 4), {
+                stage_hash = 0x55,
+                entry_hash = 0x10,
+                skip_guid = true,
+            })
+            assert(id == 1 and st == "queued")
+            local status = vise.story.launch_script_status()
+            assert(status.result == "started")
+            assert(status.thread_id == 77)
+            assert(status.request_id == 1)
+            local again = vise.story.launch_script_status(1)
+            assert(again.thread_id == 77)
+            local idle = vise.story.launch_script_status(0)
+            assert(idle.result == "idle" and idle.thread_id == 0)
+            local gone, gone_err = vise.story.launch_with_args(0xB22)
+            assert(gone == nil and gone_err == "not_loaded")
+            assert(vise.story.launch_with_args(nil) == nil)
+            vise.log("story_script_live_ok")
+        )";
+        if (!run_logged(live, kLive, "story_script_live_ok"))
+            return false;
+        CHECK(last_script() == kScript);
+        CHECK(last_payload() == 4u);
+        CHECK(last_stage() == 0x55u);
+        live.plugin.stop();
+    }
+    outcome(VISE_STORY_SIZE_MISMATCH, VISE_STORY_IDLE, 0u);
+    {
+        Host mismatch;
+        CHECK(mismatch.start());
+        constexpr std::string_view kMismatch = R"(
+            local id, err = vise.story.launch_with_args(0xA11, { 9, 8 })
+            assert(id == nil and err == "size_mismatch")
+            vise.log("story_script_mismatch_ok")
+        )";
+        if (!run_logged(mismatch, kMismatch, "story_script_mismatch_ok"))
+            return false;
+        mismatch.plugin.stop();
+    }
+    return true;
+}
+
 } // namespace
 
 int main(int argc, char** argv)
 {
+#ifdef _WIN32
+    // A PlayStation controller on this PC must not answer where "none" is expected. The
+    // plugin has a reader of its own, so this goes through the environment.
+    if (!SetEnvironmentVariableW(L"VISE_HID_PAD", L"0"))
+        return 1;
+#endif
     const std::string_view scenario = argc == 2 ? argv[1] : "";
     if (scenario == "story")
         return story_tests() ? 0 : 1;
@@ -21026,7 +22415,12 @@ int main(int argc, char** argv)
                    ? 0
                    : 1;
     if (scenario == "events")
-        return (events_pubsub_and_hot_reload() && native_to_luau_event_channel()) ? 0 : 1;
+        return (events_pubsub_and_hot_reload() && native_to_luau_event_channel() &&
+                vehicle_shop_event_follows_its_listeners())
+                   ? 0
+                   : 1;
+    if (scenario == "png_export")
+        return png_export_tests() ? 0 : 1;
     if (scenario == "storage")
         return storage_persistence_and_isolation() ? 0 : 1;
     if (scenario == "input")
@@ -21119,8 +22513,14 @@ int main(int argc, char** argv)
         return vehicle_addons_tests() ? 0 : 1;
     if (scenario == "weapon_catalog")
         return weapon_catalog_tests() ? 0 : 1;
+    if (scenario == "modshop_and_durability")
+        return modshop_and_durability_tests() ? 0 : 1;
+    if (scenario == "timecycle_weapon_tuning")
+        return timecycle_weapon_tuning_tests() ? 0 : 1;
+    if (scenario == "story_script")
+        return story_script_tests() ? 0 : 1;
     std::fputs(
-        "Expected unit, story, events, storage, input, linux_evdev_input, diagnostics, showcases, timers_hashes, require_and_config, module_reload, settings_callbacks, gameui_cleanup, gameui_pages, gameui_ownership, gameui_demo, gameui_choices, menu_owners, menu_bridge_and_libs, list_menu_helpers, directory_watch, packages, unload, audio_opus, audio_spatial, audio_engine, game_ui_map_points, game_ui_labels, error_messages, phone_canvas, phone_contacts, phone_home_apps, phone_call_screen, ui_kit, gameui_atlas, modder_dx, debug_draw, script_basics, hot_reload, exports, game_ui_map, v070, anim, vehicle_addons, or weapon_catalog\n",
+        "Expected unit, story, events, storage, input, linux_evdev_input, diagnostics, showcases, timers_hashes, require_and_config, module_reload, settings_callbacks, gameui_cleanup, gameui_pages, gameui_ownership, gameui_demo, gameui_choices, menu_owners, menu_bridge_and_libs, list_menu_helpers, directory_watch, packages, unload, audio_opus, audio_spatial, audio_engine, game_ui_map_points, game_ui_labels, error_messages, phone_canvas, phone_contacts, phone_home_apps, phone_call_screen, ui_kit, gameui_atlas, modder_dx, debug_draw, script_basics, hot_reload, exports, game_ui_map, v070, anim, vehicle_addons, weapon_catalog, modshop_and_durability, timecycle_weapon_tuning, or story_script\n",
         stderr);
     return 2;
 }

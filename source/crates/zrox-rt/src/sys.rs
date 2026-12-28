@@ -601,8 +601,105 @@ impl Region {
     }
 }
 
+/// Copies `out.len()` bytes from `addr` in this process; `None` when the system has no such call.
+///
+/// `ReadProcessMemory` on ourselves fails on memory that isn't there instead of faulting. It costs
+/// about a microsecond, while [`query`] sizes the whole region the address is in: inside the game's
+/// heaps and its image that is a walk over gigabytes, taking up to milliseconds with the process's
+/// address space locked, which stalls every thread that maps or first touches memory meanwhile.
+///
+/// Not on Wine: there the copy also gets through to memory that is only reserved, where a plain
+/// read faults (and asking about regions is quick).
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+fn copy_out(addr: usize, out: &mut [u8]) -> Option<bool> {
+    use core::sync::atomic::{AtomicU8, Ordering};
+    static WINE: AtomicU8 = AtomicU8::new(0);
+    let mut wine = WINE.load(Ordering::Relaxed);
+    if wine == 0 {
+        // SAFETY: an export lookup in a module that is always loaded.
+        wine = if unsafe { crate::win32::resolve_proc("ntdll.dll", "wine_get_version") }.is_some() { 2 } else { 1 };
+        WINE.store(wine, Ordering::Relaxed);
+    }
+    if wine == 2 { None } else { copy_raw(addr, out) }
+}
+
+#[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+fn copy_raw(addr: usize, out: &mut [u8]) -> Option<bool> {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    type ReadMemory = unsafe extern "system" fn(*mut core::ffi::c_void, usize, *mut u8, usize, *mut usize) -> i32;
+    static AT: AtomicUsize = AtomicUsize::new(0);
+    let mut f = AT.load(Ordering::Relaxed);
+    if f == 0 {
+        // SAFETY: export lookups in modules already loaded.
+        f = unsafe {
+            crate::win32::resolve_proc("kernelbase.dll", "ReadProcessMemory")
+                .or_else(|| crate::win32::resolve_proc("kernel32.dll", "ReadProcessMemory"))
+        }
+        .map_or(1, |p| p as usize);
+        AT.store(f, Ordering::Relaxed);
+    }
+    if f == 1 {
+        return None;
+    }
+    // What `GetCurrentProcess` returns on every Windows.
+    let me = usize::MAX as *mut core::ffi::c_void;
+    // SAFETY: `ReadProcessMemory`'s documented signature.
+    let read = unsafe { core::mem::transmute::<usize, ReadMemory>(f) };
+    let mut done = 0usize;
+    // SAFETY: our own process and a buffer of ours of that size.
+    let ok = unsafe { read(me, addr, out.as_mut_ptr(), out.len(), &mut done) };
+    Some(ok != 0 && done == out.len())
+}
+
+#[cfg(not(all(target_os = "windows", target_arch = "x86_64")))]
+fn copy_out(_: usize, _: &mut [u8]) -> Option<bool> {
+    None
+}
+
+const PAGE: usize = 4096;
+
+/// Whether all of `addr..addr + len` can be read now. This is the check to use for anything done
+/// while the game runs (see [`copy_out`] for why not [`query`]).
+pub fn can_read(addr: usize, len: usize) -> bool {
+    let Some(end) = addr.checked_add(len) else { return false };
+    if addr < 0x1_0000 || end > 0x7FFF_FFFF_0000 {
+        return false;
+    }
+    // One byte in every page the range touches.
+    let mut at = addr;
+    while at < end {
+        let mut byte = [0u8; 1];
+        if copy_out(at, &mut byte) != Some(true) {
+            return readable_regions(at, end);
+        }
+        at = (at & !(PAGE - 1)) + PAGE;
+    }
+    true
+}
+
+/// [`can_read`] by asking about the regions, for what the copy can't answer (a page the process may
+/// read but the copy refuses). Memory that isn't there at all is told apart quickly.
+fn readable_regions(addr: usize, end: usize) -> bool {
+    let mut at = addr;
+    while at < end {
+        let Some(r) = query(at).filter(Region::readable) else { return false };
+        let next = r.base.saturating_add(r.size);
+        if next <= at {
+            return false;
+        }
+        at = next;
+    }
+    true
+}
+
 /// Copies up to `len` bytes from `addr`, stopping at the first page that can't be read.
 pub fn read_readable(addr: usize, len: usize) -> Vec<u8> {
+    if len <= 1 << 20 && addr >= 0x1_0000 {
+        let mut whole = alloc::vec![0; len];
+        if copy_out(addr, &mut whole) == Some(true) {
+            return whole;
+        }
+    }
     let mut out = Vec::new();
     let mut at = addr;
     let end = addr.saturating_add(len);
@@ -665,4 +762,33 @@ fn query_region(query: impl FnOnce(*mut u8, usize) -> usize) -> Option<Region> {
         committed: u32_at(32) == MEM_COMMIT,
         protect: u32_at(36),
     })
+}
+
+#[cfg(all(test, target_os = "windows", target_arch = "x86_64"))]
+mod memory_tests {
+    use super::*;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn VirtualAlloc(at: usize, size: usize, kind: u32, protect: u32) -> usize;
+    }
+
+    #[test]
+    fn the_copy_reads_memory_and_fails_where_there_is_none() {
+        let mut out = [0u8; 8];
+        let value = 0x1122_3344_5566_7788u64;
+        assert_eq!(copy_raw(&value as *const u64 as usize, &mut out), Some(true));
+        assert_eq!(out, value.to_le_bytes());
+        // A range that runs into memory that isn't there.
+        let at = unsafe { VirtualAlloc(0, 0x10000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) };
+        assert!(at != 0);
+        assert_eq!(copy_raw(at + 0xfff8, &mut out), Some(true));
+        for bad in [0, 8, 0xffff, 0x5A52_4F58_0000, usize::MAX - 4] {
+            assert_eq!(copy_raw(bad, &mut out), Some(false), "{bad:#x}");
+            assert!(!can_read(bad, 8), "{bad:#x}");
+        }
+        assert!(!can_read(usize::MAX - 4, 8) && !can_read(0x7FFF_FFFF_0000, 8));
+        // Code can be read too.
+        assert_eq!(copy_raw(can_read as *const () as usize, &mut out), Some(true));
+    }
 }

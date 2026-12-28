@@ -723,7 +723,17 @@ local function preview_of(rec: ContactRec): string
     if #last.text <= 42 then
         return last.text
     end
-    return string.sub(last.text, 1, 41) .. "…"
+    -- Keep the existing byte budget. If the first omitted byte continues a
+    -- UTF-8 character, omit the whole character before appending the ellipsis.
+    local cut = 41
+    while cut > 0 do
+        local next_byte = string.byte(last.text, cut + 1)
+        if next_byte < 0x80 or next_byte >= 0xC0 then
+            break
+        end
+        cut -= 1
+    end
+    return string.sub(last.text, 1, cut) .. "…"
 end
 
 local function hub_list(): { { [string]: any } }

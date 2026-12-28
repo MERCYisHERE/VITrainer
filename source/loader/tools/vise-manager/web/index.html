@@ -19,7 +19,7 @@
           <path d="M175 9C164 2 154 1 144 2 127 3 117 13 117 27c0 15 11 20 24 24 8 2 12 4 12 7 0 4-4 5-9 5-7 0-15-3-21-8l-9 16c10 7 20 11 31 11 18 0 31-9 31-26 0-14-10-19-24-24-9-3-12-4-12-7s3-5 8-5c6 0 12 2 18 6z"/>
         </svg>
         <span class="brand-sub" data-tauri-drag-region>MANAGER</span>
-        <span class="brand-ver" id="app-version" data-tauri-drag-region>1.0.1</span>
+        <span class="brand-ver" id="app-version" data-tauri-drag-region>1.2.0</span>
       </div>
 
       <nav class="top-nav" id="top-nav" aria-label="Primary navigation">
@@ -27,11 +27,9 @@
         <div class="nav-tabs" id="nav-tabs">
           <button type="button" class="nav-tab active" data-page="play">Play</button>
           <button type="button" class="nav-tab" data-page="mods">
-            Mods<sup class="tab-sup" id="sup-mods" hidden>0</sup><span class="tab-warn-dot" id="dot-conflicts" hidden></span>
+            Mods<sup class="tab-sup" id="sup-mods" hidden>0</sup><sup class="tab-sup" id="sup-hub" title="Hub updates" hidden></sup><span class="tab-warn-dot" id="dot-conflicts" hidden></span>
           </button>
-          <button type="button" class="nav-tab" data-page="hub">
-            Hub
-          </button>
+          <button type="button" class="nav-tab" data-page="profiles">Profiles</button>
           <button type="button" class="nav-tab" data-page="config">
             Config<span class="tab-dirty-dot" id="dot-dirty" hidden></span>
           </button>
@@ -137,13 +135,19 @@
             <div>
               <h1>Mods</h1>
               <p class="inner-sub" id="mods-sub">Manage installed plugins and Luau scripts.</p>
+              <p class="inner-sub" id="hub-source" hidden></p>
             </div>
-            <div class="inner-head-actions">
+            <div class="inner-head-actions" id="installed-actions">
               <button type="button" class="btn-outline" id="btn-open-mods-folder">Open Folder</button>
               <button type="button" class="btn-white" id="btn-browse-mod">+ Install Mod</button>
             </div>
           </div>
 
+          <div class="sub-tabs view-switch" id="mods-view" role="group" aria-label="Mods view">
+            <button type="button" class="sub-tab active" data-view="installed" aria-pressed="true">Installed</button>
+            <button type="button" class="sub-tab" data-view="hub" aria-pressed="false">Hub</button>
+          </div>
+          <div id="installed-panel" class="mods-panel">
           <div class="sub-toolbar">
             <div class="sub-tabs" id="mods-filter">
               <button type="button" class="sub-tab active" data-filter="all">All</button>
@@ -180,19 +184,8 @@
           </div>
           <div class="scroll-region" id="mod-list"></div>
           <div class="inner-foot" id="mods-foot"></div>
-        </div>
-      </section>
-
-      <!-- PAGE 3: HUB -->
-      <section class="page" id="page-hub">
-        <div class="inner-wrap">
-          <div class="inner-head">
-            <div>
-              <h1>Browse Hub</h1>
-              <p class="inner-sub" id="hub-source"></p>
-            </div>
-            <button type="button" class="btn-outline" id="hub-installed">Installed</button>
           </div>
+          <div id="hub-panel" class="mods-panel" hidden>
           <div class="sub-toolbar">
             <div class="search-wrap">
               <input type="search" id="hub-search" aria-label="Search Hub" placeholder="Search mods..." autocomplete="off">
@@ -230,6 +223,28 @@
           </div>
           <div class="scroll-region" id="hub-list"></div>
           <div class="inner-foot" id="hub-foot"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 3: PROFILES -->
+      <section class="page" id="page-profiles">
+        <div class="inner-wrap">
+          <div class="inner-head">
+            <div>
+              <h1>Profiles</h1>
+              <p class="inner-sub" id="profiles-sub"></p>
+            </div>
+            <div class="inner-head-actions" id="library-actions"></div>
+          </div>
+          <div class="sub-toolbar">
+            <div class="sub-tabs view-switch" id="profiles-view" role="group" aria-label="Profiles view">
+              <button type="button" class="sub-tab active" data-view="profiles" aria-pressed="true">Profiles</button>
+              <button type="button" class="sub-tab" data-view="saves" aria-pressed="false">Saves</button>
+            </div>
+            <span id="library-status" role="status"></span>
+          </div>
+          <div class="scroll-region" id="library-list" role="region" aria-label="Profiles and saves"></div>
         </div>
       </section>
 

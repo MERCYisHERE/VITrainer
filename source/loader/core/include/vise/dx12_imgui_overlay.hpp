@@ -632,6 +632,12 @@ public:
                          float u0, float v0, float u1, float v1,
                          float r, float g, float b, float a);
     uint32_t game_atlas_stores() const noexcept;
+    // Uploads a linear BC7_UNORM static backdrop texture (e.g. from ttdb_ui.ttpf)
+    // once and draws it with aspect-preserving right-bottom cover fit.
+    bool upload_game_backdrop_bc7(uint32_t preset, const uint8_t* blocks,
+                                  std::size_t byte_len, uint32_t width, uint32_t height);
+    bool draw_game_backdrop(uint32_t preset, float x, float y, float w, float h,
+                            float r, float g, float b, float a);
     void get_viewport_size(float* out_w, float* out_h) const noexcept;
     void push_clip_rect(float x, float y, float w, float h) noexcept;
     void pop_clip_rect() noexcept;
@@ -775,10 +781,14 @@ private:
         bool gpu_failed = false;
         bool compat_layer = false;
         bool static_atlas = false;
+        bool static_backdrop = false;
+        bool bc7_unorm = false;
+        uint32_t backdrop_preset = 0u;
     };
     struct RetiredCanvas {
         uint32_t width = 0u;
         uint32_t height = 0u;
+        bool bc7_unorm = false;
         std::vector<uint8_t> staging;
         D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
         bool needs_flush = false;

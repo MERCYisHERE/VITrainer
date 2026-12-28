@@ -12,6 +12,7 @@
 --   "overlay" VISE's overlay (vise.ui draw calls), when the game backend is not
 --             available. Text uses the overlay's own font.
 --   "record"  keeps the pieces in a list (offline tests, previews).
+--   "raster"  one software-raster picture for a phone surface (Draw.phone_mode).
 -- Draw.begin_frame(dt) picks the backend once and logs which; call it at the start
 -- of every tick before drawing (the UI kit does this for you).
 --
@@ -93,6 +94,11 @@ local state = {
     extra_asked = -math.huge, -- when the supplemental Unicode glyph atlas was last asked for
     extra_told = {} :: { [string]: boolean },
     set_told = {} :: { [string]: boolean },
+    phone = false,
+    raster_buf = nil :: buffer?,
+    raster_len = 0,
+    raster_clip = false,
+    budget_logged = false,
 }
 Draw.state = state
 
@@ -140,6 +146,8 @@ Draw.hooks = {
     glyph_atlas = nil :: (() -> (any, any))?,
     texture_set = nil :: ((string) -> (any, any))?,
     texture_set_release = nil :: ((string) -> (any, any))?,
+    raster_frame = nil :: ((string, number, number, buffer) -> (any, any))?,
+    sprite_budget = nil :: (() -> (any, any))?,
 }
 local hooks: any = Draw.hooks
 
@@ -535,10 +543,131 @@ local function load_atlas(): boolean
     return true
 end
 
+local PHONE_W, PHONE_H = 512, 1024
+
+local function raster_ready(): boolean
+    if not native_ready() then
+        return false
+    end
+    local g = vise and (vise :: any).gameui
+    return type(g) == "table" and type(g.raster_frame) == "function" and type(g.picture_rgba) == "function"
+end
+
+local function raster_fit(extra: number)
+    local need = state.raster_len + extra
+    local cur = state.raster_buf
+    if cur ~= nil and buffer.len(cur) >= need then
+        return
+    end
+    local cap = math.max(4096, need * 2)
+    local next_buf = buffer.create(cap)
+    if cur ~= nil and state.raster_len > 0 then
+        buffer.copy(next_buf, 0, cur, 0, state.raster_len)
+    end
+    state.raster_buf = next_buf
+end
+
+local function raster_u8(v: number)
+    raster_fit(1)
+    buffer.writeu8(state.raster_buf :: buffer, state.raster_len, math.clamp(math.floor(v + 0.5), 0, 255))
+    state.raster_len += 1
+end
+
+local function raster_u16(v: number)
+    raster_fit(2)
+    buffer.writeu16(state.raster_buf :: buffer, state.raster_len, math.clamp(math.floor(v + 0.5), 0, 65535))
+    state.raster_len += 2
+end
+
+local function raster_f32(v: number)
+    raster_fit(4)
+    buffer.writef32(state.raster_buf :: buffer, state.raster_len, v)
+    state.raster_len += 4
+end
+
+local function raster_rgba(r: number, g: number, b: number, a: number)
+    raster_u8(r)
+    raster_u8(g)
+    raster_u8(b)
+    raster_u8(a * 255)
+end
+
+local function sx(x: number): number
+    return x * PHONE_W / state.width
+end
+
+local function sy(y: number): number
+    return y * PHONE_H / UI_H
+end
+
+local function emit_rect(x: number, y: number, w: number, h: number, r: number, g: number, b: number, a: number, radius: number?)
+    raster_u8(1)
+    raster_f32(sx(x))
+    raster_f32(sy(y))
+    raster_f32(sx(w))
+    raster_f32(sy(h))
+    raster_f32(sy(radius or 0))
+    raster_rgba(r, g, b, a)
+end
+
+local function emit_line(x1: number, y1: number, x2: number, y2: number, thick: number, r: number, g: number, b: number, a: number)
+    raster_u8(3)
+    raster_f32(sx(x1))
+    raster_f32(sy(y1))
+    raster_f32(sx(x2))
+    raster_f32(sy(y2))
+    raster_f32(sy(thick))
+    raster_rgba(r, g, b, a)
+end
+
+local function emit_text(text: string, x: number, y: number, size: number, max_width: number, r: number, g: number, b: number, a: number, align: number, weight: number)
+    if #text > 65535 then
+        text = string.sub(text, 1, 65535)
+    end
+    raster_u8(5)
+    raster_f32(sx(x))
+    raster_f32(sy(y))
+    raster_f32(size * PHONE_H / UI_H)
+    raster_f32(max_width > 0 and sx(max_width) or 0)
+    raster_rgba(r, g, b, a)
+    raster_u8(align)
+    raster_u8(weight)
+    raster_u16(#text)
+    raster_fit(#text)
+    buffer.writestring(state.raster_buf :: buffer, state.raster_len, text)
+    state.raster_len += #text
+end
+
+local function emit_clip(r: { number }?)
+    if state.raster_clip then
+        raster_u8(7)
+        state.raster_clip = false
+    end
+    if r == nil then
+        return
+    end
+    raster_u8(6)
+    raster_f32(sx(r[1]))
+    raster_f32(sy(r[2]))
+    raster_f32(sx(r[3]))
+    raster_f32(sy(r[4]))
+    state.raster_clip = true
+end
+
+function Draw.phone_mode(on: boolean)
+    state.phone = on
+    if state.forced == nil then
+        state.backend = nil
+    end
+end
+
 local function choose()
     if state.forced ~= nil then
         state.backend = state.forced
         state.why = "forced"
+    elseif state.phone and raster_ready() then
+        state.backend = "raster"
+        state.why = "one picture"
     elseif native_ready() and load_atlas() then
         state.backend = "game"
         state.why = "game sprites"
@@ -623,6 +752,12 @@ function Draw.begin_frame(dt: number?)
         table.clear(state.record)
     elseif state.backend == "overlay" then
         state.overlay = {}
+    elseif state.backend == "raster" then
+        state.raster_len = 0
+        state.raster_clip = false
+        if state.clip ~= nil then
+            emit_clip(state.clip)
+        end
     elseif state.backend == "game" then
         -- Sprites last one game frame. Two ticks in one frame would draw twice;
         -- frames with no tick show nothing (counted and logged now and then).
@@ -652,10 +787,49 @@ function Draw.begin_frame(dt: number?)
 end
 
 -- Puts the game's shared draw order back after the kit drew (UI.tick calls it).
+local function note_sprite_budget()
+    local budget, _why = gameui_call("sprite_budget")
+    if type(budget) ~= "table" then
+        return
+    end
+    local warn = if type(budget.warn) == "number" then budget.warn else 360
+    local current = budget.current
+    if type(current) == "number" and current >= warn and not state.budget_logged then
+        local cap = if type(budget.cap) == "number" then budget.cap else 400
+        log(string.format("script sprites %d/%d (warn %d)", current, cap, warn))
+        state.budget_logged = true
+    end
+end
+
+local function flush_raster()
+    if state.raster_len <= 0 or state.raster_buf == nil then
+        return
+    end
+    local packed = buffer.create(state.raster_len)
+    buffer.copy(packed, 0, state.raster_buf, 0, state.raster_len)
+    local key, why = gameui_call("raster_frame", "vise_phone", PHONE_W, PHONE_H, packed)
+    if type(key) ~= "string" then
+        if why ~= nil and why ~= "unchanged" and why ~= "retained" then
+            log("raster frame skipped: " .. tostring(why))
+        end
+        return
+    end
+    if not native_ready() or vise.joaat == nil then
+        return
+    end
+    state.count += 1
+    local hash = vise.joaat("vise_phone")
+    pcall(ncall, GAME.native, GAME.sig, key, hash, 0.775, 0.445, 0.175, 0.485,
+        0, 255, 255, 255, 255, 0, 0, 1, 1)
+end
+
 function Draw.end_frame()
-    if state.backend == "game" and not state.skipped and GAME.order ~= nil and GAME.order ~= 4 then
+    if state.backend == "raster" then
+        flush_raster()
+    elseif state.backend == "game" and not state.skipped and GAME.order ~= nil and GAME.order ~= 4 then
         pcall(ncall, "GRAPHICS::SET_SCRIPT_GFX_DRAW_ORDER", "i32->", 4)
     end
+    note_sprite_budget()
 end
 
 -- Multiplies the alpha of everything drawn until the next call (fades).
@@ -667,6 +841,9 @@ end
 -- and pieces across the edge are cut (pictures and glyphs keep their UVs right).
 function Draw.clip(r: Rect?)
     state.clip = r
+    if state.backend == "raster" then
+        emit_clip(r)
+    end
 end
 
 -- Fades what is drawn near two edges until Draw.fade_x(nil): a piece whose
@@ -739,6 +916,10 @@ local function piece(key: string, hash: number, x: number, y: number, w: number,
     if a <= 0 then
         return
     end
+    if state.backend == "raster" and (heading == nil or heading == 0) then
+        emit_rect(x, y, w, h, r, g, b, a, 0)
+        return
+    end
     state.count += 1
     local backend = state.backend
     if backend == "game" then
@@ -802,6 +983,14 @@ end
 
 -- A line from x1,y1 to x2,y2, `thick` units wide.
 function Draw.line(x1: number, y1: number, x2: number, y2: number, thick: number, c: Color?)
+    if state.backend == "raster" then
+        local r = if c ~= nil then (c[1] or 255) else 255
+        local g = if c ~= nil then (c[2] or 255) else 255
+        local b = if c ~= nil then (c[3] or 255) else 255
+        local a = (if c ~= nil then (c[4] or 1) else 1) * state.alpha
+        emit_line(x1, y1, x2, y2, thick, r, g, b, a)
+        return
+    end
     if y1 == y2 then
         Draw.rect(math.min(x1, x2), y1 - thick / 2, math.abs(x2 - x1), thick, c)
     elseif x1 == x2 then
@@ -1403,6 +1592,19 @@ function Draw.text(text: string, x: number, y: number, opts: TextOpts?): (number
         local ly = y + (n - 1) * line_h
         if o.measure then
             -- measuring only
+        elseif state.backend == "raster" then
+            local r, g, b, a = color_parts(o.color)
+            local align = if o.align == "center" then 1 elseif o.align == "right" then 2 else 0
+            local face = o.face
+            local weight = if face == "bold" or face == true or o.bold == true then 1
+                elseif face == "condensed" then 2
+                elseif face == "heavy" then 3
+                else 0
+            local body = ""
+            for _, code in ipairs(cs) do
+                body ..= utf8_char(code)
+            end
+            emit_text(body, lx, ly, size, o.max_width or 0, r, g, b, a, align, weight)
         elseif state.backend == "overlay" then
             local sx, sy = state.screen_w / state.width, state.screen_h / UI_H
             local r, g, b, a = color_parts(o.color)

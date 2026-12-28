@@ -1,27 +1,24 @@
 # ViceHook compatibility ABI
 
 The bridge reports `getHookVersion() == 0x002200` (`0.34.0-compat`) and exports
-315 names. Five are VISE host bindings. The remaining 310 cover all 196 SDK
-functions through 0.20.0, 74 bridged functions from 0.21.0 through 0.29.2
-(including `captureScreen` / `captureScreenState`, `vehicleModFits`, overlay
-layers/styled text/game-font text/gradients/clips, vehicle plates, nearest
-palette paints, plugin manifest needs & support bundles, entity pool capacity &
-per-script spawn counts, per-vehicle handling overrides, on-foot camera view
-mode, driver pedal inputs, input/entity ownership, radio stations, phone
-home/screen/messages, ped bone transforms, pause rows, alerts, Settings rows,
-item info/price cloning, wardrobe listing, and weapon wheel items), all 10
-functions from 0.30.0 (`animScene*` and `phoneReminders`), and 30 bridged
-functions from 0.31.0 through 0.34.0 (`holdGamePad`, `getTextHeight`,
-`keyIsDown`, `worldToScreen`, `worldGetNear`, `raycast`, `pedBonesSet`,
-`gameState`, `configGet*`/`configSet*`/`configVersion*`/`modLog*`,
-`phoneAppBadge`, `getModAside`, `turnPluginOn`, `holdPauseSave`,
-`pauseSavesRefused`, and `saves*`).
-The version alone cannot tell a plugin whether every function it imports is
-available.
+356 names. Five are VISE host bindings. The remaining **351** cover **all 351**
+ViceHook SDK functions through `0.34.0` (all 196 SDK functions through 0.20.0,
+plus every 0.21.0 through 0.34.0 addition including catalogs/part values/thumbs,
+overlay blur/layers/styled text/game-font text/gradients/clips, screenshots,
+vehicle plates/nearest palette paints/siren traffic/wheels/pedals/handling,
+on-foot camera view mode, weapon stats and ped ammo, DirectStorage texture swaps,
+ped outfit/worn/dressed/body APIs, awards, update state, HUD text cards, phone
+apps/home/screen/messages/contacts/SIMs/reminders/calls, pause rows, alerts,
+Settings rows, anim scenes, raycast/world projection, batch bone poses, plugin
+config/logging, pause save holds, and save backup/restore).
+Use `getHookFeature("<name>")` to check whether a given export's backing game
+hook or native is active on the running build (`1` active, `0` exported but
+backend unavailable on this build, `-1` unknown symbol).
 
-[`vicehook.def`](vicehook.def) fixes VISE ordinals 1 through 315. The
-[0.17.0 list](exports0170.inc) contains 152 names and the
-[0.20.0 list](exports0200.inc) adds 44. The later declarations live in
+[`vicehook.def`](vicehook.def) fixes VISE ordinals 1 through 356 without
+renumbering any prior ordinal (`@1..@315` preserved; `@316..@356` append the
+final 41 SDK exports). The [0.17.0 list](exports0170.inc) contains 152 names
+and the [0.20.0 list](exports0200.inc) adds 44. The later declarations live in
 [`sdk/compat/vicehook/main.h`](../../sdk/compat/vicehook/main.h).
 C11 fixtures check public constants and structure layouts.
 
@@ -38,25 +35,31 @@ Use named imports for portability. For example, ordinal 20 is `scriptRegister`
 in this bridge and `audioPlayAt` in upstream 0.30.0. VISE rejects ordinal
 imports when delegating because the intended function cannot be verified.
 
-## Missing SDK functions through 0.34.0
+## ViceHook 0.34.0 SDK coverage
 
 The [upstream ABI manifest](https://github.com/0x000NULL/vicehook/blob/v0.34.0/sdk/abi/exports.txt)
-lists 351 functions, of which **41** are absent from this bridge. The
+lists **351** SDK functions; **all 351 (100%)** are exported by VISE's bridge
+(`@1..@356` together with the five VISE host bindings). The
 [release DLL](https://github.com/0x000NULL/vicehook/releases/tag/v0.34.0)
 also exports `vise_menu_get_ext_v1`, a VISE menu integration outside the
 ViceHook SDK. Use the [versioned header](https://github.com/0x000NULL/vicehook/blob/v0.34.0/sdk/inc/main.h)
-for signatures, data layouts and thread requirements.
+or [`sdk/compat/vicehook/main.h`](../../sdk/compat/vicehook/main.h) for
+signatures, data layouts and thread requirements.
 
-| First release | Missing | Functions |
-| --- | ---: | --- |
-| 0.21.0 | 9 | `drawBlur`, `catalogGet`, `catalogGetError`, `vehiclePartValue`, `updatesState`, `updatesAnswer`, `updatesCheck`, `updatesStatus`, `updatesList` |
-| 0.22.0 | 2 | `thumbGet`, `thumbGetError` |
-| 0.23.0 | 1 | `pedsDressed` |
-| 0.25.0 | 4 | `textureSwapAdd`, `textureSwapRemove`, `textureReplace`, `textureSwapReads` |
-| 0.28.1 | 5 | `pedWorn`, `pedWornRemove`, `pedWornRemoveCategories`, `pedBody`, `pedBodySet` |
-| 0.29.2 | 15 | `vehicleSirenTraffic`, `weaponStatGet`, `weaponStatSet`, `weaponStatClear`, `pedAmmo`, `pedAmmoSet`, `awardAdd`, `awardRemove`, `awardHas`, `vehicleWheels`, `pedWornKeys`, `pedWornEquip`, `phoneContacts`, `phoneSims`, `phoneSimThreads` |
-| 0.32.0 | 1 | `phoneCall` |
-| 0.33.0 | 4 | `hudTextCard`, `hudTextCardStatus`, `hudTextCardOpened`, `hudTextCardClear` |
+Runtime availability notes for the final 41 exports (`@316..@356`):
+
+| Surface | Exports | Runtime behavior in VISE |
+| --- | --- | --- |
+| Overlay blur | `drawBlur` | Renders the tint rectangle on the overlay path (matching ViceHook's overlay-window spec; alpha 0 draws nothing). |
+| Catalogs, part values & thumbs | `catalogGet`, `catalogGetError`, `vehiclePartValue`, `thumbGet`, `thumbGetError` | Reads existing `%LOCALAPPDATA%\ViceHook\cache\catalog\<build>\*.json` (filling empty names via `textLabelGet`) and cached PNGs under `%LOCALAPPDATA%\ViceHook\cache\thumbs\`, with live 1.0.2.1 `CModelInfo` fallback for vehicles/peds; never spawns external `vicerpf.exe` processes. |
+| DirectStorage texture swaps | `textureSwapAdd`, `textureSwapRemove`, `textureReplace`, `textureSwapReads` | Chains onto 1.0.2.1 DirectStorage `OpenFile` / `Enqueue` vtable slots so swaps coexist cleanly with `vise-textures.asi`, with SEH-safe buffer copies, read counters, and per-plugin unload cleanup. |
+| Ped dressed, worn & body | `pedsDressed`, `pedWorn`, `pedWornRemove`, `pedWornRemoveCategories`, `pedWornKeys`, `pedWornEquip`, `pedBody`, `pedBodySet` | Outfit/worn exports bridge to VISE's outfit collection natives (`_REQUEST_OUTFIT_COLLECTION`, `_COPY_PED_OUTFIT_TO_COLLECTION`, `VISE::_GET_OUTFIT_COLLECTION_ITEM`, `COutfitManager` category lookup, `_REMOVE_OUTFIT_KIT_FROM_PED`, `_INSERT_OUTFIT_COLLECTION_ITEM`, `VISE::_LOAD_OUTFIT_COLLECTION`). `pedsDressed` emits `ped_dressed` and honors `outfitApply`'s 3 s suppression window. `pedBody`/`pedBodySet` validate `[-10, 10]` and report `getHookFeature == 0` when no body-control backend is bound. |
+| Vehicle siren traffic & wheels | `vehicleSirenTraffic`, `vehicleWheels` | Bridges `vehicleSirenTraffic` with unload turn-off cleanup and `vehicleWheels` via `_GET_VEHICLE_WHEEL_COUNT` / wheel info backends. |
+| Weapon stats & ped ammo | `weaponStatGet`, `weaponStatSet`, `weaponStatClear`, `pedAmmo`, `pedAmmoSet` | `pedAmmo`/`pedAmmoSet` bridge to verified 1.0.2.1 `WEAPON::` clip/GUID/ammo-type natives with exact bounds & readback verification. `weaponStat*` enforce `[0, 100]` and per-plugin restore on unload (`getHookFeature == 0` if no weapon-stat backend is bound). |
+| Awards | `awardAdd`, `awardRemove`, `awardHas` | `awardHas` queries `ITEMDATABASE::_ITEMDATABASE_IS_AWARD_VALID` / `ITEMDATABASE_IS_BUYABLE_AWARD_VALID`; `awardAdd`/`awardRemove` clean up on unload (`getHookFeature == 0` if no award-table mutator is bound). |
+| Updates | `updatesState`, `updatesAnswer`, `updatesCheck`, `updatesStatus`, `updatesList` | Persists `[updates] check` in `ViceHook.ini`; offline-safe check with 60 s cooldown (never makes unsolicited network calls). |
+| HUD text cards | `hudTextCard`, `hudTextCardStatus`, `hudTextCardOpened`, `hudTextCardClear` | Bridges directly to VISE Game UI notice card (`VISE_GAMEUI_NOTICE_CARD` = 12), `HUD::_GET_MESSAGE_REQUEST_STATUS` / `_CLEAR_MESSAGE_REQUEST`, phone-open `phone_card` event emission, and phone screen layer handoff. |
+| Phone contacts, SIMs & calls | `phoneContacts`, `phoneSims`, `phoneSimThreads`, `phoneCall` | `phoneCall` bridges directly to `vise_gameui_api_v1::phone_call_state` with ended-call retention. `phoneContacts`/`phoneSims`/`phoneSimThreads` report `getHookFeature == 0` when Story VM contact/SIM tables are not exposed by the host. |
 
 ## Bridge behavior
 
@@ -81,10 +84,9 @@ shadows, tracking/kerning controls, proportional line spacing, and
 wrap/shrink-to-fit (`textStyleCreate`/`drawTextStyled`/`drawGameText`) in
 Direct2D/DirectWrite (with ABI 1.10 gradient/clip fallback on the HUD draw path;
 `drawGameText` resolves installed font families or mapped DirectWrite faces and
-renders through the styled-text/layer pipeline, while `gameAtlasSdf` remains
-unbridged without `vicerpf.exe`). `drawBlur` remains
-unbridged because blurring the live game backbuffer behind UI panels requires a
-DX12 backbuffer blur pass rather than an overlay-only Direct2D surface.
+renders through the styled-text/layer pipeline, while `gameAtlasSdf` remains unbridged without `vicerpf.exe`). `drawBlur` renders the
+tint rectangle on the overlay path (matching ViceHook's overlay-window behavior
+when in-frame backbuffer blur is not active).
 
 The bridge normally submits a single RGBA picture to the DX12 HUD. Kerosene
 v0.14.5-alpha checks for a separate `ViceHookOverlay` window and can report
@@ -137,9 +139,10 @@ mission entity counts (`scriptSpawnCount`, `scriptSpawnCounts`) bridge into
 VISE's guarded RAGE9 entity pool natives (`VISE::_POOL_GET_CAPACITY`,
 `VISE::_POOL_GET_COUNT`, `VISE::_POOL_SNAPSHOT`, `VISE::_POOL_SNAPSHOT_AT`)
 together with `ENTITY::GET_ENTITY_SCRIPT`, `SCRIPT::GET_ID_OF_THIS_THREAD`, and
-`SCRIPT::GET_NAME_OF_SCRIPT_WITH_THIS_ID` (`poolCapacity` also maintains a
-tick-refreshed cache for off-script threads; `VH_WORLD_PICKUPS` remains
-unsupported). Per-vehicle handling overrides (`vehicleHandlingGet`/`Set`/`Reset`)
+`SCRIPT::GET_NAME_OF_SCRIPT_WITH_THIS_ID`. Off-script `poolCapacity` calls return
+the cached result or `FALSE` on a miss and request a refresh of that pool on a
+subsequent tick. `VH_WORLD_PICKUPS` remains unsupported.
+Per-vehicle handling overrides (`vehicleHandlingGet`/`Set`/`Reset`)
 bridge into `VISE::_GET_VEHICLE_HANDLING_F32`, `VISE::_SET_VEHICLE_HANDLING_F32`,
 and `VISE::_RESET_VEHICLE_HANDLING`, mapping `VH_HANDLING_TOP_SPEED` to
 `fInitialDriveMaxFlatVel` and accepting all 18 verified VISE handling field
@@ -159,7 +162,9 @@ characters. Nearest-colour paint matching (`paintNearest`,
 Delta E in CIELAB D65 over a cached 5-slot palette populated from the live
 1.0.2.1 mod-item catalog + `VEHICLE::_GET_PURCHASABLE_PAINT_RGB` (with a
 `VISE::_GET_PAINT_COUNT` / `_GET_PAINT_INFO_AT` / `_GET_PAINT_RGB` fallback on
-non-live hosts) and applies matches via `addVehiclePart`. On-foot camera view mode
+non-live hosts) and applies matches via `addVehiclePart`. The first script call
+loads the palette on demand. An off-script cache miss returns `FALSE` and
+requests a load on the script thread. On-foot camera view mode
 (`cameraViewMode`, `cameraViewModeSet`) uses the signature-verified 1.0.2.1
 on-foot camera component capture path with lazy arming, immediate disarm once
 captured, and automatic restoration on `-1`, plugin unload, or shutdown (plus a
@@ -208,10 +213,18 @@ until verified 1.0.2.1 core backends exist.
 Audio uses Media Foundation and XAudio2, with camera-distance attenuation updated
 on the game thread. Mapped PE images are checked before the optional core handoff.
 
+Inline function hooks (`hookInstall` / `hookRemove`) verify up to 256 expected
+bytes (including 64-byte prologues and optional null/0 expected spans), route
+stock prologues through VISE's `register_hook` / `EntryHook` table, support
+5-byte `E9` jump chaining when a target already starts with a matching `jmp
+rel32`, enforce one bridge hook per target address, publish `*original` before
+patching, clean up module-owned hooks on unload and shutdown, and report
+`getHookFeature` `1` when the host enables `"hooks"`.
+
 `getHookFeature` answers only exact export names. As with upstream, a symbol's
 presence does not promise that its game backend is available. Host-specific
 surfaces without a verified VISE backend (pickup pool enumeration, outfit
-snapshots, marker introspection, per-plugin timings, arbitrary inline detours,
-present callbacks, vicerpf/streamed atlas jobs, shop/award mutations, raw script
-internals, and engine symbol/field reflection) return their documented
-unavailable values and report feature 0.
+snapshots, marker introspection, per-plugin timings, present callbacks,
+vicerpf/streamed atlas jobs, shop/award mutations, raw script internals, and
+engine symbol/field reflection) return their documented unavailable values and
+report feature 0.

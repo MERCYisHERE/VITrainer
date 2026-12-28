@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(ManualTransmission
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "Drop-in manual gearbox for GTA VI 1.0.2.1 (VISE plugin), ported from Manual-6"
     LANGUAGES CXX)
 

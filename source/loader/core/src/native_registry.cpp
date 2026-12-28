@@ -1,4 +1,5 @@
 #include <vise/native_registry.hpp>
+#include <vise/sprite_budget.hpp>
 
 #include <algorithm>
 #include <array>
@@ -834,6 +835,7 @@ vise_status_t NativeRegistry::invoke(uint64_t hash, NativeCallContext& ctx) cons
         user = slot->user;
     }
 
+    sprite_budget_note(hash);
     return handler(user, ctx);
 }
 

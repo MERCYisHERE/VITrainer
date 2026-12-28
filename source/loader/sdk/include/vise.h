@@ -17,7 +17,7 @@ extern "C" {
 #endif
 
 #define VISE_ABI_MAJOR 1
-#define VISE_ABI_MINOR 10
+#define VISE_ABI_MINOR 11
 
 #if defined(_WIN32)
 #  define VISE_CALL __cdecl
@@ -143,6 +143,15 @@ enum {
     VISE_GRADIENT_VERTICAL   = 1  /* Top (r0..a0) -> Bottom (r1..a1) */
 };
 
+/* Game-native backdrop presets for vise_draw_api_v1::draw_game_backdrop (ABI 1.11). */
+enum {
+    VISE_BACKDROP_SETTINGS    = 0, /* Native Settings diagonal plum gradient + 3-palm art */
+    VISE_BACKDROP_ALERT_PALMS = 1, /* Full-screen alert palm silhouette */
+    VISE_BACKDROP_FENCE       = 2, /* Full-screen alert barbed-wire fence silhouette */
+    VISE_BACKDROP_POOL        = 3, /* Full-screen alert pool float silhouette */
+    VISE_BACKDROP_FLAMINGOS   = 4  /* Full-screen alert flamingos silhouette */
+};
+
 typedef struct vise_draw_api_v1 {
     uint32_t size; /* sizeof(vise_draw_api_v1) */
     void *ctx;
@@ -241,6 +250,15 @@ typedef struct vise_draw_api_v1 {
     void (VISE_CALL *destroy_canvas)(
         void *ctx,
         uint32_t canvas_id);
+
+    /* ABI 1.11: draws a cached game-native backdrop artwork texture (preset 0 =
+     * Settings/Warning Vice palm silhouette) with aspect-preserving right-bottom
+     * cover fit, tinted by (r, g, b, a). Returns 1 if drawn, 0 if unavailable. */
+    int32_t (VISE_CALL *draw_game_backdrop)(
+        void *ctx,
+        uint32_t preset,
+        float x, float y, float w, float h,
+        float r, float g, float b, float a);
 } vise_draw_api_v1;
 
 /* Per-frame 2D overlay / HUD draw callback invoked on the overlay render thread

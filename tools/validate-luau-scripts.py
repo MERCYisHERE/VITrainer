@@ -455,6 +455,7 @@ VISE_BUILTIN_NATIVES: dict[str, str] = {
     "VISE::_GAME_MEMORY": "->i32",
     "VISE::_STORE_RACKS_WATCH": "->i32",
     "VISE::_STORE_COUNTER_OPEN": "f32,f32,f32,f32->i32",
+    "VISE::_VEHICLE_KIT_ADD": "u32,buf,buf,u32,buf,buf,buf,u32->i32",
     "VISE::_PHONE_NOTIFY": "u32,buf,buf,buf,u32->u32",
     "VISE::_PHONE_PLAY_SOUND": "u32->b",
     "VISE::_SMS_SEND": "u32,buf,i32,u32->u32",
@@ -490,12 +491,14 @@ VISE_BUILTIN_ALT_SIGNATURES: dict[str, tuple[str, ...]] = {
     "VISE::_POOL_FIND_NEAREST": ("i32,f32,f32,f32,f32->h",),
 }
 
-# `buf` arguments a native writes into: these take a buffer, never a `str` in its place.
+# `buf` arguments a native writes into or reads as an array of numbers: these take a buffer,
+# never a `str` in its place.
 VISE_BUILTIN_OUT_BUFFERS: dict[str, frozenset[int]] = {
     "VISE::_GET_TEXT_LABEL": frozenset({1}),
     "VISE::_GET_VEHICLE_HANDLING_FIELD_NAME_AT": frozenset({1}),
     "VISE::_GET_VEHICLE_PLATE_TEXT": frozenset({1}),
     "VISE::_SOCIAL_SNAPSHOT": frozenset({0}),
+    "VISE::_VEHICLE_KIT_ADD": frozenset({2, 6}),  # shop types, parts
 }
 
 # Exact 64-bit hashes for VISE's built-in natives (hud_hint.hpp, interaction_text.hpp, text_labels.hpp,
@@ -647,6 +650,7 @@ VISE_BUILTIN_NATIVE_HASHES: dict[str, str] = {
     "0X564953454D454D47": "VISE::_GAME_MEMORY",
     "0X56495345524B5754": "VISE::_STORE_RACKS_WATCH",
     "0X56495345434E5452": "VISE::_STORE_COUNTER_OPEN",
+    "0X56495345564B4144": "VISE::_VEHICLE_KIT_ADD",
     "0X5649534550484E31": "VISE::_PHONE_NOTIFY",
     "0X5649534550485331": "VISE::_PHONE_PLAY_SOUND",
     "0X56495345534D5331": "VISE::_SMS_SEND",
@@ -736,9 +740,10 @@ def vise_builtin_signature_matches(
     """True for `expected` itself, and for `str` in place of any of its `buf` arguments
     except those at the positions in `out_args`.
 
-    A `buf` argument the native only reads is NUL-terminated text. A `str` argument passes
+    Any other `buf` argument is NUL-terminated text. A `str` argument passes
     the same thing: the runtime copies the Luau string and adds the terminator. A `buf` the
     native writes into needs a buffer: a string's copy is too small and is not copied back.
+    So does an array of numbers: a `str` cannot hold a zero byte.
     """
     want_args, _, want_rets = normalize_signature(expected).partition("->")
     got_args, _, got_rets = normalize_signature(actual).partition("->")
@@ -3123,6 +3128,8 @@ GAMEUI_TOP_FUNCS: frozenset[str] = frozenset(
         "page_close",
         "picture_load",
         "picture_rgba",
+        "raster_frame",
+        "sprite_budget",
         "picture_release",
         "picture_bind",
         "mission_flag",

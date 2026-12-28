@@ -23,6 +23,31 @@ inline constexpr std::uint64_t kGearboxUpdateRva = 0x5199c60;
 inline constexpr std::array<std::uint8_t, 8> kGearboxUpdatePrologue = {
     0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54};
 
+// ---- The driver's pedals ------------------------------------------------------
+// The player's vehicle input turns the triggers into throttle and brake here, once a frame:
+//   (rcx = input, xmm1 = gas - brake, xmm2 = throttle now, r9 = &throttle, 5th = &brake)
+// Its one caller (0x381d730) keeps gas right below the throttle it passes, and brake below that.
+// input+0x08 = the vehicle's controls; controls+0x08 = the vehicle (low 4 bits are flags);
+// vehicle+0x9c = its entity id. input+0x104 = since when the car has stood still.
+inline constexpr std::uint64_t kPedalsRva = 0x381f840;
+// push r15; push r14; push rsi; push rdi; push rbp; push rbx; sub rsp, 0x88
+inline constexpr std::array<std::uint8_t, 15> kPedalsPrologue = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x53,
+                                                                 0x48, 0x81, 0xec, 0x88, 0x00, 0x00, 0x00};
+inline constexpr std::uint32_t kInputControls = 0x08;
+inline constexpr std::uint32_t kInputStoppedAt = 0x104;
+inline constexpr std::uint32_t kControlsVehicle = 0x08;
+inline constexpr std::uint32_t kVehicleId = 0x9c;
+
+// Both pedals down: whether this is a burnout, in which case the game uses the raw pedals.
+//   (rcx = controls, xmm1 = gas, xmm2 = brake, r9b, two more bytes on the stack) -> bool
+inline constexpr std::uint64_t kBurnoutRva = 0x3d1f3e0;
+inline constexpr std::array<std::uint8_t, 14> kBurnoutPrologue = {0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xec,
+                                                                  0x68, 0xc5, 0xf8, 0x29, 0x7c, 0x24, 0x50};
+
+// (entity id) -> the vehicle's gearbox component or null; the gearbox is 0x10 into it.
+inline constexpr std::uint64_t kGearboxOfRva = 0x5056860;
+inline constexpr std::uint32_t kGearboxInComponent = 0x10;
+
 // ---- Gearbox fields (offsets from the gearbox pointer) -----------------------
 namespace gearbox {
 inline constexpr std::uint32_t kHandling = 0x08;      // ptr

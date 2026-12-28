@@ -42,18 +42,19 @@ It works out of the box on **VODKA**, **LarpCity**, **CNF-Larp**, **DILIH**, **J
 
 ### Windows
 
-The installers recognize Aura, VODKA and VODKA RDNA, LarpCity, CNF-Larp, Larp-AMD, DILIH, Jaxe, Sousa, MiniXS, LARPSLOP, GIMZZY, ReVIctory, Vesper, VIctory, Foxhound, Darner, OceanDrive, and newer forks such as DarlingLucia, JustCity, Clancy, Kestrel-Next, and Project ReVIve.
+The installers recognize Aura, VODKA and VODKA RDNA, Tequila, LarpCity, CNF-Larp, Larp-AMD, DILIH, Jaxe, Sousa, MiniXS, LARPSLOP, GIMZZY, ReVIctory, Vesper, VIctory, Foxhound, Darner, OceanDrive, Anachronic, and newer forks such as DarlingLucia, JustCity, Clancy, Kestrel-Next, and Project ReVIve.
 
 - **Using VODKA `0.7.0+` or Ignition `1.3.11`?** VODKA includes a built-in **Mods → VISE** manager tab, and Ignition's **Mods** tab can auto-install and update VISE in one click.
 - **Manual / 1-Click Installer:**
   1. Go to [**Releases**](https://github.com/letilav0/VISE/releases/latest) and download **`VISE-Runner-Bundle-*-windows-x64.zip`** *(includes VISE Core + built-in **VISE Menu** + **PC Mouse & Keyboard (`vise-mnk.asi`)** + **Runtime VFS (`vise-vfs.asi`)** + **Runtime Textures (`vise-textures.asi`)** + **Luau script loader** + **ViceHook/ScriptHook-VI compatibility** + **`Install-VISE.cmd`**)*.
   2. **Extract the entire ZIP and double-click `Install-VISE.cmd`.** It backs up any pre-existing `xinput1_4.dll` and preserves `vise.ini`, plugin settings, and custom mods. You can also use `Install-VISE.cmd /install "<dir>"` and `/uninstall "<dir>"` or copy the files next to your runner executable.
 
-Automatic detection includes VODKA Launcher, AmericasLauncher, Ignition, XSEmu, VILauncher, ViceLauncher, MiniXS Launcher, and LARP Launcher. It can also find a renamed runner when a marked `bin\` folder or an AmericasLauncher build directory contains a single eligible executable. If a folder contains only raw GTA VI game data, select the folder that holds the runner instead.
+Automatic detection includes VODKA Launcher, Tequila Launcher, AmericasLauncher, Ignition, XSEmu, VILauncher, ViceLauncher, MiniXS Launcher, and LARP Launcher. It can also find a renamed runner when a marked `bin\` folder or an AmericasLauncher build directory contains a single eligible executable. If a folder contains only raw GTA VI game data, select the folder that holds the runner instead.
 
 | Runner | Where to drop the files |
 | :--- | :--- |
 | **VODKA / VODKA Launcher** | Folder containing `vodka.exe` *(auto-detected by `Install-VISE.cmd`)* |
+| **Tequila / Tequila Launcher** | Folder containing `tequila.exe`, beside `tequila-launcher.exe` *(auto-detected by `Install-VISE.cmd`; not the `native\` folder)* |
 | **Aura** | `AURA\engine\` in v1.1.0, beside `aura.exe` |
 | **LarpCity / CNF-Larp / Larp** | `Larp\bin\` *(same folder as `larp.exe`)* |
 | **DILIH / Jaxe / Sousa / MiniXS** | Folder containing the runner executable, such as a package's `bin\` folder |
@@ -100,7 +101,7 @@ On [VODKA 0.7.0](https://github.com/skuza-oss/vodka/blob/v0.7.0/README.md#mods),
 | Action | Keyboard | Controller (Xbox / PlayStation DualSense) |
 | :--- | :--- | :--- |
 | **Open / Close VISE Menu** | `Insert` *(fresh installs)* or `F4` *(upgrades)* | `LB / L1 + D-Pad Right` or `RB + D-Pad Left` *(customizable)* |
-| **Shared Mods Hub (UI Kit)** | `F10` | `LB + RB` / `L1 + R1` |
+| **Shared Mods Hub (UI Kit)** | [`F7` (default)](docs/ui/kit.md#one-mods-menu-for-every-mod) | `LB + RB` / `L1 + R1` |
 | **In-Game Native Console** | `~` *(enable `vise-console.asi`)* | — |
 | **Navigate** | `Arrow Keys` or `Numpad 8 / 2 / 4 / 6` | `D-Pad` / `Left Stick` |
 | **Select / Toggle** | `Enter` or `Numpad 5` | `A` / `Cross` |
@@ -558,7 +559,7 @@ cmake --install build/sdk --prefix "C:/path/to/VISE-SDK"
 | **Vehicle Modders** | [Vehicle Forge Add-ons](docs/vehicle-addons.md) | Install and spawn custom GLB/glTF vehicles from [Vehicle Forge](https://github.com/zexrox/vehicle-forge) through the startup VFS, `vise-vfs` probing, and the menu Add-on Vehicles page |
 | **Vehicle Modders** | [Vehicle Tuning & Part Parameters](docs/vehicle-tuning-and-parts.md) | Typed `_SET_VEHICLE_PART_PARAMETER` discovery/accessors (stock & add-ons), 18 live handling/physics fields with stock reset, and mod-kit catalog introspection (Luau + C++20) |
 | **Luau Scripters** | [Testing Your Mod](docs/mod-testing.md) | `vise-manage test` runs a mod's tests offline against a fake game; a ready-made GitHub check for mod repositories |
-| **C/C++ Plugin Devs** | [C/C++ SDK Quickstart](docs/sdk-quickstart.md) & [Built-In Natives SDK](docs/cpp-builtins-sdk.md) | C11/C++20 ABI `1.7`, `find_package(VISE)`, `vise-sdk-host`, `<vise_game.hpp>`, `<vise_builtins.hpp>` (165 `VISE::_*` wrappers across 21 namespaces), `vise_menu_ext_v1` & `register_hook` |
+| **C/C++ Plugin Devs** | [C/C++ SDK Quickstart](docs/sdk-quickstart.md) & [Built-In Natives SDK](docs/cpp-builtins-sdk.md) | C11/C++20 ABI `1.7`, `find_package(VISE)`, `vise-sdk-host`, `<vise_game.hpp>`, `<vise_builtins.hpp>` (166 `VISE::_*` wrappers across 21 namespaces), `vise_menu_ext_v1` & `register_hook` |
 | **RE & Debugging** | [Native Console](docs/native-console.md) & [Live Native Call Tracer](docs/native-tracer.md) | In-game `~` console across all 6,829 natives, memory `peek`, live `unnamed_only` native tracing & `.jsonl` dumps |
 | **Porting Mods** | [ViceHook & SHVI Compat](docs/compat-layer.md) & [Migration Guide](docs/migrating-to-vise.md) | Drop-in `.asi`/`.so` compatibility, external `ViceHook.dll` coexistence & 1-page C++ migration cheat sheet |
 | **Launcher Authors** | [Launcher & Mod Manager Integration](docs/launcher-integration.md) | `vise-bundle.json`, `Install-VISE.cmd`, `vise-manage.py --json`, and runner folder detection |
@@ -567,7 +568,7 @@ cmake --install build/sdk --prefix "C:/path/to/VISE-SDK"
 - [Changelog](CHANGELOG.md) — Complete version history and release timeline
 - [Getting Started Guide](docs/getting-started.md) — End-to-end Windows & Linux setup (`vise-manage` or manual drop-in), `vise-menu.asi` keyboard + Xbox/DualSense controls, running & validating Luau scripts, and creating your first mod
 - [Release Notes (`v0.6.0`)](docs/releases/v0.6.0.md), [(`v0.5.2`)](docs/releases/v0.5.2.md), [(`v0.5.0`)](docs/releases/v0.5.0.md), [(`v0.4.0`)](docs/releases/v0.4.0.md), [(`v0.3.2`)](docs/releases/v0.3.2.md), [(`v0.3.1`)](docs/releases/v0.3.1.md), [(`v0.3.0`)](docs/releases/v0.3.0.md) & [(`v0.2.0`)](docs/releases/v0.2.0.md) — Full Kerosene compat & trainer picker, PengVIn & `Install-VISE.sh`, Story Flow / Garage / Prop Sets / Sandbox Toys, ABI `1.7` live console log, `game_tick = frame`, `stream-prop`, multipage phone apps & map filter rows, and DX12/VFS/menu fixes
-- [Spawn Interception (`vise.spawn.*`)](docs/spawn-intercept.md), [Gameplay Libraries](docs/gameplay-libs.md), [GPS Routes](docs/gps-route.md) & [Modder DX](docs/modder-dx.md) — Fault-isolated NPC/vehicle spawn hooks, `world_nav`/`mission_flow`/`npc_director`, `VISE::_START_GPS_ROUTE`, per-mod perf profiler, and `debug_draw`
+- [Spawn Interception (`vise.spawn.*`)](docs/spawn-intercept.md), [Gameplay Libraries](docs/gameplay-libs.md), [GPS Routes](docs/gps-route.md), [Vehicle Kits](docs/vehicle-kits.md) & [Modder DX](docs/modder-dx.md) — Fault-isolated NPC/vehicle spawn hooks, `world_nav`/`mission_flow`/`npc_director`, `VISE::_START_GPS_ROUTE`, per-mod perf profiler, and `debug_draw`
 - [Modding Guide](docs/modding-guide.md) — 1-command scaffolders, Luau API (`require`/`menu`/`events`/`storage`/`input`/`stats`/`native`/`ui`), VS Code Modder Kit (`sdk/vscode/`), static validator, C++20 `<vise_game.hpp>` & C11 mods, **GTA VI `1.0.2.1` Modder Gotchas**, `vise.ini`, and crash diagnostics
 - [Installer, Diagnostics Doctor & Mod Manager CLI (`vise-manage`)](docs/installer-cli.md) — `install`, `doctor`, `diff`, `plugins`, `scripts`, `mods`, `toggle`, `mnk`, `new-mod`, `lookup`, `validate`, and `--json` automation schemas
 - [VISE Menu (`vise-menu.asi`)](plugins/vise-menu/README.md) — Controls, themes, menu tree, and build/test commands

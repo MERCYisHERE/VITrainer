@@ -56,7 +56,6 @@ $RUNNER_PATTERNS = @(
     'larpsandwich*.exe',
     'lmb*.exe',
     'larpmorebetter*.exe',
-    'coroq*.exe',
     'cnf*.exe',
     'inevitable*.exe',
     'fidelity-hustler*.exe',
@@ -69,6 +68,7 @@ $RUNNER_PATTERNS = @(
     'jaxe*.exe',
     'sousa*.exe',
     'vodka*.exe',
+    'tequila*.exe',
     'gimzzy*.exe',
     'gimmzy*.exe',
     'minixs*.exe',
@@ -124,18 +124,22 @@ $RUNNER_PATTERNS = @(
     'jbox.exe',
     'leonida larp city.exe'
 )
-$RUNNER_FOLDER_PATTERNS = @('cnf*', 'app.skuza.vodka', 'cgbj*', 'sandbar*', 'slaktarnvi*', 'whiplash*',
+$RUNNER_FOLDER_PATTERNS = @('cnf*', '*darner*', 'app.skuza.vodka', 'cgbj*', 'sandbar*', 'slaktarnvi*', 'whiplash*',
     'smoothlarp*', 'darlinglucia*', 'delusion*', 'project*kovak*', 'project*revive*', 'revive*', 'mandy*',
-    'hitman-v7*', 'longroad*', 'kilo-nvidia*', 'cool_fox*', 'oldwolf*', 'razda4a*', 'fidelity*') +
+    'hitman-v7*', 'longroad*', 'kilo-nvidia*', 'cool_fox*', 'oldwolf*', 'razda4a*', 'fidelity*', 'anachronic*') +
     @($RUNNER_PATTERNS | ForEach-Object { $_.Substring(0, $_.Length - 4).TrimEnd('*') + '*' })
 $LAUNCHER_FOLDERS = @('AmericasLauncher', 'Ignition', 'XSEmu', 'VILauncher', 'ViceLauncher', 'LarpLauncher', 'Larp-Launcher', 'VIctoryBogdy')
 $RUST_OUTPUT_FOLDERS = @('release', 'diag', 'dist', 'fast')
 $NOT_RUNNER_PATTERNS = @(
+    '*-test', '*_test', '*-debug', '*_debug', '*-bench', '*_bench',
     '*setup*', '*install*', 'unins*', '*crash*', '*updat*', '*launcher*', '*helper*',
     'vc_redist*', 'build-script-*', 'game_*', 'gta6', 'gtavi', 'ignition', 'xsemu',
     'revive', 'larpgpufixer', 'shadermaker*', 'packtool*', 'dxc', 'cargo', 'rustc',
     '*trainer*', 'probe', 'larp-pack', 'sixm-server*', 'buildengine*',
-    'play-series-*', 'play-ps5-*', 'quicksilver*'
+    'play-series-*', 'play-ps5-*', 'quicksilver*',
+    # Tequila's native\tequila-native.exe starts its optional native version; tequila.exe is the runner.
+    'tequila-native*', 'larp-convert', 'larp-baker', 'larp-shader-baker',
+    'darner-native', 'make-pack', 'kelvaroq*', 'coroq*'
 )
 
 function Test-MatchesPattern {
@@ -154,7 +158,7 @@ function Test-IsBogdyLauncherExeName {
 
 function Test-IsLarpDesktopLauncherExeName {
     param([string]$Name)
-    # larp-more-better's larp-launcher.exe is the desktop launcher. The runtime is bin\larp.exe or bin\larp-znver5.exe.
+    # The desktop launcher can sit beside a native runtime or above a legacy bin runtime.
     $leaf = [System.IO.Path]::GetFileName($Name)
     return ($leaf -like 'larp-launcher*.exe')
 }
@@ -165,7 +169,13 @@ function Test-IsNotRunnerName {
     if (Test-IsBogdyLauncherExeName $Name) { return $true }
     return Test-MatchesPattern ([System.IO.Path]::GetFileNameWithoutExtension($Name)) $NOT_RUNNER_PATTERNS
 }
-$VODKA_NON_RUNNER_EXES = @('vodka-launcher.exe', 'vodka-setup.exe')
+# VODKA and its fork Tequila share one launcher-config.json layout (paths.larpExe).
+$VODKA_FAMILY = @(
+    @{ Folder = 'app.skuza.vodka'; Brand = 'VODKA'; Pattern = 'vodka*.exe'
+       NonRunnerExes = @('vodka-launcher.exe', 'vodka-setup.exe'); LocalFolders = @('VODKA', 'app.skuza.vodka') }
+    @{ Folder = 'app.tequila.launcher'; Brand = 'Tequila'; Pattern = 'tequila*.exe'
+       NonRunnerExes = @('tequila-launcher.exe', 'tequila-setup.exe'); LocalFolders = @('app.tequila.launcher') }
+)
 $BOGDY_LAUNCHER_MARKER = '.victory-launcher-bogdy-menu.txt'
 $TRAINER_PLUGIN = 'plugins/vise-menu.asi'
 
@@ -504,9 +514,12 @@ function Test-LooksLikeTempZip {
     return ($BundleDir -match '\\Temp[0-9A-Za-z_]*_.*\.zip(\\|$)')
 }
 
+$QuarantineHint = 'Windows Defender or another antivirus may have quarantined the missing files. Check Windows Security > Protection History or your antivirus quarantine log. Verify the release source before restoring files, then extract the bundle again and retry.'
+
 function Show-MissingPayloadMessage {
     Write-Err 'Required VISE files (xinput1_4.dll / vise_core.dll) were not found next to Install-VISE.cmd!'
     Write-Host ''
+    if ([IO.File]::Exists((Join-Path $BundleDir 'SHA256SUMS.txt'))) { Write-Warn $QuarantineHint }
     if (Test-LooksLikeTempZip) {
         Write-Host '  It looks like you double-clicked Install-VISE.cmd directly inside the ZIP archive.' -ForegroundColor Yellow
     } else {
@@ -517,10 +530,21 @@ function Show-MissingPayloadMessage {
     Write-Host '  folder, and run Install-VISE.cmd from there.' -ForegroundColor Yellow
 }
 
+function Test-LmbNativeMarkers {
+    param([string]$Dir)
+    foreach ($name in @('lmb_native.dll', 'larp_native.dll', 'larpmorebetter_native.dll', 'lmb_game.dll', 'larp_game.dll')) {
+        if ([IO.File]::Exists((Join-Path $Dir $name))) { return $true }
+    }
+    return ((Split-Path -Leaf $Dir) -match '^(lmb|larp[ -]?more[ -]?better)' -and
+        [IO.File]::Exists((Join-Path $Dir 'game_scarlett_master.exe')) -and
+        [IO.File]::Exists((Join-Path $Dir 'render.pack')))
+}
+
 function Test-IsNativeRunnerDir {
     param([string]$Dir)
     if ([string]::IsNullOrWhiteSpace($Dir) -or -not [IO.Directory]::Exists($Dir)) { return $false }
-    if ([IO.File]::Exists((Join-Path $Dir 'hustler_game.dll')) -or
+    if ((Test-LmbNativeMarkers $Dir) -or
+        [IO.File]::Exists((Join-Path $Dir 'hustler_game.dll')) -or
         [IO.File]::Exists((Join-Path $Dir 'darner_native.dll')) -or
         [IO.File]::Exists((Join-Path $Dir 'render.pack'))) {
         return $true
@@ -608,20 +632,23 @@ function Test-IsAmericasBuildDir {
     return $false
 }
 
-function Test-HasVodkaLauncherOrSetup {
+# The VODKA or Tequila entry whose launcher or setup program is in the folder.
+function Get-VodkaFamilyLauncherOrSetup {
     param([string]$Dir)
-    foreach ($name in $VODKA_NON_RUNNER_EXES) {
-        if ([System.IO.File]::Exists((Join-Path $Dir $name))) { return $true }
+    foreach ($family in $VODKA_FAMILY) {
+        foreach ($name in $family.NonRunnerExes) {
+            if ([System.IO.File]::Exists((Join-Path $Dir $name))) { return $family }
+        }
     }
-    return $false
+    return $null
 }
 
 function Get-ConfiguredVodkaExe {
+    param([hashtable]$Family = $VODKA_FAMILY[0])
     $configs = @(
-        if ($env:APPDATA) { Join-Path $env:APPDATA 'app.skuza.vodka\launcher-config.json' }
+        if ($env:APPDATA) { Join-Path $env:APPDATA "$($Family.Folder)\launcher-config.json" }
         if ($env:LOCALAPPDATA) {
-            Join-Path $env:LOCALAPPDATA 'VODKA\launcher-config.json'
-            Join-Path $env:LOCALAPPDATA 'app.skuza.vodka\launcher-config.json'
+            foreach ($folder in $Family.LocalFolders) { Join-Path $env:LOCALAPPDATA "$folder\launcher-config.json" }
         }
     )
     $stale = $null
@@ -644,10 +671,11 @@ function Get-ConfiguredVodkaExe {
 }
 
 function Get-ConfiguredVodkaRunner {
-    $path = Get-ConfiguredVodkaExe
+    param([hashtable]$Family = $VODKA_FAMILY[0])
+    $path = Get-ConfiguredVodkaExe -Family $Family
     if (-not $path) { return }
     $name = [System.IO.Path]::GetFileName($path)
-    if ($name -like 'vodka*.exe' -and -not (Test-IsNotRunnerName $name) -and
+    if ($name -like $Family.Pattern -and -not (Test-IsNotRunnerName $name) -and
         [System.IO.File]::Exists($path)) {
         return $path
     }
@@ -655,15 +683,18 @@ function Get-ConfiguredVodkaRunner {
 
 function Write-VodkaLauncherWarnings {
     param([string]$TargetDir, [string[]]$RunnerExes)
-    if (-not ($RunnerExes -like 'vodka*.exe')) { return }
-    $configuredExe = Get-ConfiguredVodkaExe
-    if ($configuredExe) {
-        $configuredDir = Normalize-DirPath ([System.IO.Path]::GetDirectoryName($configuredExe))
-        if ($configuredDir -and $configuredDir -ine $TargetDir) {
-            Write-Warn "VODKA Launcher is configured to launch a different folder: '$configuredDir'. VISE target: '$TargetDir'."
-            Write-Warn 'VISE may not load or create vise.log when you click Play. Update the runner path in VODKA Launcher or close it and rename %APPDATA%\app.skuza.vodka to reset its settings.'
+    foreach ($family in $VODKA_FAMILY) {
+        if (-not ($RunnerExes -like $family.Pattern)) { continue }
+        $configuredExe = Get-ConfiguredVodkaExe -Family $family
+        if ($configuredExe) {
+            $configuredDir = Normalize-DirPath ([System.IO.Path]::GetDirectoryName($configuredExe))
+            if ($configuredDir -and $configuredDir -ine $TargetDir) {
+                Write-Warn "$($family.Brand) Launcher is configured to launch a different folder: '$configuredDir'. VISE target: '$TargetDir'."
+                Write-Warn "VISE may not load or create vise.log when you click Play. Update the runner path in $($family.Brand) Launcher or close it and rename %APPDATA%\$($family.Folder) to reset its settings."
+            }
         }
     }
+    if (-not ($RunnerExes -like 'vodka*.exe')) { return }
     foreach ($name in @('ViceHook.dll', 'ViceMenu.asi')) {
         if ([System.IO.File]::Exists((Join-Path $TargetDir "bin\$name"))) {
             Write-Warn "Standalone bin\$name can conflict with VISE. Move it out of the runner's bin\ folder before launching with VISE."
@@ -1413,7 +1444,11 @@ function Assert-BundleChecksums {
     if ($requiredMissing.Count) {
         throw "SHA256SUMS.txt has no checksum for required VISE file $($requiredMissing -join ', ')"
     }
-    if ($expected.Count) { throw "Missing files from SHA256SUMS.txt: $($expected.Keys -join ', ')" }
+    if ($expected.Count) {
+        $message = "Missing files from SHA256SUMS.txt: $($expected.Keys -join ', ')"
+        if ($expected.Keys -match '\.(asi|dll)$') { $message += ". $QuarantineHint" }
+        throw $message
+    }
     if ($unlisted.Count) {
         # Another mod's .asi or a personal script dropped into the extracted bundle.
         # Do not install it. The copy loops below only read $verified.
@@ -1588,7 +1623,7 @@ function Test-IsGuiWrapperExeName {
     $wrappers = @(
         'bandaid.exe', 'ryuki.exe', 'dilih-stable.exe', 'gimzzylarp.exe', 'gimmzylarp.exe',
         'goldenhour.exe', 'darp.exe', 'delusion.exe', 'classy.exe', 'kxr.exe', 'nerr.exe',
-        'unvitect.exe', 'yotikz.exe', 'cnf - inevitable build.exe'
+        'unvitect.exe', 'yotikz.exe', 'cnf - inevitable build.exe', 'larpsandwich.exe', 'anachronic.exe'
     )
     return ($wrappers -contains $leaf)
 }
@@ -1603,6 +1638,55 @@ function Test-IsWrapperOnlyLocation {
     return $true
 }
 
+function Get-PackageRuntime {
+    param([string]$Dir)
+    $root = $Dir
+    if ((Split-Path -Leaf $Dir) -in @('bin','native','amd')) { $root = Split-Path -Parent $Dir }
+    if (-not $root) { return }
+    $native = Join-Path $root 'native'
+    $amd = Join-Path $root 'amd'
+    $bin = Join-Path $root 'bin'
+    if ($Dir -in @($root,$native) -and [IO.File]::Exists((Join-Path $root 'darner.exe'))) {
+        $active = $root
+        if ([IO.Directory]::Exists($native) -and
+            -not ([IO.File]::GetAttributes($native) -band [IO.FileAttributes]::ReparsePoint) -and
+            ([IO.File]::Exists((Join-Path $native 'xinput1_4.dll')) -or
+             ([IO.File]::Exists((Join-Path $native 'xinput1_4.dll.off')) -and
+              -not [IO.File]::Exists((Join-Path $root 'xinput1_4.dll'))))) {
+            $active = $native
+            if ([IO.File]::Exists((Join-Path $root 'xinput1_4.dll'))) {
+                Write-Info "Competing Darner proxies. Native XInput takes precedence."
+            }
+        }
+        return [PSCustomObject]@{ DirPath = $active; RunnerExes = @('darner.exe') }
+    }
+    if ($Dir -in @($root,$bin,$amd) -and [IO.Directory]::Exists($amd) -and
+        -not ([IO.File]::GetAttributes($amd) -band [IO.FileAttributes]::ReparsePoint) -and
+        ([IO.File]::Exists((Join-Path $amd 'hustler.exe')) -or [IO.File]::Exists((Join-Path $amd 'hustler_game.dll')))) {
+        $play = Join-Path $root 'PLAY.cmd'
+        if ([IO.File]::Exists((Join-Path $amd 'launch.cmd')) -or
+            ([IO.File]::Exists($play) -and (Get-Content -LiteralPath $play -TotalCount 256 | Select-String 'amd[\\/]'))) {
+            return [PSCustomObject]@{ DirPath = $amd; RunnerExes = @(Get-RunnerExesInDir $amd) }
+        }
+    }
+    if ($Dir -notin @($root,$bin) -or -not [IO.Directory]::Exists($bin) -or
+        ([IO.File]::GetAttributes($bin) -band [IO.FileAttributes]::ReparsePoint)) { return }
+    if ([IO.File]::Exists((Join-Path $root 'LarpSandwich.exe')) -or [IO.File]::Exists((Join-Path $root 'Anachronic.exe'))) {
+        return [PSCustomObject]@{ DirPath = $bin; RunnerExes = @(Get-RunnerExesInDir $bin) }
+    }
+    if ((Split-Path -Leaf $root) -match '^(lmb|larp[ -]?more[ -]?better)' -or (Test-LmbNativeMarkers $root) -or
+        (@('larp-launcher.exe','larp_runtime.dll','larp-manifest.json','moonshot-setup.json') |
+            Where-Object { [IO.File]::Exists((Join-Path $root $_)) })) {
+        if ([IO.File]::Exists((Join-Path $root 'larp.exe'))) {
+            if ([IO.File]::Exists((Join-Path $bin 'vise_core.dll'))) { Write-Info "Ignoring stale bin VISE. Moonshot uses the root runtime." }
+            return [PSCustomObject]@{ DirPath = $root; RunnerExes = @('larp.exe') }
+        }
+        if ([IO.File]::Exists((Join-Path $bin 'larp.exe'))) {
+            return [PSCustomObject]@{ DirPath = $bin; RunnerExes = @(Get-RunnerExesInDir $bin) }
+        }
+    }
+}
+
 function Get-RunnerLocations {
     param([string]$Dir)
     if (-not [System.IO.Directory]::Exists($Dir)) { return }
@@ -1614,8 +1698,10 @@ function Get-RunnerLocations {
                 Select-Object -ExpandProperty FullName)
         }
         foreach ($nested in $packages) {
+            $preferred = Get-PackageRuntime $nested
+            if ($preferred) { $preferred; continue }
             $folders = @($nested)
-            foreach ($sub in @('bin', 'Larp\bin', 'runtime\bin', 'native', 'amd', 'engine', 'runtime') + $RUST_OUTPUT_FOLDERS) {
+            foreach ($sub in @('bin', 'Larp\bin', 'runtime\bin', 'native', 'amd', 'vesper', 'LARPSLOP', 'engine', 'runtime') + $RUST_OUTPUT_FOLDERS) {
                 $folders += [System.IO.Path]::Combine($nested, $sub)
             }
             foreach ($target in @('target', 'target\x86_64-pc-windows-msvc', 'runtime\target')) {
@@ -1625,8 +1711,18 @@ function Get-RunnerLocations {
                     $folders += [System.IO.Path]::Combine($buildRoot, $output)
                 }
             }
+            $rootRuntime = $false
             foreach ($folder in $folders) {
+                if ($folder -match '\\target\\(diag|debug)$') { continue }
+                if ([IO.Directory]::Exists($folder) -and ([IO.File]::GetAttributes($folder) -band [IO.FileAttributes]::ReparsePoint)) { continue }
+                if ((Split-Path -Leaf $folder) -ieq 'native' -and [IO.File]::Exists((Join-Path $folder 'darner-native.exe'))) { continue }
+                # An upgraded LMB package can still contain the previous bin runtime.
+                if ($rootRuntime -and $folder -ieq [IO.Path]::Combine($nested, 'bin')) { continue }
                 $exes = @(Get-RunnerExesInDir $folder)
+                if ($folder -ieq $nested) {
+                    $rootRuntime = ($exes -match '^(lmb|larp[ -]?more[ -]?better|larp[._-](native|znver|exe$))') -or
+                        (Test-LmbNativeMarkers $nested)
+                }
                 if ($exes.Count -gt 0 -or (Test-IsNativeRunnerDir $folder)) {
                     [PSCustomObject]@{ DirPath = $folder; RunnerExes = $exes }
                 }
@@ -1649,11 +1745,6 @@ function Resolve-SubfolderRedirect {
     }
     $here = @($matches | Where-Object DirPath -IEQ $Dir)
     if ($here.Count -gt 0) {
-        $nativeSub = Join-Path $Dir 'native'
-        if ($Mode -eq 'install' -and
-            (Test-IsNativeRunnerDir $nativeSub)) {
-            Write-Info "Native-mode runtime also found in '$nativeSub'. If you launch in Native mode, install VISE into '$nativeSub' as well."
-        }
         return $here[0]
     }
     if ($matches.Count -gt 1) {
@@ -1730,10 +1821,12 @@ function Find-CandidateRunnerFolders {
         & $addCandidate $rr.DirPath $rr.Name $true 'running process'
     }
 
-    # 2. Configured VODKA runner and known runner/launcher locations.
-    $vodkaRunner = Get-ConfiguredVodkaRunner
-    if ($vodkaRunner) {
-        & $addCandidate (Split-Path -Parent $vodkaRunner) (Split-Path -Leaf $vodkaRunner) $false 'VODKA settings'
+    # 2. Configured VODKA and Tequila runners, and known runner/launcher locations.
+    foreach ($family in $VODKA_FAMILY) {
+        $vodkaRunner = Get-ConfiguredVodkaRunner -Family $family
+        if ($vodkaRunner) {
+            & $addCandidate (Split-Path -Parent $vodkaRunner) (Split-Path -Leaf $vodkaRunner) $false "$($family.Brand) settings"
+        }
     }
     foreach ($runtime in @(Get-BogdyRuntimeDirectories -LauncherRoot (Get-EnvBogdyLauncherRoot))) {
         $bogdyExe = Get-BogdyRunnerExeName $runtime
@@ -1753,6 +1846,14 @@ function Find-CandidateRunnerFolders {
                     & $inspectDir $entry.FullName 'AppData'
                 }
             }
+        }
+    }
+
+    foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)}, (Join-Path $env:USERPROFILE 'Games'))) {
+        if (-not $base) { continue }
+        foreach ($package in Get-ChildItem -LiteralPath $base -Directory -Filter '*darner*' -ErrorAction SilentlyContinue) {
+            if ($package.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+            & $inspectDir $package.FullName 'Darner'
         }
     }
 
@@ -1836,7 +1937,7 @@ function Find-CandidateRunnerFolders {
 }
 
 function Show-FolderBrowserDialog {
-    param([string]$Description = 'Select your runner folder (containing larp.exe, vodka.exe, minixs.exe, jaxe.exe, vesper.exe, victory.exe, or another fork .exe)')
+    param([string]$Description = 'Select your runner folder (containing larp.exe, vodka.exe, tequila.exe, minixs.exe, jaxe.exe, vesper.exe, victory.exe, or another fork .exe)')
     try {
         Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
         $owner = New-Object System.Windows.Forms.Form
@@ -1901,6 +2002,20 @@ function Resolve-ExplicitTargetPath {
         return $null
     }
 
+    if ($Mode -eq 'install') {
+        foreach ($gui in @('Coroq.exe','Kelvaroq.exe','kelvaroq-launcher.exe','coroq-launcher.exe')) {
+            if ([IO.File]::Exists((Join-Path $targetDir $gui)) -or [IO.File]::Exists((Join-Path $targetDir "bin\$gui"))) {
+                Write-Err "This launcher needs a script hook. Use VISE Manager to install VISE-Hook."
+                return $null
+            }
+        }
+        $outer = if ((Split-Path -Leaf $targetDir) -ieq 'native') { Split-Path -Parent $targetDir } else { $targetDir }
+        if ($outer -and [IO.File]::Exists((Join-Path $outer 'native\darner-native.exe')) -and
+            -not [IO.File]::Exists((Join-Path $outer 'darner.exe'))) {
+            Write-Err "Restore the outer Darner bootstrap before installing VISE."
+            return $null
+        }
+    }
     $resolved = Resolve-SubfolderRedirect -Dir $targetDir -Mode $Mode
     if ($null -eq $resolved) { return $null }
     $targetDir = $resolved.DirPath
@@ -1911,9 +2026,12 @@ function Resolve-ExplicitTargetPath {
         Write-GameDataTargetError -Dir $targetDir
         return $null
     }
-    if (-not $nativeMode -and $runnerExes.Count -eq 0 -and $Mode -eq 'install' -and (Test-HasVodkaLauncherOrSetup -Dir $targetDir)) {
-        Write-Err "Select the folder containing vodka.exe. No VODKA runner was found in '$targetDir'."
-        return $null
+    if (-not $nativeMode -and $runnerExes.Count -eq 0 -and $Mode -eq 'install') {
+        $launcherOnly = Get-VodkaFamilyLauncherOrSetup -Dir $targetDir
+        if ($launcherOnly) {
+            Write-Err "Select the folder containing $($launcherOnly.Pattern.Replace('*', '')). No $($launcherOnly.Brand) runner was found in '$targetDir'."
+            return $null
+        }
     }
     if (-not $nativeMode -and $runnerExes.Count -eq 0 -and $Mode -eq 'install' -and (Test-HasBogdyLauncherExe -Dir $targetDir)) {
         $runtime = Resolve-BogdyRuntimeFromEnv
@@ -2053,7 +2171,7 @@ function Wait-ForRunnerClosed {
 # Packs that players had already added by hand before VISE shipped them.
 function Test-FormerCommunityLocale {
     param([Parameter(Mandatory = $true)][string]$Rel)
-    return $Rel -in @('plugins/locales/ko-KR.json', 'plugins/locales/vi.json')
+    return $Rel -in @('plugins/locales/ko-KR.json', 'plugins/locales/vi.json', 'plugins/locales/zh-CN.json')
 }
 
 # Old in-place installs could record unrelated runner files. Apply the same
@@ -2565,7 +2683,7 @@ function Read-XInputImageBytes {
         throw "'$LiteralPath' exceeds maximum inspection size (256MB)."
     }
     try {
-        return [System.IO.File]::ReadAllBytes($LiteralPath)
+        return ,([System.IO.File]::ReadAllBytes($LiteralPath))
     } catch {
         Set-InstallErrorPath -Exception $_.Exception -Path $LiteralPath
         throw

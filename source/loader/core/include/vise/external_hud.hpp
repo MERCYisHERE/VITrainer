@@ -50,6 +50,29 @@ enum class ExternalHudMode : std::uint8_t {
     return false;
 }
 
+// How many external polls with an unchanged DX12 present count mean the
+// in-process hook is not the picture on screen (LMB 0.9.1 binds the Luau HUD
+// bridge, then presents the menu on a different swap chain).
+inline constexpr std::uint32_t kExternalHudIdlePolls = 30u;
+
+// `idle_polls` is how many polls have seen the same `frames_rendered`.
+// A DX12 hook that never presents gives the menu overlay the HUD. Once that
+// hook does present, it owns the HUD again. Frame-gen external mode (no DX12
+// hook) stays external.
+[[nodiscard]] constexpr ExternalHudMode external_hud_mode_after_present_sample(
+    ExternalHudMode mode,
+    std::uint64_t frames_rendered,
+    std::uint32_t idle_polls,
+    bool promoted_because_idle) noexcept
+{
+    if (mode == ExternalHudMode::dx12_active && frames_rendered == 0u &&
+        idle_polls >= kExternalHudIdlePolls)
+        return ExternalHudMode::external_active;
+    if (mode == ExternalHudMode::external_active && promoted_because_idle && frames_rendered > 0u)
+        return ExternalHudMode::dx12_active;
+    return mode;
+}
+
 class ExternalHudBuffer;
 
 // Active per-frame recording context bound on the capture thread while HUD

@@ -110,6 +110,15 @@ Tested by crashing one police car (fragment type `montagne`, 58 pieces, 26 fitte
 
 Each fitted part has a fragment instance of its own, with its own switches. The vehicle's instance points at its cache (`+0x170`); the cache heads a list of the parts' caches (`+0x488` first, then `+0x478` next), and a cache points back at its instance (`+0x100`). `read`, 2026-12-17.
 
+### Siren
+
+Tested on VODKA with VISE 1.0.1 from a standalone `.asi`, on a script-spawned `ambulance` with an NPC driver. Not tested: a car driven by the player, or other emergency vehicles.
+
+| Native | Hash | RVA | Finding |
+| :--- | :--- | :--- | :--- |
+| `VEHICLE::SET_VEHICLE_SIREN` | `0xBF8DB1700AE93DC1` | `0x04A94660` | `(veh, true)` does **not** turn the siren on: no lights, no sound, and `IS_VEHICLE_SIREN_ON` stayed false for 70 s. `called` and read back, 2026-12-26 |
+| `VEHICLE::_SET_VEHICLE_SPECIAL_LIGHTS` | `0x1B9107B9A2DDFF65` | `0x04A94780` | `(veh, true)` turns the siren on: `IS_VEHICLE_SIREN_ON` and `IS_VEHICLE_SIREN_AUDIO_ON` were true in every reading over 47 s. `called` and read back, 2026-12-26 |
+
 ## 9. Traffic lights
 
 | Native | Hash | RVA | Finding |

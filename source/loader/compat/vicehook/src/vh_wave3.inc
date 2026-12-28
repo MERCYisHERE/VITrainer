@@ -95,6 +95,7 @@ struct Wave3State {
     std::array<std::vector<Wave3PaintEntry>, 5> paint_slots;
     bool paint_loaded = false;
     std::atomic<bool> paint_loaded_fast{false};
+    std::atomic<bool> paint_requested{false};
     uint64_t last_paint_probe_ms = 0u;
 
     // cameraViewMode / cameraViewModeSet state
@@ -481,6 +482,7 @@ void wave3_ensure_paints_loaded(bool force_now, bool on_script_thread) noexcept
             return;
         if (!force_now && st.last_paint_probe_ms != 0u &&
             now - st.last_paint_probe_ms < kWave3PaintRetryMs) {
+            st.paint_requested.store(true, std::memory_order_release);
             return;
         }
         st.last_paint_probe_ms = now;
@@ -1352,11 +1354,10 @@ void wave3_tick() noexcept
 {
     auto& state = wave3_state();
     // bridge_tick() always executes on the game's script thread.
-    // 1. Lazily warm paint palette cache on the script thread so off-script paintNearest works.
-    if (!state.paint_loaded_fast.load(std::memory_order_acquire) &&
-        wave3_paint_backend_present()) {
+    // Only an off-script cache miss requests a scan. A failed probe must
+    // not schedule another full title catalog walk on every retry interval.
+    if (state.paint_requested.exchange(false, std::memory_order_acq_rel))
         wave3_ensure_paints_loaded(false, true);
-    }
 
     // 2. Step cameraViewModeSet holds / restore.
     if (state.cam_tick_active.load(std::memory_order_acquire)) {
@@ -1473,6 +1474,7 @@ void wave3_cleanup(HMODULE owner) noexcept
             for (auto& b : st.paint_slots)
                 b.clear();
             st.paint_loaded = false;
+            st.paint_requested.store(false, std::memory_order_release);
             st.paint_loaded_fast.store(false, std::memory_order_release);
             st.last_paint_probe_ms = 0u;
             st.font_cache.clear();
@@ -1920,6 +1922,8 @@ VH_API BOOL paintNearest(int slot, uint32_t rgb,
 
     if (script_context())
         wave3_ensure_paints_loaded(true, true);
+    else if (!wave3_state().paint_loaded_fast.load(std::memory_order_acquire))
+        wave3_state().paint_requested.store(true, std::memory_order_release);
 
     const uint32_t target_rgb = rgb & 0x00FFFFFFu;
     const Wave3LabColor target_lab = wave3_rgb24_to_lab(target_rgb);

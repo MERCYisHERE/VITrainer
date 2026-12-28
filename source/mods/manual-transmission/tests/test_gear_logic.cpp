@@ -1,3 +1,5 @@
+#include <cmath>
+
 #include <doctest/doctest.h>
 
 #include <array>
@@ -5,6 +7,8 @@
 
 #include "core/game_facts.hpp"
 #include "core/gear_logic.hpp"
+#include "core/pedals.hpp"
+#include "core/shared_state.hpp"
 
 using namespace mt;
 
@@ -57,12 +61,12 @@ TEST_CASE("a refused downshift does not stop the next one in the same batch from
     CHECK(decide(b, 4, -2, kLimit, hot) == GearChoice{4, 2});
 }
 
-// ---- Manual-6: limits_keep_reverse_in_first_and_respect_the_games_own -------
+// ---- Manual-6: limits hold the gear, inside the game's own -------
 
-TEST_CASE("limits keep reverse in first and respect the game's own") {
+TEST_CASE("limits hold the gear and respect the game's own") {
     const auto b = gearbox();
     CHECK(limits_for(b, 3) == GearLimits{3, 3});
-    CHECK(limits_for(b, 1) == GearLimits{1, 0});
+    CHECK(limits_for(b, 1) == GearLimits{1, 1});
     auto capped = b;
     capped.highest = 2;  // a mission caps the car at second
     CHECK(limits_for(capped, 5) == GearLimits{2, 2});
@@ -153,28 +157,77 @@ TEST_CASE("the driver's gear: R, N, then 1..") {
     CHECK(driver_gear(b) == 0);  // below first, not reverse: neutral
 }
 
-// ---- Stopped: a downshift from second or higher goes to reverse -------------
+// ---- One gear at a time, reverse below first ----------------------------------
 
-TEST_CASE("stopped in second or higher, a downshift goes straight to reverse") {
+TEST_CASE("standing still, one downshift from any gear is first, the next is reverse") {
     auto b = gearbox();
     auto free = [](std::int32_t) -> std::optional<float> { return 0.0f; };
-    CHECK(decide(b, 4, -1, kLimit, free, true) == GearChoice{0, 0});   // 4th -> R
-    CHECK(decide(b, 2, -1, kLimit, free, true) == GearChoice{0, 0});   // 2nd -> R
-    CHECK(decide(b, 1, -1, kLimit, free, true) == GearChoice{1, 0});   // 1st stays (the game's own reverse)
-    CHECK(decide(b, 4, -2, kLimit, free, true) == GearChoice{0, 0});   // two taps: still R
-    CHECK(decide(b, 4, -1, kLimit, free, false) == GearChoice{3, 0});  // rolling: an ordinary downshift
+    CHECK(decide(b, 6, -1, kLimit, free, 0.0f) == GearChoice{1, 0});
+    CHECK(decide(b, 2, -1, kLimit, free, 0.0f) == GearChoice{1, 0});
+    CHECK(decide(b, 1, -1, kLimit, free, 0.0f) == GearChoice{0, 0});
+    CHECK(decide(b, 4, -2, kLimit, free, 0.0f) == GearChoice{0, 0});
+    // Rolling: an ordinary downshift, and no reverse at speed.
+    CHECK(decide(b, 4, -1, kLimit, free, 10.0f) == GearChoice{3, 0});
+    CHECK(decide(b, 1, -1, kLimit, free, 10.0f) == GearChoice{1, 0});
+    CHECK(decide(b, 1, -1, kLimit, free) == GearChoice{1, 0});
+    // Nearly stopped: first to reverse, the other gears one at a time.
+    CHECK(decide(b, 1, -1, kLimit, free, 3.0f) == GearChoice{0, 0});
+    CHECK(decide(b, 3, -1, kLimit, free, 3.0f) == GearChoice{2, 0});
     // Reverse is held, and an upshift leaves it for first.
-    CHECK(decide(b, 0, 0, kLimit, free, true) == GearChoice{0, 0});
-    CHECK(decide(b, 0, -1, kLimit, free, true) == GearChoice{0, 0});
-    CHECK(decide(b, 0, 1, kLimit, free, true) == GearChoice{1, 0});
-    CHECK(decide(b, 0, 2, kLimit, free, false) == GearChoice{2, 0});
-    CHECK(limits_for(b, 0) == GearLimits{0, 0});
-    // A mission that keeps reverse out (lowest above it): no reverse from the mod.
+    CHECK(decide(b, 0, 0, kLimit, free, 0.0f) == GearChoice{0, 0});
+    CHECK(decide(b, 0, -1, kLimit, free, 0.0f) == GearChoice{0, 0});
+    CHECK(decide(b, 0, 1, kLimit, free, 0.0f) == GearChoice{1, 0});
+    CHECK(decide(b, 0, 2, kLimit, free, 10.0f) == GearChoice{2, 0});
+    // A mission that keeps reverse out (lowest above it), or no reverse at all: first is the end.
     b.lowest = 1;
-    CHECK(decide(b, 4, -1, kLimit, free, true) == GearChoice{3, 0});
-    CHECK(limits_for(b, 0) == limits_for(b, 1));  // treated as first, as before
-    // No reverse at all.
+    CHECK(decide(b, 1, -1, kLimit, free, 0.0f) == GearChoice{1, 0});
+    CHECK(limits_for(b, 0) == limits_for(b, 1));
     b = gearbox();
     b.reverse = -1;
-    CHECK(decide(b, 4, -1, kLimit, free, true) == GearChoice{3, 0});
+    CHECK(decide(b, 4, -3, kLimit, free, 0.0f) == GearChoice{1, 0});
+}
+
+TEST_CASE("the gearbox can't leave the held gear, first and reverse included") {
+    const auto b = gearbox();
+    CHECK(limits_for(b, 0) == GearLimits{0, 0});
+    CHECK(limits_for(b, 1) == GearLimits{1, 1});
+    CHECK(limits_for(b, 3) == GearLimits{3, 3});
+    // Without the pedal hooks the game's brake-to-reverse still needs reverse in reach.
+    CHECK(limits_for(b, 1, true) == GearLimits{1, 0});
+}
+
+// ---- The pedals ----------------------------------------------------------------
+
+TEST_CASE("gas drives the way the gear points, the brake only brakes") {
+    CHECK(drive_input({0.7f, 0.0f}, false) == DriveInput{0.7f, 0.0f});
+    CHECK(drive_input({0.0f, 1.0f}, false) == DriveInput{0.0f, 1.0f});  // stopped or not: no reverse, no revs
+    CHECK(drive_input({0.7f, 0.0f}, true) == DriveInput{-0.7f, 0.0f});
+    CHECK(drive_input({0.0f, 1.0f}, true) == DriveInput{0.0f, 1.0f});
+    CHECK(drive_input({0.6f, 0.3f}, false) == DriveInput{0.6f, 0.3f});  // left-foot braking
+}
+
+TEST_CASE("the pedals are read where the game keeps them, or told from gas minus brake") {
+    CHECK(pedals_from(0.25f, 0.75f, 0.5f) == Pedals{0.75f, 0.5f});
+    CHECK(pedals_from(-1.0f, 0.0f, 1.0f) == Pedals{0.0f, 1.0f});
+    CHECK(pedals_from(-0.5f, 3.0f, 9.0f) == Pedals{0.0f, 0.5f});
+    CHECK(pedals_from(0.5f, NAN, 0.0f) == Pedals{0.5f, 0.0f});
+    CHECK(pedals_from(NAN, NAN, NAN) == Pedals{});
+}
+
+TEST_CASE("the lever only decides for the car a gear is held for, in manual") {
+    SharedState s;
+    s.manual.store(true);
+    s.held_car.store(0x1000);
+    s.held_ms.store(5000);
+    CHECK(s.lever_drives(0x1000, 5100));
+    CHECK_FALSE(s.lever_drives(0x2000, 5100));
+    CHECK_FALSE(s.lever_drives(0, 5100));
+    CHECK_FALSE(s.lever_drives(0x1000, 5000 + kHeldFreshMs));
+    s.manual.store(false);
+    CHECK_FALSE(s.lever_drives(0x1000, 5100));
+    CHECK(s.pedal_car_now(100) == 0);
+    s.pedal_car.store(0x1000);
+    s.pedal_ms.store(100);
+    CHECK(s.pedal_car_now(200) == 0x1000);
+    CHECK(s.pedal_car_now(100 + kPedalCarFreshMs) == 0);
 }

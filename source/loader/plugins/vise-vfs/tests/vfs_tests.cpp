@@ -603,6 +603,7 @@ public:
         uint32_t local_idx = vise_vfs::kInvalidLocalSlot;
         uint32_t str_index = vise_vfs::kInvalidStrIndex;
         bool loaded = false;
+        bool is_resource = false;
     };
 
     struct ReplaceCall {
@@ -720,6 +721,14 @@ public:
         return false;
     }
 
+    bool slot_is_resource(uint32_t str_index) override {
+        const auto is = [str_index](const auto& slot) {
+            return slot.second.str_index == str_index && slot.second.is_resource;
+        };
+        return std::any_of(existing_slots.begin(), existing_slots.end(), is) ||
+               std::any_of(existing_slots_64.begin(), existing_slots_64.end(), is);
+    }
+
     void replace_object_handle(uint32_t str_index,
                                uint32_t raw_handle,
                                bool is_resource) override {
@@ -735,6 +744,117 @@ void mock_stream_log_collector(vise_vfs::StreamEventKind kind,
     if (events != nullptr) {
         events->push_back(kind);
     }
+}
+
+void test_unreadable_resource_bind() {
+    using namespace vise_vfs;
+    for (const std::string path : {R"(G:\mods\ped.zdd)", R"(g:\mods\ped.zdd)", R"(D:\mods\ped.zdd)"}) {
+        for (const bool resource : {false, true}) {
+            StreamIndex index;
+            MockStreamBackend backend;
+            check(index.add_entry(path, "ped", "zdd"), "index drawable dictionary");
+            backend.raw_files[path] = {103u, {4u, 42u, 84u, resource}};
+            backend.existing_slots[MockStreamBackend::slot_key(4u, 42u)] = {true, 55u, 777u, false};
+            std::string error;
+            StreamRouter router(&index, &backend, [](StreamEventKind kind, const char*, const char* detail, void* ctx) {
+                if (kind == StreamEventKind::BindFailed) {
+                    *static_cast<std::string*>(ctx) = detail;
+                }
+            }, &error);
+            const auto sync = router.sync_pending();
+            if (resource) {
+                check(sync.late_replacements == 1u && backend.replace_calls.size() == 1u &&
+                      backend.replace_calls.front().is_resource && error.empty(), "readable resource replaces stock");
+            } else {
+                check(sync.failures == 1u && sync.bound_now == 0u && sync.late_replacements == 0u &&
+                      index.snapshot_entries().front().state == StreamEntryState::Failed &&
+                      !index.lookup_override(4u, 42u, 84u) && backend.replace_calls.empty() &&
+                      backend.registered_handles.empty(), "rsc=0 never publishes or swaps a resource");
+                check(error.find("rsc=0") != std::string::npos &&
+                      (error.find("Xbox package") != std::string::npos) == (path.front() != 'D'),
+                      "drive conflict advice is specific to G:");
+            }
+        }
+    }
+    StreamIndex index;
+    MockStreamBackend backend;
+    check(index.add_entry("D:/mods/ped.other", "ped", "other"), "index unknown extension");
+    backend.raw_files["D:/mods/ped.other"] = {1u, {55u, 42u, 84u, false}};
+    constexpr uint32_t stock = 0x10001u;
+    backend.rpf_assets[stock] = {55u, 42u, 84u, true};
+    StreamRouter router(&index, &backend);
+    uint32_t slot = kInvalidStrIndex;
+    check(router.bind_pending() == 1u && router.on_register_streaming_file(stock, slot) &&
+          backend.registered_handles.back() == stock && !index.lookup_override(55u, 42u, 84u) &&
+          router.sync_pending().late_replacements == 0u, "stock resource flag rules out a non-resource override");
+    StreamEntry entry{};
+    entry.ext = "other";
+    entry.is_resource = true;
+    check(resource_bind_error(entry, {}) != nullptr, "original resource flag requires a resource");
+}
+
+// A .zmt is an RSC8 resource or plain RBF0/PSIN data, as its stock asset is: only the first needs a resource header.
+void test_raw_meta_bind() {
+    using namespace vise_vfs;
+    const auto path = (std::filesystem::temp_directory_path() / "vise_vfs_raw_meta.zmt").generic_string();
+    for (const bool wrapped : {false, true}) {
+        std::ofstream(path, std::ios::binary) << (wrapped ? "RSC8" : "RBF0") << "data";
+        StreamIndex index;
+        MockStreamBackend backend;
+        check(index.add_entry(path, "vise_vfs_raw_meta", "zmt"), "index meta");
+        backend.raw_files[path] = {226u, {11u, 42u, 84u, false}};
+        constexpr uint32_t stock = 0x10001u;
+        backend.rpf_assets[stock] = {11u, 42u, 84u, false};
+        std::vector<StreamEventKind> events;
+        StreamRouter router(&index, &backend, mock_stream_log_collector, &events);
+        const auto bound = router.bind_pending();
+        uint32_t slot = kInvalidStrIndex;
+        check(router.on_register_streaming_file(stock, slot), "stock meta mounts");
+        const bool failed = std::find(events.begin(), events.end(), StreamEventKind::BindFailed) != events.end();
+        if (wrapped) {
+            check(bound == 0u && failed && backend.registered_handles.back() == stock,
+                  "an RSC8 .zmt with rsc=0 is still rejected");
+        } else {
+            check(bound == 1u && !failed && backend.registered_handles.back() == 226u &&
+                      index.snapshot_entries().front().state == StreamEntryState::InterceptedAtMount,
+                  "a raw .zmt replaces its raw stock asset");
+        }
+    }
+
+    // Added while the game runs: the archive is mounted already, and only the slot says what its asset is.
+    std::ofstream(path, std::ios::binary) << "RBF0data";
+    for (const bool numbered : {false, true}) {
+        for (const bool stock_resource : {false, true}) {
+            StreamIndex index;
+            MockStreamBackend backend;
+            check(numbered ? index.add_entry(path, "0x0000000000000054", "zmt")
+                           : index.add_entry(path, "vise_vfs_raw_meta", "zmt"), "index late meta");
+            backend.raw_files[path] = {226u, {11u, 42u, 84u, false}};
+            const MockStreamBackend::ExistingSlotSpec slot{true, 55u, 777u, false, stock_resource};
+            backend.existing_slots[MockStreamBackend::slot_key(11u, 42u)] = slot;
+            backend.existing_slots_64[{11u, 84u}] = slot;
+            std::vector<StreamEventKind> events;
+            StreamRouter router(&index, &backend, mock_stream_log_collector, &events);
+            const auto sync = router.sync_pending();
+            const bool failed = std::find(events.begin(), events.end(), StreamEventKind::BindFailed) != events.end();
+            if (stock_resource) {
+                check(sync.failures == 1u && sync.late_replacements == 0u && failed && backend.replace_calls.empty() &&
+                          index.snapshot_entries().front().state == StreamEntryState::Failed,
+                      "a raw .zmt never replaces a stock resource late");
+            } else {
+                check(sync.failures == 0u && sync.late_replacements == 1u && !failed &&
+                          backend.replace_calls.size() == 1u && backend.replace_calls.front().raw_handle == 226u &&
+                          !backend.replace_calls.front().is_resource,
+                      "a raw .zmt replaces a raw stock asset late");
+            }
+        }
+    }
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+    StreamEntry gone{};
+    gone.ext = "zmt";
+    gone.local_utf8_path = path;
+    check(resource_bind_error(gone, {}) != nullptr, "a .zmt that cannot be read is not taken for a raw one");
 }
 
 void test_stream_router_scenarios() {
@@ -768,7 +888,7 @@ void test_stream_router_scenarios() {
     backend.raw_files["F:/mods/stream/mount_car.zft"]    = {101u, {7u, 0x1001u, 0xA001ULL, true}};
     backend.raw_files["F:/mods/stream/addon_car.zft"]    = {102u, {7u, 0x2002u, 0xA002ULL, true}};
     backend.raw_files["F:/mods/stream/late_tex.ztd"]     = {103u, {8u, 0x3003u, 0xA003ULL, true}};
-    backend.raw_files["F:/mods/stream/resident_ped.zdd"] = {104u, {9u, 0x4004u, 0xA004ULL, false}};
+    backend.raw_files["F:/mods/stream/resident_ped.zdd"] = {104u, {9u, 0x4004u, 0xA004ULL, true}};
     // unknown.foo intentionally omitted from raw_files -> returns kInvalidRawEntryIndex
 
     // RPF handles (collectionId != 0)
@@ -4368,6 +4488,132 @@ void test_package_assets_overrides_stream_and_patches() {
     fs::remove_all(tmp, ec);
 }
 
+void test_issue_500_addon_map_types_and_g_drive_routing() {
+    using namespace vise_vfs;
+
+    // 1. G: -> xg: RawStreamer local-device escape (RVA 0x0096860C / 0x054F8A70).
+    check(raw_streamer_path_for_local_file(R"(G:\Vodka\mods\stream\addon\thor_hammer.ztyp)") ==
+              R"(xg:\Vodka\mods\stream\addon\thor_hammer.ztyp)",
+          "issue500: uppercase G:\\ translates to xg:\\ for RawStreamer");
+    check(raw_streamer_path_for_local_file("g:/vodka/mods/stream/addon/thor@idle.zcd") ==
+              "xg:/vodka/mods/stream/addon/thor@idle.zcd",
+          "issue500: lowercase g:/ translates to xg:/ for RawStreamer");
+    check(raw_streamer_path_for_local_file(R"(D:\Vodka\mods\stream\addon\thor_hammer.ztyp)") ==
+              R"(D:\Vodka\mods\stream\addon\thor_hammer.ztyp)",
+          "issue500: non-G drives remain unchanged");
+    check(raw_streamer_path_for_local_file(R"(xg:\Vodka\mods\stream\addon\thor_hammer.ztyp)") ==
+              R"(xg:\Vodka\mods\stream\addon\thor_hammer.ztyp)",
+          "issue500: already-escaped xg: paths are not double-prefixed");
+    check(raw_streamer_path_for_local_file("G:relative.ztyp") == "G:relative.ztyp",
+          "issue500: drive-relative G: path without slash is left alone");
+    const std::string max_g = "G:\\" + std::string(252u, 'a');
+    check(max_g.size() == 255u && raw_streamer_path_for_local_file(max_g) == max_g,
+          "issue500: 255-byte G: path does not overflow RawStreamer 255-char limit");
+
+    // 2. Contended try_sync() surfaces summary.contended so title tick retries immediately.
+    {
+        StreamIndex index;
+        MockStreamBackend backend;
+        check(index.add_entry("F:/mods/stream/addon/thor_hammer.ztyp", "thor_hammer", "ztyp"),
+              "issue500: index addon ztyp");
+        backend.raw_files["F:/mods/stream/addon/thor_hammer.ztyp"] = {
+            85u, {kMapTypesFileTypeId, 0xA001u, 0xB001ULL, true}};
+        StreamRouter router(&index, &backend);
+        {
+            const auto held = index.try_sync();
+            check(static_cast<bool>(held), "issue500: acquire outer sync guard");
+            const auto busy = router.sync_pending(false);
+            check(busy.contended && busy.map_types_requested == 0u && busy.addons_registered == 0u,
+                  "issue500: contended main-thread sync reports contended=true");
+        }
+        const auto ok = router.sync_pending(false);
+        check(!ok.contended && ok.addons_registered == 1u && ok.map_types_requested == 1u &&
+                  ok.failures == 0u && index.state_counts().pending_map_types == 0u,
+              "issue500: uncontended sync registers addon and requests MapTypesStore reference");
+    }
+
+    // 3. MapTypesRequestDetail carries exact NotReady/Requested/Failed diagnostics
+    //    and non-resource .ztyp in RegisteredAddon is never silently ignored.
+    {
+        StreamIndex index;
+        std::size_t idx_ok = 0u;
+        std::size_t idx_fail = 0u;
+        std::size_t idx_rsc0 = 0u;
+        check(index.add_entry("F:/mods/stream/addon/storm_chest.ztyp", "storm_chest", "ztyp", 1024u, &idx_ok) &&
+                  index.add_entry("F:/mods/stream/addon/bad_slot.ztyp", "bad_slot", "ztyp", 1024u, &idx_fail) &&
+                  index.add_entry("F:/mods/stream/addon/broken_rsc0.ztyp", "broken_rsc0", "ztyp", 1024u, &idx_rsc0),
+              "issue500: index three ztyp diagnostics fixtures");
+        check(index.bind_entry(idx_ok, 10u, kMapTypesFileTypeId, 1u, 1u, true) &&
+                  index.bind_entry(idx_fail, 11u, kMapTypesFileTypeId, 2u, 2u, true) &&
+                  index.bind_entry(idx_rsc0, 12u, kMapTypesFileTypeId, 3u, 3u, false),
+              "issue500: bind three ztyp fixtures");
+        index.mark_entry_state(idx_ok, StreamEntryState::RegisteredAddon, 748300u);
+        index.mark_entry_state(idx_fail, StreamEntryState::RegisteredAddon, 748301u);
+        index.mark_entry_state(idx_rsc0, StreamEntryState::RegisteredAddon, 748302u);
+
+        struct CapturedLog {
+            StreamEventKind kind;
+            std::string detail;
+        };
+        std::vector<CapturedLog> logs;
+        auto log_fn = [&](StreamEventKind kind, const char*, const char* detail) {
+            logs.push_back(CapturedLog{kind, detail != nullptr ? detail : ""});
+        };
+
+        // Pass 1: NotReady propagates reason cleanly and fails the rsc=0 entry loudly.
+        StreamSyncSummary s1{};
+        request_registered_map_types(
+            index, s1,
+            [](uint32_t) {
+                MapTypesRequestDetail d{};
+                d.result = MapTypesRequestResult::NotReady;
+                d.reason = "CStreaming manager pointer (0x0764B240) not initialized yet";
+                return d;
+            },
+            log_fn);
+        check(s1.not_ready == 2u && s1.failures == 1u && s1.map_types_requested == 0u &&
+                  s1.map_types_not_ready_reason != nullptr &&
+                  std::string_view(s1.map_types_not_ready_reason).find("0x0764B240") != std::string_view::npos,
+              "issue500: NotReady surfaces diagnostic reason and rsc=0 ztyp fails loudly instead of silently skipping");
+        StreamEntry rsc0_after{};
+        check(index.get_entry(idx_rsc0, rsc0_after) && rsc0_after.state == StreamEntryState::Failed,
+              "issue500: rsc=0 ztyp transitioned to Failed");
+        check(logs.size() == 1u && logs[0].kind == StreamEventKind::SyncError &&
+                  logs[0].detail.find("rsc=0") != std::string::npos,
+              "issue500: rsc=0 ztyp emitted SyncError explaining unreadable RSC8 header");
+
+        // Pass 2: idx_ok succeeds with detailed Requested message, idx_fail fails with exact detail.
+        logs.clear();
+        StreamSyncSummary s2{};
+        request_registered_map_types(
+            index, s2,
+            [](uint32_t str_idx) {
+                MapTypesRequestDetail d{};
+                if (str_idx == 748300u) {
+                    d.result = MapTypesRequestResult::Requested;
+                    std::snprintf(d.detail, sizeof(d.detail),
+                                  "requested a permanent MapTypesStore reference (strIdx=%u localIdx=25 inserted)",
+                                  static_cast<unsigned>(str_idx));
+                } else {
+                    d.result = MapTypesRequestResult::Failed;
+                    std::snprintf(d.detail, sizeof(d.detail),
+                                  "failed to request the registered MapTypesStore resource: GetModuleSlot returned null");
+                }
+                return d;
+            },
+            log_fn);
+        check(s2.map_types_requested == 1u && s2.failures == 1u && s2.not_ready == 0u &&
+                  index.state_counts().pending_map_types == 0u,
+              "issue500: rich request outcomes update summary and clear pending_map_types");
+        check(logs.size() == 2u &&
+                  logs[0].kind == StreamEventKind::RequestedMapTypes &&
+                  logs[0].detail.find("requested a permanent MapTypesStore reference") != std::string::npos &&
+                  logs[1].kind == StreamEventKind::SyncError &&
+                  logs[1].detail.find("GetModuleSlot returned null") != std::string::npos,
+              "issue500: Requested and Failed events preserve canonical text and exact diagnostics");
+    }
+}
+
 #if defined(_WIN32)
 void test_current_process_module_enum() {
     constexpr std::size_t kStackModules = 1024u;
@@ -4410,11 +4656,14 @@ int main() {
     test_loose_device_concurrent_bind_unbind();
     test_shutdown_runtime_leaks_on_drain_timeout();
     test_stream_index_scan_and_lookup();
+    test_unreadable_resource_bind();
+    test_raw_meta_bind();
     test_stream_router_scenarios();
     test_numbered_stream_overrides();
     test_missing_entry_number();
     test_map_and_static_bounds_overrides();
     test_addon_map_types_requests();
+    test_issue_500_addon_map_types_and_g_drive_routing();
     test_rescan_keeps_pending_map_types_request();
     test_early_addon_registration_and_not_ready_retry();
     test_layer1_excludes_stream_and_layer2_rsc8_safety();

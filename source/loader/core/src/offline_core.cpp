@@ -281,6 +281,14 @@ std::size_t Core::event_subscription_count() const noexcept
     return event_count_;
 }
 
+bool Core::has_event_subscription(std::string_view name) const noexcept
+{
+    std::scoped_lock lock(event_mutex_);
+    return std::any_of(event_slots_.begin(), event_slots_.end(), [name](const EventSlot& slot) {
+        return slot.owner && !slot.wildcard && std::string_view(slot.name.data(), slot.name_len) == name;
+    });
+}
+
 std::size_t Core::script_count() const noexcept
 {
     return script_count_;
@@ -338,6 +346,8 @@ void Core::set_pause_menu_backend(const PauseMenuBackend* backend) noexcept
         pause_menu_enabled_ = true;
     } else {
         plugins_open_ = false;
+        plugins_native_return_armed_.store(false, std::memory_order_release);
+        plugins_transition_mask_.store(false, std::memory_order_release);
         pause_backend_ = {};
         pause_menu_enabled_ = false;
     }
@@ -349,6 +359,8 @@ void Core::set_pause_menu_enabled(bool enabled) noexcept
     pause_menu_enabled_ = enabled;
     if (!enabled) {
         plugins_open_ = false;
+        plugins_native_return_armed_.store(false, std::memory_order_release);
+        plugins_transition_mask_.store(false, std::memory_order_release);
         pause_backend_ = {};
     }
 }
@@ -836,6 +848,8 @@ uint32_t Core::erase_pause_locked(PauseSlot& slot) noexcept
             return 0u;
         }
         plugins_open_ = false;
+        plugins_native_return_armed_.store(false, std::memory_order_release);
+        plugins_transition_mask_.store(false, std::memory_order_release);
         plugins_row_ = 0u;
         plugins_ = {};
     }

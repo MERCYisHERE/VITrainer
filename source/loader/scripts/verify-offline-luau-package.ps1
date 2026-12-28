@@ -68,6 +68,7 @@ $expected = @(
     'include/vise_natives.hpp'
     'include/vise_startup_vfs.h'
     'include/vise_story.hpp'
+    'include/vise_story_script.h'
     'include/vise/game_ui.hpp'
     'README.md'
     'licenses/VISE.txt'
@@ -93,8 +94,10 @@ $zip = [System.IO.Compression.ZipFile]::OpenRead($archiveFile.FullName)
 try {
     $entries = @($zip.Entries | Where-Object Name)
     $expectedPaths = @($expected | ForEach-Object { $prefix + $_ })
-    if (Compare-Object ($entries.FullName | Sort-Object) ($expectedPaths | Sort-Object) -CaseSensitive) {
-        throw 'Unexpected offline Luau package inventory'
+    $diff = Compare-Object ($entries.FullName | Sort-Object) ($expectedPaths | Sort-Object) -CaseSensitive
+    if ($diff) {
+        $details = ($diff | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" }) -join '; '
+        throw "Unexpected offline Luau package inventory: $details"
     }
 
     Confirm-PackagedX64Binary -Entry ($zip.GetEntry($prefix + 'bin/vise-luau.asi')) -BuiltPath $BuiltPlugin

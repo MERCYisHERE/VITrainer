@@ -1,4 +1,6 @@
 #include <vise/game_ui_runtime.hpp>
+#include <vise/soft_raster.hpp>
+#include <vise/sprite_budget.hpp>
 #include "phone_page_layout.hpp"
 
 #include <vise/fault_guard.hpp>
@@ -8,6 +10,7 @@
 #include <vise/overlay_asset_validation.hpp>
 #include <vise/save_blob.hpp>
 #include <vise/script_memory_cache.hpp>
+#include <vise/sony_pad.hpp>
 #include <vise/text_messages.hpp>
 
 #include <algorithm>
@@ -358,6 +361,15 @@ constexpr SymbolSpec page_symbols[] = {
      "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 38"},
 };
 
+// AlertManager::Update (0xCAC2C0): runs every frame on the title UI thread even
+// while gameplay scripts are paused under an open alert page, letting off-thread
+// page_close / page_update calls drain on the very next frame.
+constexpr uint32_t page_alert_tick_rva = 0xCAC2C0u;
+constexpr SymbolSpec page_alert_tick_symbol = {
+    "page.alert_tick", page_alert_tick_rva,
+    "41 57 41 56 41 54 56 57 55 53 48 81 EC E0 00 00 00",
+};
+
 // DOES_TEXT_LABEL_EXIST's body: the title's text lock around its lookup, so
 // a label slot can be checked against the title's own texts before first use.
 constexpr uint32_t text_exists_rva = 0x1CD5270u;
@@ -433,12 +445,61 @@ constexpr SymbolSpec settings_symbols[] = {
      "41 56 56 57 53 48 83 EC 28 48 8B 41 40"},
 };
 
+// Native Settings Pages: multi-mod custom tabs, sections, switches, sliders,
+// choice lists, action rows, descriptions, and Restore Default / Restore All.
+constexpr SymbolSpec settings_pages_symbols[] = {
+    {"settings_pages.fill_tabs", 0x23A5590u,
+     "56 57 48 83 EC 58 48 89 CE 48 81 C1 D8 0E 00 00"},
+    {"settings_pages.fill_rows", 0x239D470u,
+     "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC B8"},
+    {"settings_pages.press_a", 0x23ACCD0u,
+     "56 57 48 83 EC 28 48 89 CE 48 8D 7C 24 24 48 81"},
+    {"settings_pages.value_changed", 0x23A3420u,
+     "56 57 48 83 EC 48 48 8D 7C 24 30 48 89 CE 48 8D"},
+    {"settings_pages.restore_all", 0x23A6F10u,
+     "56 48 83 EC 50 48 89 CE 48 8D 4C 24 28 4C 8D 44"},
+    {"settings_pages.restore_one", 0x23A70B0u,
+     "56 57 48 83 EC 58 48 8D 44 24 28 4C 8D 44 24 38"},
+    {"settings_pages.to_text", 0x22EAF80u,
+     "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 88"},
+    {"settings_pages.update", 0x23A5BF0u,
+     "56 48 83 EC 20 80 B9 8C 1B 00 00 01 48 89 CE 75"},
+    {"settings_pages.clear_tabs", 0x5999FC0u,
+     "41 56 56 57 53 48 83 EC 48 48 8B 01 48 89 CE FF"},
+    {"settings_pages.bind_with", 0x0787A40u,
+     "48 8B 05 61 D3 69 09 C3 CC CC CC CC CC CC CC CC"},
+    {"settings_pages.bind", 0x038AB60u,
+     "56 57 53 48 83 EC 30 48 8B 44 24 70 89 11 4C 89"},
+    {"settings_pages.add_tab", 0x23A5790u,
+     "41 57 41 56 41 54 56 57 55 53 48 83 EC 40 48 8B"},
+    {"settings_pages.add_row", 0x239E1F0u,
+     "41 56 56 57 55 53 48 83 EC 20 48 89 CE 48 8B 0D"},
+    {"settings_pages.group_shown", 0x239C710u,
+     "41 57 41 56 56 57 53 48 83 EC 20 8B 59 04 48 89"},
+    {"settings_pages.rows_count", 0x230F020u,
+     "56 57 53 48 83 EC 30 89 D6 48 89 CF E8 4F AA 89"},
+    {"settings_pages.rows_changed", 0x5A0ECA0u,
+     "E9 0B 00 00 00 CC CC CC CC CC CC CC CC CC CC CC"},
+    {"settings_pages.row_at", 0x23ACD20u,
+     "56 57 48 83 EC 68 B8 FF FF FF FF 41 C7 00 00 00"},
+    {"settings_pages.widget_at", 0x239C580u,
+     "56 57 48 81 EC 98 00 00 00 48 8B 84 24 D0 00 00"},
+    {"settings_pages.tell", 0x239EEE0u,
+     "48 83 EC 38 4C 89 C0 4C 8B 05 BA 5E A8 07 88 54"},
+    {"settings_pages.tell_number", 0x23A38E0u,
+     "48 83 EC 38 4C 89 C0 4C 8B 05 BA 14 A8 07 89 54"},
+};
+
 // Data the detours compare pointers against. The first qword at `rva + offset`
 // must equal image_base + `value_rva`.
 struct DataPointerCheck {
     uint32_t rva;
     uint32_t offset;
     uint32_t value_rva;
+};
+constexpr DataPointerCheck settings_pages_data_checks[] = {
+    {0x61CACA0u, 0, 0x239F170u},   // int slider row vtable
+    {0x61CAE20u, 0, 0x239F170u},   // float slider row vtable
 };
 constexpr DataPointerCheck pause_data_checks[] = {
     {0x6310470u, 0, 0x22CC910u}, // row widget vtable
@@ -491,6 +552,31 @@ constexpr uint32_t settings_section_title_hash = text_fixed_settings_hash;
 constexpr uint32_t settings_display_tab = 0x8CB118F1u;
 constexpr uint32_t settings_visual_effects_section = 0x96851F91u;
 constexpr uint32_t settings_switch_row_vtable_rva = 0x61CAE80u;
+constexpr uint32_t settings_int_row_vtable_rva = 0x61CACA0u;
+constexpr uint32_t settings_float_row_vtable_rva = 0x61CAE20u;
+constexpr uint32_t settings_page_tab_key_base = 0x4C415500u;
+constexpr uint32_t settings_page_action_kind = 0x4C415531u;
+constexpr uint32_t settings_tab_token = 0x1723E64Bu;
+constexpr uint32_t settings_tab_style = 0xE4DF46D5u;
+constexpr uint32_t settings_current_key = 0xB565DA65u;
+constexpr uint32_t settings_not_default_hash = 0x654F7DF1u;
+constexpr uint32_t settings_list_look = 0xE87016BDu;
+constexpr uint32_t settings_list_words = 0xFF1C2A78u;
+constexpr uint32_t settings_enabled_hash = 0x769B5CD3u;
+constexpr uint32_t settings_value_hash = 0xF4E53011u;
+constexpr uint32_t settings_along_hash = 0x3DBCF2F4u;
+constexpr uint32_t settings_length_hash = 0x3790F4F2u;
+constexpr uint32_t settings_help_hash = 0x2A6B6DFEu;
+constexpr std::size_t settings_screen_bind_offset = 0xE00u;
+constexpr std::size_t settings_screen_tabs_offset = 0xED8u;
+constexpr std::size_t settings_screen_rows_offset = 0x1008u;
+constexpr std::size_t settings_screen_rows_tab_offset = 0x1234u;
+constexpr std::size_t settings_screen_current_offset = 0x1B6Cu;
+constexpr std::size_t settings_screen_focus_offset = 0x1B70u;
+constexpr std::size_t settings_screen_redraw_offset = 0x1B8Cu;
+constexpr uint32_t settings_donor_tabs[] = {
+    0x8CB118F1u, 0xBD09C566u, 0xE1FAE40Bu, 0xB2A81841u, 0x85556C49u,
+};
 constexpr uint32_t settings_text_vtable_rva = 0x61A2C90u;
 constexpr uint32_t settings_text_derived_vtable_rva = 0x61A38E0u;
 constexpr std::size_t pause_row_text_label_offset = 0x198u;
@@ -2054,9 +2140,11 @@ private:
 
 std::atomic<void*> g_text_original{nullptr};
 std::atomic<void*> g_button_original{nullptr};
+std::atomic<void*> g_alert_tick_original{nullptr};
 
 using TextLookupFn = void* (*)(void*, uint32_t, uint8_t, void*);
 using ButtonEventFn = void (*)(void*, void*);
+using AlertTickFn = void (*)(void*);
 
 struct LongTextProbe {
     const char* source = nullptr;
@@ -3742,7 +3830,7 @@ static_assert(sizeof(AlertButtonConfig) == 0x18u);
 vise_status_t page_labels(AlertButtonConfig& config, const char* const* buttons,
                           uint32_t button_count) noexcept
 {
-    if (!buttons || !button_count || button_count > 5u)
+    if (button_count > 5u || (button_count > 0u && !buttons))
         return VISE_ERR_INVALID_ARG;
     for (uint32_t i = 0; i < button_count; ++i) {
         std::string label;
@@ -3826,7 +3914,7 @@ vise_status_t page_show_impl(
         return VISE_ERR_UNAVAILABLE;
     if (!runtime.page_ready.load(std::memory_order_acquire))
         return runtime.page_symbols_ok ? VISE_ERR_UNAVAILABLE : VISE_ERR_NOT_SUPPORTED;
-    if (!buttons || button_count == 0u || button_count > 5u || priority > 255u ||
+    if (button_count > 5u || (button_count > 0u && !buttons) || priority > 255u ||
         background > 6u)
         return VISE_ERR_INVALID_ARG;
 
@@ -3871,15 +3959,84 @@ vise_status_t page_show_impl(
     return VISE_OK;
 }
 
-vise_status_t page_close_impl(GameUiRuntime& runtime, uint64_t handle) noexcept
-{
-    if (handle == 0u)
-        return VISE_ERR_INVALID_ARG;
-    if (!runtime.thread_ready || !runtime.thread_ready())
-        return VISE_ERR_UNAVAILABLE;
-    if (!runtime.page_ready.load(std::memory_order_acquire))
-        return runtime.page_symbols_ok ? VISE_ERR_UNAVAILABLE : VISE_ERR_NOT_SUPPORTED;
+constexpr std::size_t max_pending_page_ops = 64u;
+constexpr std::size_t alert_manager_mutex_owner_offset = 0x20Cu;
 
+void clear_pending_page_ops(GameUiRuntime& runtime) noexcept
+{
+    std::lock_guard<std::mutex> guard(runtime.page_ops_mutex);
+    runtime.pending_page_ops.clear();
+    runtime.has_pending_page_ops.store(false, std::memory_order_release);
+}
+
+bool enqueue_pending_page_op(GameUiRuntime& runtime, GameUiRuntime::PendingPageOp op) noexcept
+{
+    try {
+        std::lock_guard<std::mutex> guard(runtime.page_ops_mutex);
+        auto& q = runtime.pending_page_ops;
+        if (op.kind == GameUiRuntime::PendingPageOp::Kind::close) {
+            // A close supersedes any earlier queued update or duplicate close for this handle.
+            q.erase(std::remove_if(q.begin(), q.end(),
+                                   [h = op.handle](const GameUiRuntime::PendingPageOp& e) {
+                                       return e.handle == h;
+                                   }),
+                    q.end());
+        } else {
+            // Keep at most one pending update per handle; drop updates after a queued close.
+            for (const auto& existing : q) {
+                if (existing.handle == op.handle &&
+                    existing.kind == GameUiRuntime::PendingPageOp::Kind::close)
+                    return true;
+            }
+            for (auto& existing : q) {
+                if (existing.handle == op.handle) {
+                    existing = std::move(op);
+                    runtime.has_pending_page_ops.store(true, std::memory_order_release);
+                    return true;
+                }
+            }
+        }
+        if (q.size() >= max_pending_page_ops)
+            return false;
+        q.push_back(std::move(op));
+        runtime.has_pending_page_ops.store(true, std::memory_order_release);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+struct AlertMutexProbe {
+    GameUiGame* game = nullptr;
+    bool unlocked = false;
+};
+
+void alert_mutex_probe_thunk(void* user)
+{
+    auto& probe = *static_cast<AlertMutexProbe*>(user);
+    if (!probe.game || !probe.game->alert_manager)
+        return;
+    void* const manager = probe.game->alert_manager();
+    if (!manager)
+        return;
+    uint32_t owner_tid = 0u;
+    std::memcpy(&owner_tid,
+                static_cast<const uint8_t*>(manager) + alert_manager_mutex_owner_offset,
+                sizeof(owner_tid));
+    probe.unlocked = (owner_tid == 0xFFFFFFFFu);
+}
+
+bool alert_manager_mutex_is_unlocked(GameUiRuntime& runtime) noexcept
+{
+    if (runtime.image_base == 0u)
+        return true; // Unit-test fakes use compact sentinel manager structs.
+    AlertMutexProbe probe{&runtime.game, false};
+    const auto fault = invoke_guarded(alert_mutex_probe_thunk, &probe);
+    return !fault.faulted && probe.unlocked;
+}
+
+vise_status_t execute_page_close_on_title_thread(GameUiRuntime& runtime, uint64_t handle) noexcept
+{
     // A hot reload clears the tracking map while the title still owns the
     // alert. Close must be idempotent: always ask the title to remove the
     // handle, and only report failure when the manager is gone.
@@ -3902,46 +4059,22 @@ vise_status_t page_close_impl(GameUiRuntime& runtime, uint64_t handle) noexcept
     return call.removed ? VISE_OK : VISE_ERR_UNAVAILABLE;
 }
 
-vise_status_t page_update_impl(
+vise_status_t execute_page_update_on_title_thread(
     GameUiRuntime& runtime,
     uint64_t handle,
-    const char* heading,
-    const char* body,
-    const char* const* buttons = nullptr,
-    uint32_t button_count = 0u) noexcept
+    uint32_t heading_hash,
+    const char* body_text,
+    bool replace_buttons,
+    const AlertButtonConfig* buttons_cfg) noexcept
 {
-    if (handle == 0u)
-        return VISE_ERR_INVALID_ARG;
-    if (!runtime.thread_ready || !runtime.thread_ready())
-        return VISE_ERR_UNAVAILABLE;
-    if (!runtime.page_ready.load(std::memory_order_acquire))
-        return runtime.page_symbols_ok ? VISE_ERR_UNAVAILABLE : VISE_ERR_NOT_SUPPORTED;
-
     PageEntry page{};
     if (!PageEvents::instance().find(handle, page))
         return VISE_ERR_NOT_FOUND;
-    uint32_t heading_hash = page.heading;
+    if (heading_hash == 0u)
+        heading_hash = page.heading;
 
-    std::string body_text;
-    if (!read_page_text(body, body_text) || body_text.empty())
-        return VISE_ERR_INVALID_ARG;
-    if (heading && heading[0]) {
-        std::string heading_text;
-        if (!read_text(heading, heading_text) || heading_text.empty())
-            return VISE_ERR_INVALID_ARG;
-        heading_hash = TextHook::instance().add(heading_text);
-        if (heading_hash == 0u)
-            return VISE_ERR_OUT_OF_MEMORY;
-    }
-
-    // The title's alert_update accepts only heading and body. Push first so
-    // invalid labels or a refused replacement leave the original page intact.
-    if (buttons) {
-        AlertButtonConfig config{};
-        const auto status = page_labels(config, buttons, button_count);
-        if (status != VISE_OK)
-            return status;
-        PagePushCall push{&runtime.game, heading_hash, body_text.c_str(), &config,
+    if (replace_buttons) {
+        PagePushCall push{&runtime.game, heading_hash, body_text, buttons_cfg,
                           page.priority, page.background, 0u};
         if (invoke_guarded(page_push_thunk, &push).faulted) {
             runtime.page_ready.store(false, std::memory_order_release);
@@ -3965,21 +4098,93 @@ vise_status_t page_update_impl(
     call.game = &runtime.game;
     call.handle = page.live;
     call.heading = heading_hash;
-    call.body = body_text.c_str();
+    call.body = body_text;
     call.update = true;
     const auto fault = invoke_guarded(page_handle_thunk, &call);
     if (fault.faulted) {
         runtime.page_ready.store(false, std::memory_order_release);
         report(runtime,
-                       "game ui: page update faulted; pages are off until the game restarts");
+               "game ui: page update faulted; pages are off until the game restarts");
         return VISE_ERR_INTERNAL;
     }
     PageEvents::instance().update(handle, heading_hash, page.live);
     return VISE_OK;
 }
 
-vise_status_t page_poll_impl(
+vise_status_t page_close_impl(GameUiRuntime& runtime, uint64_t handle) noexcept
+{
+    if (handle == 0u)
+        return VISE_ERR_INVALID_ARG;
+    if (!runtime.page_ready.load(std::memory_order_acquire))
+        return runtime.page_symbols_ok ? VISE_ERR_UNAVAILABLE : VISE_ERR_NOT_SUPPORTED;
+    if (!runtime.thread_ready || !runtime.thread_ready()) {
+        GameUiRuntime::PendingPageOp op{};
+        op.kind = GameUiRuntime::PendingPageOp::Kind::close;
+        op.handle = handle;
+        return enqueue_pending_page_op(runtime, std::move(op)) ? VISE_OK : VISE_ERR_OUT_OF_MEMORY;
+    }
+
+    game_ui_drain_pending_page_ops(runtime, false);
+    return execute_page_close_on_title_thread(runtime, handle);
+}
+
+vise_status_t page_update_impl(
     GameUiRuntime& runtime,
+    uint64_t handle,
+    const char* heading,
+    const char* body,
+    bool replace_buttons = false,
+    const char* const* buttons = nullptr,
+    uint32_t button_count = 0u) noexcept
+{
+    if (handle == 0u)
+        return VISE_ERR_INVALID_ARG;
+    if (!runtime.page_ready.load(std::memory_order_acquire))
+        return runtime.page_symbols_ok ? VISE_ERR_UNAVAILABLE : VISE_ERR_NOT_SUPPORTED;
+
+    PageEntry page{};
+    if (!PageEvents::instance().find(handle, page))
+        return VISE_ERR_NOT_FOUND;
+    uint32_t heading_hash = 0u;
+
+    std::string body_text;
+    if (!read_page_text(body, body_text) || body_text.empty())
+        return VISE_ERR_INVALID_ARG;
+    if (heading && heading[0]) {
+        std::string heading_text;
+        if (!read_text(heading, heading_text) || heading_text.empty())
+            return VISE_ERR_INVALID_ARG;
+        heading_hash = TextHook::instance().add(heading_text);
+        if (heading_hash == 0u)
+            return VISE_ERR_OUT_OF_MEMORY;
+    }
+
+    AlertButtonConfig config{};
+    if (replace_buttons) {
+        const auto status = page_labels(config, buttons, button_count);
+        if (status != VISE_OK)
+            return status;
+    }
+
+    if (!runtime.thread_ready || !runtime.thread_ready()) {
+        GameUiRuntime::PendingPageOp op{};
+        op.kind = replace_buttons ? GameUiRuntime::PendingPageOp::Kind::update_buttons
+                                  : GameUiRuntime::PendingPageOp::Kind::update;
+        op.handle = handle;
+        op.heading_hash = heading_hash;
+        op.body = std::move(body_text);
+        if (replace_buttons)
+            std::memcpy(op.button_labels, config.labels, sizeof(op.button_labels));
+        return enqueue_pending_page_op(runtime, std::move(op)) ? VISE_OK : VISE_ERR_OUT_OF_MEMORY;
+    }
+
+    game_ui_drain_pending_page_ops(runtime, false);
+    return execute_page_update_on_title_thread(
+        runtime, handle, heading_hash, body_text.c_str(), replace_buttons,
+        replace_buttons ? &config : nullptr);
+}
+
+vise_status_t page_poll_impl(
     uint64_t handle,
     int32_t* out_slot) noexcept
 {
@@ -3988,8 +4193,6 @@ vise_status_t page_poll_impl(
     *out_slot = 0;
     if (handle == 0u)
         return VISE_ERR_INVALID_ARG;
-    if (!runtime.thread_ready || !runtime.thread_ready())
-        return VISE_ERR_UNAVAILABLE;
     const int32_t slot = PageEvents::instance().take(handle);
     if (slot < 0)
         return VISE_ERR_NOT_FOUND;
@@ -4921,6 +5124,1000 @@ vise_status_t settings_row_poll_impl(
         }
     }
     return VISE_ERR_NOT_FOUND;
+}
+
+// --- Native Settings Pages (multi-mod tabs, sections, controls) -------------
+
+uint64_t settings_pages_now_ms() noexcept
+{
+    using namespace std::chrono;
+    return static_cast<uint64_t>(
+        duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+}
+
+std::string sanitize_settings_text(const char* raw)
+{
+    if (!raw || raw[0] == '\0')
+        return {};
+    std::string out;
+    out.reserve(std::min<std::size_t>(std::strlen(raw), text_max));
+    for (const char* p = raw; *p != '\0' && out.size() < text_max; ++p) {
+        const auto byte = static_cast<unsigned char>(*p);
+        if (byte == '\r' || byte == '\n' || byte == '\t') {
+            out.push_back(' ');
+        } else if (byte >= 0x20u && byte != 0x7Fu) {
+            out.push_back(*p);
+        }
+    }
+    // Trim only an incomplete trailing UTF-8 sequence (preserve complete multi-byte chars).
+    if (!out.empty()) {
+        std::size_t pos = out.size() - 1u;
+        while (pos > 0u && (static_cast<unsigned char>(out[pos]) & 0xC0u) == 0x80u)
+            --pos;
+        const auto lead = static_cast<unsigned char>(out[pos]);
+        std::size_t expected = 0u;
+        if ((lead & 0x80u) == 0u)
+            expected = 1u;
+        else if ((lead & 0xE0u) == 0xC0u)
+            expected = 2u;
+        else if ((lead & 0xF0u) == 0xE0u)
+            expected = 3u;
+        else if ((lead & 0xF8u) == 0xF0u)
+            expected = 4u;
+        if (expected == 0u || out.size() - pos < expected)
+            out.resize(pos);
+    }
+    return out;
+}
+
+// Caller holds runtime.settings_pages_mutex.
+uint32_t settings_page_acquire_text_locked(GameUiRuntime& runtime, const char* raw) noexcept
+{
+    try {
+        const std::string clean = sanitize_settings_text(raw);
+        if (clean.empty())
+            return 0u;
+        for (const auto& kv : runtime.settings_page_texts) {
+            if (kv.second == clean)
+                return kv.first;
+        }
+        if (runtime.settings_page_next_text_hash >= 0x4C417000u)
+            return 0u;
+        const uint32_t hash = runtime.settings_page_next_text_hash++;
+        if (TextHook::instance().set(hash, clean, nullptr, true, true) != SetResult::ok)
+            return 0u;
+        runtime.settings_page_texts.emplace_back(hash, clean);
+        return hash;
+    } catch (...) {
+        return 0u;
+    }
+}
+
+vise_status_t settings_pages_require_ready(const GameUiRuntime& runtime) noexcept
+{
+    if (runtime.settings_pages_disabled.load(std::memory_order_acquire))
+        return VISE_ERR_UNAVAILABLE;
+    if (!runtime.settings_pages_ready.load(std::memory_order_acquire))
+        return runtime.settings_pages_symbols_ok ? VISE_ERR_UNAVAILABLE : VISE_ERR_NOT_SUPPORTED;
+    return VISE_OK;
+}
+
+int32_t settings_page_clamp_int(const GameUiRuntime::SettingsPageRowEntry& row, int32_t v) noexcept
+{
+    if (row.kind == VISE_SETTINGS_ROW_BOOL)
+        return v != 0 ? 1 : 0;
+    if (row.kind == VISE_SETTINGS_ROW_LIST) {
+        const int32_t count = static_cast<int32_t>(row.option_hashes.size());
+        if (count <= 0)
+            return row.list_base;
+        const int32_t lo = row.list_base;
+        const int32_t hi = row.list_base + count - 1;
+        return std::clamp(v, lo, hi);
+    }
+    const int64_t lo = std::min(row.int_min, row.int_max);
+    const int64_t hi = std::max(row.int_min, row.int_max);
+    const int64_t step = row.int_step > 0 ? static_cast<int64_t>(row.int_step) : 1;
+    const int64_t clamped = std::clamp<int64_t>(v, lo, hi);
+    if (step <= 1)
+        return static_cast<int32_t>(clamped);
+    const int64_t offset = clamped - lo;
+    const int64_t snapped = lo + ((offset + step / 2) / step) * step;
+    return static_cast<int32_t>(std::clamp(snapped, lo, hi));
+}
+
+float settings_page_clamp_float(const GameUiRuntime::SettingsPageRowEntry& row, float v) noexcept
+{
+    if (!std::isfinite(v))
+        return row.float_default;
+    const float lo = std::min(row.float_min, row.float_max);
+    const float hi = std::max(row.float_min, row.float_max);
+    return std::clamp(v, lo, hi);
+}
+
+struct SettingsPageLiveRangeCall {
+    void* widget = nullptr;
+    uint32_t vt_kind = 0u;
+    int32_t int_val = 0;
+    int32_t int_default = 0;
+    int32_t int_min = 0;
+    int32_t int_max = 1;
+    int32_t int_step = 1;
+    float float_val = 0.0f;
+    float float_min = 0.0f;
+    float float_max = 1.0f;
+    float float_step = 0.1f;
+};
+
+constexpr std::size_t sp_vtable_read = 7u;
+
+void settings_page_live_range_thunk(void* user) noexcept
+{
+    auto& c = *static_cast<SettingsPageLiveRangeCall*>(user);
+    if (!c.widget)
+        return;
+    auto* const w = static_cast<uint8_t*>(c.widget);
+    if (c.vt_kind == 1u || c.vt_kind == 3u) {
+        auto* const n = reinterpret_cast<int32_t*>(w + 0x68u);
+        n[1] = c.int_min;
+        n[2] = c.int_max;
+        n[3] = c.int_step;
+    } else if (c.vt_kind == 2u) {
+        auto* const n = reinterpret_cast<float*>(w + 0x68u);
+        n[1] = c.float_min;
+        n[2] = c.float_max;
+        n[3] = c.float_step;
+    }
+}
+
+vise_status_t settings_page_create_impl(
+    GameUiRuntime& runtime, const char* title, uint32_t* out_page_id) noexcept
+{
+    if (!out_page_id)
+        return VISE_ERR_INVALID_ARG;
+    *out_page_id = 0u;
+    if (!title || title[0] == '\0')
+        return VISE_ERR_INVALID_ARG;
+    const vise_status_t ready = settings_pages_require_ready(runtime);
+    if (ready != VISE_OK)
+        return ready;
+
+    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+    for (auto& page : runtime.settings_pages) {
+        if (page.active)
+            continue;
+        const uint32_t title_hash = settings_page_acquire_text_locked(runtime, title);
+        if (title_hash == 0u)
+            return VISE_ERR_OUT_OF_MEMORY;
+        uint32_t id = runtime.next_settings_page_id++;
+        if (id == 0u)
+            id = runtime.next_settings_page_id++;
+        page.active = true;
+        page.id = id;
+        page.title_hash = title_hash;
+        page.title = sanitize_settings_text(title);
+        *out_page_id = id;
+        return VISE_OK;
+    }
+    return VISE_ERR_OUT_OF_MEMORY;
+}
+
+vise_status_t settings_page_destroy_impl(GameUiRuntime& runtime, uint32_t page_id) noexcept
+{
+    if (page_id == 0u)
+        return VISE_ERR_INVALID_ARG;
+    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+    bool found = false;
+    for (auto& page : runtime.settings_pages) {
+        if (page.active && page.id == page_id) {
+            page = {};
+            found = true;
+            break;
+        }
+    }
+    if (!found)
+        return VISE_ERR_NOT_FOUND;
+
+    // Retire any live native widgets bound to this page's backing slots before
+    // releasing those slots for reuse by another page.
+    struct RetiredWidget {
+        void* widget = nullptr;
+        uint32_t kind = 0u;
+    };
+    std::array<RetiredWidget, 128u> retired{};
+    std::size_t retired_count = 0u;
+    for (auto& tab : runtime.settings_tabs) {
+        if (!tab.active || tab.page_id != page_id)
+            continue;
+        const uint32_t tab_id = tab.id;
+        for (auto& sec : runtime.settings_sections) {
+            if (!sec.active || sec.tab_id != tab_id)
+                continue;
+            const uint32_t sec_id = sec.id;
+            for (std::size_t i = 0; i < runtime.settings_page_rows.size(); ++i) {
+                auto& row = runtime.settings_page_rows[i];
+                if (row.active && row.section_id == sec_id) {
+                    if (row.live_widget && retired_count < retired.size())
+                        retired[retired_count++] = {row.live_widget, row.kind};
+                    row = {};
+                    runtime.settings_page_int_values[i] = 0;
+                    runtime.settings_page_float_values[i] = 0.0f;
+                }
+            }
+            sec = {};
+        }
+        tab = {};
+    }
+    if (retired_count > 0u) {
+        static int32_t g_sp_retired_int = 0;
+        static float g_sp_retired_float = 0.0f;
+        for (std::size_t ri = 0u; ri < retired_count; ++ri) {
+            const auto& r = retired[ri];
+            struct DetachCall {
+                void* widget = nullptr;
+                uint32_t kind = 0u;
+                void* sink = nullptr;
+            } detach{r.widget, r.kind,
+                     r.kind == VISE_SETTINGS_ROW_FLOAT
+                         ? static_cast<void*>(&g_sp_retired_float)
+                         : static_cast<void*>(&g_sp_retired_int)};
+            (void)invoke_guarded(
+                [](void* u) noexcept {
+                    auto& c = *static_cast<DetachCall*>(u);
+                    auto* const w = static_cast<uint8_t*>(c.widget);
+                    if (c.kind == VISE_SETTINGS_ROW_ACTION) {
+                        write_u32(w, 0x48u, 0u);
+                        write_u32(w, 0x4Cu, 0u);
+                    } else {
+                        std::memcpy(w + 0x50u, &c.sink, sizeof(c.sink));
+                    }
+                },
+                &detach);
+        }
+    }
+    if (runtime.settings_page_pending_id == page_id)
+        runtime.settings_page_pending_id = 0u;
+    if (runtime.settings_page_pending_tab_page_id == page_id) {
+        runtime.settings_page_pending_tab_page_id = 0u;
+        runtime.settings_page_pending_tab_index = -1;
+    }
+    if (runtime.settings_page_active_id == page_id) {
+        runtime.settings_page_active_id = 0u;
+        runtime.settings_page_active_screen = nullptr;
+        runtime.settings_page_shown_count = 0u;
+    }
+    return VISE_OK;
+}
+
+vise_status_t settings_page_tab_add_impl(
+    GameUiRuntime& runtime, uint32_t page_id, const char* label, uint32_t* out_tab_id) noexcept
+{
+    if (!out_tab_id)
+        return VISE_ERR_INVALID_ARG;
+    *out_tab_id = 0u;
+    if (page_id == 0u || !label || label[0] == '\0')
+        return VISE_ERR_INVALID_ARG;
+    const vise_status_t ready = settings_pages_require_ready(runtime);
+    if (ready != VISE_OK)
+        return ready;
+
+    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+    bool page_found = false;
+    for (const auto& p : runtime.settings_pages) {
+        if (p.active && p.id == page_id) {
+            page_found = true;
+            break;
+        }
+    }
+    if (!page_found)
+        return VISE_ERR_NOT_FOUND;
+
+    uint32_t page_tabs = 0u;
+    for (const auto& t : runtime.settings_tabs) {
+        if (t.active && t.page_id == page_id)
+            ++page_tabs;
+    }
+    if (page_tabs >= 8u)
+        return VISE_ERR_OUT_OF_MEMORY;
+
+    for (std::size_t i = 0; i < runtime.settings_tabs.size(); ++i) {
+        auto& tab = runtime.settings_tabs[i];
+        if (tab.active)
+            continue;
+        const uint32_t label_hash = settings_page_acquire_text_locked(runtime, label);
+        if (label_hash == 0u)
+            return VISE_ERR_OUT_OF_MEMORY;
+        uint32_t id = runtime.next_settings_tab_id++;
+        if (id == 0u)
+            id = runtime.next_settings_tab_id++;
+        tab.active = true;
+        tab.id = id;
+        tab.page_id = page_id;
+        tab.tab_key = settings_page_tab_key_base + static_cast<uint32_t>(i);
+        tab.label_hash = label_hash;
+        tab.label = sanitize_settings_text(label);
+        *out_tab_id = id;
+        return VISE_OK;
+    }
+    return VISE_ERR_OUT_OF_MEMORY;
+}
+
+vise_status_t settings_page_section_add_impl(
+    GameUiRuntime& runtime, uint32_t tab_id, const char* label, uint32_t* out_section_id) noexcept
+{
+    if (!out_section_id)
+        return VISE_ERR_INVALID_ARG;
+    *out_section_id = 0u;
+    if (tab_id == 0u || !label || label[0] == '\0')
+        return VISE_ERR_INVALID_ARG;
+    const vise_status_t ready = settings_pages_require_ready(runtime);
+    if (ready != VISE_OK)
+        return ready;
+
+    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+    bool tab_found = false;
+    for (const auto& t : runtime.settings_tabs) {
+        if (t.active && t.id == tab_id) {
+            tab_found = true;
+            break;
+        }
+    }
+    if (!tab_found)
+        return VISE_ERR_NOT_FOUND;
+
+    for (auto& sec : runtime.settings_sections) {
+        if (sec.active)
+            continue;
+        const uint32_t label_hash = settings_page_acquire_text_locked(runtime, label);
+        if (label_hash == 0u)
+            return VISE_ERR_OUT_OF_MEMORY;
+        uint32_t id = runtime.next_settings_section_id++;
+        if (id == 0u)
+            id = runtime.next_settings_section_id++;
+        sec.active = true;
+        sec.id = id;
+        sec.tab_id = tab_id;
+        sec.label_hash = label_hash;
+        sec.label = sanitize_settings_text(label);
+        *out_section_id = id;
+        return VISE_OK;
+    }
+    return VISE_ERR_OUT_OF_MEMORY;
+}
+
+vise_status_t settings_page_row_add_impl(
+    GameUiRuntime& runtime,
+    uint32_t section_id,
+    const vise_gameui_settings_row_desc_v1* desc,
+    uint32_t* out_row_id) noexcept
+{
+    if (!out_row_id)
+        return VISE_ERR_INVALID_ARG;
+    *out_row_id = 0u;
+    if (section_id == 0u || !desc || desc->size < sizeof(vise_gameui_settings_row_desc_v1) ||
+        !desc->label || desc->label[0] == '\0' || desc->flags != 0u ||
+        desc->kind > VISE_SETTINGS_ROW_ACTION)
+        return VISE_ERR_INVALID_ARG;
+    if (desc->kind == VISE_SETTINGS_ROW_LIST &&
+        (!desc->options || desc->option_count == 0u || desc->option_count > 128u))
+        return VISE_ERR_INVALID_ARG;
+    const vise_status_t ready = settings_pages_require_ready(runtime);
+    if (ready != VISE_OK)
+        return ready;
+
+    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+    uint32_t tab_id = 0u;
+    for (const auto& s : runtime.settings_sections) {
+        if (s.active && s.id == section_id) {
+            tab_id = s.tab_id;
+            break;
+        }
+    }
+    if (tab_id == 0u)
+        return VISE_ERR_NOT_FOUND;
+    uint32_t page_id = 0u;
+    for (const auto& t : runtime.settings_tabs) {
+        if (t.active && t.id == tab_id) {
+            page_id = t.page_id;
+            break;
+        }
+    }
+    if (page_id == 0u)
+        return VISE_ERR_NOT_FOUND;
+
+    // Match sp_fill_rows_thunk's 128-row-per-tab snapshot capacity so every
+    // accepted row is guaranteed to render.
+    constexpr std::size_t max_rows_per_tab = 128u;
+    std::size_t tab_row_count = 0u;
+    std::size_t free_slot = runtime.settings_page_rows.size();
+    for (std::size_t i = 0; i < runtime.settings_page_rows.size(); ++i) {
+        const auto& r = runtime.settings_page_rows[i];
+        if (!r.active) {
+            if (free_slot >= runtime.settings_page_rows.size())
+                free_slot = i;
+        } else if (r.page_id == page_id) {
+            for (const auto& s : runtime.settings_sections) {
+                if (s.active && s.id == r.section_id && s.tab_id == tab_id) {
+                    ++tab_row_count;
+                    break;
+                }
+            }
+        }
+    }
+    if (free_slot >= runtime.settings_page_rows.size() || tab_row_count >= max_rows_per_tab)
+        return VISE_ERR_OUT_OF_MEMORY;
+
+    const uint32_t label_hash = settings_page_acquire_text_locked(runtime, desc->label);
+    if (label_hash == 0u)
+        return VISE_ERR_OUT_OF_MEMORY;
+    uint32_t help_hash = 0u;
+    if (desc->help && desc->help[0] != '\0') {
+        help_hash = settings_page_acquire_text_locked(runtime, desc->help);
+        if (help_hash == 0u)
+            return VISE_ERR_OUT_OF_MEMORY;
+    }
+
+    std::vector<uint32_t> opt_hashes;
+    int32_t list_base = 0;
+    if (desc->kind == VISE_SETTINGS_ROW_LIST) {
+        if (runtime.settings_page_next_list_base + desc->option_count > 16000000u)
+            return VISE_ERR_OUT_OF_MEMORY;
+        try {
+            opt_hashes.reserve(desc->option_count);
+            for (uint32_t k = 0; k < desc->option_count; ++k) {
+                const char* opt = desc->options[k];
+                if (!opt || opt[0] == '\0')
+                    return VISE_ERR_INVALID_ARG;
+                const uint32_t oh = settings_page_acquire_text_locked(runtime, opt);
+                if (oh == 0u)
+                    return VISE_ERR_OUT_OF_MEMORY;
+                opt_hashes.push_back(oh);
+            }
+        } catch (...) {
+            return VISE_ERR_OUT_OF_MEMORY;
+        }
+        list_base = static_cast<int32_t>(runtime.settings_page_next_list_base);
+        runtime.settings_page_next_list_base += desc->option_count;
+    }
+
+    auto& row = runtime.settings_page_rows[free_slot];
+    row = {};
+    uint32_t id = runtime.next_settings_page_row_id++;
+    if (id == 0u)
+        id = runtime.next_settings_page_row_id++;
+    row.active = true;
+    row.id = id;
+    row.section_id = section_id;
+    row.page_id = page_id;
+    row.kind = desc->kind;
+    row.label_hash = label_hash;
+    row.help_hash = help_hash;
+    row.option_hashes = std::move(opt_hashes);
+    row.list_base = list_base;
+
+    if (desc->kind == VISE_SETTINGS_ROW_BOOL) {
+        row.int_min = 0;
+        row.int_max = 1;
+        row.int_step = 1;
+        row.int_default = desc->int_default != 0 ? 1 : 0;
+        const int32_t iv = desc->int_value != 0 ? 1 : 0;
+        runtime.settings_page_int_values[free_slot] = iv;
+        runtime.settings_page_float_values[free_slot] = static_cast<float>(iv);
+    } else if (desc->kind == VISE_SETTINGS_ROW_INT) {
+        row.int_min = std::min(desc->int_min, desc->int_max);
+        row.int_max = std::max(desc->int_min, desc->int_max);
+        row.int_step = desc->int_step > 0 ? desc->int_step : 1;
+        row.int_default = settings_page_clamp_int(row, desc->int_default);
+        const int32_t iv = settings_page_clamp_int(row, desc->int_value);
+        runtime.settings_page_int_values[free_slot] = iv;
+        runtime.settings_page_float_values[free_slot] = static_cast<float>(iv);
+    } else if (desc->kind == VISE_SETTINGS_ROW_FLOAT) {
+        row.float_min = std::min(desc->float_min, desc->float_max);
+        row.float_max = std::max(desc->float_min, desc->float_max);
+        row.float_step = (std::isfinite(desc->float_step) && desc->float_step > 0.0f)
+                             ? desc->float_step
+                             : 0.1f;
+        row.float_default = settings_page_clamp_float(row, desc->float_default);
+        const float fv = settings_page_clamp_float(row, desc->float_value);
+        runtime.settings_page_float_values[free_slot] = fv;
+        runtime.settings_page_int_values[free_slot] = static_cast<int32_t>(std::lround(fv));
+    } else if (desc->kind == VISE_SETTINGS_ROW_LIST) {
+        const int32_t count = static_cast<int32_t>(row.option_hashes.size());
+        row.int_min = list_base;
+        row.int_max = list_base + count - 1;
+        row.int_step = 1;
+        const int32_t def_idx = std::clamp(desc->int_default, 0, count - 1);
+        const int32_t init_idx = std::clamp(desc->int_value, 0, count - 1);
+        row.int_default = list_base + def_idx;
+        runtime.settings_page_int_values[free_slot] = list_base + init_idx;
+        runtime.settings_page_float_values[free_slot] = static_cast<float>(list_base + init_idx);
+    } else {
+        runtime.settings_page_int_values[free_slot] = 0;
+        runtime.settings_page_float_values[free_slot] = 0.0f;
+    }
+
+    *out_row_id = id;
+    return VISE_OK;
+}
+
+vise_status_t settings_page_row_set_int_impl(
+    GameUiRuntime& runtime, uint32_t row_id, int32_t value) noexcept
+{
+    if (row_id == 0u)
+        return VISE_ERR_INVALID_ARG;
+    const vise_status_t ready = settings_pages_require_ready(runtime);
+    if (ready != VISE_OK)
+        return ready;
+
+    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+    for (std::size_t i = 0; i < runtime.settings_page_rows.size(); ++i) {
+        auto& row = runtime.settings_page_rows[i];
+        if (!row.active || row.id != row_id)
+            continue;
+        if (row.kind == VISE_SETTINGS_ROW_LIST) {
+            const int32_t count = static_cast<int32_t>(row.option_hashes.size());
+            const int32_t idx = std::clamp(value, 0, std::max(0, count - 1));
+            const int32_t encoded = row.list_base + idx;
+            runtime.settings_page_int_values[i] = encoded;
+            runtime.settings_page_float_values[i] = static_cast<float>(encoded);
+        } else if (row.kind == VISE_SETTINGS_ROW_BOOL || row.kind == VISE_SETTINGS_ROW_INT) {
+            const int32_t clamped = settings_page_clamp_int(row, value);
+            runtime.settings_page_int_values[i] = clamped;
+            runtime.settings_page_float_values[i] = static_cast<float>(clamped);
+        } else {
+            return VISE_ERR_INVALID_ARG;
+        }
+        if (row.live_widget && runtime.settings_page_active_id == row.page_id) {
+            row.live_dirty = true;
+            runtime.settings_page_redraw.store(true, std::memory_order_release);
+            runtime.settings_page_refresh_widgets.store(true, std::memory_order_release);
+        }
+        return VISE_OK;
+    }
+    return VISE_ERR_NOT_FOUND;
+}
+
+vise_status_t settings_page_row_set_float_impl(
+    GameUiRuntime& runtime, uint32_t row_id, float value) noexcept
+{
+    if (row_id == 0u || !std::isfinite(value))
+        return VISE_ERR_INVALID_ARG;
+    const vise_status_t ready = settings_pages_require_ready(runtime);
+    if (ready != VISE_OK)
+        return ready;
+
+    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+    for (std::size_t i = 0; i < runtime.settings_page_rows.size(); ++i) {
+        auto& row = runtime.settings_page_rows[i];
+        if (!row.active || row.id != row_id)
+            continue;
+        if (row.kind != VISE_SETTINGS_ROW_FLOAT)
+            return VISE_ERR_INVALID_ARG;
+        const float clamped = settings_page_clamp_float(row, value);
+        runtime.settings_page_float_values[i] = clamped;
+        runtime.settings_page_int_values[i] = static_cast<int32_t>(std::lround(clamped));
+        if (row.live_widget && runtime.settings_page_active_id == row.page_id) {
+            row.live_dirty = true;
+            runtime.settings_page_redraw.store(true, std::memory_order_release);
+            runtime.settings_page_refresh_widgets.store(true, std::memory_order_release);
+        }
+        return VISE_OK;
+    }
+    return VISE_ERR_NOT_FOUND;
+}
+
+vise_status_t settings_page_row_set_range_impl(
+    GameUiRuntime& runtime,
+    uint32_t row_id,
+    int32_t int_min,
+    int32_t int_max,
+    int32_t int_step,
+    float float_min,
+    float float_max,
+    float float_step) noexcept
+{
+    if (row_id == 0u)
+        return VISE_ERR_INVALID_ARG;
+    const vise_status_t ready = settings_pages_require_ready(runtime);
+    if (ready != VISE_OK)
+        return ready;
+
+    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+    for (std::size_t i = 0; i < runtime.settings_page_rows.size(); ++i) {
+        auto& row = runtime.settings_page_rows[i];
+        if (!row.active || row.id != row_id)
+            continue;
+        if (row.kind == VISE_SETTINGS_ROW_INT) {
+            row.int_min = std::min(int_min, int_max);
+            row.int_max = std::max(int_min, int_max);
+            row.int_step = int_step > 0 ? int_step : 1;
+            row.int_default = settings_page_clamp_int(row, row.int_default);
+            const int32_t clamped = settings_page_clamp_int(row, runtime.settings_page_int_values[i]);
+            runtime.settings_page_int_values[i] = clamped;
+            runtime.settings_page_float_values[i] = static_cast<float>(clamped);
+            if (row.live_widget && runtime.settings_page_active_id == row.page_id) {
+                SettingsPageLiveRangeCall call{};
+                call.widget = row.live_widget;
+                call.vt_kind = row.live_vt_kind;
+                call.int_val = clamped;
+                call.int_min = row.int_min;
+                call.int_max = row.int_max;
+                call.int_step = row.int_step;
+                call.float_val = static_cast<float>(clamped);
+                call.float_min = static_cast<float>(row.int_min);
+                call.float_max = static_cast<float>(row.int_max);
+                call.float_step = static_cast<float>(row.int_step);
+                (void)invoke_guarded(settings_page_live_range_thunk, &call);
+                row.live_dirty = true;
+                runtime.settings_page_redraw.store(true, std::memory_order_release);
+                runtime.settings_page_refresh_widgets.store(true, std::memory_order_release);
+            }
+            return VISE_OK;
+        }
+        if (row.kind == VISE_SETTINGS_ROW_FLOAT) {
+            if (!std::isfinite(float_min) || !std::isfinite(float_max))
+                return VISE_ERR_INVALID_ARG;
+            row.float_min = std::min(float_min, float_max);
+            row.float_max = std::max(float_min, float_max);
+            row.float_step = (std::isfinite(float_step) && float_step > 0.0f) ? float_step : 0.1f;
+            row.float_default = settings_page_clamp_float(row, row.float_default);
+            const float clamped = settings_page_clamp_float(row, runtime.settings_page_float_values[i]);
+            runtime.settings_page_float_values[i] = clamped;
+            runtime.settings_page_int_values[i] = static_cast<int32_t>(std::lround(clamped));
+            if (row.live_widget && runtime.settings_page_active_id == row.page_id) {
+                SettingsPageLiveRangeCall call{};
+                call.widget = row.live_widget;
+                call.vt_kind = row.live_vt_kind;
+                call.float_val = clamped;
+                call.float_min = row.float_min;
+                call.float_max = row.float_max;
+                call.float_step = row.float_step;
+                (void)invoke_guarded(settings_page_live_range_thunk, &call);
+                row.live_dirty = true;
+                runtime.settings_page_redraw.store(true, std::memory_order_release);
+                runtime.settings_page_refresh_widgets.store(true, std::memory_order_release);
+            }
+            return VISE_OK;
+        }
+        return VISE_ERR_INVALID_ARG;
+    }
+    return VISE_ERR_NOT_FOUND;
+}
+
+vise_status_t settings_page_row_poll_impl(
+    GameUiRuntime& runtime,
+    uint32_t row_id,
+    int32_t* out_int_value,
+    float* out_float_value,
+    int32_t* out_changed) noexcept
+{
+    if (!out_changed || row_id == 0u)
+        return VISE_ERR_INVALID_ARG;
+    *out_changed = 0;
+    if (out_int_value)
+        *out_int_value = 0;
+    if (out_float_value)
+        *out_float_value = 0.0f;
+    const vise_status_t ready = settings_pages_require_ready(runtime);
+    if (ready != VISE_OK)
+        return ready;
+
+    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+    for (std::size_t i = 0; i < runtime.settings_page_rows.size(); ++i) {
+        auto& row = runtime.settings_page_rows[i];
+        if (!row.active || row.id != row_id)
+            continue;
+        if (row.kind == VISE_SETTINGS_ROW_LIST) {
+            const int32_t idx = std::max(0, runtime.settings_page_int_values[i] - row.list_base);
+            if (out_int_value)
+                *out_int_value = idx;
+            if (out_float_value)
+                *out_float_value = static_cast<float>(idx);
+        } else if (row.kind == VISE_SETTINGS_ROW_ACTION) {
+            if (out_int_value)
+                *out_int_value = row.action_count;
+            if (out_float_value)
+                *out_float_value = static_cast<float>(row.action_count);
+        } else if (row.kind == VISE_SETTINGS_ROW_FLOAT) {
+            const float fv = runtime.settings_page_float_values[i];
+            if (out_float_value)
+                *out_float_value = fv;
+            if (out_int_value)
+                *out_int_value = static_cast<int32_t>(std::lround(fv));
+        } else {
+            const int32_t iv = runtime.settings_page_int_values[i];
+            if (out_int_value)
+                *out_int_value = iv;
+            if (out_float_value)
+                *out_float_value = static_cast<float>(iv);
+        }
+        *out_changed = row.changed ? 1 : 0;
+        row.changed = false;
+        return VISE_OK;
+    }
+    return VISE_ERR_NOT_FOUND;
+}
+
+struct SyntheticAcceptRouteCall {
+    int (*route_fn)(void*, void*) = nullptr;
+    void* router = nullptr;
+    void* event = nullptr;
+    int result = 0;
+};
+
+void synthetic_accept_route_thunk(void* user) noexcept
+{
+    auto& c = *static_cast<SyntheticAcceptRouteCall*>(user);
+    if (c.route_fn && c.router && c.event)
+        c.result = c.route_fn(c.router, c.event);
+}
+
+vise_status_t settings_page_open_impl(GameUiRuntime& runtime, uint32_t page_id) noexcept
+{
+    if (page_id == 0u)
+        return VISE_ERR_INVALID_ARG;
+    const vise_status_t ready = settings_pages_require_ready(runtime);
+    if (ready != VISE_OK)
+        return ready;
+
+    {
+        std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+        bool found = false;
+        for (const auto& p : runtime.settings_pages) {
+            if (p.active && p.id == page_id) {
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+            return VISE_ERR_NOT_FOUND;
+        runtime.settings_page_pending_id = page_id;
+        runtime.settings_page_pending_ms = settings_pages_now_ms();
+    }
+
+    if (PauseRouteScope::current != nullptr) {
+        runtime.settings_page_route_passthrough.store(true, std::memory_order_release);
+        return VISE_OK;
+    }
+
+    if (!runtime.pause_ready.load(std::memory_order_acquire) || !pause_is_open(runtime)) {
+        std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+        if (runtime.settings_page_pending_id == page_id)
+            runtime.settings_page_pending_id = 0u;
+        return VISE_ERR_UNAVAILABLE;
+    }
+    void* router = nullptr;
+    {
+        std::lock_guard<std::mutex> guard(runtime.pause_mutex);
+        router = runtime.pause_router ? runtime.pause_router : runtime.pause_last_router;
+    }
+    const auto route_fn = reinterpret_cast<int (*)(void*, void*)>(
+        game_ui_pause_trampolines().route.load(std::memory_order_acquire));
+    std::array<uint32_t, 3> router_counts{};
+    if (!router || !route_fn || runtime.image_base == 0u ||
+        !pause_router_counts(router, router_counts)) {
+        std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+        if (runtime.settings_page_pending_id == page_id)
+            runtime.settings_page_pending_id = 0u;
+        return VISE_ERR_UNAVAILABLE;
+    }
+    struct alignas(16) SyntheticPauseEventA {
+        void* vtable = nullptr;
+        uint64_t pad[7]{};
+    };
+    SyntheticPauseEventA ev{};
+    ev.vtable = reinterpret_cast<void*>(
+        static_cast<uintptr_t>(runtime.image_base + pause_event_a_rva));
+    SyntheticAcceptRouteCall call{route_fn, router, &ev, 0};
+    if (invoke_guarded(synthetic_accept_route_thunk, &call).faulted) {
+        std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+        if (runtime.settings_page_pending_id == page_id)
+            runtime.settings_page_pending_id = 0u;
+        return VISE_ERR_INTERNAL;
+    }
+    return VISE_OK;
+}
+
+vise_status_t settings_page_is_open_impl(
+    GameUiRuntime& runtime, uint32_t page_id, int32_t* out_open) noexcept
+{
+    if (!out_open || page_id == 0u)
+        return VISE_ERR_INVALID_ARG;
+    *out_open = 0;
+    const vise_status_t ready = settings_pages_require_ready(runtime);
+    if (ready != VISE_OK)
+        return ready;
+
+    const uint64_t now = settings_pages_now_ms();
+    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+    const bool open = runtime.settings_page_active_id == page_id &&
+                      runtime.settings_page_active_screen != nullptr &&
+                      (now - runtime.settings_page_active_last_ms) < 250u;
+    *out_open = open ? 1 : 0;
+    return VISE_OK;
+}
+
+vise_status_t settings_page_row_set_help_impl(
+    GameUiRuntime& runtime, uint32_t row_id, const char* help) noexcept
+{
+    if (row_id == 0u)
+        return VISE_ERR_INVALID_ARG;
+    const vise_status_t ready = settings_pages_require_ready(runtime);
+    if (ready != VISE_OK)
+        return ready;
+
+    const std::string clean = (help && help[0] != '\0') ? sanitize_settings_text(help) : std::string{};
+    void* live_widget = nullptr;
+    uint32_t new_hash = 0u;
+    bool trigger_redraw = false;
+    {
+        std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+        bool found = false;
+        for (auto& row : runtime.settings_page_rows) {
+            if (!row.active || row.id != row_id)
+                continue;
+            found = true;
+            if (clean.empty()) {
+                row.help_hash = 0u;
+                new_hash = 0u;
+            } else {
+                uint32_t hash = row.dynamic_help_hash;
+                if (hash == 0u) {
+                    if (runtime.settings_page_next_text_hash >= 0x4C417000u)
+                        return VISE_ERR_OUT_OF_MEMORY;
+                    hash = runtime.settings_page_next_text_hash++;
+                    row.dynamic_help_hash = hash;
+                }
+                if (TextHook::instance().set(hash, clean, nullptr, true, true) != SetResult::ok)
+                    return VISE_ERR_OUT_OF_MEMORY;
+                row.help_hash = hash;
+                new_hash = hash;
+            }
+            if (row.live_widget && runtime.settings_page_active_id == row.page_id) {
+                live_widget = row.live_widget;
+                trigger_redraw = true;
+            }
+            break;
+        }
+        if (!found)
+            return VISE_ERR_NOT_FOUND;
+    }
+    if (live_widget) {
+        struct SetHelpCall {
+            void* widget = nullptr;
+            uint32_t hash = 0u;
+        } call{live_widget, new_hash};
+        (void)invoke_guarded(
+            [](void* u) noexcept {
+                auto& c = *static_cast<SetHelpCall*>(u);
+                write_u32(c.widget, settings_row_help_offset, c.hash);
+            },
+            &call);
+    }
+    if (trigger_redraw)
+        runtime.settings_page_redraw.store(true, std::memory_order_release);
+    return VISE_OK;
+}
+
+int32_t sp_slot_from_widget(
+    const GameUiRuntime& runtime, const void* widget, bool& is_float) noexcept;
+
+vise_status_t settings_page_get_focused_row_impl(
+    GameUiRuntime& runtime, uint32_t page_id, uint32_t* out_row_id) noexcept
+{
+    if (!out_row_id || page_id == 0u)
+        return VISE_ERR_INVALID_ARG;
+    *out_row_id = 0u;
+    const vise_status_t ready = settings_pages_require_ready(runtime);
+    if (ready != VISE_OK)
+        return ready;
+
+    void* screen = nullptr;
+    const uint64_t now = settings_pages_now_ms();
+    {
+        std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+        if (runtime.settings_page_active_id == page_id &&
+            runtime.settings_page_active_screen != nullptr &&
+            (now - runtime.settings_page_active_last_ms) < 250u) {
+            screen = runtime.settings_page_active_screen;
+        }
+    }
+    if (!screen)
+        return VISE_OK;
+
+    struct ReadFocusCall {
+        GameUiRuntime* rt = nullptr;
+        void* screen = nullptr;
+        uint32_t focus = 0xFFFFFFFFu;
+        void* widget = nullptr;
+    } call{&runtime, screen, 0xFFFFFFFFu, nullptr};
+    if (invoke_guarded(
+            [](void* u) noexcept {
+                auto& c = *static_cast<ReadFocusCall*>(u);
+                auto* const s = static_cast<uint8_t*>(c.screen);
+                c.focus = read_u32(s, settings_screen_focus_offset);
+                if (c.rt->game.settings_widget_at) {
+                    int32_t sec = -1;
+                    int32_t row = -1;
+                    void* w = nullptr;
+                    if (c.rt->game.settings_widget_at(
+                            s + settings_screen_rows_offset, c.focus, &w, &sec, &row))
+                        c.widget = w;
+                }
+            },
+            &call)
+            .faulted)
+        return VISE_OK;
+
+    int32_t slot = -1;
+    if (call.widget) {
+        bool is_float = false;
+        slot = sp_slot_from_widget(runtime, call.widget, is_float);
+    }
+    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+    if (runtime.settings_page_active_id != page_id)
+        return VISE_OK;
+    if (slot >= 0 && static_cast<std::size_t>(slot) < runtime.settings_page_rows.size() &&
+        runtime.settings_page_rows[static_cast<std::size_t>(slot)].active &&
+        runtime.settings_page_rows[static_cast<std::size_t>(slot)].page_id == page_id) {
+        *out_row_id = runtime.settings_page_rows[static_cast<std::size_t>(slot)].id;
+        return VISE_OK;
+    }
+    if (call.widget) {
+        for (const auto& r : runtime.settings_page_rows) {
+            if (r.active && r.page_id == page_id && r.live_widget == call.widget) {
+                *out_row_id = r.id;
+                return VISE_OK;
+            }
+        }
+    }
+    if (!call.widget && call.focus < runtime.settings_page_shown_count) {
+        const std::size_t fallback = runtime.settings_page_shown_slots[call.focus];
+        if (fallback < runtime.settings_page_rows.size() &&
+            runtime.settings_page_rows[fallback].active &&
+            runtime.settings_page_rows[fallback].page_id == page_id) {
+            *out_row_id = runtime.settings_page_rows[fallback].id;
+        }
+    }
+    return VISE_OK;
+}
+
+vise_status_t settings_page_select_tab_impl(
+    GameUiRuntime& runtime, uint32_t page_id, uint32_t tab_id) noexcept
+{
+    if (page_id == 0u || tab_id == 0u)
+        return VISE_ERR_INVALID_ARG;
+    const vise_status_t ready = settings_pages_require_ready(runtime);
+    if (ready != VISE_OK)
+        return ready;
+
+    int32_t tab_index = -1;
+    bool page_found = false;
+    {
+        std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+        for (const auto& p : runtime.settings_pages) {
+            if (p.active && p.id == page_id) {
+                page_found = true;
+                break;
+            }
+        }
+        if (!page_found)
+            return VISE_ERR_NOT_FOUND;
+        int32_t idx = 0;
+        for (const auto& t : runtime.settings_tabs) {
+            if (!t.active || t.page_id != page_id)
+                continue;
+            if (t.id == tab_id) {
+                tab_index = idx;
+                break;
+            }
+            ++idx;
+        }
+        if (tab_index < 0)
+            return VISE_ERR_NOT_FOUND;
+        runtime.settings_page_pending_tab_page_id = page_id;
+        runtime.settings_page_pending_tab_index = tab_index;
+    }
+    return VISE_OK;
 }
 
 // --- Pause parser detours ---------------------------------------------------
@@ -8674,6 +9871,16 @@ bool phone_game_input_pad(GameUiRuntime& runtime, GameUiPhonePad& out) noexcept
     return true;
 }
 
+// A PlayStation controller that neither XInput nor the title's GameInput shows.
+bool phone_sony_pad(GameUiPhonePad& out) noexcept
+{
+    vise::core::SonyPadState raw{};
+    if (!vise::core::read_sony_pad(raw))
+        return false;
+    out = GameUiPhonePad{static_cast<uint16_t>(raw.buttons), raw.left_x, raw.left_y};
+    return true;
+}
+
 // Whether the open home has pages to turn (controllers are read only then).
 bool phone_pages_to_turn(GameUiRuntime& runtime) noexcept
 {
@@ -8751,6 +9958,8 @@ void phone_nav_tick(GameUiRuntime& runtime) noexcept
                     active_pad = 1u;
                 else if (phone_game_input_pad(runtime, pad))
                     active_pad = 2u;
+                else if (phone_sony_pad(pad))
+                    active_pad = 3u;
                 if (active_pad != 0u)
                     phone_pad_directions(pad, up, down);
             }
@@ -12092,9 +13301,9 @@ vise_status_t VISE_CALL api_page_update_buttons(
     void* ctx, uint64_t handle, const char* heading, const char* body,
     const char* const* buttons, uint32_t count) noexcept
 {
-    if (!ctx || !buttons)
-        return VISE_ERR_INVALID_ARG;
-    return page_update_impl(*static_cast<GameUiRuntime*>(ctx), handle, heading, body, buttons, count);
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    return runtime ? page_update_impl(*runtime, handle, heading, body, true, buttons, count)
+                   : VISE_ERR_INVALID_ARG;
 }
 
 vise_status_t VISE_CALL api_page_poll(
@@ -12102,8 +13311,7 @@ vise_status_t VISE_CALL api_page_poll(
     uint64_t handle,
     int32_t* out_slot) noexcept
 {
-    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
-    return runtime ? page_poll_impl(*runtime, handle, out_slot) : VISE_ERR_INVALID_ARG;
+    return ctx ? page_poll_impl(handle, out_slot) : VISE_ERR_INVALID_ARG;
 }
 
 vise_status_t VISE_CALL api_phone_app_add(
@@ -14430,6 +15638,146 @@ vise_status_t VISE_CALL api_settings_row_poll(
     return settings_row_poll_impl(*runtime, id, out_value, out_changed);
 }
 
+vise_status_t VISE_CALL api_settings_page_create(
+    void* ctx, const char* title, uint32_t* out_page_id) noexcept
+{
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    if (!runtime)
+        return VISE_ERR_INVALID_ARG;
+    return settings_page_create_impl(*runtime, title, out_page_id);
+}
+
+vise_status_t VISE_CALL api_settings_page_destroy(void* ctx, uint32_t page_id) noexcept
+{
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    if (!runtime)
+        return VISE_ERR_INVALID_ARG;
+    return settings_page_destroy_impl(*runtime, page_id);
+}
+
+vise_status_t VISE_CALL api_settings_page_tab_add(
+    void* ctx, uint32_t page_id, const char* label, uint32_t* out_tab_id) noexcept
+{
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    if (!runtime)
+        return VISE_ERR_INVALID_ARG;
+    return settings_page_tab_add_impl(*runtime, page_id, label, out_tab_id);
+}
+
+vise_status_t VISE_CALL api_settings_page_section_add(
+    void* ctx, uint32_t tab_id, const char* label, uint32_t* out_section_id) noexcept
+{
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    if (!runtime)
+        return VISE_ERR_INVALID_ARG;
+    return settings_page_section_add_impl(*runtime, tab_id, label, out_section_id);
+}
+
+vise_status_t VISE_CALL api_settings_page_row_add(
+    void* ctx,
+    uint32_t section_id,
+    const vise_gameui_settings_row_desc_v1* desc,
+    uint32_t* out_row_id) noexcept
+{
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    if (!runtime)
+        return VISE_ERR_INVALID_ARG;
+    return settings_page_row_add_impl(*runtime, section_id, desc, out_row_id);
+}
+
+vise_status_t VISE_CALL api_settings_page_row_set_int(
+    void* ctx, uint32_t row_id, int32_t value) noexcept
+{
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    if (!runtime)
+        return VISE_ERR_INVALID_ARG;
+    return settings_page_row_set_int_impl(*runtime, row_id, value);
+}
+
+vise_status_t VISE_CALL api_settings_page_row_set_float(
+    void* ctx, uint32_t row_id, float value) noexcept
+{
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    if (!runtime)
+        return VISE_ERR_INVALID_ARG;
+    return settings_page_row_set_float_impl(*runtime, row_id, value);
+}
+
+vise_status_t VISE_CALL api_settings_page_row_set_range(
+    void* ctx,
+    uint32_t row_id,
+    int32_t int_min,
+    int32_t int_max,
+    int32_t int_step,
+    float float_min,
+    float float_max,
+    float float_step) noexcept
+{
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    if (!runtime)
+        return VISE_ERR_INVALID_ARG;
+    return settings_page_row_set_range_impl(
+        *runtime, row_id, int_min, int_max, int_step, float_min, float_max, float_step);
+}
+
+vise_status_t VISE_CALL api_settings_page_row_poll(
+    void* ctx,
+    uint32_t row_id,
+    int32_t* out_int_value,
+    float* out_float_value,
+    int32_t* out_changed) noexcept
+{
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    if (!runtime)
+        return VISE_ERR_INVALID_ARG;
+    return settings_page_row_poll_impl(
+        *runtime, row_id, out_int_value, out_float_value, out_changed);
+}
+
+vise_status_t VISE_CALL api_settings_page_open(void* ctx, uint32_t page_id) noexcept
+{
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    if (!runtime)
+        return VISE_ERR_INVALID_ARG;
+    return settings_page_open_impl(*runtime, page_id);
+}
+
+vise_status_t VISE_CALL api_settings_page_is_open(
+    void* ctx, uint32_t page_id, int32_t* out_open) noexcept
+{
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    if (!runtime)
+        return VISE_ERR_INVALID_ARG;
+    return settings_page_is_open_impl(*runtime, page_id, out_open);
+}
+
+vise_status_t VISE_CALL api_settings_page_row_set_help(
+    void* ctx, uint32_t row_id, const char* help) noexcept
+{
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    if (!runtime)
+        return VISE_ERR_INVALID_ARG;
+    return settings_page_row_set_help_impl(*runtime, row_id, help);
+}
+
+vise_status_t VISE_CALL api_settings_page_get_focused_row(
+    void* ctx, uint32_t page_id, uint32_t* out_row_id) noexcept
+{
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    if (!runtime)
+        return VISE_ERR_INVALID_ARG;
+    return settings_page_get_focused_row_impl(*runtime, page_id, out_row_id);
+}
+
+vise_status_t VISE_CALL api_settings_page_select_tab(
+    void* ctx, uint32_t page_id, uint32_t tab_id) noexcept
+{
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    if (!runtime)
+        return VISE_ERR_INVALID_ARG;
+    return settings_page_select_tab_impl(*runtime, page_id, tab_id);
+}
+
 vise_status_t VISE_CALL api_settings_row_remove(void* ctx, uint32_t id) noexcept
 {
     auto* const runtime = static_cast<GameUiRuntime*>(ctx);
@@ -14519,6 +15867,174 @@ vise_status_t VISE_CALL api_prompt_shown(void* ctx, uint32_t id, int32_t* out_sh
     if (result == VISE_OK)
         *out_shown = call.return_u64(0) != 0u ? 1 : 0;
     return result;
+}
+
+struct RasterGlyphUser {
+    SoftAtlasPage game;
+    SoftAtlasPage extra;
+};
+
+bool raster_glyph_lookup(void* user, uint8_t weight, uint32_t code, float size_px,
+                         SoftGlyph& out) noexcept
+{
+    const auto* pages = static_cast<const RasterGlyphUser*>(user);
+    if (!pages)
+        return false;
+    return soft_lookup_kit_glyph(pages->game, pages->extra.atlas ? &pages->extra : nullptr,
+                                 weight, code, size_px, out);
+}
+
+vise_status_t raster_frame_impl(
+    GameUiRuntime& runtime, const char* name, uint32_t width, uint32_t height,
+    const uint8_t* commands, std::size_t command_bytes,
+    const vise_gameui_raster_image_v1* images, uint32_t image_count,
+    uint64_t* out_key, int32_t* out_skipped) noexcept
+{
+    if (out_key)
+        *out_key = 0u;
+    if (out_skipped)
+        *out_skipped = 0;
+    if (!out_key || !out_skipped)
+        return VISE_ERR_INVALID_ARG;
+    TextProbe probe{};
+    if (!probe_text(name, probe) || probe.length == 0u)
+        return VISE_ERR_INVALID_ARG;
+    if (width == 0u || height == 0u || width > kSoftRasterPhoneMaxWidth ||
+        height > kSoftRasterPhoneMaxHeight ||
+        !valid_picture_rgba(width, height, static_cast<std::size_t>(width) * height * 4u))
+        return VISE_ERR_INVALID_ARG;
+    if (command_bytes > kSoftRasterMaxCommandBytes || image_count > 64u ||
+        (command_bytes > 0u && !commands) || (image_count > 0u && !images))
+        return VISE_ERR_INVALID_ARG;
+    if (!runtime.thread_ready || !runtime.thread_ready())
+        return VISE_ERR_UNAVAILABLE;
+
+    std::string picture_name;
+    try {
+        picture_name.assign(probe.bytes.data(), probe.length);
+    } catch (...) {
+        return VISE_ERR_OUT_OF_MEMORY;
+    }
+
+    GameUiRuntime::RasterFrameSlot* slot = nullptr;
+    for (auto& entry : runtime.raster_frames) {
+        if (entry.name == picture_name && entry.width == width && entry.height == height) {
+            slot = &entry;
+            break;
+        }
+    }
+    const auto keep_last = [&](vise_status_t status) noexcept {
+        if (slot && slot->good && slot->key != 0u) {
+            *out_key = slot->key;
+            *out_skipped = 2;
+            return VISE_OK;
+        }
+        return status;
+    };
+
+    SoftRasterImage views[64]{};
+    for (uint32_t i = 0u; i < image_count; ++i) {
+        views[i].id = images[i].id;
+        views[i].width = images[i].width;
+        views[i].height = images[i].height;
+        views[i].rgba = images[i].rgba;
+    }
+
+    SoftRasterRequest request{};
+    request.width = width;
+    request.height = height;
+    request.commands = commands;
+    request.command_bytes = command_bytes;
+    request.images = image_count ? views : nullptr;
+    request.image_count = image_count;
+
+    RasterGlyphUser glyphs{};
+    glyphs.game.atlas = &runtime.game_atlas.atlas;
+    glyphs.game.alpha = runtime.raster_game_alpha.empty() ? nullptr : runtime.raster_game_alpha.data();
+    glyphs.game.width = runtime.game_atlas.atlas.width;
+    glyphs.game.height = runtime.game_atlas.atlas.height;
+    glyphs.extra.atlas = &runtime.glyph_atlas.atlas;
+    glyphs.extra.alpha = runtime.raster_unicode_alpha.empty() ? nullptr : runtime.raster_unicode_alpha.data();
+    glyphs.extra.width = runtime.glyph_atlas.atlas.width;
+    glyphs.extra.height = runtime.glyph_atlas.atlas.height;
+    SoftGlyphSource source{&glyphs, &raster_glyph_lookup};
+    request.glyphs = &source;
+
+    uint64_t hash = 0u;
+    if (!soft_raster_hash(request, hash))
+        return keep_last(VISE_ERR_INVALID_ARG);
+    if (slot && slot->good && slot->hash == hash) {
+        *out_key = slot->key;
+        *out_skipped = 1;
+        return VISE_OK;
+    }
+
+    const std::size_t bytes = static_cast<std::size_t>(width) * height * 4u;
+    try {
+        if (runtime.raster_pixels.size() < bytes)
+            runtime.raster_pixels.resize(bytes);
+    } catch (...) {
+        return keep_last(VISE_ERR_OUT_OF_MEMORY);
+    }
+
+    const vise_status_t drawn = soft_raster_render(request, runtime.raster_pixels.data(), &hash);
+    if (drawn != VISE_OK)
+        return keep_last(drawn);
+
+    const vise_status_t uploaded = picture_rgba_impl(
+        runtime, picture_name.c_str(), width, height, runtime.raster_pixels.data(), bytes, out_key);
+    if (uploaded != VISE_OK)
+        return keep_last(uploaded);
+
+    try {
+        if (!slot) {
+            runtime.raster_frames.push_back({});
+            slot = &runtime.raster_frames.back();
+            slot->name = picture_name;
+            slot->width = width;
+            slot->height = height;
+        }
+        slot->hash = hash;
+        slot->key = *out_key;
+        slot->good = true;
+    } catch (...) {
+        return VISE_OK;
+    }
+    return VISE_OK;
+}
+
+vise_status_t VISE_CALL api_raster_frame(
+    void* ctx, const char* name, uint32_t width, uint32_t height,
+    const uint8_t* commands, std::size_t command_bytes,
+    const vise_gameui_raster_image_v1* images, uint32_t image_count,
+    uint64_t* out_key, int32_t* out_skipped) noexcept
+{
+    auto* const runtime = static_cast<GameUiRuntime*>(ctx);
+    return runtime ? raster_frame_impl(*runtime, name, width, height, commands, command_bytes,
+                                       images, image_count, out_key, out_skipped)
+                   : VISE_ERR_INVALID_ARG;
+}
+
+vise_status_t VISE_CALL api_sprite_budget(void*, vise_gameui_sprite_budget_v1* out) noexcept
+{
+    if (!out)
+        return VISE_ERR_INVALID_ARG;
+    const SpriteBudgetView view = sprite_budget_view();
+    const uint32_t size = out->size == 0u ? static_cast<uint32_t>(sizeof(*out)) : out->size;
+    if (size < sizeof(uint32_t) * 2u)
+        return VISE_ERR_INVALID_ARG;
+    vise_gameui_sprite_budget_v1 full{};
+    full.size = static_cast<uint32_t>(sizeof(full));
+    full.frame = view.frame;
+    full.current = view.current;
+    full.peak = view.peak;
+    full.cap = view.cap;
+    full.warn_at = view.warn_at;
+    full.other = view.other;
+    const uint32_t copy = std::min(size, full.size);
+    std::memcpy(out, &full, copy);
+    out->size = copy;
+    return VISE_OK;
 }
 
 vise_status_t VISE_CALL api_picture_rgba(
@@ -14819,6 +16335,7 @@ vise_status_t game_atlas_impl(
             return waiting("the game's picture store is not ready yet");
         if (inserted != VISE_OK)
             return fail(inserted, "the atlas could not be added as a picture: ", vise_status_name(inserted));
+        soft_atlas_copy_alpha(state.atlas, runtime.raster_game_alpha);
         std::vector<uint8_t>().swap(state.atlas.rgba); // the game has its own copy now
 
         std::size_t glyphs = 0u;
@@ -15099,6 +16616,7 @@ vise_status_t glyph_atlas_impl(GameUiRuntime& runtime,
         state.published_key = key;
         state.published_name = name;
         build_glyph_atlas_view(state, key, state.published_name);
+        soft_atlas_copy_alpha(state.atlas, runtime.raster_unicode_alpha);
         std::vector<uint8_t>().swap(state.atlas.rgba);
         state.built_revision = state.building_revision;
         state.stage = GameUiRuntime::GlyphAtlas::Stage::ready;
@@ -18298,13 +19816,40 @@ bool symbol_lmb_relay_matches(const SymbolSpec& spec, const void* entry) noexcep
     return inspect_lmb_relay(entry, std::span(expected).first(length), relay);
 }
 
+// LMB 0.9 native: only the first five bytes differ, and they jump through an
+// import stub to LMB's own version of the function. Every byte from 5 on must
+// still match the stock title pattern.
+bool symbol_native_relay_matches(const SymbolSpec& spec, const void* entry) noexcept
+{
+    if (pattern_length(spec.pattern) < 13u)
+        return false;
+    const char* cursor = spec.pattern;
+    for (std::size_t i = 0u; i < 5u; ++i) {
+        while (*cursor == ' ')
+            ++cursor;
+        if (*cursor == '\0')
+            return false;
+        while (*cursor != ' ' && *cursor != '\0')
+            ++cursor;
+    }
+    while (*cursor == ' ')
+        ++cursor;
+    if (*cursor == '\0')
+        return false;
+    std::uintptr_t destination = 0u;
+    return inspect_native_relay(entry, destination) &&
+           pattern_matches(static_cast<const uint8_t*>(entry) + 5u, cursor);
+}
+
 bool verify_symbols(
     const SymbolSpec* specs,
     std::size_t count,
     uint64_t image_base,
     uint32_t image_size,
     uint32_t& verified,
-    uint32_t& missing) noexcept
+    uint32_t& missing,
+    bool cooperative = false,
+    GameUiRuntime* diagnostics = nullptr) noexcept
 {
     verified = 0u;
     missing = 0u;
@@ -18319,7 +19864,16 @@ bool verify_symbols(
         const auto* entry = reinterpret_cast<const void*>(
             static_cast<uintptr_t>(image_base + spec.rva));
         if (length == 0u || length > 96u || end > image_size ||
-            (!pattern_matches(entry, spec.pattern) && !symbol_lmb_relay_matches(spec, entry))) {
+            (!pattern_matches(entry, spec.pattern) && !symbol_lmb_relay_matches(spec, entry) &&
+             !symbol_native_relay_matches(spec, entry) &&
+             !(cooperative && static_cast<uint64_t>(spec.rva) + GameUiHook::signature_size <= image_size &&
+               GameUiHook::matches(entry, spec.rva)))) {
+            if (diagnostics && diagnostics->log) {
+                char message[144]{};
+                std::snprintf(message, sizeof(message), "game ui: signature mismatch %s at +0x%08X",
+                              spec.name, spec.rva);
+                diagnostics->log(diagnostics->log_user, message);
+            }
             ++missing;
         } else {
             ++verified;
@@ -19105,6 +20659,44 @@ void fill_settings_symbols(uint64_t image_base, GameUiGame& game) noexcept
         reinterpret_cast<void (*)(void*, void*)>(at(0x23A7A20u));
     game.settings_row_refresh = reinterpret_cast<void (*)(void*)>(at(0x23A39C0u));
     game.settings_row_visibility = reinterpret_cast<bool (*)(void*)>(at(0x23A36D0u));
+}
+
+void fill_settings_pages_symbols(uint64_t image_base, GameUiGame& game) noexcept
+{
+    const auto at = [image_base](uint32_t rva) {
+        return reinterpret_cast<void*>(static_cast<uintptr_t>(image_base + rva));
+    };
+    game.settings_fill_tabs = reinterpret_cast<void (*)(void*)>(at(0x23A5590u));
+    game.settings_fill_rows = reinterpret_cast<void (*)(void*, const uint32_t*)>(at(0x239D470u));
+    game.settings_press_a = reinterpret_cast<void (*)(void*)>(at(0x23ACCD0u));
+    game.settings_value_changed = reinterpret_cast<void (*)(void*)>(at(0x23A3420u));
+    game.settings_restore_all = reinterpret_cast<void (*)(void*)>(at(0x23A6F10u));
+    game.settings_restore_one = reinterpret_cast<void (*)(void*)>(at(0x23A70B0u));
+    game.settings_to_text = reinterpret_cast<void (*)(
+        void*, void*, uint64_t, uint32_t, void*, const void*, uint64_t, uint8_t, void*)>(
+        at(0x22EAF80u));
+    game.settings_update = reinterpret_cast<void (*)(void*)>(at(0x23A5BF0u));
+    game.settings_clear_tabs = reinterpret_cast<void (*)(void*)>(at(0x5999FC0u));
+    game.settings_bind_with = reinterpret_cast<void* (*)()>(at(0x0787A40u));
+    game.settings_bind =
+        reinterpret_cast<void (*)(void*, int, void*, void*, uint32_t*)>(at(0x038AB60u));
+    game.settings_add_tab =
+        reinterpret_cast<void (*)(void*, const uint32_t*, uint32_t, uint32_t, uint32_t)>(
+            at(0x23A5790u));
+    game.settings_add_row =
+        reinterpret_cast<void (*)(void*, uint32_t, uint32_t, uint32_t)>(at(0x239E1F0u));
+    game.settings_group_shown = reinterpret_cast<uint32_t (*)(void*)>(at(0x239C710u));
+    game.settings_rows_count = reinterpret_cast<void (*)(void*, uint32_t)>(at(0x230F020u));
+    game.settings_rows_changed =
+        reinterpret_cast<void (*)(void*, uint32_t, uint32_t)>(at(0x5A0ECA0u));
+    game.settings_row_at =
+        reinterpret_cast<void (*)(void*, uint32_t, uint32_t*, uint32_t*)>(at(0x23ACD20u));
+    game.settings_widget_at =
+        reinterpret_cast<bool (*)(void*, uint32_t, void**, int32_t*, int32_t*)>(at(0x239C580u));
+    game.settings_tell =
+        reinterpret_cast<void (*)(void*, uint8_t, void*, uint32_t)>(at(0x239EEE0u));
+    game.settings_tell_number =
+        reinterpret_cast<void (*)(void*, uint32_t, void*, uint32_t)>(at(0x23A38E0u));
 }
 
 struct DataCheckProbe {
@@ -19993,11 +21585,7 @@ extern "C" void VISE_CALL game_ui_radio_parser(void* parser, void* storage_field
     apply_radio_after_parse(*runtime, static_cast<uint8_t*>(storage_field) - 8u);
 }
 
-std::atomic<void*> g_phone_register_original{nullptr};
-std::atomic<void*> g_phone_unregister_original{nullptr};
-std::atomic<void*> g_phone_field_original{nullptr};
-std::atomic<void*> g_phone_cleared_original{nullptr};
-std::atomic<void*> g_phone_text_original{nullptr};
+GameUiPhoneTrampolines g_phone_trampolines{};
 std::atomic<void*> g_phone_event_original{nullptr};
 std::atomic<void*> g_phone_item_source_original{nullptr};
 
@@ -20076,7 +21664,7 @@ extern "C" uint8_t VISE_CALL game_ui_phone_flow_start(void* flow, uint32_t entry
 
 extern "C" void VISE_CALL game_ui_phone_register_object(void* cell, void*) noexcept
 {
-    phone_forward(g_phone_register_original, cell);
+    phone_forward(g_phone_trampolines.register_object, cell);
     if (GameUiRuntime* const runtime = g_phone_runtime.load(std::memory_order_acquire);
         runtime && runtime->phone_ready.load(std::memory_order_acquire) &&
         !runtime->phone_disabled.load(std::memory_order_acquire)) {
@@ -20091,7 +21679,7 @@ extern "C" void VISE_CALL game_ui_phone_register_object(void* cell, void*) noexc
 
 extern "C" void VISE_CALL game_ui_phone_unregister_object(void* cell, void*) noexcept
 {
-    phone_forward(g_phone_unregister_original, cell);
+    phone_forward(g_phone_trampolines.unregister_object, cell);
     if (GameUiRuntime* const runtime = g_phone_runtime.load(std::memory_order_acquire);
         runtime && runtime->phone_ready.load(std::memory_order_acquire) &&
         !runtime->phone_disabled.load(std::memory_order_acquire)) {
@@ -20106,7 +21694,7 @@ extern "C" void VISE_CALL game_ui_phone_unregister_object(void* cell, void*) noe
 
 extern "C" void VISE_CALL game_ui_phone_field_changed(void* cell, void*) noexcept
 {
-    phone_forward(g_phone_field_original, cell);
+    phone_forward(g_phone_trampolines.field, cell);
     GameUiRuntime* const runtime = g_phone_runtime.load(std::memory_order_acquire);
     if (!runtime || !runtime->phone_ready.load(std::memory_order_acquire) ||
         runtime->phone_disabled.load(std::memory_order_acquire))
@@ -20118,7 +21706,7 @@ extern "C" void VISE_CALL game_ui_phone_field_changed(void* cell, void*) noexcep
 
 extern "C" void VISE_CALL game_ui_phone_array_cleared(void* cell, void*) noexcept
 {
-    phone_forward(g_phone_cleared_original, cell);
+    phone_forward(g_phone_trampolines.cleared, cell);
     GameUiRuntime* const runtime = g_phone_runtime.load(std::memory_order_acquire);
     if (!runtime || !runtime->phone_ready.load(std::memory_order_acquire) ||
         runtime->phone_disabled.load(std::memory_order_acquire))
@@ -20130,7 +21718,7 @@ extern "C" void VISE_CALL game_ui_phone_array_cleared(void* cell, void*) noexcep
 
 extern "C" void VISE_CALL game_ui_phone_text_created(void* cell, void*) noexcept
 {
-    phone_forward(g_phone_text_original, cell);
+    phone_forward(g_phone_trampolines.text, cell);
     GameUiRuntime* const runtime = g_phone_runtime.load(std::memory_order_acquire);
     if (!runtime || !runtime->phone_ready.load(std::memory_order_acquire) ||
         runtime->phone_disabled.load(std::memory_order_acquire))
@@ -20312,6 +21900,11 @@ extern "C" void VISE_CALL game_ui_phone_focus_pick(
     (void)game_ui_phone_column_pick(*runtime, *static_cast<GameUiFocusPick*>(out));
 }
 
+GameUiPhoneTrampolines& game_ui_phone_trampolines() noexcept
+{
+    return g_phone_trampolines;
+}
+
 void game_ui_phone_hook_install(
     void* register_original,
     void* unregister_original,
@@ -20319,11 +21912,11 @@ void game_ui_phone_hook_install(
     void* cleared_original,
     void* text_original) noexcept
 {
-    g_phone_register_original.store(register_original, std::memory_order_release);
-    g_phone_unregister_original.store(unregister_original, std::memory_order_release);
-    g_phone_field_original.store(field_original, std::memory_order_release);
-    g_phone_cleared_original.store(cleared_original, std::memory_order_release);
-    g_phone_text_original.store(text_original, std::memory_order_release);
+    g_phone_trampolines.register_object.store(register_original, std::memory_order_release);
+    g_phone_trampolines.unregister_object.store(unregister_original, std::memory_order_release);
+    g_phone_trampolines.field.store(field_original, std::memory_order_release);
+    g_phone_trampolines.cleared.store(cleared_original, std::memory_order_release);
+    g_phone_trampolines.text.store(text_original, std::memory_order_release);
 }
 
 void game_ui_clear_phone_reminders(GameUiRuntime& runtime) noexcept
@@ -21848,6 +23441,16 @@ void game_ui_text_hook_install(void* original) noexcept
     g_text_original.store(original, std::memory_order_release);
 }
 
+std::atomic<void*>& game_ui_button_original() noexcept
+{
+    return g_button_original;
+}
+
+std::atomic<void*>& game_ui_alert_tick_original() noexcept
+{
+    return g_alert_tick_original;
+}
+
 void game_ui_button_hook_install(void* original) noexcept
 {
     g_button_original.store(original, std::memory_order_release);
@@ -21861,9 +23464,60 @@ void game_ui_set_text_ready(GameUiRuntime& runtime, bool ready) noexcept
 
 void game_ui_set_pages_ready(GameUiRuntime& runtime, bool text_hook_active) noexcept
 {
-    runtime.page_ready.store(runtime.page_symbols_ok && text_hook_active,
-                             std::memory_order_release);
+    const bool ready = runtime.page_symbols_ok && text_hook_active;
+    runtime.page_ready.store(ready, std::memory_order_release);
+    if (!ready)
+        clear_pending_page_ops(runtime);
     refresh_game_ui_status(runtime);
+}
+
+void game_ui_drain_pending_page_ops(GameUiRuntime& runtime, bool check_alert_mutex) noexcept
+{
+    if (!runtime.has_pending_page_ops.load(std::memory_order_acquire))
+        return;
+    if (!runtime.page_ready.load(std::memory_order_acquire))
+        return;
+    if (!runtime.thread_ready || !runtime.thread_ready())
+        return;
+    thread_local bool draining = false;
+    if (draining)
+        return;
+    if (check_alert_mutex && !alert_manager_mutex_is_unlocked(runtime))
+        return;
+
+    std::vector<GameUiRuntime::PendingPageOp> batch;
+    {
+        std::lock_guard<std::mutex> guard(runtime.page_ops_mutex);
+        if (runtime.pending_page_ops.empty()) {
+            runtime.has_pending_page_ops.store(false, std::memory_order_release);
+            return;
+        }
+        batch.swap(runtime.pending_page_ops);
+        runtime.has_pending_page_ops.store(false, std::memory_order_release);
+    }
+
+    struct DrainGuard {
+        bool& flag;
+        ~DrainGuard() { flag = false; }
+    };
+    draining = true;
+    const DrainGuard guard{draining};
+
+    for (const auto& op : batch) {
+        if (!runtime.page_ready.load(std::memory_order_acquire))
+            break;
+        if (op.kind == GameUiRuntime::PendingPageOp::Kind::close) {
+            (void)execute_page_close_on_title_thread(runtime, op.handle);
+        } else if (op.kind == GameUiRuntime::PendingPageOp::Kind::update) {
+            (void)execute_page_update_on_title_thread(
+                runtime, op.handle, op.heading_hash, op.body.c_str(), false, nullptr);
+        } else {
+            AlertButtonConfig config{};
+            std::memcpy(config.labels, op.button_labels, sizeof(config.labels));
+            (void)execute_page_update_on_title_thread(
+                runtime, op.handle, op.heading_hash, op.body.c_str(), true, &config);
+        }
+    }
 }
 
 void game_ui_set_pause_ready(GameUiRuntime& runtime, bool ready) noexcept
@@ -21882,6 +23536,37 @@ void game_ui_set_settings_ready(GameUiRuntime& runtime, bool ready) noexcept
     refresh_game_ui_status(runtime);
 }
 
+void game_ui_set_settings_pages_ready(GameUiRuntime& runtime, bool ready) noexcept
+{
+    runtime.settings_pages_ready.store(
+        ready && runtime.settings_pages_symbols_ok, std::memory_order_release);
+    refresh_game_ui_status(runtime);
+}
+
+thread_local uint32_t g_settings_page_cb_depth = 0u;
+
+void drain_settings_page_callbacks(GameUiRuntime& runtime) noexcept
+{
+    if (g_settings_page_cb_depth != 0u)
+        return;
+    while (runtime.settings_page_cb_in_flight.load(std::memory_order_acquire) != 0u)
+        std::this_thread::yield();
+}
+
+void game_ui_set_settings_page_change_callback(
+    GameUiRuntime& runtime,
+    void (*on_change)(void* user, uint32_t page_id, uint32_t row_id) noexcept,
+    void* user) noexcept
+{
+    {
+        std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+        runtime.settings_page_on_change = on_change;
+        runtime.settings_page_on_change_user = user;
+    }
+    if (!on_change)
+        drain_settings_page_callbacks(runtime);
+}
+
 uint32_t game_ui_text_add_fixed(uint32_t hash, std::string_view text) noexcept
 {
     return TextHook::instance().add_fixed(hash, text) ? hash : 0u;
@@ -21892,6 +23577,7 @@ namespace {
 GameUiPauseTrampolines g_pause_trampolines{};
 std::atomic<void*> g_settings_count_original{nullptr};
 std::atomic<void*> g_settings_change_original{nullptr};
+GameUiSettingsPagesTrampolines g_settings_pages_trampolines{};
 
 } // namespace
 
@@ -21914,6 +23600,11 @@ void game_ui_settings_hook_install(void* count_original, void* change_original) 
 {
     g_settings_count_original.store(count_original, std::memory_order_release);
     g_settings_change_original.store(change_original, std::memory_order_release);
+}
+
+GameUiSettingsPagesTrampolines& game_ui_settings_pages_trampolines() noexcept
+{
+    return g_settings_pages_trampolines;
 }
 
 namespace {
@@ -22168,6 +23859,7 @@ extern "C" void VISE_CALL game_ui_pause_parse_array(
             build = runtime->pause_build;
             insert_needed = build.count != 0u;
             if (insert_needed) {
+                runtime->pause_last_router = nullptr;
                 const auto next = runtime->pause_source_next.load(std::memory_order_relaxed);
                 sources[next % sources.size()] = element;
                 runtime->pause_source_next.store(next + 1u, std::memory_order_release);
@@ -22342,6 +24034,7 @@ void pause_note_list_focus(GameUiRuntime& runtime, int32_t focused, bool sibling
             // after returning from a submenu or when the game recreates the
             // router). Settled counts are stamped when the outer dispatch returns.
             runtime.pause_router = scope;
+            runtime.pause_last_router = scope;
             runtime.pause_router_counts = counts;
             runtime.pause_router_stamp_pending = true;
             runtime.pause_focus_live = focused >= 0;
@@ -22386,6 +24079,7 @@ extern "C" void VISE_CALL game_ui_pause_send(void* widget, void* message) noexce
     const uintptr_t offset = pause_event_offset(*runtime, message);
     const bool focus_message = offset == pause_focus_gained_rva || offset == pause_focus_lost_rva;
     const bool open = pause_is_open(*runtime);
+    bool main_row_gained_focus = false;
     {
         std::lock_guard<std::mutex> guard(runtime->pause_mutex);
         if (!open) {
@@ -22416,8 +24110,10 @@ extern "C" void VISE_CALL game_ui_pause_send(void* widget, void* message) noexce
                 const bool sibling = focused < 0 && pause_list_sibling(*runtime, widget);
                 pause_clear_focus(*runtime, false, focused >= 0 ? widget : nullptr);
                 runtime->pause_focused = focused; // Includes stock / foreign focus.
-                if (focused >= 0 || sibling)
+                if (focused >= 0 || sibling) {
                     pause_note_list_focus(*runtime, focused, sibling);
+                    main_row_gained_focus = true;
+                }
             } else if (focused >= 0 &&
                        (runtime->pause_focused == focused || runtime->pause_focus_arm == focused)) {
                 if (runtime->pause_focused == focused) {
@@ -22431,7 +24127,18 @@ extern "C" void VISE_CALL game_ui_pause_send(void* widget, void* message) noexce
     }
     // Record state before forwarding: a nested focus delivery must win. Clear
     // visuals afterwards, since the original may paint an unfocused clone.
+    if (main_row_gained_focus) {
+        std::lock_guard<std::mutex> guard(runtime->settings_pages_mutex);
+        if (runtime->settings_page_active_id != 0u) {
+            runtime->settings_page_active_id = 0u;
+            runtime->settings_page_active_screen = nullptr;
+            runtime->settings_page_pending_tab_page_id = 0u;
+            runtime->settings_page_pending_tab_index = -1;
+        }
+    }
     original(widget, message);
+    if (runtime->has_pending_page_ops.load(std::memory_order_relaxed))
+        game_ui_drain_pending_page_ops(*runtime, true);
     const bool still_open = pause_is_open(*runtime);
     std::lock_guard<std::mutex> guard(runtime->pause_mutex);
     if (!still_open) {
@@ -22468,13 +24175,32 @@ extern "C" int VISE_CALL game_ui_pause_route(void* router, void* event) noexcept
             const bool same_router = router && router == runtime->pause_router;
             const bool non_empty =
                 have_counts && (route_counts[0] | route_counts[1] | route_counts[2]) != 0u;
+            bool any_custom_page = false;
+            for (const auto& row : runtime->pause_rows) {
+                if (row.active && row.plugin_owned && row.custom_page_active) {
+                    any_custom_page = true;
+                    break;
+                }
+            }
             owns_router = same_router && have_counts &&
                           route_counts == runtime->pause_router_counts;
+            if (!owns_router && any_custom_page && router &&
+                (router == runtime->pause_last_router || (!runtime->pause_router && non_empty))) {
+                // Re-attach the pause router immediately after Pause -> Settings -> Pause
+                // so Up/Down/Back/Accept inside VISE Plugins can never leak to the underlying
+                // native Pause Menu and shift focus onto another row (e.g. Photo Studio).
+                runtime->pause_router = router;
+                runtime->pause_last_router = router;
+                if (have_counts)
+                    runtime->pause_router_counts = route_counts;
+                owns_router = true;
+            }
             if (!owns_router && router && !runtime->pause_router && non_empty &&
                 runtime->pause_focus_arm >= 0 && raw_offset == pause_event_a_rva) {
                 // Mouse click on a focused custom pause row before any keyboard/D-pad
                 // navigation had captured the pause router.
                 runtime->pause_router = router;
+                runtime->pause_last_router = router;
                 runtime->pause_router_counts = route_counts;
                 owns_router = true;
             }
@@ -22568,9 +24294,13 @@ extern "C" int VISE_CALL game_ui_pause_route(void* router, void* event) noexcept
                         return 1; // No callback or page already open; consume Accept.
                     int32_t handled = 0;
                     {
+                        const PauseRouteScope select_scope(router);
                         const PauseCallbackInflightGuard inflight(runtime->pause_cb_inflight);
                         handled = on_select(select_user, row_id);
                     }
+                    if (runtime->settings_page_route_passthrough.exchange(
+                            false, std::memory_order_acq_rel))
+                        handled = 0;
                     if (handled != 0)
                         return 1;
                     // Return 0 passes through to original(router, event) per sdk/include/vise.h.
@@ -22587,6 +24317,8 @@ extern "C" int VISE_CALL game_ui_pause_route(void* router, void* event) noexcept
         const PauseRouteScope scope(router);
         result = original(router, event);
     }
+    if (runtime && runtime->has_pending_page_ops.load(std::memory_order_relaxed))
+        game_ui_drain_pending_page_ops(*runtime, true);
     if (runtime) {
         const bool still_open = pause_is_open(*runtime);
         std::lock_guard<std::mutex> guard(runtime->pause_mutex);
@@ -22635,6 +24367,15 @@ extern "C" void VISE_CALL game_ui_settings_value_change(void* page, void* addres
         g_settings_change_original.load(std::memory_order_acquire));
     GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire);
     if (runtime && address) {
+        {
+            const auto addr = reinterpret_cast<uintptr_t>(address);
+            const auto int_base = reinterpret_cast<uintptr_t>(runtime->settings_page_int_values.data());
+            const auto int_end = int_base + sizeof(runtime->settings_page_int_values);
+            const auto flt_base = reinterpret_cast<uintptr_t>(runtime->settings_page_float_values.data());
+            const auto flt_end = flt_base + sizeof(runtime->settings_page_float_values);
+            if ((addr >= int_base && addr < int_end) || (addr >= flt_base && addr < flt_end))
+                return; // Owned by a custom Settings Page; never forward to title settings block.
+        }
         std::lock_guard<std::mutex> guard(runtime->settings_mutex);
         for (std::size_t i = 0; i < runtime->settings_rows.size(); ++i) {
             if (address != static_cast<void*>(&runtime->settings_values[i]))
@@ -22651,6 +24392,1234 @@ extern "C" void VISE_CALL game_ui_settings_value_change(void* page, void* addres
     }
     if (original)
         original(page, address);
+}
+
+// --- Native Settings Pages detours & custom widget vtable thunks ------------
+
+namespace {
+
+constexpr std::size_t sp_vtable_len = 12u;
+constexpr std::size_t sp_vtable_show = 9u;
+constexpr std::size_t sp_vtable_part = 10u;
+constexpr std::size_t sp_vtable_written = 11u;
+
+void* g_sp_vtables[3][sp_vtable_len]{};
+void (*g_sp_orig_show[3])(void*, void*){};
+void* g_sp_list_vtable[sp_vtable_len]{};
+std::mutex g_sp_vtable_mutex;
+
+int32_t sp_slot_from_value_ptr(const GameUiRuntime& runtime, const void* value_ptr, bool& is_float) noexcept
+{
+    is_float = false;
+    if (!value_ptr)
+        return -1;
+    const auto addr = reinterpret_cast<uintptr_t>(value_ptr);
+    const auto int_base = reinterpret_cast<uintptr_t>(runtime.settings_page_int_values.data());
+    const auto int_size = sizeof(runtime.settings_page_int_values);
+    if (addr >= int_base && addr < int_base + int_size && ((addr - int_base) % sizeof(int32_t)) == 0u)
+        return static_cast<int32_t>((addr - int_base) / sizeof(int32_t));
+    const auto flt_base = reinterpret_cast<uintptr_t>(runtime.settings_page_float_values.data());
+    const auto flt_size = sizeof(runtime.settings_page_float_values);
+    if (addr >= flt_base && addr < flt_base + flt_size && ((addr - flt_base) % sizeof(float)) == 0u) {
+        is_float = true;
+        return static_cast<int32_t>((addr - flt_base) / sizeof(float));
+    }
+    return -1;
+}
+
+int32_t sp_slot_from_widget(const GameUiRuntime& runtime, const void* widget, bool& is_float) noexcept
+{
+    is_float = false;
+    if (!widget)
+        return -1;
+    void* const val = read_pointer(widget, 0x50u);
+    return sp_slot_from_value_ptr(runtime, val, is_float);
+}
+
+bool sp_row_is_not_default_locked(const GameUiRuntime& runtime, std::size_t slot) noexcept
+{
+    const auto& row = runtime.settings_page_rows[slot];
+    if (!row.active)
+        return false;
+    if (row.kind == VISE_SETTINGS_ROW_FLOAT)
+        return std::fabs(runtime.settings_page_float_values[slot] - row.float_default) > 1e-4f;
+    if (row.kind == VISE_SETTINGS_ROW_ACTION)
+        return false;
+    return runtime.settings_page_int_values[slot] != row.int_default;
+}
+
+void sp_notify_row_changed(GameUiRuntime& runtime, std::size_t slot) noexcept
+{
+    void (*cb)(void*, uint32_t, uint32_t) noexcept = nullptr;
+    void* user = nullptr;
+    uint32_t page_id = 0u;
+    uint32_t row_id = 0u;
+    {
+        std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+        auto& row = runtime.settings_page_rows[slot];
+        if (!row.active)
+            return;
+        row.changed = true;
+        page_id = row.page_id;
+        row_id = row.id;
+        cb = runtime.settings_page_on_change;
+        user = runtime.settings_page_on_change_user;
+        if (cb)
+            runtime.settings_page_cb_in_flight.fetch_add(1u, std::memory_order_acq_rel);
+    }
+    runtime.settings_page_redraw.store(true, std::memory_order_release);
+    if (cb) {
+        ++g_settings_page_cb_depth;
+        cb(user, page_id, row_id);
+        --g_settings_page_cb_depth;
+        runtime.settings_page_cb_in_flight.fetch_sub(1u, std::memory_order_acq_rel);
+    }
+}
+
+struct SpShowCall {
+    GameUiRuntime* runtime = nullptr;
+    void* widget = nullptr;
+    void* where = nullptr;
+    void (*orig)(void*, void*) = nullptr;
+};
+
+void sp_show_thunk(void* user) noexcept
+{
+    auto& c = *static_cast<SpShowCall*>(user);
+    if (c.orig)
+        c.orig(c.widget, c.where);
+    if (!c.runtime || !c.widget || !c.runtime->game.settings_tell)
+        return;
+    bool is_float = false;
+    const int32_t slot = sp_slot_from_widget(*c.runtime, c.widget, is_float);
+    if (slot < 0)
+        return;
+    bool not_def = false;
+    uint32_t help_hash = 0u;
+    {
+        std::lock_guard<std::mutex> guard(c.runtime->settings_pages_mutex);
+        const auto s = static_cast<std::size_t>(slot);
+        not_def = sp_row_is_not_default_locked(*c.runtime, s);
+        if (c.runtime->settings_page_rows[s].active)
+            help_hash = c.runtime->settings_page_rows[s].help_hash;
+    }
+    auto* const w = static_cast<uint8_t*>(c.widget);
+    c.runtime->game.settings_tell(w + 0x3Au, not_def ? 1u : 0u, c.where, settings_not_default_hash);
+    if (c.runtime->game.settings_tell_number)
+        c.runtime->game.settings_tell_number(w + 0x20u, help_hash, c.where, settings_help_hash);
+}
+
+template <int K>
+void VISE_CALL sp_show_detour(void* widget, void* where) noexcept
+{
+    GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire);
+    SpShowCall call{runtime, widget, where, g_sp_orig_show[K]};
+    (void)invoke_guarded(sp_show_thunk, &call);
+}
+
+void VISE_CALL sp_list_read(void*) noexcept {}
+
+struct SpListShowCall {
+    GameUiRuntime* runtime = nullptr;
+    void* widget = nullptr;
+    void* where = nullptr;
+};
+
+void sp_list_show_thunk(void* user) noexcept
+{
+    auto& c = *static_cast<SpListShowCall*>(user);
+    if (!c.runtime || !c.widget || !c.runtime->game.settings_tell ||
+        !c.runtime->game.settings_tell_number)
+        return;
+    bool is_float = false;
+    const int32_t slot = sp_slot_from_widget(*c.runtime, c.widget, is_float);
+    if (slot < 0)
+        return;
+    int32_t val = 0;
+    int32_t lo = 0;
+    int32_t hi = 0;
+    uint32_t help_hash = 0u;
+    bool not_def = false;
+    {
+        std::lock_guard<std::mutex> guard(c.runtime->settings_pages_mutex);
+        const auto s = static_cast<std::size_t>(slot);
+        const auto& row = c.runtime->settings_page_rows[s];
+        if (!row.active)
+            return;
+        val = c.runtime->settings_page_int_values[s];
+        lo = row.int_min;
+        hi = row.int_max;
+        help_hash = row.help_hash;
+        not_def = sp_row_is_not_default_locked(*c.runtime, s);
+    }
+    auto* const w = static_cast<uint8_t*>(c.widget);
+    c.runtime->game.settings_tell(w + 0x3Au, not_def ? 1u : 0u, c.where, settings_not_default_hash);
+    c.runtime->game.settings_tell(w + 0x39u, w[0x38u] != 1u ? 1u : 0u, c.where, settings_enabled_hash);
+    c.runtime->game.settings_tell_number(
+        w + 0x68u, static_cast<uint32_t>(val), c.where, settings_value_hash);
+    c.runtime->game.settings_tell_number(
+        w + 0x78u, static_cast<uint32_t>(std::max(0, val - lo)), c.where, settings_along_hash);
+    c.runtime->game.settings_tell_number(
+        w + 0x7Cu, static_cast<uint32_t>(std::max(0, hi - lo)), c.where, settings_length_hash);
+    c.runtime->game.settings_tell_number(w + 0x20u, help_hash, c.where, settings_help_hash);
+}
+
+void VISE_CALL sp_list_show(void* row, void* where) noexcept
+{
+    GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire);
+    SpListShowCall call{runtime, row, where};
+    (void)invoke_guarded(sp_list_show_thunk, &call);
+}
+
+struct SpListWrittenCall {
+    GameUiRuntime* runtime = nullptr;
+    void* part = nullptr;
+    int32_t slot = -1;
+};
+
+void sp_list_written_thunk(void* user) noexcept
+{
+    auto& c = *static_cast<SpListWrittenCall*>(user);
+    if (!c.runtime || !c.part)
+        return;
+    auto* const w = static_cast<uint8_t*>(c.part) - 0x60u;
+    bool is_float = false;
+    const int32_t slot = sp_slot_from_widget(*c.runtime, w, is_float);
+    if (slot < 0)
+        return;
+    const int32_t raw = *reinterpret_cast<const int32_t*>(w + 0x68u);
+    {
+        std::lock_guard<std::mutex> guard(c.runtime->settings_pages_mutex);
+        const auto s = static_cast<std::size_t>(slot);
+        const auto& row = c.runtime->settings_page_rows[s];
+        if (!row.active)
+            return;
+        const int32_t clamped = settings_page_clamp_int(row, raw);
+        c.runtime->settings_page_int_values[s] = clamped;
+        c.runtime->settings_page_float_values[s] = static_cast<float>(clamped);
+    }
+    c.slot = slot;
+}
+
+void VISE_CALL sp_list_written(void* part) noexcept
+{
+    GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire);
+    SpListWrittenCall call{runtime, part, -1};
+    if (!invoke_guarded(sp_list_written_thunk, &call).faulted && call.slot >= 0 && runtime)
+        sp_notify_row_changed(*runtime, static_cast<std::size_t>(call.slot));
+}
+
+void sp_install_own_vtable(uint8_t* w, int k) noexcept
+{
+    std::lock_guard<std::mutex> guard(g_sp_vtable_mutex);
+    void** const orig = *reinterpret_cast<void***>(w);
+    if (!g_sp_orig_show[k]) {
+        std::memcpy(g_sp_vtables[k], orig, sizeof(g_sp_vtables[k]));
+        g_sp_orig_show[k] = reinterpret_cast<void (*)(void*, void*)>(orig[sp_vtable_show]);
+        g_sp_vtables[k][sp_vtable_show] =
+            k == 0 ? reinterpret_cast<void*>(&sp_show_detour<0>)
+                   : (k == 1 ? reinterpret_cast<void*>(&sp_show_detour<1>)
+                             : reinterpret_cast<void*>(&sp_show_detour<2>));
+    }
+    *reinterpret_cast<void***>(w) = g_sp_vtables[k];
+}
+
+void sp_configure_as_list(
+    GameUiRuntime& runtime,
+    uint8_t* w,
+    int32_t value,
+    int32_t int_min,
+    int32_t int_max,
+    uint32_t help_hash) noexcept
+{
+    {
+        std::lock_guard<std::mutex> guard(g_sp_vtable_mutex);
+        if (!g_sp_list_vtable[0]) {
+            const void* const int_vt = reinterpret_cast<const void*>(
+                static_cast<uintptr_t>(runtime.image_base + settings_int_row_vtable_rva));
+            std::memcpy(g_sp_list_vtable, int_vt, sizeof(g_sp_list_vtable));
+            g_sp_list_vtable[sp_vtable_read] = reinterpret_cast<void*>(&sp_list_read);
+            g_sp_list_vtable[sp_vtable_show] = reinterpret_cast<void*>(&sp_list_show);
+            g_sp_list_vtable[sp_vtable_written] = reinterpret_cast<void*>(&sp_list_written);
+        }
+    }
+    auto* const n = reinterpret_cast<int32_t*>(w + 0x68u);
+    n[0] = value;
+    n[1] = int_min;
+    n[2] = int_max;
+    n[3] = 1;
+    n[4] = n[0] - n[1];
+    n[5] = n[2] - n[1];
+    write_u32(w, 0x20u, help_hash);
+    write_u32(w, 0x34u, settings_list_look);
+    write_u32(w, 0x58u, settings_list_words);
+    write_u32(w, 0x5Cu, 0u);
+    *reinterpret_cast<void***>(w) = g_sp_list_vtable;
+    *reinterpret_cast<void***>(w + 0x60u) = g_sp_list_vtable + sp_vtable_part;
+}
+
+struct SpRowRef {
+    void* field = nullptr;
+    void* type = nullptr;
+    void* value = nullptr;
+};
+
+struct SpDonorModels {
+    SpRowRef sw{};
+    SpRowRef integer{};
+    SpRowRef flt{};
+    bool have_sw = false;
+    bool have_int = false;
+    bool have_flt = false;
+};
+
+void sp_scan_donors(GameUiRuntime& runtime, void* rows, SpDonorModels& m) noexcept
+{
+    const uint32_t count = read_u32(rows, settings_sections_count_offset);
+    auto* const groups = static_cast<uint8_t*>(read_pointer(rows, settings_sections_array_offset));
+    if (!groups || count > 512u)
+        return;
+    const uintptr_t base = static_cast<uintptr_t>(runtime.image_base);
+    for (uint32_t i = 0u; i < count; ++i) {
+        auto* const g = groups + static_cast<std::size_t>(i) * settings_section_size;
+        const uint32_t rcount = read_u32(g, settings_section_count_offset);
+        auto** const list = static_cast<uint8_t**>(read_pointer(g, settings_section_rows_offset));
+        if (!list || rcount > 512u)
+            continue;
+        for (uint32_t k = 0u; k < rcount; ++k) {
+            uint8_t* const w = list[k];
+            if (!w)
+                continue;
+            const auto vt_addr = reinterpret_cast<uintptr_t>(read_pointer(w, 0u));
+            if (vt_addr < base)
+                continue;
+            const uint32_t vt = static_cast<uint32_t>(vt_addr - base);
+            const bool good = (w[0x38u] == 0u) && (w[0x3Au] == 0u);
+            if (!good)
+                continue;
+            const SpRowRef ref{read_pointer(w, 0x40u), read_pointer(w, 0x48u), nullptr};
+            if (vt == settings_switch_row_vtable_rva && w[0x6Au] != 0u && !m.have_sw) {
+                m.sw = ref;
+                m.have_sw = true;
+            } else if (vt == settings_int_row_vtable_rva && !m.have_int) {
+                m.integer = ref;
+                m.have_int = true;
+            } else if (vt == settings_float_row_vtable_rva && !m.have_flt) {
+                m.flt = ref;
+                m.have_flt = true;
+            }
+        }
+    }
+}
+
+struct SpFillTabsCall {
+    GameUiRuntime* runtime = nullptr;
+    void* screen = nullptr;
+    std::array<std::pair<uint32_t, uint32_t>, 8> tabs{}; // {tab_key, label_hash}
+    std::size_t tab_count = 0u;
+    bool ok = false;
+};
+
+void sp_fill_tabs_thunk(void* user) noexcept
+{
+    auto& c = *static_cast<SpFillTabsCall*>(user);
+    auto& g = c.runtime->game;
+    auto* const s = static_cast<uint8_t*>(c.screen);
+    uint32_t key = settings_current_key;
+    g.settings_clear_tabs(s + settings_screen_tabs_offset);
+    void* const with = g.settings_bind_with();
+    g.settings_bind(
+        s + settings_screen_current_offset, -1, with, s + settings_screen_bind_offset, &key);
+    for (std::size_t i = 0; i < c.tab_count; ++i) {
+        uint32_t tab_key = c.tabs[i].first;
+        g.settings_add_tab(
+            s, &tab_key, settings_tab_token, c.tabs[i].second, settings_tab_style);
+    }
+    c.ok = true;
+}
+
+struct SpFillRowsCall {
+    GameUiRuntime* runtime = nullptr;
+    void* rows = nullptr;
+    const uint32_t* tab_key = nullptr;
+    void (*orig_fill_rows)(void*, const uint32_t*) = nullptr;
+    uint32_t tab_id = 0u;
+    bool ok = false;
+};
+
+struct SpRowSnapshot {
+    std::size_t slot = 0u;
+    uint32_t section_id = 0u;
+    uint32_t kind = 0u;
+    uint32_t label_hash = 0u;
+    uint32_t help_hash = 0u;
+    int32_t int_val = 0;
+    int32_t int_default = 0;
+    int32_t int_min = 0;
+    int32_t int_max = 0;
+    int32_t int_step = 1;
+    float float_val = 0.0f;
+    float float_min = 0.0f;
+    float float_max = 0.0f;
+    float float_step = 0.1f;
+    bool not_default = false;
+};
+
+struct SpSectionSnapshot {
+    uint32_t id = 0u;
+    uint32_t label_hash = 0u;
+};
+
+struct SpBuiltRow {
+    std::size_t slot = 0u;
+    void* widget = nullptr;
+    uint32_t vt_kind = 0u;
+};
+
+void sp_fill_rows_thunk(void* user) noexcept
+{
+    auto& c = *static_cast<SpFillRowsCall*>(user);
+    auto& rt = *c.runtime;
+    auto& g = rt.game;
+
+    // 1. Collect donor templates from stock tabs once per image base (cached so
+    //    subsequent tab switches and Restore Default/All refreshes are instant).
+    static SpDonorModels g_cached_donors{};
+    static uint64_t g_cached_donors_base = 0u;
+    SpDonorModels donors{};
+    {
+        std::lock_guard<std::mutex> guard(g_sp_vtable_mutex);
+        if (g_cached_donors_base == rt.image_base &&
+            g_cached_donors.have_sw && g_cached_donors.have_int && g_cached_donors.have_flt) {
+            donors = g_cached_donors;
+        }
+    }
+    if (!donors.have_sw || !donors.have_int || !donors.have_flt) {
+        for (const uint32_t stock_tab : settings_donor_tabs) {
+            if (donors.have_sw && donors.have_int && donors.have_flt)
+                break;
+            c.orig_fill_rows(c.rows, &stock_tab);
+            sp_scan_donors(rt, c.rows, donors);
+        }
+        if (donors.have_sw && donors.have_int && donors.have_flt) {
+            std::lock_guard<std::mutex> guard(g_sp_vtable_mutex);
+            g_cached_donors = donors;
+            g_cached_donors_base = rt.image_base;
+        }
+    }
+
+    // 2. Reset rows container for our custom tab key.
+    c.orig_fill_rows(c.rows, c.tab_key);
+
+    // 3. Snapshot sections and rows under settings_pages_mutex, then release
+    //    the lock BEFORE calling any game UI function. settings_rows_changed
+    //    synchronously invokes row show/to_text callbacks on this same thread,
+    //    which re-acquire settings_pages_mutex.
+    constexpr std::size_t max_rows_per_tab = 128u;
+    std::array<SpSectionSnapshot, GameUiRuntime::max_settings_sections> secs{};
+    std::size_t sec_count = 0u;
+    std::array<SpRowSnapshot, max_rows_per_tab> rows_snap{};
+    std::size_t row_snap_count = 0u;
+    {
+        std::lock_guard<std::mutex> guard(rt.settings_pages_mutex);
+        for (auto& r : rt.settings_page_rows) {
+            r.live_widget = nullptr;
+            r.live_dirty = false;
+        }
+        rt.settings_page_shown_count = 0u;
+
+        for (const auto& sec : rt.settings_sections) {
+            if (!sec.active || sec.tab_id != c.tab_id)
+                continue;
+            if (sec_count < secs.size())
+                secs[sec_count++] = {sec.id, sec.label_hash};
+            for (std::size_t slot = 0; slot < rt.settings_page_rows.size(); ++slot) {
+                const auto& row = rt.settings_page_rows[slot];
+                if (!row.active || row.section_id != sec.id)
+                    continue;
+                if (row_snap_count >= rows_snap.size())
+                    break;
+                SpRowSnapshot snap{};
+                snap.slot = slot;
+                snap.section_id = row.section_id;
+                snap.kind = row.kind;
+                snap.label_hash = row.label_hash;
+                snap.help_hash = row.help_hash;
+                snap.int_val = rt.settings_page_int_values[slot];
+                snap.int_default = row.int_default;
+                snap.int_min = row.int_min;
+                snap.int_max = row.int_max;
+                snap.int_step = row.int_step;
+                snap.float_val = rt.settings_page_float_values[slot];
+                snap.float_min = row.float_min;
+                snap.float_max = row.float_max;
+                snap.float_step = row.float_step;
+                snap.not_default = sp_row_is_not_default_locked(rt, slot);
+                rows_snap[row_snap_count++] = snap;
+            }
+        }
+    }
+
+    // 4. Build every section and row unlocked.
+    std::array<SpBuiltRow, max_rows_per_tab> built{};
+    std::size_t built_count = 0u;
+    std::array<void*, GameUiRuntime::max_settings_sections> groups{};
+    std::size_t group_count = 0u;
+
+    uint32_t sec_idx = 0u;
+    for (std::size_t si = 0; si < sec_count; ++si) {
+        const auto& sec = secs[si];
+        uint32_t sec_key[2] = {sec.label_hash, 1000u - sec_idx};
+        void* const grp = g.settings_section_find(c.rows, sec_key);
+        if (!grp)
+            continue;
+        if (group_count < groups.size())
+            groups[group_count++] = grp;
+        ++sec_idx;
+
+        uint32_t row_in_sec = 0u;
+        for (std::size_t ri = 0; ri < row_snap_count; ++ri) {
+            const auto& row = rows_snap[ri];
+            if (row.section_id != sec.id)
+                continue;
+
+            const std::size_t slot = row.slot;
+            const uint32_t priority = 1000u - row_in_sec;
+            if (row.kind == VISE_SETTINGS_ROW_ACTION) {
+                g.settings_add_row(grp, row.label_hash, row.help_hash, 0u);
+                const uint32_t n = read_u32(grp, settings_section_count_offset);
+                auto** const list =
+                    static_cast<uint8_t**>(read_pointer(grp, settings_section_rows_offset));
+                if (n > 0u && list) {
+                    uint8_t* const w = list[n - 1u];
+                    if (w && read_u32(w, settings_row_label_offset) == row.label_hash) {
+                        write_u32(w, settings_row_priority_offset, priority);
+                        write_u32(w, settings_row_help_offset, row.help_hash);
+                        write_u32(w, 0x24u, 0u);
+                        write_u32(w, 0x48u, settings_page_action_kind);
+                        write_u32(w, 0x4Cu, static_cast<uint32_t>(slot));
+                        if (built_count < built.size())
+                            built[built_count++] = {slot, w, 4u};
+                        ++row_in_sec;
+                    }
+                }
+                continue;
+            }
+
+            SpRowRef ref{};
+            uint32_t expect_vt = 0u;
+            void* val_ptr = nullptr;
+            uint32_t vt_kind = 0u;
+            if (row.kind == VISE_SETTINGS_ROW_BOOL) {
+                if (!donors.have_sw)
+                    continue;
+                ref = donors.sw;
+                expect_vt = settings_switch_row_vtable_rva;
+                val_ptr = &rt.settings_page_int_values[slot];
+                vt_kind = 0u;
+            } else if (row.kind == VISE_SETTINGS_ROW_LIST) {
+                if (donors.have_int) {
+                    ref = donors.integer;
+                    expect_vt = settings_int_row_vtable_rva;
+                } else if (donors.have_flt) {
+                    ref = donors.flt;
+                    expect_vt = settings_float_row_vtable_rva;
+                } else {
+                    continue;
+                }
+                val_ptr = &rt.settings_page_int_values[slot];
+                vt_kind = 3u;
+            } else if (row.kind == VISE_SETTINGS_ROW_INT) {
+                if (donors.have_int) {
+                    ref = donors.integer;
+                    expect_vt = settings_int_row_vtable_rva;
+                    val_ptr = &rt.settings_page_int_values[slot];
+                    vt_kind = 1u;
+                } else if (donors.have_flt) {
+                    ref = donors.flt;
+                    expect_vt = settings_float_row_vtable_rva;
+                    val_ptr = &rt.settings_page_float_values[slot];
+                    vt_kind = 2u;
+                } else {
+                    continue;
+                }
+            } else if (row.kind == VISE_SETTINGS_ROW_FLOAT) {
+                if (!donors.have_flt)
+                    continue;
+                ref = donors.flt;
+                expect_vt = settings_float_row_vtable_rva;
+                val_ptr = &rt.settings_page_float_values[slot];
+                vt_kind = 2u;
+            } else {
+                continue;
+            }
+
+            ref.value = val_ptr;
+            auto* const w = static_cast<uint8_t*>(g.settings_row_maker(&ref));
+            if (!w)
+                continue;
+            const auto actual_vt = reinterpret_cast<uintptr_t>(read_pointer(w, 0u));
+            if (actual_vt != static_cast<uintptr_t>(rt.image_base + expect_vt) ||
+                read_pointer(w, 0x50u) != val_ptr)
+                continue;
+
+            void** const vt_fn = *reinterpret_cast<void***>(w);
+            reinterpret_cast<void (*)(void*)>(vt_fn[sp_vtable_read])(w);
+            (void)reinterpret_cast<bool (*)(void*)>(vt_fn[8])(w);
+
+            write_u32(w, settings_row_priority_offset, priority);
+            write_u32(w, settings_row_label_offset, row.label_hash);
+            write_u32(w, settings_row_help_offset, row.help_hash);
+            write_u32(w, 0x24u, 0u);
+            w[0x3Au] = row.not_default ? 1u : 0u;
+
+            if (vt_kind == 1u) {
+                auto* const n = reinterpret_cast<int32_t*>(w + 0x68u);
+                n[0] = row.int_val;
+                n[1] = row.int_min;
+                n[2] = row.int_max;
+                n[3] = row.int_step;
+                const int64_t diff_val =
+                    static_cast<int64_t>(n[0]) - static_cast<int64_t>(n[1]);
+                const int64_t diff_max =
+                    static_cast<int64_t>(n[2]) - static_cast<int64_t>(n[1]);
+                n[4] = static_cast<int32_t>(std::clamp<int64_t>(
+                    diff_val, std::numeric_limits<int32_t>::min(),
+                    std::numeric_limits<int32_t>::max()));
+                n[5] = static_cast<int32_t>(std::clamp<int64_t>(
+                    diff_max, std::numeric_limits<int32_t>::min(),
+                    std::numeric_limits<int32_t>::max()));
+                sp_install_own_vtable(w, 1);
+            } else if (vt_kind == 2u) {
+                auto* const n = reinterpret_cast<float*>(w + 0x68u);
+                const float lo = row.kind == VISE_SETTINGS_ROW_INT
+                                     ? static_cast<float>(row.int_min)
+                                     : row.float_min;
+                const float hi = row.kind == VISE_SETTINGS_ROW_INT
+                                     ? static_cast<float>(row.int_max)
+                                     : row.float_max;
+                const float st = row.kind == VISE_SETTINGS_ROW_INT
+                                     ? static_cast<float>(row.int_step)
+                                     : row.float_step;
+                n[0] = row.float_val;
+                n[1] = lo;
+                n[2] = hi;
+                n[3] = st;
+                n[4] = n[0] - n[1];
+                n[5] = n[2] - n[1];
+                sp_install_own_vtable(w, 2);
+            } else if (vt_kind == 3u) {
+                sp_configure_as_list(rt, w, row.int_val, row.int_min, row.int_max, row.help_hash);
+            } else {
+                // Bool switch bounds: +0x69 is min (0), +0x6A is max (1).
+                // 0x23A3B40 computes can_decrement = (val != +0x69) and
+                // can_increment = (max(val, +0x6A) != +0x69); setting +0x69 to 1
+                // locks the switch to ON.
+                w[0x69u] = 0u;
+                w[0x6Au] = 1u;
+                sp_install_own_vtable(w, 0);
+            }
+
+            if (!push_settings_row(rt, grp, w))
+                continue;
+            if (built_count < built.size())
+                built[built_count++] = {slot, w, vt_kind};
+            ++row_in_sec;
+        }
+    }
+
+    // 5. Commit live widget pointers & shown order before notifying the title UI.
+    {
+        std::lock_guard<std::mutex> guard(rt.settings_pages_mutex);
+        for (auto& r : rt.settings_page_rows) {
+            if (r.active && r.page_id == rt.settings_page_active_id) {
+                r.live_widget = nullptr;
+                r.live_dirty = false;
+            }
+        }
+        rt.settings_page_shown_count = 0u;
+        for (std::size_t i = 0; i < built_count; ++i) {
+            const auto& b = built[i];
+            if (b.slot < rt.settings_page_rows.size() && rt.settings_page_rows[b.slot].active) {
+                rt.settings_page_rows[b.slot].live_widget = b.widget;
+                rt.settings_page_rows[b.slot].live_vt_kind = b.vt_kind;
+                if (rt.settings_page_shown_count < rt.settings_page_shown_slots.size())
+                    rt.settings_page_shown_slots[rt.settings_page_shown_count++] =
+                        static_cast<uint32_t>(b.slot);
+            }
+        }
+    }
+
+    // 6. Let the title's section_count sort sections/rows and compute exact counts
+    //    with settings_pages_mutex UNLOCKED so synchronous show/to_text callbacks
+    //    never deadlock.
+    const auto orig_count = reinterpret_cast<int (*)(void*, uint32_t*)>(
+        g_settings_count_original.load(std::memory_order_acquire));
+    uint32_t selectable = 0u;
+    int total_items = 0;
+    if (orig_count) {
+        total_items = orig_count(c.rows, &selectable);
+    } else if (g.settings_group_shown) {
+        uint32_t visible_sections = 0u;
+        for (std::size_t i = 0; i < group_count; ++i) {
+            const uint32_t shown = g.settings_group_shown(groups[i]);
+            if (shown > 0u) {
+                selectable += shown;
+                ++visible_sections;
+            }
+        }
+        total_items = static_cast<int>(selectable + visible_sections * 2u);
+    }
+    const uint32_t display_total =
+        total_items >= 2 ? static_cast<uint32_t>(total_items - 1)
+                         : static_cast<uint32_t>(total_items > 0 ? total_items : 0);
+    g.settings_rows_count(c.rows, display_total);
+    g.settings_rows_changed(static_cast<uint8_t*>(c.rows) + 0x228u, selectable, 0u);
+    c.ok = true;
+}
+
+bool sp_is_our_active_screen(GameUiRuntime& runtime, void* screen) noexcept
+{
+    if (!screen)
+        return false;
+    uint32_t tab_key = 0u;
+    struct ReadTabCall {
+        void* screen = nullptr;
+        uint32_t key = 0u;
+    } call{screen, 0u};
+    if (invoke_guarded(
+            [](void* u) noexcept {
+                auto& x = *static_cast<ReadTabCall*>(u);
+                x.key = read_u32(x.screen, settings_screen_rows_tab_offset);
+            },
+            &call)
+            .faulted)
+        return false;
+    tab_key = call.key;
+    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+    if (runtime.settings_page_active_screen != screen)
+        return false;
+    for (const auto& t : runtime.settings_tabs) {
+        if (t.active && t.tab_key == tab_key && t.page_id == runtime.settings_page_active_id)
+            return true;
+    }
+    return false;
+}
+
+bool sp_restore_slot_locked(GameUiRuntime& runtime, std::size_t slot) noexcept
+{
+    auto& row = runtime.settings_page_rows[slot];
+    if (!row.active || row.kind == VISE_SETTINGS_ROW_ACTION)
+        return false;
+    bool changed = false;
+    if (row.kind == VISE_SETTINGS_ROW_FLOAT) {
+        if (std::fabs(runtime.settings_page_float_values[slot] - row.float_default) > 1e-4f) {
+            runtime.settings_page_float_values[slot] = row.float_default;
+            runtime.settings_page_int_values[slot] =
+                static_cast<int32_t>(std::lround(row.float_default));
+            row.changed = true;
+            changed = true;
+        }
+    } else {
+        if (runtime.settings_page_int_values[slot] != row.int_default) {
+            runtime.settings_page_int_values[slot] = row.int_default;
+            runtime.settings_page_float_values[slot] = static_cast<float>(row.int_default);
+            row.changed = true;
+            changed = true;
+        }
+    }
+    if (changed && row.live_widget)
+        row.live_dirty = true;
+    return changed;
+}
+
+void sp_invalidate_dirty_widget_shadows(GameUiRuntime& runtime) noexcept
+{
+    // Invalidate dirty-check shadow fields on live widgets whose backing values
+    // changed programmatically (Restore Default, Restore All, row_set_int/float/range)
+    // right before GTA VI's native screen[0x1B8C] redraw runs 0x5BA9A20 -> w->show()
+    // with a fresh stack property path. Because user edits in Scaleform update *val_ptr
+    // without updating w+0x68/w+0x78, invalidating those shadow fields guarantees
+    // settings_tell / settings_tell_number push the new value to Scaleform in place
+    // without rebuilding the list or moving focus.
+    struct ShadowEntry {
+        void* widget = nullptr;
+        uint32_t vt_kind = 0u;
+        int32_t int_val = 0;
+    };
+    std::array<ShadowEntry, 128u> entries{};
+    std::size_t entry_count = 0u;
+    {
+        std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+        const uint32_t active_page = runtime.settings_page_active_id;
+        for (uint32_t i = 0u; i < runtime.settings_page_shown_count; ++i) {
+            const std::size_t slot = runtime.settings_page_shown_slots[i];
+            if (slot >= runtime.settings_page_rows.size())
+                continue;
+            auto& r = runtime.settings_page_rows[slot];
+            if (r.active && r.page_id == active_page &&
+                r.live_widget != nullptr && r.live_dirty &&
+                r.kind != VISE_SETTINGS_ROW_ACTION &&
+                entry_count < entries.size()) {
+                r.live_dirty = false;
+                entries[entry_count++] = {r.live_widget, r.live_vt_kind,
+                                          runtime.settings_page_int_values[slot]};
+            }
+        }
+    }
+    for (std::size_t i = 0u; i < entry_count; ++i) {
+        (void)invoke_guarded(
+            [](void* u) noexcept {
+                auto& e = *static_cast<ShadowEntry*>(u);
+                auto* const w = static_cast<uint8_t*>(e.widget);
+                w[0x3Au] = 0xFFu;
+                if (e.vt_kind == 0u) {
+                    w[0x68u] = static_cast<uint8_t>(e.int_val == 0 ? 1u : 0u);
+                    w[0x6Cu] = 0xFFu;
+                    w[0x6Du] = 0xFFu;
+                } else if (e.vt_kind == 3u) {
+                    write_u32(w, 0x68u, 0xFFFFFFFFu);
+                    write_u32(w, 0x78u, 0xFFFFFFFFu);
+                    write_u32(w, 0x7Cu, 0xFFFFFFFFu);
+                } else {
+                    const uint32_t cur = read_u32(w, 0x68u);
+                    write_u32(w, 0x68u, cur ^ 1u);
+                    write_u32(w, 0x78u, 0xFFFFFFFFu);
+                    write_u32(w, 0x7Cu, 0xFFFFFFFFu);
+                }
+            },
+            &entries[i]);
+    }
+}
+
+} // namespace
+
+uint32_t game_ui_settings_page_word_text(GameUiRuntime& runtime, int32_t value) noexcept
+{
+    if (value < 6200000)
+        return 0u;
+    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+    for (const auto& row : runtime.settings_page_rows) {
+        if (!row.active || row.kind != VISE_SETTINGS_ROW_LIST)
+            continue;
+        if (value >= row.list_base &&
+            value < row.list_base + static_cast<int32_t>(row.option_hashes.size())) {
+            return row.option_hashes[static_cast<std::size_t>(value - row.list_base)];
+        }
+    }
+    return 0u;
+}
+
+extern "C" void VISE_CALL game_ui_settings_fill_tabs(void* screen) noexcept
+{
+    const auto original = reinterpret_cast<void (*)(void*)>(
+        g_settings_pages_trampolines.fill_tabs.load(std::memory_order_acquire));
+    if (!original)
+        return;
+    GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire);
+    if (!runtime || !screen ||
+        !runtime->settings_pages_ready.load(std::memory_order_acquire) ||
+        runtime->settings_pages_disabled.load(std::memory_order_acquire)) {
+        original(screen);
+        return;
+    }
+
+    SpFillTabsCall call{};
+    call.runtime = runtime;
+    call.screen = screen;
+    uint32_t claimed_page = 0u;
+    const uint64_t now = settings_pages_now_ms();
+    {
+        std::lock_guard<std::mutex> guard(runtime->settings_pages_mutex);
+        for (auto& r : runtime->settings_page_rows) {
+            if (r.active && r.page_id == runtime->settings_page_active_id) {
+                r.live_widget = nullptr;
+                r.live_dirty = false;
+            }
+        }
+        runtime->settings_page_active_id = 0u;
+        runtime->settings_page_active_screen = nullptr;
+        runtime->settings_page_rendered = false;
+        runtime->settings_page_shown_count = 0u;
+        if (runtime->settings_page_pending_id != 0u &&
+            (now - runtime->settings_page_pending_ms) < 5000u) {
+            claimed_page = runtime->settings_page_pending_id;
+            runtime->settings_page_pending_id = 0u;
+            for (const auto& tab : runtime->settings_tabs) {
+                if (tab.active && tab.page_id == claimed_page && call.tab_count < call.tabs.size())
+                    call.tabs[call.tab_count++] = {tab.tab_key, tab.label_hash};
+            }
+        } else {
+            runtime->settings_page_pending_id = 0u;
+        }
+    }
+
+    if (claimed_page == 0u || call.tab_count == 0u) {
+        original(screen);
+        return;
+    }
+
+    if (!invoke_guarded(sp_fill_tabs_thunk, &call).faulted && call.ok) {
+        std::lock_guard<std::mutex> guard(runtime->settings_pages_mutex);
+        runtime->settings_page_active_id = claimed_page;
+        runtime->settings_page_active_screen = screen;
+        runtime->settings_page_active_last_ms = now;
+        return;
+    }
+    original(screen);
+}
+
+extern "C" void VISE_CALL game_ui_settings_fill_rows(void* rows, const uint32_t* tab) noexcept
+{
+    const auto original = reinterpret_cast<void (*)(void*, const uint32_t*)>(
+        g_settings_pages_trampolines.fill_rows.load(std::memory_order_acquire));
+    if (!original)
+        return;
+    GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire);
+    if (!runtime || !rows || !tab ||
+        !runtime->settings_pages_ready.load(std::memory_order_acquire) ||
+        runtime->settings_pages_disabled.load(std::memory_order_acquire)) {
+        original(rows, tab);
+        return;
+    }
+
+    uint32_t tab_id = 0u;
+    {
+        std::lock_guard<std::mutex> guard(runtime->settings_pages_mutex);
+        for (const auto& t : runtime->settings_tabs) {
+            if (t.active && t.tab_key == *tab) {
+                tab_id = t.id;
+                break;
+            }
+        }
+    }
+    if (tab_id == 0u) {
+        original(rows, tab);
+        return;
+    }
+
+    SpFillRowsCall call{runtime, rows, tab, original, tab_id, false};
+    if (invoke_guarded(sp_fill_rows_thunk, &call).faulted || !call.ok)
+        original(rows, tab);
+}
+
+extern "C" void VISE_CALL game_ui_settings_press_a(void* screen) noexcept
+{
+    const auto original = reinterpret_cast<void (*)(void*)>(
+        g_settings_pages_trampolines.press_a.load(std::memory_order_acquire));
+    if (!original)
+        return;
+    GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire);
+    if (!runtime || !screen || !runtime->game.settings_row_at ||
+        !sp_is_our_active_screen(*runtime, screen)) {
+        original(screen);
+        return;
+    }
+
+    struct RowAtCall {
+        GameUiRuntime* rt = nullptr;
+        void* screen = nullptr;
+        uint32_t focus = 0xFFFFFFFFu;
+        uint32_t kind = 0u;
+        uint32_t val = 0u;
+    } call{runtime, screen, 0xFFFFFFFFu, 0u, 0u};
+    const bool faulted = invoke_guarded(
+                             [](void* u) noexcept {
+                                 auto& c = *static_cast<RowAtCall*>(u);
+                                 auto* const s = static_cast<uint8_t*>(c.screen);
+                                 c.focus = read_u32(s, settings_screen_focus_offset);
+                                 c.rt->game.settings_row_at(
+                                     s + settings_screen_rows_offset, c.focus, &c.kind, &c.val);
+                             },
+                             &call)
+                             .faulted;
+    if (!faulted) {
+        std::size_t action_slot = GameUiRuntime::max_settings_page_rows;
+        {
+            std::lock_guard<std::mutex> guard(runtime->settings_pages_mutex);
+            if (call.kind == settings_page_action_kind &&
+                call.val < GameUiRuntime::max_settings_page_rows &&
+                runtime->settings_page_rows[call.val].active &&
+                runtime->settings_page_rows[call.val].kind == VISE_SETTINGS_ROW_ACTION) {
+                action_slot = call.val;
+            } else if (call.focus < runtime->settings_page_shown_count) {
+                const std::size_t shown_slot = runtime->settings_page_shown_slots[call.focus];
+                if (shown_slot < GameUiRuntime::max_settings_page_rows &&
+                    runtime->settings_page_rows[shown_slot].active &&
+                    runtime->settings_page_rows[shown_slot].kind == VISE_SETTINGS_ROW_ACTION) {
+                    action_slot = shown_slot;
+                }
+            }
+            if (action_slot < GameUiRuntime::max_settings_page_rows)
+                ++runtime->settings_page_rows[action_slot].action_count;
+        }
+        if (action_slot < GameUiRuntime::max_settings_page_rows) {
+            sp_notify_row_changed(*runtime, action_slot);
+            return; // Consumed; never open the stock controller layout page.
+        }
+    }
+    original(screen);
+}
+
+extern "C" void VISE_CALL game_ui_settings_value_changed(void* value) noexcept
+{
+    const auto original = reinterpret_cast<void (*)(void*)>(
+        g_settings_pages_trampolines.value_changed.load(std::memory_order_acquire));
+    GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire);
+    if (runtime && value) {
+        bool is_float = false;
+        const int32_t slot = sp_slot_from_value_ptr(*runtime, value, is_float);
+        if (slot >= 0) {
+            const auto s = static_cast<std::size_t>(slot);
+            {
+                std::lock_guard<std::mutex> guard(runtime->settings_pages_mutex);
+                const auto& row = runtime->settings_page_rows[s];
+                if (row.active) {
+                    if (row.kind == VISE_SETTINGS_ROW_FLOAT) {
+                        const float v = settings_page_clamp_float(
+                            row, runtime->settings_page_float_values[s]);
+                        runtime->settings_page_float_values[s] = v;
+                        runtime->settings_page_int_values[s] =
+                            static_cast<int32_t>(std::lround(v));
+                    } else if (is_float) {
+                        const int32_t v = settings_page_clamp_int(
+                            row,
+                            static_cast<int32_t>(
+                                std::lround(runtime->settings_page_float_values[s])));
+                        runtime->settings_page_int_values[s] = v;
+                        runtime->settings_page_float_values[s] = static_cast<float>(v);
+                    } else {
+                        const int32_t v =
+                            settings_page_clamp_int(row, runtime->settings_page_int_values[s]);
+                        runtime->settings_page_int_values[s] = v;
+                        runtime->settings_page_float_values[s] = static_cast<float>(v);
+                    }
+                }
+            }
+            sp_notify_row_changed(*runtime, s);
+            return;
+        }
+    }
+    if (original)
+        original(value);
+}
+
+extern "C" void VISE_CALL game_ui_settings_restore_all(void* screen) noexcept
+{
+    const auto original = reinterpret_cast<void (*)(void*)>(
+        g_settings_pages_trampolines.restore_all.load(std::memory_order_acquire));
+    GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire);
+    if (!runtime || !screen || !sp_is_our_active_screen(*runtime, screen)) {
+        if (original)
+            original(screen);
+        return;
+    }
+
+    std::vector<std::pair<uint32_t, uint32_t>> changed_rows;
+    void (*cb)(void*, uint32_t, uint32_t) noexcept = nullptr;
+    void* user = nullptr;
+    {
+        std::lock_guard<std::mutex> guard(runtime->settings_pages_mutex);
+        cb = runtime->settings_page_on_change;
+        user = runtime->settings_page_on_change_user;
+        const uint32_t active_page = runtime->settings_page_active_id;
+        for (std::size_t slot = 0u; slot < runtime->settings_page_rows.size(); ++slot) {
+            const auto& row = runtime->settings_page_rows[slot];
+            if (!row.active || row.page_id != active_page)
+                continue;
+            if (sp_restore_slot_locked(*runtime, slot)) {
+                changed_rows.emplace_back(row.page_id, row.id);
+            }
+        }
+        if (cb && !changed_rows.empty())
+            runtime->settings_page_cb_in_flight.fetch_add(1u, std::memory_order_acq_rel);
+    }
+    runtime->settings_page_refresh_widgets.store(true, std::memory_order_release);
+    runtime->settings_page_redraw.store(true, std::memory_order_release);
+    if (cb && !changed_rows.empty()) {
+        ++g_settings_page_cb_depth;
+        for (const auto& kv : changed_rows)
+            cb(user, kv.first, kv.second);
+        --g_settings_page_cb_depth;
+        runtime->settings_page_cb_in_flight.fetch_sub(1u, std::memory_order_acq_rel);
+    }
+}
+
+extern "C" void VISE_CALL game_ui_settings_restore_one(void* screen) noexcept
+{
+    const auto original = reinterpret_cast<void (*)(void*)>(
+        g_settings_pages_trampolines.restore_one.load(std::memory_order_acquire));
+    GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire);
+    if (!runtime || !screen || !sp_is_our_active_screen(*runtime, screen)) {
+        if (original)
+            original(screen);
+        return;
+    }
+
+    struct ReadFocusCall {
+        GameUiRuntime* rt = nullptr;
+        void* screen = nullptr;
+        uint32_t focus = 0xFFFFFFFFu;
+        void* widget = nullptr;
+    } call{runtime, screen, 0xFFFFFFFFu, nullptr};
+    if (invoke_guarded(
+            [](void* u) noexcept {
+                auto& c = *static_cast<ReadFocusCall*>(u);
+                auto* const s = static_cast<uint8_t*>(c.screen);
+                c.focus = read_u32(s, settings_screen_focus_offset);
+                if (c.rt->game.settings_widget_at) {
+                    int32_t sec = -1;
+                    int32_t row = -1;
+                    void* w = nullptr;
+                    if (c.rt->game.settings_widget_at(
+                            s + settings_screen_rows_offset, c.focus, &w, &sec, &row))
+                        c.widget = w;
+                }
+            },
+            &call)
+            .faulted)
+        return;
+
+    int32_t widget_slot = -1;
+    if (call.widget) {
+        bool is_float = false;
+        widget_slot = sp_slot_from_widget(*runtime, call.widget, is_float);
+    }
+
+    uint32_t page_id = 0u;
+    uint32_t row_id = 0u;
+    void (*cb)(void*, uint32_t, uint32_t) noexcept = nullptr;
+    void* user = nullptr;
+    bool changed = false;
+    {
+        std::lock_guard<std::mutex> guard(runtime->settings_pages_mutex);
+        std::size_t slot = runtime->settings_page_rows.size();
+        if (widget_slot >= 0 &&
+            static_cast<std::size_t>(widget_slot) < runtime->settings_page_rows.size()) {
+            slot = static_cast<std::size_t>(widget_slot);
+        } else if (!call.widget && call.focus < runtime->settings_page_shown_count) {
+            slot = runtime->settings_page_shown_slots[call.focus];
+        }
+        if (slot < runtime->settings_page_rows.size() &&
+            sp_restore_slot_locked(*runtime, slot)) {
+            changed = true;
+            page_id = runtime->settings_page_rows[slot].page_id;
+            row_id = runtime->settings_page_rows[slot].id;
+            cb = runtime->settings_page_on_change;
+            user = runtime->settings_page_on_change_user;
+            if (cb)
+                runtime->settings_page_cb_in_flight.fetch_add(1u, std::memory_order_acq_rel);
+        }
+    }
+    runtime->settings_page_refresh_widgets.store(true, std::memory_order_release);
+    runtime->settings_page_redraw.store(true, std::memory_order_release);
+    if (changed && cb) {
+        ++g_settings_page_cb_depth;
+        cb(user, page_id, row_id);
+        --g_settings_page_cb_depth;
+        runtime->settings_page_cb_in_flight.fetch_sub(1u, std::memory_order_acq_rel);
+    }
+}
+
+extern "C" void VISE_CALL game_ui_settings_to_text(
+    void* list, void* to, uint64_t size, uint32_t type, void* rule,
+    const void* from, uint64_t from_size, uint8_t from_type, void* from_rule) noexcept
+{
+    const auto original = reinterpret_cast<void (*)(
+        void*, void*, uint64_t, uint32_t, void*, const void*, uint64_t, uint8_t, void*)>(
+        g_settings_pages_trampolines.to_text.load(std::memory_order_acquire));
+    if (!original)
+        return;
+    GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire);
+    if (runtime && list && from && from_size == 4u) {
+        struct ReadValCall {
+            const void* from = nullptr;
+            void* list = nullptr;
+            int32_t val = 0;
+            void* table = nullptr;
+        } call{from, list, 0, nullptr};
+        if (!invoke_guarded(
+                 [](void* u) noexcept {
+                     auto& c = *static_cast<ReadValCall*>(u);
+                     std::memcpy(&c.val, c.from, sizeof(c.val));
+                     c.table = read_pointer(c.list, 0u);
+                 },
+                 &call)
+                 .faulted) {
+            const uint32_t text_hash = game_ui_settings_page_word_text(*runtime, call.val);
+            if (text_hash != 0u) {
+                struct SyntheticWords {
+                    void* table;
+                    uint64_t unused;
+                    uint8_t has_other;
+                    uint8_t pad[3];
+                    uint32_t other;
+                    uint32_t count;
+                    uint32_t pad2;
+                    void* list;
+                };
+                SyntheticWords w{call.table, 0u, 1u, {}, text_hash, 0u, 0u, nullptr};
+                original(&w, to, size, type, rule, from, from_size, from_type, from_rule);
+                return;
+            }
+        }
+    }
+    original(list, to, size, type, rule, from, from_size, from_type, from_rule);
+}
+
+extern "C" void VISE_CALL game_ui_settings_update(void* screen) noexcept
+{
+    const auto original = reinterpret_cast<void (*)(void*)>(
+        g_settings_pages_trampolines.update.load(std::memory_order_acquire));
+    GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire);
+    const bool ours = runtime && screen && sp_is_our_active_screen(*runtime, screen);
+    if (ours) {
+        const bool need_shadow =
+            runtime->settings_page_refresh_widgets.exchange(false, std::memory_order_acq_rel);
+        const bool need_redraw =
+            runtime->settings_page_redraw.exchange(false, std::memory_order_acq_rel);
+        if (need_shadow)
+            sp_invalidate_dirty_widget_shadows(*runtime);
+        if (need_shadow || need_redraw) {
+            (void)invoke_guarded(
+                [](void* u) noexcept {
+                    static_cast<uint8_t*>(u)[settings_screen_redraw_offset] = 1u;
+                },
+                screen);
+        }
+    }
+    if (original)
+        original(screen);
+    if (!ours)
+        return;
+    int32_t pending_tab = -1;
+    {
+        std::lock_guard<std::mutex> guard(runtime->settings_pages_mutex);
+        runtime->settings_page_active_last_ms = settings_pages_now_ms();
+        runtime->settings_page_rendered = true;
+        if (runtime->settings_page_pending_tab_index >= 0 &&
+            runtime->settings_page_pending_tab_page_id == runtime->settings_page_active_id) {
+            pending_tab = runtime->settings_page_pending_tab_index;
+            runtime->settings_page_pending_tab_page_id = 0u;
+            runtime->settings_page_pending_tab_index = -1;
+        }
+    }
+    if (pending_tab >= 0 && runtime->game.settings_tell_number) {
+        struct SelectTabCall {
+            GameUiRuntime* rt = nullptr;
+            void* screen = nullptr;
+            uint32_t idx = 0u;
+        } tab_call{runtime, screen, static_cast<uint32_t>(pending_tab)};
+        (void)invoke_guarded(
+            [](void* u) noexcept {
+                auto& c = *static_cast<SelectTabCall*>(u);
+                auto* const s = static_cast<uint8_t*>(c.screen);
+                c.rt->game.settings_tell_number(
+                    s + settings_screen_current_offset, c.idx, s + settings_screen_bind_offset,
+                    settings_current_key);
+            },
+            &tab_call);
+    }
 }
 
 void game_ui_page_events_reset() noexcept
@@ -22678,6 +25647,10 @@ extern "C" void* VISE_CALL game_ui_text_lookup(
     uint8_t exact,
     void* table_found) noexcept
 {
+    if (GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire)) {
+        if (runtime->has_pending_page_ops.load(std::memory_order_relaxed))
+            game_ui_drain_pending_page_ops(*runtime, true);
+    }
     void* entry = nullptr;
     if (const GameUiTextRedirect redirect = g_text_redirect.load(std::memory_order_acquire)) {
         if (const uint32_t other = redirect(hash))
@@ -22748,6 +25721,22 @@ extern "C" void VISE_CALL game_ui_button_event(void* manager, void* payload) noe
         if (GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire))
             pause_page_button(*runtime, handle);
     }
+    if (GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire)) {
+        if (runtime->has_pending_page_ops.load(std::memory_order_relaxed))
+            game_ui_drain_pending_page_ops(*runtime, true);
+    }
+}
+
+void VISE_CALL game_ui_alert_tick(void* manager) noexcept
+{
+    if (GameUiRuntime* const runtime = g_active_runtime.load(std::memory_order_acquire)) {
+        if (runtime->has_pending_page_ops.load(std::memory_order_relaxed))
+            game_ui_drain_pending_page_ops(*runtime, true);
+    }
+    const auto original = reinterpret_cast<AlertTickFn>(
+        g_alert_tick_original.load(std::memory_order_acquire));
+    if (original)
+        original(manager);
 }
 
 GameUiRuntime::~GameUiRuntime() noexcept
@@ -23001,7 +25990,20 @@ void observe_prompt_stack(GameUiRuntime& runtime) noexcept
 
 void game_ui_game_thread_tick(GameUiRuntime& runtime) noexcept
 {
+    // A real game script is running, so LMB's startup integrity checks are over.
+    if (!native_relays_armed()) {
+        std::size_t armed = 0u;
+        const std::size_t failed = arm_native_relays(&armed);
+        if ((armed != 0u || failed != 0u) && runtime.log) {
+            char message[128]{};
+            std::snprintf(message, sizeof(message),
+                          "LMB native relays: waiting hooks are live now; armed=%zu failed=%zu",
+                          armed, failed);
+            runtime.log(runtime.log_user, message);
+        }
+    }
     observe_prompt_stack(runtime);
+    game_ui_drain_pending_page_ops(runtime, false);
     pump_notifications(runtime, true, runtime.texture_sets_closing.load());
     tick_phone_sound(runtime, runtime.phone_chime);
     sync_handset(runtime);
@@ -23101,6 +26103,24 @@ bool game_ui_release_on_game_thread(GameUiRuntime& runtime, std::chrono::millise
 
 void game_ui_shutdown(GameUiRuntime& runtime) noexcept
 {
+    clear_pending_page_ops(runtime);
+    {
+        std::lock_guard<std::mutex> guard(runtime.pause_mutex);
+        runtime.pause_last_router = nullptr;
+    }
+    {
+        std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+        runtime.settings_page_on_change = nullptr;
+        runtime.settings_page_on_change_user = nullptr;
+        runtime.settings_page_pending_id = 0u;
+        runtime.settings_page_pending_tab_page_id = 0u;
+        runtime.settings_page_pending_tab_index = -1;
+        runtime.settings_page_active_id = 0u;
+        runtime.settings_page_active_screen = nullptr;
+        runtime.settings_page_rendered = false;
+        runtime.settings_page_shown_count = 0u;
+    }
+    drain_settings_page_callbacks(runtime);
     game_ui_clear_phone_reminders(runtime);
     if (runtime.thread_ready && runtime.thread_ready())
         release_phone_resources(runtime);
@@ -23455,6 +26475,7 @@ const vise_gameui_api_v1* make_game_ui_api(GameUiRuntime& runtime)
                      runtime.pause_ready.load(std::memory_order_acquire) ||
                      runtime.pause_close_ready.load(std::memory_order_acquire) ||
                      runtime.settings_ready.load(std::memory_order_acquire) ||
+                     runtime.settings_pages_ready.load(std::memory_order_acquire) ||
                      runtime.phone_ready.load(std::memory_order_acquire) ||
                      runtime.map_ready.load(std::memory_order_acquire) ||
                      runtime.map_sprites_ready.load(std::memory_order_acquire) ||
@@ -23558,8 +26579,51 @@ const vise_gameui_api_v1* make_game_ui_api(GameUiRuntime& runtime)
     api.phone_screen_state = &api_phone_screen_state;
     api.phone_overlay_set = &api_phone_overlay_set;
     api.prompt_stack_snapshot = &api_prompt_stack_snapshot;
+    api.settings_page_create = &api_settings_page_create;
+    api.settings_page_destroy = &api_settings_page_destroy;
+    api.settings_page_tab_add = &api_settings_page_tab_add;
+    api.settings_page_section_add = &api_settings_page_section_add;
+    api.settings_page_row_add = &api_settings_page_row_add;
+    api.settings_page_row_set_int = &api_settings_page_row_set_int;
+    api.settings_page_row_set_float = &api_settings_page_row_set_float;
+    api.settings_page_row_set_range = &api_settings_page_row_set_range;
+    api.settings_page_row_poll = &api_settings_page_row_poll;
+    api.settings_page_open = &api_settings_page_open;
+    api.settings_page_is_open = &api_settings_page_is_open;
+    api.settings_page_row_set_help = &api_settings_page_row_set_help;
+    api.settings_page_get_focused_row = &api_settings_page_get_focused_row;
+    api.settings_page_select_tab = &api_settings_page_select_tab;
+    api.raster_frame = &api_raster_frame;
+    api.sprite_budget = &api_sprite_budget;
     api.phone_app_list = &api_phone_app_list;
     return &api;
+}
+
+bool game_ui_any_settings_page_active(GameUiRuntime& runtime) noexcept
+{
+    if (!runtime.settings_pages_ready.load(std::memory_order_acquire))
+        return false;
+    const uint64_t now = settings_pages_now_ms();
+    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+    return runtime.settings_page_active_id != 0u &&
+           runtime.settings_page_active_screen != nullptr &&
+           runtime.settings_page_rendered &&
+           (now - runtime.settings_page_active_last_ms) < 250u;
+}
+
+bool game_ui_any_settings_page_pending_or_active(GameUiRuntime& runtime) noexcept
+{
+    if (!runtime.settings_pages_ready.load(std::memory_order_acquire))
+        return false;
+    const uint64_t now = settings_pages_now_ms();
+    std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+    if (runtime.settings_page_pending_id != 0u &&
+        (now - runtime.settings_page_pending_ms) < 2500u)
+        return true;
+    return runtime.settings_page_active_id != 0u &&
+           runtime.settings_page_active_screen != nullptr &&
+           runtime.settings_page_rendered &&
+           (now - runtime.settings_page_active_last_ms) < 250u;
 }
 
 bool init_game_ui(
@@ -23576,7 +26640,8 @@ bool init_game_ui(
     void* log_user,
     uint32_t& out_hud_verified,
     uint32_t& out_hud_missing,
-    vise_log_level_t min_log_level) noexcept
+    vise_log_level_t min_log_level,
+    uint32_t coff_timestamp) noexcept
 {
     game_ui_set_prompt_stack_ready(runtime, false);
     const bool map_rows_stopped = game_ui_map_rows_stop();
@@ -23605,6 +26670,9 @@ bool init_game_ui(
         runtime.pause_close_ready.store(false, std::memory_order_release);
         runtime.settings_symbols_ok = false;
         runtime.settings_ready.store(false, std::memory_order_release);
+        runtime.settings_pages_symbols_ok = false;
+        runtime.settings_pages_ready.store(false, std::memory_order_release);
+        runtime.settings_pages_disabled.store(false, std::memory_order_release);
         runtime.phone_messages = {};
         runtime.phone_symbols_ok = false;
         runtime.phone_contact_symbols_ok = false;
@@ -23732,6 +26800,25 @@ bool init_game_ui(
     runtime.game.pause_close_all = nullptr;
     runtime.settings_symbols_ok = false;
     runtime.settings_ready.store(false, std::memory_order_release);
+    runtime.settings_pages_symbols_ok = false;
+    runtime.settings_pages_ready.store(false, std::memory_order_release);
+    runtime.settings_pages_disabled.store(false, std::memory_order_release);
+    {
+        std::lock_guard<std::mutex> guard(runtime.settings_pages_mutex);
+        runtime.settings_pages.fill({});
+        runtime.settings_tabs.fill({});
+        runtime.settings_sections.fill({});
+        runtime.settings_page_rows.fill({});
+        runtime.settings_page_int_values.fill(0);
+        runtime.settings_page_float_values.fill(0.0f);
+        runtime.settings_page_pending_id = 0u;
+        runtime.settings_page_active_id = 0u;
+        runtime.settings_page_active_screen = nullptr;
+        runtime.settings_page_shown_count = 0u;
+        runtime.settings_page_texts.clear();
+        runtime.settings_page_next_list_base = 6200000u;
+        runtime.settings_page_next_text_hash = 0x4C416000u;
+    }
     runtime.phone_symbols_ok = false;
     runtime.phone_contact_symbols_ok = false;
     runtime.phone_item_source_symbols_ok = false;
@@ -23864,6 +26951,7 @@ bool init_game_ui(
         runtime.pause_focus_live = false;
         runtime.pause_focus_arm = -1;
         runtime.pause_router = nullptr;
+        runtime.pause_last_router = nullptr;
         runtime.pause_router_counts.fill(0u);
         runtime.pause_router_stamp_pending = false;
         runtime.next_pause_id = 0x4C415200u;
@@ -23972,10 +27060,11 @@ bool init_game_ui(
     }
 
     uint32_t override_verified = 0u;
+    const bool cooperative = coff_timestamp == 0x6AF783D4u && image_size >= 184995840u;
     uint32_t override_missing = 0u;
     const bool override_verified_all =
         verify_symbols(override_symbols, override_symbol_count, image_base, image_size,
-                       override_verified, override_missing);
+                       override_verified, override_missing, cooperative, &runtime);
     if (override_verified_all && verify_picture_gate(image_base, image_size)) {
         fill_override_symbols(image_base, runtime.game);
         runtime.picture_override_symbols_ok = true;
@@ -23985,15 +27074,20 @@ bool init_game_ui(
     uint32_t page_missing = 0u;
     const bool page_verified_all =
         verify_symbols(page_symbols, page_symbol_count, image_base, image_size, page_verified,
-                       page_missing);
+                       page_missing, cooperative, &runtime);
     if (page_verified_all) {
         fill_page_symbols(image_base, runtime.game);
         runtime.page_symbols_ok = true;
     }
+    uint32_t page_tick_verified = 0u;
+    uint32_t page_tick_missing = 0u;
+    runtime.page_tick_symbol_ok = verify_symbols(
+        &page_alert_tick_symbol, 1u, image_base, image_size, page_tick_verified,
+        page_tick_missing, cooperative, &runtime);
     uint32_t label_verified = 0u;
     uint32_t label_missing = 0u;
     if (verify_symbols(label_symbols, std::size(label_symbols), image_base, image_size,
-                       label_verified, label_missing))
+                       label_verified, label_missing, cooperative, &runtime))
         runtime.game.text_exists = reinterpret_cast<bool (*)(uint32_t)>(
             static_cast<uintptr_t>(image_base + text_exists_rva));
 
@@ -24014,7 +27108,7 @@ bool init_game_ui(
     uint32_t pause_missing = 0u;
     const bool pause_core_verified =
         verify_symbols(pause_symbols, pause_core_symbol_count, image_base, image_size,
-                       pause_verified, pause_missing);
+                       pause_verified, pause_missing, cooperative, &runtime);
     // The panel test is optional: without it the attach walk uses the known
     // container vtables instead, so one unverified symbol cannot take the
     // pause surface down.
@@ -24046,7 +27140,7 @@ bool init_game_ui(
     uint32_t settings_missing = 0u;
     const bool settings_verified_all =
         verify_symbols(settings_symbols, settings_symbol_count, image_base, image_size,
-                       settings_verified, settings_missing);
+                       settings_verified, settings_missing, cooperative, &runtime);
     if (settings_verified_all &&
         verify_data_checks(settings_data_checks, settings_data_check_count, image_base,
                            image_size)) {
@@ -24054,10 +27148,28 @@ bool init_game_ui(
         runtime.settings_symbols_ok = true;
     }
 
+    uint32_t settings_pages_verified = 0u;
+    uint32_t settings_pages_missing = 0u;
+    const bool settings_pages_verified_all =
+        runtime.settings_symbols_ok &&
+        verify_symbols(settings_pages_symbols, std::size(settings_pages_symbols), image_base,
+                       image_size, settings_pages_verified, settings_pages_missing, cooperative,
+                       &runtime);
+    if (settings_pages_verified_all &&
+        verify_data_checks(settings_pages_data_checks, std::size(settings_pages_data_checks),
+                           image_base, image_size)) {
+        fill_settings_pages_symbols(image_base, runtime.game);
+        runtime.settings_pages_symbols_ok = true;
+        runtime.status_settings_pages_verified = settings_pages_verified;
+    } else {
+        runtime.settings_pages_symbols_ok = false;
+        runtime.status_settings_pages_verified = settings_pages_verified;
+    }
+
     uint32_t phone_verified = 0u;
     uint32_t phone_missing = 0u;
     runtime.phone_symbols_ok = verify_symbols(phone_symbols, phone_symbol_count, image_base,
-                                              image_size, phone_verified, phone_missing);
+                                              image_size, phone_verified, phone_missing, cooperative, &runtime);
     if (runtime.phone_symbols_ok && hud_lock_object_rva < image_size)
         fill_phone_symbols(image_base, runtime.game);
     else
@@ -24067,7 +27179,7 @@ bool init_game_ui(
     runtime.phone_contact_symbols_ok =
         runtime.phone_symbols_ok && phone_cards_rva + sizeof(uint64_t) <= image_size &&
         verify_symbols(phone_contact_symbols, std::size(phone_contact_symbols), image_base,
-                       image_size, contacts_verified, contacts_missing);
+                       image_size, contacts_verified, contacts_missing, cooperative, &runtime);
     if (runtime.phone_contact_symbols_ok)
         fill_phone_contact_symbols(image_base, runtime.game);
 
@@ -24076,7 +27188,7 @@ bool init_game_ui(
     runtime.phone_item_source_symbols_ok =
         runtime.phone_contact_symbols_ok &&
         verify_symbols(phone_item_source_symbols, std::size(phone_item_source_symbols), image_base,
-                       image_size, item_source_verified, item_source_missing) &&
+                       image_size, item_source_verified, item_source_missing, cooperative, &runtime) &&
         verify_data_checks(phone_item_source_data_checks, std::size(phone_item_source_data_checks),
                            image_base, image_size);
     if (runtime.phone_item_source_symbols_ok)
@@ -24096,11 +27208,11 @@ bool init_game_ui(
     uint32_t event_missing = 0u;
     runtime.phone_event_symbols_ok = runtime.phone_symbols_ok &&
         verify_symbols(phone_event_symbols, std::size(phone_event_symbols), image_base,
-                       image_size, event_verified, event_missing);
+                       image_size, event_verified, event_missing, cooperative, &runtime);
     uint32_t flow_verified = 0u, flow_missing = 0u;
     runtime.phone_flow_symbols_ok = runtime.phone_event_symbols_ok &&
         verify_symbols(phone_flow_symbols, std::size(phone_flow_symbols), image_base,
-                       image_size, flow_verified, flow_missing);
+                       image_size, flow_verified, flow_missing, cooperative, &runtime);
     uint32_t queue_verified = 0u, queue_missing = 0u;
     if (runtime.phone_event_symbols_ok &&
         verify_symbols(phone_queue_symbols, std::size(phone_queue_symbols), image_base,
@@ -24147,7 +27259,7 @@ bool init_game_ui(
     runtime.map_rows_symbols_ok =
         runtime.map_symbols_ok && runtime.phone_item_source_symbols_ok &&
         verify_symbols(map_rows_symbols, map_rows_symbol_count, image_base, image_size,
-                       map_rows_verified, map_rows_missing) &&
+                       map_rows_verified, map_rows_missing, cooperative, &runtime) &&
         map_type_class_rva + sizeof(uint64_t) <= image_size &&
         map_blip_pool_rva + sizeof(void*) <= image_size &&
         map_ctx_stack_keys_rva + sizeof(void*) <= image_size &&
