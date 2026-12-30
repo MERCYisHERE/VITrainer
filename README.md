@@ -20,78 +20,39 @@ VITrainer is designed to be the only mod menu you need. Our most advanced releas
 
 ## Menu showcase
 
-Explore the controller-friendly interface, from the main menu to detailed customization. Select any screenshot to view it at full resolution.
+[![VITrainer main menu with player, vehicle, world and gameplay controls](docs/assets/gallery/01-VITrainer.png)](docs/assets/gallery/01-VITrainer.png)
 
-<table>
-  <tr>
-    <td width="33%" align="center" valign="top"><strong>Main menu</strong><br><a href="docs/assets/showcase/main-menu.png"><img src="docs/assets/showcase/main-menu.png" width="280" alt="Main menu screenshot"></a></td>
-    <td width="33%" align="center" valign="top"><strong>Vehicle customization</strong><br><a href="docs/assets/showcase/vehicle-customization.png"><img src="docs/assets/showcase/vehicle-customization.png" width="280" alt="Vehicle customization screenshot"></a></td>
-    <td width="33%" align="center" valign="top"><strong>Character customization</strong><br><a href="docs/assets/showcase/character-customization.png"><img src="docs/assets/showcase/character-customization.png" width="280" alt="Character customization screenshot"></a></td>
-  </tr>
-</table>
+Select any image to see the full-size menu. [Jump to installation](#install-in-a-few-clicks) · [View all features](#one-menu-a-complete-toolkit)
 
-<details>
-<summary><strong>Player & character customization</strong></summary>
+### Player and characters
 
-<table>
-  <tr>
-    <td width="33%" align="center" valign="top"><strong>Player controls</strong><br><a href="docs/assets/showcase/player.png"><img src="docs/assets/showcase/player.png" width="280" alt="Player controls screenshot"></a></td>
-    <td width="33%" align="center" valign="top"><strong>Character & clothes</strong><br><a href="docs/assets/showcase/character-clothes.png"><img src="docs/assets/showcase/character-clothes.png" width="280" alt="Character & clothes screenshot"></a></td>
-    <td width="33%" align="center" valign="top"><strong>Character Swap</strong><br><a href="docs/assets/showcase/character-swap.png"><img src="docs/assets/showcase/character-swap.png" width="280" alt="Character Swap screenshot"></a></td>
-  </tr>
-  <tr>
-    <td width="33%" align="center" valign="top"><strong>Clothing catalog</strong><br><a href="docs/assets/showcase/clothes.png"><img src="docs/assets/showcase/clothes.png" width="280" alt="Clothing catalog screenshot"></a></td>
-    <td width="33%" align="center" valign="top"><strong>Peds & bodyguards</strong><br><a href="docs/assets/showcase/bodyguards.png"><img src="docs/assets/showcase/bodyguards.png" width="280" alt="Peds & bodyguards screenshot"></a></td>
-  </tr>
-</table>
+| Player abilities | Character customization |
+| :--- | :--- |
+| [![Movement, stamina and wanted level options](docs/assets/gallery/02-Player.png)](docs/assets/gallery/02-Player.png) | [![Character swaps, clothing, accessories and saved outfits](docs/assets/gallery/03-Characters.png)](docs/assets/gallery/03-Characters.png) |
 
-</details>
+### Vehicles
 
-<details>
-<summary><strong>Vehicles, weapons & camera</strong></summary>
+| Vehicle showroom | Garage and tuning |
+| :--- | :--- |
+| [![Search for vehicles and preview model variants](docs/assets/gallery/04-Showroom.png)](docs/assets/gallery/04-Showroom.png) | [![Bodywork, performance, tire grip and wheel angle](docs/assets/gallery/05-Garage.png)](docs/assets/gallery/05-Garage.png) |
 
-<table>
-  <tr>
-    <td width="33%" align="center" valign="top"><strong>Vehicle tools</strong><br><a href="docs/assets/showcase/vehicle.png"><img src="docs/assets/showcase/vehicle.png" width="280" alt="Vehicle tools screenshot"></a></td>
-    <td width="33%" align="center" valign="top"><strong>Weapons & loadouts</strong><br><a href="docs/assets/showcase/weapons.png"><img src="docs/assets/showcase/weapons.png" width="280" alt="Weapons & loadouts screenshot"></a></td>
-    <td width="33%" align="center" valign="top"><strong>Camera tools</strong><br><a href="docs/assets/showcase/camera.png"><img src="docs/assets/showcase/camera.png" width="280" alt="Camera tools screenshot"></a></td>
-  </tr>
-</table>
+### Weapons and bodyguards
 
-</details>
+| Weapons and loadouts | Bodyguards |
+| :--- | :--- |
+| [![Weapon categories, rifle previews and saved loadouts](docs/assets/gallery/10-Weapons.png)](docs/assets/gallery/10-Weapons.png) | [![Choose squad weapons and issue commands](docs/assets/gallery/12-Bodyguards.png)](docs/assets/gallery/12-Bodyguards.png) |
 
-<details>
-<summary><strong>World, travel & progression</strong></summary>
+### World and gameplay
 
-<table>
-  <tr>
-    <td width="33%" align="center" valign="top"><strong>World & physics</strong><br><a href="docs/assets/showcase/world.png"><img src="docs/assets/showcase/world.png" width="280" alt="World & physics screenshot"></a></td>
-    <td width="33%" align="center" valign="top"><strong>Teleport & saved spots</strong><br><a href="docs/assets/showcase/teleport.png"><img src="docs/assets/showcase/teleport.png" width="280" alt="Teleport & saved spots screenshot"></a></td>
-    <td width="33%" align="center" valign="top"><strong>Progression</strong><br><a href="docs/assets/showcase/progression.png"><img src="docs/assets/showcase/progression.png" width="280" alt="Progression screenshot"></a></td>
-  </tr>
-  <tr>
-    <td width="33%" align="center" valign="top"><strong>Graphics & filters</strong><br><a href="docs/assets/showcase/graphics.png"><img src="docs/assets/showcase/graphics.png" width="280" alt="Graphics & filters screenshot"></a></td>
-    <td width="33%" align="center" valign="top"><strong>Quick access</strong><br><a href="docs/assets/showcase/quick-access.png"><img src="docs/assets/showcase/quick-access.png" width="280" alt="Quick access screenshot"></a></td>
-    <td width="33%" align="center" valign="top"><strong>More features & scripting</strong><br><a href="docs/assets/showcase/more-features.png"><img src="docs/assets/showcase/more-features.png" width="280" alt="More features & scripting screenshot"></a></td>
-  </tr>
-</table>
+| Weather and teleportation | Camera, HUD and audio |
+| :--- | :--- |
+| [![Weather settings, waypoints and saved locations](docs/assets/gallery/11-World.png)](docs/assets/gallery/11-World.png) | [![Camera options, HUD visibility and combat music controls](docs/assets/gallery/13-Gameplay.png)](docs/assets/gallery/13-Gameplay.png) |
 
-</details>
+### Mods and menu settings
 
-<details>
-<summary><strong>Integrated mods & menu settings</strong></summary>
-
-<table>
-  <tr>
-    <td width="33%" align="center" valign="top"><strong>Integrated mods</strong><br><a href="docs/assets/showcase/mods.png"><img src="docs/assets/showcase/mods.png" width="280" alt="Integrated mods screenshot"></a></td>
-    <td width="33%" align="center" valign="top"><strong>Menu appearance</strong><br><a href="docs/assets/showcase/menu-appearance.png"><img src="docs/assets/showcase/menu-appearance.png" width="280" alt="Menu appearance screenshot"></a></td>
-    <td width="33%" align="center" valign="top"><strong>Menu behavior & animations</strong><br><a href="docs/assets/showcase/menu-behavior.png"><img src="docs/assets/showcase/menu-behavior.png" width="280" alt="Menu behavior & animations screenshot"></a></td>
-  </tr>
-</table>
-
-</details>
-
-<sub>Actual in-game menu screenshots captured during development (v2.4.44). The public v1.0.0 release includes subsequent fixes and features.</sub>
+| Optional mods | Menu appearance |
+| :--- | :--- |
+| [![Manual transmission, tire smoke and Photo Mode](docs/assets/gallery/14-Mods.png)](docs/assets/gallery/14-Mods.png) | [![Theme, colors, opacity, header and logo settings](docs/assets/gallery/16-Settings.png)](docs/assets/gallery/16-Settings.png) |
 
 ## New in v1.0.4
 
@@ -133,23 +94,31 @@ Explore the controller-friendly interface, from the main menu to detailed custom
 2. Download **`VITrainer-Setup.exe`** (standalone web installer — automatically fetches & SHA-256 verifies the latest release) **or** the full offline **`VITrainer-v1.0.4-Windows-x64.zip`** from [Releases](https://github.com/MERCYisHERE/VITrainer/releases/latest).
 3. Double-click **`VITrainer-Setup.exe`** *(if using the ZIP, extract all files first and run `VITrainer-Setup.exe` from the extracted folder)*.
 4. Pick your detected runner chip (`LMB`, `VODKA`, `TEQUILA`, `Whiskey`, `Larp`, etc.) or click **Browse...** to select any custom runner folder.
-5. Keep or customize **Optional mods (14/14)**, **Check updates on launch**, and **Desktop & Start shortcut**, then click **Install now**.
+5. Keep or customize **Optional mods**, **Check updates on launch**, and **Desktop & Start shortcut**, then click **Install now**.
 6. Launch using your new **VITrainer** Desktop/Start Menu shortcut (or `Launch-VITrainer.exe`), then press **F4** or **RB + D-pad Left** in-game to open VITrainer.
 
-<table>
-  <tr>
-    <td width="33%" align="center" valign="top"><strong>Installer Home &amp; Runner Selector</strong><br><a href="docs/assets/installer/setup-install.jpg"><img src="docs/assets/installer/setup-install.jpg" width="280" alt="VITrainer Setup — Installer Home and Runner Selector"></a></td>
-    <td width="33%" align="center" valign="top"><strong>Optional Mods Selection</strong><br><a href="docs/assets/installer/setup-optional-mods.jpg"><img src="docs/assets/installer/setup-optional-mods.jpg" width="280" alt="VITrainer Setup — Optional Mods Selection"></a></td>
-    <td width="33%" align="center" valign="top"><strong>Live Installation Progress</strong><br><a href="docs/assets/installer/setup-progress.jpg"><img src="docs/assets/installer/setup-progress.jpg" width="280" alt="VITrainer Setup — Live Installation Progress"></a></td>
-  </tr>
-  <tr>
-    <td width="33%" align="center" valign="top"><strong>Installation Complete</strong><br><a href="docs/assets/installer/setup-ready.jpg"><img src="docs/assets/installer/setup-ready.jpg" width="280" alt="VITrainer Setup — Installation Complete"></a></td>
-    <td width="33%" align="center" valign="top"><strong>In-App Install &amp; Session Log Viewer</strong><br><a href="docs/assets/installer/setup-log.jpg"><img src="docs/assets/installer/setup-log.jpg" width="280" alt="VITrainer Setup — In-App Install and Session Log Viewer"></a></td>
-    <td width="33%" align="center" valign="top"><strong>Live GitHub Changelog</strong><br><a href="docs/assets/installer/setup-changelog.jpg"><img src="docs/assets/installer/setup-changelog.jpg" width="280" alt="VITrainer Setup — Live GitHub Changelog"></a></td>
-  </tr>
-</table>
+[![Installation overview showing runner selection, optional mods and launch](docs/assets/gallery/15-Setup-Overview.png)](docs/assets/gallery/15-Setup-Overview.png)
 
-<sub>Select any screenshot to view it at full resolution. Built-in tools include one-click <strong>Verify Files</strong> (SHA-256 repair), an organized in-app <strong>Open Logs</strong> (<code>vise.log</code>) reader with clipboard copy, and a live <strong>Changelog</strong> viewer.</sub>
+<details>
+<summary><strong>View the installer and follow the three steps at full size</strong></summary>
+
+[![VITrainer Setup home screen and installation log](docs/assets/gallery/06-Installer.png)](docs/assets/gallery/06-Installer.png)
+
+#### 1. Select your runner
+
+[![Choose a detected runner or browse to its folder](docs/assets/gallery/07-Select-Runner.png)](docs/assets/gallery/07-Select-Runner.png)
+
+#### 2. Choose your mods
+
+[![Select optional mods, save your choices and install](docs/assets/gallery/08-Choose-Mods.png)](docs/assets/gallery/08-Choose-Mods.png)
+
+#### 3. Launch the game
+
+[![Launch story mode and open VITrainer with F4 or RB and D-pad Left](docs/assets/gallery/09-Launch-Game.png)](docs/assets/gallery/09-Launch-Game.png)
+
+</details>
+
+<sub>Built-in tools include one-click <strong>Verify Files</strong> (SHA-256 repair), an organized in-app <strong>Open Logs</strong> (<code>vise.log</code>) reader with clipboard copy, and a live <strong>Changelog</strong> viewer.</sub>
 
 If the installer cannot locate your game assets, you can still run the menu. The [installation guide](docs/INSTALL.md) explains the local showroom cache, explicit runner paths, manual/offline installations, verification and recovery.
 
