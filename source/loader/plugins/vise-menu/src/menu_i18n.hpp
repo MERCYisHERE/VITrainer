@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -61,6 +62,9 @@ struct LocaleDescriptor {
     if (lower == "es" || lower == "es-es" || lower == "es-mx") {
         return "es";
     }
+    if (lower == "ar") {
+        return "ar";
+    }
     if (lower == "de" || lower == "de-de") {
         return "de";
     }
@@ -82,6 +86,12 @@ struct LocaleDescriptor {
 [[nodiscard]] bool is_cjk_codepoint(std::uint32_t cp) noexcept;
 [[nodiscard]] bool string_contains_cjk(std::string_view text) noexcept;
 void append_utf8_codepoint(std::string& out, std::uint32_t cp);
+
+// Arabic stays in logical order in the locale, search index and saved settings.
+[[nodiscard]] bool contains_arabic(std::string_view text) noexcept;
+[[nodiscard]] std::string arabic_visual_line(std::string_view text);
+[[nodiscard]] std::string layout_arabic_text(std::string_view text, float wrap,
+                                             const std::function<float(const char*)>& advance);
 
 // Upper case for headings: Latin letters with their accents. Other scripts stay as they are.
 [[nodiscard]] std::string to_upper_latin(std::string_view text);
@@ -125,11 +135,12 @@ public:
 
     // Translates `key` into the active language:
     //   1. Exact JSON override for the active language
-    //   2. JSON override prefix followed by a runtime value
-    //   3. Exact built-in translation (e.g. zh-CN)
-    //   4. Built-in dynamic pattern (e.g. "Recently Spawned Vehicles (3)", "N menus")
-    //   5. Built-in prefix followed by a runtime value
-    //   6. Original English `key`
+    //   2. Non-zh-CN: JSON override prefix followed by a runtime value
+    //      zh-CN: exact built-in translation, then built-in dynamic/structured
+    //      rules (so a broad JSON prefix override such as "Spawning " does not
+    //      shadow structured translations like "Spawning NPC: Cop..."), then
+    //      JSON override prefix, then built-in stem/prefix rules
+    //   3. Original English `key`
     [[nodiscard]] std::string translate(std::string_view key) const;
     [[nodiscard]] std::string translate_in(std::string_view code, std::string_view key) const;
 

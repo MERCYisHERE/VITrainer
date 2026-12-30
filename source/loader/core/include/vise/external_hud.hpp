@@ -92,6 +92,9 @@ public:
     [[nodiscard]] float viewport_w() const noexcept { return viewport_w_; }
     [[nodiscard]] float viewport_h() const noexcept { return viewport_h_; }
 
+    bool record_image(uint32_t image_id, float x, float y, float w, float h,
+                      float u0, float v0, float u1, float v1,
+                      float r, float g, float b, float a) noexcept;
     void record_rect(float x, float y, float w, float h,
                      float r, float g, float b, float a,
                      float rounding) noexcept;

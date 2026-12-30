@@ -1,12 +1,16 @@
 {
   "schema": "vise.bundle_manifest.v1",
-  "version": "1.2.0",
+  "version": "1.2.2",
   "platform": "windows-x64",
   "target_build": "1.0.2.1",
   "abi": "1.1",
   "vicehook_abi": "0.34.0",
   "features": [
-    "packages"
+    "packages",
+    "byte_ranges",
+    "addon_by_key",
+    "needs",
+    "table_merge"
   ],
   "entry_proxy": "xinput1_4.dll",
   "core_library": "vise_core.dll",
@@ -38,7 +42,7 @@
     "tools/discord-rpc/config.json"
   ],
   "trainer": "VITrainer",
-  "trainer_version": "1.0.4",
+  "trainer_version": "1.0.5",
   "compatibility_bootstrap": "mods/vitrainer-bootstrap.dll",
   "bundled_native_mods": [
     "mods/car_wardrobe.dll"

@@ -2714,6 +2714,30 @@ void append_paint(const natives::Invoker& inv, std::vector<PaintModItem>& out, u
     }
 }
 
+// Copies a managed hash array out of the game and decodes stride 4 or stride 8.
+bool read_managed_slot_hashes(uintptr_t array, std::vector<uint32_t>& hashes) {
+    hashes.clear();
+    if (array < 0x10000u) {
+        return false;
+    }
+    uint32_t header[3]{};
+    if (!safe_read_bytes(array + 0x08u, header, sizeof(header))) {
+        return false;
+    }
+    const ManagedHashStride kind = classify_managed_hash_stride(header[0], header[1], header[2]);
+    if (kind == ManagedHashStride::Reject) {
+        return false;
+    }
+    const std::size_t elem = kind == ManagedHashStride::WideU64 ? sizeof(uint64_t) : sizeof(uint32_t);
+    const std::size_t payload_bytes = static_cast<std::size_t>(header[0]) * elem;
+    std::vector<uint8_t> image(0x28u + payload_bytes);
+    std::memcpy(image.data() + 0x08u, header, sizeof(header));
+    if (!safe_read_bytes(array + 0x28u, image.data() + 0x28u, payload_bytes)) {
+        return false;
+    }
+    return collect_managed_slot_hashes(image.data(), image.size(), hashes);
+}
+
 } // namespace
 
 namespace {
@@ -2872,28 +2896,9 @@ std::vector<LiveVehiclePreset> enumerate_vehicle_presets(const natives::Invoker&
         alignas(16) uint64_t buf[8]{};
         inv.call<void>(natives::hash::GET_POSSIBLE_PRESETS_FOR_VEHICLE, vehicle, buf);
         const uintptr_t array = static_cast<uintptr_t>(buf[0]);
-        uint32_t header[3]{};
-        if (array < 0x10000u || !safe_read_bytes(array + 0x08u, header, sizeof(header)) ||
-            header[0] == 0u || header[0] > header[1] || header[0] > 4096u ||
-            (header[2] != sizeof(uint32_t) && header[2] != sizeof(uint64_t))) {
-            return {};
-        }
-
         std::vector<uint32_t> hashes;
-        hashes.reserve(header[0]);
-        if (header[2] == sizeof(uint32_t)) {
-            hashes.resize(header[0]);
-            if (!safe_read_bytes(array + 0x28u, hashes.data(), hashes.size() * sizeof(uint32_t))) {
-                return {};
-            }
-        } else {
-            std::vector<uint64_t> wide(header[0]);
-            if (!safe_read_bytes(array + 0x28u, wide.data(), wide.size() * sizeof(uint64_t))) {
-                return {};
-            }
-            for (const uint64_t v : wide) {
-                hashes.push_back(static_cast<uint32_t>(v));
-            }
+        if (!read_managed_slot_hashes(array, hashes)) {
+            return {};
         }
 
         std::vector<LiveVehiclePreset> raw;
@@ -2948,19 +2953,14 @@ std::vector<PaintModItem> enumerate_vehicle_paint_items(const natives::Invoker& 
             alignas(16) uint64_t buf[8]{};
             inv.call<void>(natives::hash::GET_MOD_ITEMS_IN_VEHICLE_SLOT, vehicle, slot, buf);
             const uintptr_t array = static_cast<uintptr_t>(buf[0]);
-            // The slot native appends packed u32 hashes. The managed array stores count,
-            // capacity and stride at +0x08, +0x0C and +0x10, and inline data at +0x28.
-            uint32_t header[3]{};
-            if (array < 0x10000u || !safe_read_bytes(array + 0x08u, header, sizeof(header)) ||
-                header[0] == 0 || header[0] > header[1] || header[0] > 4096u ||
-                header[2] != sizeof(uint32_t)) {
+            // Count, capacity, and stride live at +0x08. Elements start at +0x28.
+            // Stride 8 is a wide u64 slot (emergency and service kits). Do not skip it.
+            std::vector<uint32_t> hashes;
+            if (!read_managed_slot_hashes(array, hashes)) {
                 continue;
             }
-            std::vector<uint32_t> hashes(header[0]);
-            if (safe_read_bytes(array + 0x28u, hashes.data(), hashes.size() * sizeof(uint32_t))) {
-                for (const uint32_t hash : hashes) {
-                    append_paint(inv, out, slot, hash);
-                }
+            for (const uint32_t hash : hashes) {
+                append_paint(inv, out, slot, hash);
             }
         }
     } catch (...) {
@@ -4624,7 +4624,8 @@ bool submit_vehicle_create_task(const natives::Invoker& inv,
                                 vise::Vec3 pos,
                                 float heading_rad,
                                 AsyncEntityTask& out_task,
-                                std::string* out_reason) noexcept {
+                                std::string* out_reason,
+                                bool preset_hash_mode) noexcept {
     if (async_entity_task_pinned(out_task)) {
         assign_diag_reason(out_reason, "holder_still_pinned");
         return false;
@@ -4651,7 +4652,7 @@ bool submit_vehicle_create_task(const natives::Invoker& inv,
         return false;
     }
 
-    auto call = make_vehicle_create_task_call(model, pos, heading_rad, token);
+    auto call = make_vehicle_create_task_call(model, pos, heading_rad, token, preset_hash_mode);
     bool called = false;
     {
         ProgramLend lend{};

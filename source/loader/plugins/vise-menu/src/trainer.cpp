@@ -5363,9 +5363,9 @@ bool Trainer::apply_paint_preset(vise::NativeHandle vehicle, const scarlett::Veh
             call.push_bool(false);
             return inv_.call_raw(natives::hash::SET_VEHICLE_MOD_ADD, call);
         };
-        if (install(cached_paint_catalog_)) {
-            return true;
-        }
+        // Prefer the vehicle's own enumerated paint items first (including wide-stride
+        // emergency/service vehicle slots) so service kits don't get passed an ignored
+        // civilian catalog hash; fall back to the global catalog otherwise.
         if (!handles_equal(paint_catalog_vehicle_, vehicle)) {
             paint_catalog_vehicle_ = vehicle;
             vehicle_paint_catalog_.clear();
@@ -5375,7 +5375,10 @@ bool Trainer::apply_paint_preset(vise::NativeHandle vehicle, const scarlett::Veh
             vehicle_paint_catalog_ = scarlett::enumerate_vehicle_paint_items(inv_, vehicle);
             next_vehicle_paint_scan_ = uptime_seconds_ + 2.0;
         }
-        return install(vehicle_paint_catalog_);
+        if (install(vehicle_paint_catalog_)) {
+            return true;
+        }
+        return install(cached_paint_catalog_);
     };
     const bool primary = apply_slot(scarlett::kSlotPaint1, preset.primary_r, preset.primary_g, preset.primary_b);
     const bool secondary = apply_slot(scarlett::kSlotPaint2, preset.secondary_r, preset.secondary_g, preset.secondary_b);
@@ -6895,13 +6898,20 @@ void Trainer::advance_vehicle_spawn(vise::NativeHandle ped, double dt) {
             return;
         }
 
+        const bool preset_create = pending_spawn_.factory_preset != 0u &&
+                                   !pending_spawn_.garage.has_value() &&
+                                   factory::is_other_kit_preset_for_model(
+                                       pending_spawn_.model_name, pending_spawn_.factory_preset);
+        const uint64_t create_key = preset_create
+            ? static_cast<uint64_t>(pending_spawn_.factory_preset)
+            : pending_spawn_.model_hash;
         std::string reason;
         if (!scarlett::submit_vehicle_create_task(
             inv_,
-            pending_spawn_.model_hash,
+            create_key,
             pending_spawn_.spawn_pos,
             pending_spawn_.spawn_heading,
-            vehicle_spawn_task_, &reason)) {
+            vehicle_spawn_task_, &reason, preset_create)) {
             if (reason == "holder_still_pinned" || scarlett::is_transient_task_token_reason(reason)) {
                 pending_spawn_.waiting_for_task_token = true;
                 timing.back_off(elapsed);
@@ -6932,6 +6942,10 @@ void Trainer::advance_vehicle_spawn(vise::NativeHandle ped, double dt) {
         }
     };
 
+    const bool preset_created = pending_spawn_.factory_preset != 0u &&
+                                !pending_spawn_.garage.has_value() &&
+                                factory::is_other_kit_preset_for_model(
+                                    pending_spawn_.model_name, pending_spawn_.factory_preset);
     if (pending_spawn_.phase == SpawnPhase::WaitingTaskResult) {
         auto found = pending_spawn_.result_vehicle;
         if (!found.valid()) {
@@ -6944,7 +6958,8 @@ void Trainer::advance_vehicle_spawn(vise::NativeHandle ped, double dt) {
             }
             if (result == 0) return;
 
-            bool wait_for_modkit = pending_spawn_.garage.has_value() || pending_spawn_.factory_preset != 0u;
+            bool wait_for_modkit = pending_spawn_.garage.has_value() ||
+                                   (pending_spawn_.factory_preset != 0u && !preset_created);
             if (!wait_for_modkit) {
                 std::lock_guard<std::mutex> lk(state_mutex_);
                 const bool want_seat = pending_spawn_.addon_seat.value_or(vehicle_.spawn_inside);
@@ -6967,13 +6982,21 @@ void Trainer::advance_vehicle_spawn(vise::NativeHandle ped, double dt) {
                 abort_spawn("Garage copy cancelled: wrong vehicle model");
                 return;
             }
+        } else if (preset_created) {
+            const uint64_t actual_model = inv_.call<uint64_t>(natives::hash::GET_ENTITY_MODEL, found);
+            if (actual_model != 0u && actual_model != pending_spawn_.model_hash) {
+                inv_.call<void>(natives::hash::SET_ENTITY_AS_MISSION_ENTITY, found, true, true);
+                inv_.call<void>(natives::hash::DELETE_ENTITY_DEFERRED, found);
+                abort_spawn("Vehicle spawn cancelled: wrong vehicle model");
+                return;
+            }
         }
         if (pending_spawn_.garage && pending_spawn_.garage->started < 0.0 &&
             !pending_spawn_.garage->preset_applied && !pending_spawn_.garage->saved.plate_text.empty()) {
             // Some plate shaders accept their text only during creation. Verify again after part fitting.
             (void)scarlett::set_vehicle_plate_text(found, pending_spawn_.garage->saved.plate_text);
         }
-        if (pending_spawn_.factory_preset != 0u &&
+        if (pending_spawn_.factory_preset != 0u && !preset_created &&
             (!pending_spawn_.garage || !pending_spawn_.garage->preset_applied)) {
             inv_.call<void>(natives::hash::SET_ENTITY_AS_MISSION_ENTITY, found, true, true);
             vise::NativeCall preset_call{};
@@ -9708,6 +9731,38 @@ void Trainer::clear_all_row_key_bindings() {
     on_row_key_bindings_changed();
 }
 
+std::vector<StartupToggle> Trainer::startup_toggles() const {
+    std::lock_guard<std::mutex> lk(state_mutex_);
+    return startup_toggles_;
+}
+
+bool Trainer::is_startup_pinned(std::string_view row_id) const {
+    std::lock_guard<std::mutex> lk(state_mutex_);
+    return std::any_of(startup_toggles_.begin(), startup_toggles_.end(),
+                       [&](const StartupToggle& t) { return t.row_id == row_id; });
+}
+
+void Trainer::toggle_startup_pin(const StartupToggle& row) {
+    enum class Result { Pinned, Unpinned, Full } result = Result::Pinned;
+    {
+        std::lock_guard<std::mutex> lk(state_mutex_);
+        if (std::erase_if(startup_toggles_,
+                          [&](const StartupToggle& t) { return t.row_id == row.row_id; }) != 0u) {
+            result = Result::Unpinned;
+        } else if (startup_toggles_.size() >= kMaxStartupToggles) {
+            result = Result::Full;
+        } else {
+            startup_toggles_.push_back(row);
+        }
+    }
+    if (result == Result::Full) {
+        notify("No more than 64 toggles can be ON by default");
+        return;
+    }
+    maybe_auto_save_profile();
+    notify(tr(row.label) + (result == Result::Pinned ? ": ON by default" : ": no longer ON by default"));
+}
+
 vise_status_t Trainer::get_row_toggle_state(std::string_view row_id, bool& out_enabled) {
     out_enabled = false;
     if (!is_valid_row_id(row_id)) {
@@ -9791,8 +9846,16 @@ std::vector<bool> Trainer::row_bindings_availability(const std::vector<RowKeyBin
                 assign_menu_row_ids(page, page_id);
                 if (page.bindable) {
                     for (const auto& row : page.rows) {
-                        if (!row.id.empty() && is_row_kind_bindable(row.kind)) {
+                        if (!row.id.empty() &&
+                            (is_row_kind_bindable(row.kind) ||
+                             (row.kind == RowKind::Submenu && !row.bind_target_row_id.empty() &&
+                              is_valid_row_id(row.bind_target_row_id)))) {
                             present.insert(row.id);
+                        }
+                    }
+                    for (const auto& [legacy_id, target_id] : page.legacy_row_aliases) {
+                        if (!legacy_id.empty() && is_valid_row_id(target_id)) {
+                            present.insert(legacy_id);
                         }
                     }
                 }
@@ -10018,8 +10081,9 @@ void Trainer::poll_quick_hotkeys() {
     auto is_raw_down = [](int vk) noexcept -> bool {
         return key_down(vk);
     };
-    auto is_menu_nav_numpad = [](int vk) noexcept -> bool {
-        return vk == VK_NUMPAD0 || vk == VK_NUMPAD2 || vk == VK_NUMPAD4 ||
+    auto is_menu_nav_key = [](int vk) noexcept -> bool {
+        return vk == VK_F7 || // Secondary: pin, favorite, remove
+               vk == VK_NUMPAD0 || vk == VK_NUMPAD2 || vk == VK_NUMPAD4 ||
                vk == VK_NUMPAD5 || vk == VK_NUMPAD6 || vk == VK_NUMPAD8;
     };
 
@@ -10029,11 +10093,11 @@ void Trainer::poll_quick_hotkeys() {
     const bool raw_hl = is_raw_down(hk.heal_vk);
     const bool raw_fp = is_raw_down(hk.firstperson_vk);
 
-    const bool block_nc = menu_open && is_menu_nav_numpad(hk.noclip_vk);
-    const bool block_fc = menu_open && is_menu_nav_numpad(hk.freecam_vk);
-    const bool block_wp = menu_open && is_menu_nav_numpad(hk.waypoint_tp_vk);
-    const bool block_hl = menu_open && is_menu_nav_numpad(hk.heal_vk);
-    const bool block_fp = menu_open && is_menu_nav_numpad(hk.firstperson_vk);
+    const bool block_nc = menu_open && is_menu_nav_key(hk.noclip_vk);
+    const bool block_fc = menu_open && is_menu_nav_key(hk.freecam_vk);
+    const bool block_wp = menu_open && is_menu_nav_key(hk.waypoint_tp_vk);
+    const bool block_hl = menu_open && is_menu_nav_key(hk.heal_vk);
+    const bool block_fp = menu_open && is_menu_nav_key(hk.firstperson_vk);
 
     if (block_nc) prev_hk_noclip_down_ = raw_nc;
     if (block_fc) prev_hk_freecam_down_ = raw_fc;
@@ -11229,6 +11293,18 @@ MenuProfileData Trainer::capture_profile_locked() const {
         prof.prefs.infinite_focus = self_.infinite_focus;
         prof.prefs.vehicle_godmode = vehicle_.god_mode;
         prof.prefs.seatbelt = vehicle_.seatbelt;
+        prof.prefs.infinite_stamina = self_.infinite_stamina;
+        prof.prefs.infinite_breath = self_.infinite_breath;
+        prof.prefs.never_drown = self_.never_drown;
+        prof.prefs.infinite_health = self_.infinite_health;
+        prof.prefs.bulletproof = self_.bulletproof;
+        prof.prefs.fireproof = self_.fireproof;
+        prof.prefs.explosionproof = self_.explosionproof;
+        prof.prefs.meleeproof = self_.meleeproof;
+        prof.prefs.no_critical_hits = self_.no_critical_hits;
+        prof.prefs.no_ragdoll = self_.no_ragdoll;
+        prof.prefs.sprint_indoors = self_.sprint_indoors;
+        prof.prefs.no_restricted_areas = self_.no_restricted_areas;
     }
     prof.prefs.noclip_hotkey_vk = quick_hotkeys_.noclip_vk;
     prof.prefs.freecam_hotkey_vk = quick_hotkeys_.freecam_vk;
@@ -11243,6 +11319,7 @@ MenuProfileData Trainer::capture_profile_locked() const {
     prof.prefs = sanitize_trainer_prefs(prof.prefs);
     prof.bookmarks = settings_store_.bookmarks();
     prof.row_bindings = row_bindings_;
+    prof.startup_toggles = startup_toggles_;
     return prof;
 }
 
@@ -11365,6 +11442,18 @@ MenuSettings Trainer::load_settings() {
             weapon_.infinite_ammo = clean_prefs.infinite_ammo;
             vehicle_.god_mode = clean_prefs.vehicle_godmode;
             vehicle_.seatbelt = clean_prefs.seatbelt;
+            self_.infinite_stamina = clean_prefs.infinite_stamina;
+            self_.infinite_breath = clean_prefs.infinite_breath;
+            self_.never_drown = clean_prefs.never_drown;
+            self_.infinite_health = clean_prefs.infinite_health;
+            self_.bulletproof = clean_prefs.bulletproof;
+            self_.fireproof = clean_prefs.fireproof;
+            self_.explosionproof = clean_prefs.explosionproof;
+            self_.meleeproof = clean_prefs.meleeproof;
+            self_.no_critical_hits = clean_prefs.no_critical_hits;
+            self_.no_ragdoll = clean_prefs.no_ragdoll;
+            self_.sprint_indoors = clean_prefs.sprint_indoors;
+            self_.no_restricted_areas = clean_prefs.no_restricted_areas;
         }
         quick_hotkeys_.noclip_vk = clean_prefs.noclip_hotkey_vk;
         quick_hotkeys_.freecam_vk = clean_prefs.freecam_hotkey_vk;
@@ -11380,7 +11469,48 @@ MenuSettings Trainer::load_settings() {
         if (criminal_.lock) {
             criminal_.refresh_timer = 1.0;
         }
-        row_bindings_ = sanitize_row_key_bindings(profile.row_bindings);
+        RowKeyBindingSet migrated_bindings = profile.row_bindings;
+        std::unordered_set<std::string> occupied_row_ids;
+        occupied_row_ids.reserve(migrated_bindings.items.size());
+        for (const auto& b : migrated_bindings.items) {
+            occupied_row_ids.insert(b.row_id);
+        }
+        for (auto& b : migrated_bindings.items) {
+            const std::string_view page_id = row_id_page(b.row_id);
+            std::string target_id;
+            if (page_id.starts_with("veh_cat_")) {
+                for (const auto& variant : kVehicleVariants) {
+                    if (page_id == variant.category && !is_cross_category_vehicle_variant(variant) &&
+                        b.row_id == make_row_id(variant.category, variant.display)) {
+                        target_id = make_row_id("veh_versions_" + std::string(variant.model),
+                                                format_hash32(variant.preset_hash));
+                        break;
+                    }
+                }
+                if (target_id.empty()) {
+                    for (const auto& entry : kVehicleCatalog) {
+                        if (page_id == entry.category && factory::find_model(entry.model) != nullptr &&
+                            b.row_id == make_row_id(entry.category, entry.display)) {
+                            target_id = make_row_id("veh_versions_" + std::string(entry.model), "stock");
+                            break;
+                        }
+                    }
+                }
+            } else if (page_id.starts_with("veh_versions_")) {
+                const std::string_view model_name = page_id.substr(std::string_view("veh_versions_").size());
+                if (const auto* model = factory::find_model(model_name);
+                    model != nullptr && b.row_id == make_row_id(page_id, model->display)) {
+                    target_id = make_row_id(page_id, "stock");
+                }
+            }
+            if (!target_id.empty() && target_id != b.row_id && occupied_row_ids.count(target_id) == 0u) {
+                occupied_row_ids.erase(b.row_id);
+                b.row_id = target_id;
+                occupied_row_ids.insert(std::move(target_id));
+            }
+        }
+        row_bindings_ = sanitize_row_key_bindings(std::move(migrated_bindings));
+        startup_toggles_ = profile.startup_toggles;
         settings_store_.set_path(loader.path());
         auto_save_enabled_ = true;
     }
@@ -11468,6 +11598,7 @@ void Trainer::reset_settings_to_defaults() {
         criminal_.lock_timer = 0.0;
         // Like bookmarks, the bound rows are kept; only the master switch goes back to Off.
         row_bindings_.enabled = false;
+        startup_toggles_.clear();
         settings_store_.reset_settings_to_defaults(true);
     }
     row_bindings_rev_.fetch_add(1u, std::memory_order_acq_rel);
@@ -12304,25 +12435,46 @@ MenuPage Trainer::build_self_page() {
         }));
 
     p.rows.push_back(make_toggle("Infinite Health", "Automatically restores health to maximum every tick.", st.infinite_health,
-        [this](bool v) { std::lock_guard<std::mutex> lk(state_mutex_); self_.infinite_health = v; }));
+        [this](bool v) {
+            { std::lock_guard<std::mutex> lk(state_mutex_); self_.infinite_health = v; }
+            maybe_auto_save_toggles();
+        }));
 
     p.rows.push_back(make_toggle("Bulletproof", "Immunity to bullet damage via SET_ENTITY_PROOFS.", st.bulletproof,
-        [this](bool v) { std::lock_guard<std::mutex> lk(state_mutex_); self_.bulletproof = v; }));
+        [this](bool v) {
+            { std::lock_guard<std::mutex> lk(state_mutex_); self_.bulletproof = v; }
+            maybe_auto_save_toggles();
+        }));
 
     p.rows.push_back(make_toggle("Fireproof", "Immunity to fire damage via SET_ENTITY_PROOFS.", st.fireproof,
-        [this](bool v) { std::lock_guard<std::mutex> lk(state_mutex_); self_.fireproof = v; }));
+        [this](bool v) {
+            { std::lock_guard<std::mutex> lk(state_mutex_); self_.fireproof = v; }
+            maybe_auto_save_toggles();
+        }));
 
     p.rows.push_back(make_toggle("Explosionproof", "Immunity to explosions via SET_ENTITY_PROOFS.", st.explosionproof,
-        [this](bool v) { std::lock_guard<std::mutex> lk(state_mutex_); self_.explosionproof = v; }));
+        [this](bool v) {
+            { std::lock_guard<std::mutex> lk(state_mutex_); self_.explosionproof = v; }
+            maybe_auto_save_toggles();
+        }));
 
     p.rows.push_back(make_toggle("Meleeproof", "Immunity to melee attacks via SET_ENTITY_PROOFS.", st.meleeproof,
-        [this](bool v) { std::lock_guard<std::mutex> lk(state_mutex_); self_.meleeproof = v; }));
+        [this](bool v) {
+            { std::lock_guard<std::mutex> lk(state_mutex_); self_.meleeproof = v; }
+            maybe_auto_save_toggles();
+        }));
 
     p.rows.push_back(make_toggle("No Critical Hits", "Immunity to headshots and critical hits (PCF_NoCriticalHits=209).", st.no_critical_hits,
-        [this](bool v) { std::lock_guard<std::mutex> lk(state_mutex_); self_.no_critical_hits = v; }));
+        [this](bool v) {
+            { std::lock_guard<std::mutex> lk(state_mutex_); self_.no_critical_hits = v; }
+            maybe_auto_save_toggles();
+        }));
 
     p.rows.push_back(make_toggle("No Ragdoll", "Prevents ragdoll and player-impact knockdown (SET_PED_CAN_RAGDOLL + SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT).", st.no_ragdoll,
-        [this](bool v) { std::lock_guard<std::mutex> lk(state_mutex_); self_.no_ragdoll = v; }));
+        [this](bool v) {
+            { std::lock_guard<std::mutex> lk(state_mutex_); self_.no_ragdoll = v; }
+            maybe_auto_save_toggles();
+        }));
 
     p.rows.push_back(make_toggle("Invisible", "Hides ped cleanly via Scarlett's visibility native.", st.invisible,
         [this](bool v) {
@@ -12361,17 +12513,26 @@ MenuPage Trainer::build_self_page() {
         }));
 
     p.rows.push_back(make_toggle("Infinite Stamina", "Keeps sprint and swim stamina permanently full (PCF_InfiniteStamina=540 + stamina multipliers).", st.infinite_stamina,
-        [this](bool v) { std::lock_guard<std::mutex> lk(state_mutex_); self_.infinite_stamina = v; }));
+        [this](bool v) {
+            { std::lock_guard<std::mutex> lk(state_mutex_); self_.infinite_stamina = v; }
+            maybe_auto_save_toggles();
+        }));
 
     p.rows.push_back(make_toggle("Sprint Indoors",
         "While on foot inside a valid interior, raises the move-blend cap to sprint (SET_PED_MAX_MOVE_BLEND_RATIO 3).",
         st.sprint_indoors,
-        [this](bool v) { std::lock_guard<std::mutex> lk(state_mutex_); self_.sprint_indoors = v; }));
+        [this](bool v) {
+            { std::lock_guard<std::mutex> lk(state_mutex_); self_.sprint_indoors = v; }
+            maybe_auto_save_toggles();
+        }));
 
     p.rows.push_back(make_toggle("No Restricted Areas",
         "Clears ambient blocking spheres once a second (PLAYER::_REMOVE_ALL_AMBIENT_BLOCKING_SPHERES).",
         st.no_restricted_areas,
-        [this](bool v) { std::lock_guard<std::mutex> lk(state_mutex_); self_.no_restricted_areas = v; }));
+        [this](bool v) {
+            { std::lock_guard<std::mutex> lk(state_mutex_); self_.no_restricted_areas = v; }
+            maybe_auto_save_toggles();
+        }));
 
     p.rows.push_back(make_toggle("Infinite Focus", "Refills Focus while the current character's special ability is unlocked.",
         st.infinite_focus, [this](bool v) {
@@ -12380,10 +12541,16 @@ MenuPage Trainer::build_self_page() {
         }));
 
     p.rows.push_back(make_toggle("Never Drown", "Disables underwater drowning via PCF_DrownsInWater=211 (false).", st.never_drown,
-        [this](bool v) { std::lock_guard<std::mutex> lk(state_mutex_); self_.never_drown = v; }));
+        [this](bool v) {
+            { std::lock_guard<std::mutex> lk(state_mutex_); self_.never_drown = v; }
+            maybe_auto_save_toggles();
+        }));
 
     p.rows.push_back(make_toggle("Infinite Breath", "Resets underwater drowning timer continuously.", st.infinite_breath,
-        [this](bool v) { std::lock_guard<std::mutex> lk(state_mutex_); self_.infinite_breath = v; }));
+        [this](bool v) {
+            { std::lock_guard<std::mutex> lk(state_mutex_); self_.infinite_breath = v; }
+            maybe_auto_save_toggles();
+        }));
 
     p.rows.push_back(make_toggle("Noclip", "Fly freely with WASD, Space/Ctrl, Shift turbo, Alt slow.", st.noclip,
         [this](bool v) { set_noclip_enabled(v); }));
@@ -13954,15 +14121,39 @@ MenuPage Trainer::build_vehicle_page() {
     p.rows.push_back(make_section("SPAWNER & GARAGE"));
 
     {
+        auto resolve_fav = [](std::string_view fav_key) {
+            struct ResolvedFav {
+                std::string model;
+                std::string display;
+                uint32_t preset = 0u;
+            } out{};
+            VehicleSpawnInput parsed{};
+            if (fav_key.find(':') != std::string_view::npos &&
+                resolve_vehicle_spawn_input(fav_key, parsed) && parsed.factory_preset != 0u) {
+                out.model = std::move(parsed.model);
+                out.preset = parsed.factory_preset;
+                if (const auto* variant = find_vehicle_variant(out.model, out.preset)) {
+                    out.display = variant->display;
+                } else if (const auto* fv = factory::find_version(out.model, out.preset)) {
+                    out.display = fv->display;
+                } else {
+                    out.display = std::move(parsed.display);
+                }
+                return out;
+            }
+            const auto* entry = find_catalog_vehicle_by_model(fav_key);
+            out.model = entry ? std::string(entry->model) : std::string(fav_key);
+            out.display = entry ? std::string(entry->display) : std::string(fav_key);
+            return out;
+        };
         std::string top_fav_label = "None";
         if (top_fav.has_value()) {
-            const auto* entry = find_catalog_vehicle_by_model(*top_fav);
-            top_fav_label = entry ? std::string(entry->display) : *top_fav;
+            top_fav_label = resolve_fav(*top_fav).display;
         }
         p.rows.push_back(make_action(
             "Quick-Spawn Top Favorite",
             "Instantly spawns your #1 pinned favorite vehicle from favorites.json.",
-            [this]() {
+            [this, resolve_fav]() {
                 std::optional<std::string> fav_model;
                 {
                     std::lock_guard<std::mutex> lk(state_mutex_);
@@ -13972,11 +14163,9 @@ MenuPage Trainer::build_vehicle_page() {
                     notify("No favorite vehicles pinned yet");
                     return;
                 }
-                const auto* entry = find_catalog_vehicle_by_model(*fav_model);
-                const std::string model = entry ? std::string(entry->model) : *fav_model;
-                const std::string display = entry ? std::string(entry->display) : *fav_model;
-                enqueue([this, model, display]() {
-                    begin_vehicle_spawn(model, display);
+                const auto resolved = resolve_fav(*fav_model);
+                enqueue([this, resolved]() {
+                    begin_vehicle_spawn(resolved.model, resolved.display, std::nullopt, resolved.preset);
                 });
             },
             top_fav_label));
@@ -15119,6 +15308,72 @@ MenuPage Trainer::build_vehicle_extras_page() {
     return p;
 }
 
+namespace {
+
+struct ResolvedFavoriteVehicleEntry {
+    std::string raw_key;
+    std::string model;
+    std::string display;
+    uint32_t factory_preset = 0u;
+};
+
+[[nodiscard]] ResolvedFavoriteVehicleEntry resolve_favorite_vehicle_entry(std::string_view fav_key) {
+    ResolvedFavoriteVehicleEntry out{};
+    out.raw_key = std::string(fav_key);
+    VehicleSpawnInput parsed{};
+    if (fav_key.find(':') != std::string_view::npos &&
+        resolve_vehicle_spawn_input(fav_key, parsed) && parsed.factory_preset != 0u) {
+        out.model = std::move(parsed.model);
+        out.factory_preset = parsed.factory_preset;
+        if (const auto* variant = find_vehicle_variant(out.model, out.factory_preset)) {
+            out.display = variant->display;
+        } else if (const auto* fv = factory::find_version(out.model, out.factory_preset)) {
+            out.display = fv->display;
+        } else {
+            out.display = std::move(parsed.display);
+        }
+        return out;
+    }
+    const auto* entry = find_catalog_vehicle_by_model(fav_key);
+    out.model = entry ? std::string(entry->model) : std::string(fav_key);
+    out.display = entry ? std::string(entry->display) : std::string(fav_key);
+    return out;
+}
+
+[[nodiscard]] bool has_any_favorite_for_model(const VehicleFavoritesStore& store, std::string_view model) {
+    if (store.is_favorite(model)) {
+        return true;
+    }
+    const std::string prefix = detail::to_lower_trimmed(model) + ":";
+    if (prefix.size() <= 1u) {
+        return false;
+    }
+    for (const auto& item : store.favorites()) {
+        if (item.starts_with(prefix)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+[[nodiscard]] MenuRow upgrade_to_vehicle_model_row(MenuRow row, std::string_view model, std::string_view display) {
+    const auto* fm = factory::find_model(model);
+    if (fm == nullptr || fm->count == 0u) {
+        return row;
+    }
+    row.kind = RowKind::Submenu;
+    row.on_activate = {};
+    row.target_menu = "veh_versions_" + std::string(model);
+    row.right_text = std::to_string(fm->count);
+    row.description = std::string(model) +
+                      " | Choose stock or factory preset. Left/Right, F7, or Gamepad X stars/unstars.";
+    row.bind_target_row_id = make_row_id(row.target_menu, "stock");
+    row.bind_target_label = std::string(display);
+    return row;
+}
+
+} // namespace
+
 MenuRow Trainer::make_vehicle_spawn_row(const std::string& model, const std::string& display,
                                         bool is_fav, uint32_t factory_preset) {
     const std::string spawn_code =
@@ -15127,7 +15382,7 @@ MenuRow Trainer::make_vehicle_spawn_row(const std::string& model, const std::str
         display,
         factory_preset == 0u
             ? "Spawn '" + model + "' via Scarlett async spawner. Left/Right, F7, or Gamepad X stars/unstars."
-            : spawn_code + " | Spawn '" + model + "' with its preset. Left/Right, F7, or Gamepad X stars/unstars the base model.",
+            : spawn_code + " | Spawn '" + model + "' with its preset. Left/Right, F7, or Gamepad X stars/unstars.",
         [this, model, display, factory_preset]() {
             enqueue([this, model, display, factory_preset]() {
                 begin_vehicle_spawn(model, display, std::nullopt, factory_preset);
@@ -15135,13 +15390,14 @@ MenuRow Trainer::make_vehicle_spawn_row(const std::string& model, const std::str
         },
         model);
     r.starred = is_fav;
-    r.hover_preview = {HoverPreviewKind::Vehicle, natives::model_hash64(model), factory_preset};
-    r.picture = art::vehicle(natives::model_hash64(model), factory_preset != 0u);
-    r.on_secondary = [this, model, display]() {
+    const uint64_t mhash = natives::model_hash64(model);
+    r.hover_preview = {HoverPreviewKind::Vehicle, mhash, factory_preset};
+    r.picture = art::vehicle_preset(mhash, factory_preset);
+    r.on_secondary = [this, spawn_code, display]() {
         bool now_fav = false;
         {
             std::lock_guard<std::mutex> lk(state_mutex_);
-            now_fav = favorites_.toggle_favorite(model);
+            now_fav = favorites_.toggle_favorite(spawn_code);
         }
         save_favorites();
         notify(now_fav ? ("Starred " + display) : ("Unstarred " + display));
@@ -15153,40 +15409,73 @@ MenuPage Trainer::build_vehicle_versions_page(const std::string& id) {
     MenuPage page{};
     page.id = id;
     page.searchable = true;
+    page.show_preview_status = true;
     page.subtitle = "FACTORY VERSIONS";
     if (id == "veh_versions") {
+        VehicleFavoritesStore fav_snapshot{};
+        {
+            std::lock_guard<std::mutex> lk(state_mutex_);
+            fav_snapshot = favorites_;
+        }
         page.rows.reserve(std::size(factory::models) + 1);
         page.rows.push_back(make_search_trigger("Find Vehicle (/ or Ctrl+F)", "Search model names and codes."));
         for (const auto& model : factory::models) {
+            const uint64_t mhash = natives::model_hash64(model.model);
             auto row = make_submenu(model.display, std::string(model.model) + " | Choose a factory preset.",
                                     "veh_versions_" + std::string(model.model));
-            row.right_text = std::to_string(model.count + (std::string_view(model.model) == "gauntlet4"));
-            row.picture = art::vehicle(natives::model_hash64(model.model));
+            row.right_text = std::to_string(model.count);
+            row.picture = art::vehicle(mhash);
+            row.hover_preview = {HoverPreviewKind::Vehicle, mhash, 0u};
+            row.starred = fav_snapshot.is_favorite(model.model);
+            row.bind_target_row_id = make_row_id(row.target_menu, "stock");
+            row.bind_target_label = model.display;
+            const std::string m_key(model.model);
+            const std::string m_disp(model.display);
+            row.on_secondary = [this, m_key, m_disp]() {
+                bool now_fav = false;
+                {
+                    std::lock_guard<std::mutex> lk(state_mutex_);
+                    now_fav = favorites_.toggle_favorite(m_key);
+                }
+                save_favorites();
+                notify(now_fav ? ("Starred " + m_disp) : ("Unstarred " + m_disp));
+            };
             page.rows.push_back(std::move(row));
         }
         return page;
     }
     const auto* model = factory::find_model(std::string_view(id).substr(std::string_view("veh_versions_").size()));
-    if (!model) return page;
-    page.subtitle = std::string(model->display) + " (" + std::to_string(model->count + (std::string_view(model->model) == "gauntlet4")) + ")";
-    bool favorite = false;
+    if (!model) {
+        page.show_preview_status = false;
+        return page;
+    }
+    page.subtitle = std::string(model->display) + " (" + std::to_string(model->count) + ")";
+    VehicleFavoritesStore fav_snapshot{};
     {
         std::lock_guard<std::mutex> lk(state_mutex_);
-        favorite = favorites_.is_favorite(model->model);
+        fav_snapshot = favorites_;
     }
-    page.rows.reserve(model->count + 2);
-    page.rows.push_back(make_search_trigger("Filter Versions (/ or Ctrl+F)", "Search by name or preset ID."));
-    page.rows.push_back(make_vehicle_spawn_row(model->model, model->display, favorite));
-    const auto add_version = [&](const factory::Version& version) {
-        auto row = make_vehicle_spawn_row(model->model, version.display, favorite, version.preset);
+    page.rows.reserve(model->count + 1);
+    auto stock_row = make_vehicle_spawn_row(model->model, model->display,
+                                            fav_snapshot.is_favorite(model->model), 0u);
+    stock_row.id = make_row_id(id, "stock");
+    stock_row.right_text = "STOCK";
+    if (const std::string legacy_stock_id = make_row_id(id, model->display);
+        legacy_stock_id != stock_row.id) {
+        page.legacy_row_aliases.emplace_back(legacy_stock_id, stock_row.id);
+    }
+    page.rows.push_back(std::move(stock_row));
+    for (size_t i = model->first; i < model->first + model->count; ++i) {
+        const auto& version = factory::versions[i];
         const auto code = format_hash32(version.preset);
+        const std::string preset_key = std::string(model->model) + ":" + code;
+        auto row = make_vehicle_spawn_row(model->model, version.display,
+                                          fav_snapshot.is_favorite(preset_key), version.preset);
         row.id = make_row_id(id, code);
         row.description = std::string(model->model) + ":" + code +
                           " | Spawn this factory preset. The picture shows the base model.";
         page.rows.push_back(std::move(row));
-    };
-    if (std::string_view(model->model) == "gauntlet4") add_version(factory::devils_rope);
-    for (size_t i = model->first; i < model->first + model->count; ++i) add_version(factory::versions[i]);
+    }
     return page;
 }
 
@@ -15194,6 +15483,7 @@ MenuPage Trainer::build_vehicle_standout_variants_page() {
     MenuPage page{};
     page.id = "veh_standout_variants";
     page.searchable = true;
+    page.show_preview_status = true;
     page.subtitle = "STANDOUT & NAMED VARIANTS (" + std::to_string(kVehicleVariants.size()) + ")";
     page.rows.reserve(kVehicleVariants.size() + 1u);
     page.rows.push_back(make_search_trigger("Filter Standout Variants (/ or Ctrl+F)",
@@ -15204,9 +15494,10 @@ MenuPage Trainer::build_vehicle_standout_variants_page() {
         fav_snapshot = favorites_;
     }
     for (const auto& variant : kVehicleVariants) {
-        auto row = make_vehicle_spawn_row(variant.model, variant.display,
-                                          fav_snapshot.is_favorite(variant.model), variant.preset_hash);
         const auto code = format_hash32(variant.preset_hash);
+        const std::string preset_key = std::string(variant.model) + ":" + code;
+        auto row = make_vehicle_spawn_row(variant.model, variant.display,
+                                          fav_snapshot.is_favorite(preset_key), variant.preset_hash);
         row.id = make_row_id("veh_standout_variants", code);
         row.description = std::string(variant.model) + ":" + code + " | Spawn standout vehicle variant.";
         page.rows.push_back(std::move(row));
@@ -15583,10 +15874,20 @@ MenuPage Trainer::build_vehicle_spawner_page() {
         constexpr size_t kMaxInlineFavs = 5u;
         const size_t inline_count = std::min(favs.size(), kMaxInlineFavs);
         for (size_t i = 0; i < inline_count; ++i) {
-            const auto* entry = find_catalog_vehicle_by_model(favs[i]);
-            const std::string model = entry ? std::string(entry->model) : favs[i];
-            const std::string display = entry ? std::string(entry->display) : favs[i];
-            p.rows.push_back(make_vehicle_spawn_row(model, display, true));
+            const auto resolved = resolve_favorite_vehicle_entry(favs[i]);
+            auto row = make_vehicle_spawn_row(resolved.model, resolved.display, true, resolved.factory_preset);
+            const std::string raw_key = resolved.raw_key;
+            const std::string disp = resolved.display;
+            row.on_secondary = [this, raw_key, disp]() {
+                bool now_fav = false;
+                {
+                    std::lock_guard<std::mutex> lk(state_mutex_);
+                    now_fav = favorites_.toggle_favorite(raw_key);
+                }
+                save_favorites();
+                notify(now_fav ? ("Starred " + disp) : ("Unstarred " + disp));
+            };
+            p.rows.push_back(std::move(row));
         }
         p.rows.push_back(make_submenu(
             "Manage Favorites (" + std::to_string(favs.size()) + ")",
@@ -15608,7 +15909,7 @@ MenuPage Trainer::build_vehicle_spawner_page() {
         "Quick Search & Filter",
         "Filter all " + std::to_string(spawn_count) + " vehicle configurations by first letter, brand/make, type, or favorites.",
         "veh_search"));
-    p.rows.push_back(make_submenu("Factory Versions (" + std::to_string(std::size(factory::versions) + 1) + ")",
+    p.rows.push_back(make_submenu("Factory Versions (" + std::to_string(std::size(factory::versions)) + ")",
         "Browse factory presets by model. The pictures show the base vehicles.", "veh_versions"));
     p.rows.push_back(make_submenu(
         "Standout & Named Variants (" + std::to_string(kVehicleVariants.size()) + ")",
@@ -15704,10 +16005,20 @@ MenuPage Trainer::build_vehicle_favorites_page() {
     if (!favs.empty()) {
         p.rows.push_back(make_section("STARRED VEHICLES (" + std::to_string(favs.size()) + ")"));
         for (const auto& model_key : favs) {
-            const auto* entry = find_catalog_vehicle_by_model(model_key);
-            const std::string model = entry ? std::string(entry->model) : model_key;
-            const std::string display = entry ? std::string(entry->display) : model_key;
-            p.rows.push_back(make_vehicle_spawn_row(model, display, true));
+            const auto resolved = resolve_favorite_vehicle_entry(model_key);
+            auto row = make_vehicle_spawn_row(resolved.model, resolved.display, true, resolved.factory_preset);
+            const std::string raw_key = resolved.raw_key;
+            const std::string disp = resolved.display;
+            row.on_secondary = [this, raw_key, disp]() {
+                bool now_fav = false;
+                {
+                    std::lock_guard<std::mutex> lk(state_mutex_);
+                    now_fav = favorites_.toggle_favorite(raw_key);
+                }
+                save_favorites();
+                notify(now_fav ? ("Starred " + disp) : ("Unstarred " + disp));
+            };
+            p.rows.push_back(std::move(row));
         }
 
         p.rows.push_back(make_section("MANAGE"));
@@ -15752,14 +16063,18 @@ MenuPage Trainer::build_vehicle_recent_page() {
 
     p.rows.push_back(make_section("LAST " + std::to_string(recent.size()) + " SPAWNED VEHICLES"));
     for (const auto& item : recent) {
+        const auto fav_for = [&](std::string_view m, uint32_t preset) {
+            if (preset == 0u) return fav_snapshot.is_favorite(m);
+            return fav_snapshot.is_favorite(std::string(m) + ":" + format_hash32(preset));
+        };
         if (const auto* variant = find_vehicle_variant(item.model, item.factory_preset)) {
             p.rows.push_back(make_vehicle_spawn_row(variant->model, variant->display,
-                fav_snapshot.is_favorite(variant->model), variant->preset_hash));
+                fav_for(variant->model, variant->preset_hash), variant->preset_hash));
             continue;
         }
         if (const auto* version = factory::find_version(item.model, item.factory_preset)) {
             p.rows.push_back(make_vehicle_spawn_row(item.model, version->display,
-                fav_snapshot.is_favorite(item.model), version->preset));
+                fav_for(item.model, version->preset), version->preset));
             continue;
         }
         const auto* entry = find_catalog_vehicle_by_model(item.model);
@@ -15772,8 +16087,8 @@ MenuPage Trainer::build_vehicle_recent_page() {
                 display += " [" + format_hash32(item.factory_preset) + "]";
             }
         }
-        const bool is_fav = fav_snapshot.is_favorite(model);
-        p.rows.push_back(make_vehicle_spawn_row(model, display, is_fav, item.factory_preset));
+        p.rows.push_back(make_vehicle_spawn_row(model, display, fav_for(model, item.factory_preset),
+                                                item.factory_preset));
     }
 
     p.rows.push_back(make_section("MANAGE"));
@@ -15853,17 +16168,21 @@ MenuPage Trainer::build_vehicle_search_page() {
 
     const auto section = p.rows.size();
     p.rows.push_back(make_section("MATCHES"));
-    const auto add_match = [&](const char* model, const char* display, const char* category, uint32_t preset) {
-        const bool is_fav = fav_snapshot.is_favorite(model);
-        if (vehicle_matches_filter(model, display, category, is_fav, filter)) {
-            p.rows.push_back(make_vehicle_spawn_row(model, display, is_fav, preset));
-        }
-    };
     for (const auto& entry : kVehicleCatalog) {
-        add_match(entry.model, entry.display, entry.category, 0u);
+        const bool base_fav = fav_snapshot.is_favorite(entry.model);
+        if (vehicle_matches_filter(entry.model, entry.display, entry.category,
+                                   has_any_favorite_for_model(fav_snapshot, entry.model), filter)) {
+            p.rows.push_back(upgrade_to_vehicle_model_row(
+                make_vehicle_spawn_row(entry.model, entry.display, base_fav), entry.model, entry.display));
+        }
     }
     for (const auto& variant : kVehicleVariants) {
-        add_match(variant.model, variant.display, variant.category, variant.preset_hash);
+        const std::string vkey = std::string(variant.model) + ":" + format_hash32(variant.preset_hash);
+        const bool exact_fav = fav_snapshot.is_favorite(vkey);
+        if (vehicle_matches_filter(variant.model, variant.display, variant.category,
+                                   exact_fav || fav_snapshot.is_favorite(variant.model), filter)) {
+            p.rows.push_back(make_vehicle_spawn_row(variant.model, variant.display, exact_fav, variant.preset_hash));
+        }
     }
     // Add-ons have no stock class. They join the list only for All Types.
     // Brand text goes through filter_addons; the letter row stays a first-character check.
@@ -16023,13 +16342,22 @@ MenuPage Trainer::build_vehicle_category_page(const std::string& category_id) {
     for (const auto& entry : kVehicleCatalog) {
         if (category_id == entry.category) {
             const bool is_fav = fav_snapshot.is_favorite(entry.model);
-            p.rows.push_back(make_vehicle_spawn_row(entry.model, entry.display, is_fav));
+            p.rows.push_back(upgrade_to_vehicle_model_row(
+                make_vehicle_spawn_row(entry.model, entry.display, is_fav), entry.model, entry.display));
         }
     }
     for (const auto& variant : kVehicleVariants) {
         if (category_id == variant.category) {
-            p.rows.push_back(make_vehicle_spawn_row(variant.model, variant.display,
-                fav_snapshot.is_favorite(variant.model), variant.preset_hash));
+            if (is_cross_category_vehicle_variant(variant)) {
+                const std::string vkey = std::string(variant.model) + ":" + format_hash32(variant.preset_hash);
+                p.rows.push_back(make_vehicle_spawn_row(variant.model, variant.display,
+                    fav_snapshot.is_favorite(vkey), variant.preset_hash));
+            } else {
+                p.legacy_row_aliases.emplace_back(
+                    make_row_id(category_id, variant.display),
+                    make_row_id("veh_versions_" + std::string(variant.model),
+                                format_hash32(variant.preset_hash)));
+            }
         }
     }
     return p;
@@ -20670,6 +20998,20 @@ MenuPage Trainer::build_settings_page() {
             reset_settings_to_defaults();
             notify("Settings reset to defaults");
         }));
+
+    // Last: the list grows, and the rows above belong to PERSISTENCE.
+    p.rows.push_back(make_section("ON BY DEFAULT"));
+    const auto startup = startup_toggles();
+    if (startup.empty()) {
+        p.rows.push_back(make_action("No Toggles ON by Default Yet",
+            "Highlight a toggle in the menu and press F7 (X / Square) to make it ON by default: switched on at every start.", {}));
+    }
+    for (const auto& t : startup) {
+        MenuRow row = make_action("Remove ON by default: " + (t.label.empty() ? t.row_id : t.label),
+            "ON by default: switched on at every start. Select to remove it from the list. Row id: " + t.row_id,
+            [this, t]() { toggle_startup_pin(t); });
+        p.rows.push_back(std::move(row));
+    }
 
     return p;
 }

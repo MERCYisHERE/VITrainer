@@ -34,7 +34,7 @@ Startup reads the patch folders too. After a rescan, `vise.log` gets one line:
 [vise-vfs] patch scan: 3 file(s), 2 target(s), 1 conflict(s), 0 binary-skip(s)
 ```
 
-A binary `.ymt` (or any file whose header is `RSC8`, `RBF0`, or `PSIN`) is not text. The patch is skipped and the stock file loads. The log says so. Text ops on those containers wait until a later reader exists.
+A binary `.ymt` (or any file whose header is `RSC8`, `RBF0`, or `PSIN`) is not text. The patch is skipped and the stock file loads. The log says so. Text ops on those containers wait until a later reader exists. The tables add-on vehicles share (the vehicle register, the content list, the models, walk, rig, rims and handling lists) have their own merge: see [shared tables](../plugins/vise-vfs/README.md#shared-tables-packagesidtables).
 
 ## Schema `vise.xml_patch.v1`
 

@@ -16,6 +16,7 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <string>
 
 namespace vise_menu {
@@ -45,14 +46,47 @@ ArenaQueryCache& live_arena_query_cache() noexcept {
     return cache;
 }
 
-bool win32_read_bytes(void* /*ctx*/, std::uintptr_t addr, void* out, std::size_t n) noexcept {
-    if (addr < 0x10000u || out == nullptr || n == 0u) {
+#if defined(_MSC_VER)
+__declspec(noinline) bool seh_memcpy(void* dst, const void* src, std::size_t n) noexcept {
+    __try {
+        std::memcpy(dst, src, n);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
-    SIZE_T got = 0;
-    const bool ok = ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(addr), out, n, &got) != 0 &&
-                    got == n;
-    if (!ok) {
+}
+#else
+bool seh_memcpy(void* dst, const void* src, std::size_t n) noexcept {
+    std::memcpy(dst, src, n);
+    return true;
+}
+#endif
+
+bool span_in_committed_region(std::uintptr_t addr, std::size_t n, MEMORY_BASIC_INFORMATION& region) noexcept {
+    if (addr < 0x10000u || n == 0u ||
+        addr > std::numeric_limits<std::uintptr_t>::max() - n ||
+        VirtualQuery(reinterpret_cast<const void*>(addr), &region, sizeof(region)) == 0u) {
+        return false;
+    }
+    if (region.State != MEM_COMMIT || (region.Protect & (PAGE_GUARD | PAGE_NOACCESS)) != 0u) {
+        return false;
+    }
+    const auto begin = reinterpret_cast<std::uintptr_t>(region.BaseAddress);
+    if (region.RegionSize > std::numeric_limits<std::uintptr_t>::max() - begin) {
+        return false;
+    }
+    const auto end = begin + region.RegionSize;
+    return addr >= begin && end >= addr && n <= end - addr;
+}
+
+bool win32_read_bytes(void* /*ctx*/, std::uintptr_t addr, void* out, std::size_t n) noexcept {
+    MEMORY_BASIC_INFORMATION region{};
+    constexpr DWORD readable = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY |
+                               PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+    const bool ok = out != nullptr && span_in_committed_region(addr, n, region) &&
+                    (region.Protect & readable) != 0u &&
+                    seh_memcpy(out, reinterpret_cast<const void*>(addr), n);
+    if (!ok && addr >= 0x10000u && out != nullptr && n != 0u) {
         // A failed read inside the arena means the cached region cover is stale.
         live_arena_query_cache().note_read_fault(addr, n);
     }
@@ -64,14 +98,42 @@ bool win32_replace_bytes(void* /*ctx*/, std::uintptr_t addr, const void* before,
         return false;
     }
     unsigned char current[sizeof(SkillValue)]{};
-    SIZE_T got = 0;
-    auto* dest = reinterpret_cast<void*>(addr);
-    if (ReadProcessMemory(GetCurrentProcess(), dest, current, n, &got) == 0 || got != n) {
+    if (!win32_read_bytes(nullptr, addr, current, n)) {
+        return false;
+    }
+    if (std::memcmp(before, current, n) != 0) {
+        return false;
+    }
+    MEMORY_BASIC_INFORMATION region{};
+    if (!span_in_committed_region(addr, n, region)) {
         live_arena_query_cache().note_read_fault(addr, n);
         return false;
     }
-    return std::memcmp(before, current, n) == 0 &&
-           WriteProcessMemory(GetCurrentProcess(), dest, after, n, &got) != 0 && got == n;
+    constexpr DWORD writable = PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE |
+                               PAGE_EXECUTE_WRITECOPY;
+    const DWORD protect = region.Protect & 0xFFu;
+    const bool already_writable = (protect & writable) != 0u;
+    DWORD old_protect = 0;
+    auto* const dest = reinterpret_cast<void*>(addr);
+    if (!already_writable &&
+        !VirtualProtect(dest, n, PAGE_READWRITE, &old_protect)) {
+        live_arena_query_cache().note_read_fault(addr, n);
+        return false;
+    }
+    const bool copied = seh_memcpy(dest, after, n);
+    const bool executable = (protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE |
+                                        PAGE_EXECUTE_WRITECOPY)) != 0u;
+    if (copied && executable) {
+        (void)FlushInstructionCache(GetCurrentProcess(), dest, n);
+    }
+    if (!already_writable) {
+        DWORD restored = 0;
+        (void)VirtualProtect(dest, n, old_protect, &restored);
+    }
+    if (!copied) {
+        live_arena_query_cache().note_read_fault(addr, n);
+    }
+    return copied;
 }
 
 // A scan may straddle a reserved run. Zero just that part of the search

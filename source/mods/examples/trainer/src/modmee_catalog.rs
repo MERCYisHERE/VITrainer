@@ -254,6 +254,10 @@ pub const fn slot_to_cat(slot: u32) -> Option<u8> {
         0x7505_EF42 | 0xBF71_8B3A => 19, // Masks / face wraps
         0x83BC_550A => 32, // Hair Color
         0xAE8A_68C5 | 0xB1B1_9590 => 40, // Grills
+        0x206F_73E8 => 18, // Costume helmets
+        0x723D_F010 | 0xB0BE_5649 => 17, // Horns, headlamps, shower caps
+        0x5650_51D5 | 0x800A_AB53 => 30, // Costume pieces
+        0x2BBA_24D3 | 0x5374_A87E | 0xD3B8_0D0F | 0xF833_735A => 42, // Belt buckles, patches, cases, pins
 
         // people_slots.inc::PLACES
         0x0242_A48F | 0x637B_C818 | 0xD45C_C3CE => 36, // Makeup

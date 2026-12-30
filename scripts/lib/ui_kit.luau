@@ -637,7 +637,7 @@ end
 
 -- One Mods menu for every mod -----------------------------------------------------
 -- UI.register(name, screen or function, { desc? }) lists this mod on a Mods page
--- shared by every script that uses the kit (F7 or LB + RB opens it). The kits
+-- shared by every script that uses the kit (F7 or RB + D-Pad Down opens it). The kits
 -- tell each other their lists on an event; the one whose id sorts first shows
 -- the page, and picking another script's row asks that script to open it.
 -- Each script starts with the same [luau] mods_key from vise.ini (F7 by default).
@@ -646,7 +646,7 @@ end
 
 local MODS_EVENT = "vise.ui_kit.mods"
 local mods_key = vise and vise.input and vise.input.mods_key
-UI.mods_key, UI.mods_pad = (mods_key and mods_key()) or "F7", { "LB", "RB" }
+UI.mods_key, UI.mods_pad = (mods_key and mods_key()) or "F7", { "RB", "DPAD_DOWN" }
 local own_mods: { [string]: { target: any, desc: string? } } = {}
 local all_mods: { [string]: { owner: string, name: string, desc: string? } } = {}
 local mods_bound = false

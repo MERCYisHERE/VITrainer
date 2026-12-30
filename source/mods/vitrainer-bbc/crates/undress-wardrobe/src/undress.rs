@@ -238,6 +238,27 @@ static NEED_FULL_REDRAW: AtomicBool = AtomicBool::new(false);
 /// 1 = use (take off / put on) from pad hook, while the wheel is open on the CLOTHES tab.
 static INPUT: AtomicU8 = AtomicU8::new(0);
 static WHEEL_HELD: AtomicBool = AtomicBool::new(false);
+
+// The ITEMS tab: gear we take off and put back on (see `gear_back`).
+static GEAR: Mutex<crate::gear_back::Tiles> = Mutex::new(crate::gear_back::Tiles::new());
+/// What each character took off, while another is played: (model, who, tiles).
+static GEAR_OF: Mutex<Vec<(u32, u64, crate::gear_back::Tiles)>> = Mutex::new(Vec::new());
+/// Pieces to take off or put on, from the pad to the tick.
+static GEAR_STEPS: Mutex<Vec<Vec<Step>>> = Mutex::new(Vec::new());
+/// The gear worn, as last looked at, and when (ms).
+static GEAR_WORN: Mutex<(u64, Vec<crate::gear_back::Gear>)> = Mutex::new((0, Vec::new()));
+static GEAR_LOOKED_AT: AtomicU64 = AtomicU64::new(0);
+/// The ITEMS tile focused last.
+static ITEMS_FOCUS: AtomicU8 = AtomicU8::new(255);
+/// Tiles we answer for until the wheel closes: the game took no part in the last press there.
+static GEAR_OURS: AtomicU8 = AtomicU8::new(0);
+/// A tile to be shown again after a press of ours (255: none).
+static GEAR_SHOW: AtomicU8 = AtomicU8::new(255);
+/// The prompt's text is ours.
+static GEAR_LABEL: AtomicBool = AtomicBool::new(false);
+/// Each tile as the game last showed it off and on (its bytes from +0x10).
+static GEAR_SHOWN: Mutex<[[Option<[u64; GEAR_TILE_WORDS]>; 2]; 8]> = Mutex::new([[None; 2]; 8]);
+const GEAR_TILE_WORDS: usize = 0x90 / 8;
 static LOGS: AtomicU32 = AtomicU32::new(0);
 /// The icon of a used ITEMS tile (for our clothing slots).
 static ICON: AtomicU64 = AtomicU64::new(0);
@@ -886,6 +907,8 @@ fn on_tile(tile: usize, slot: usize) {
             ICON.store(icon, Ordering::Relaxed);
         }
         snapshot_native_tile(tile, slot);
+        note_gear_tile(tile, slot);
+        offer_gear_tile(tile, slot);
         return;
     }
     if slot < ITEMS.len() {
@@ -1020,6 +1043,9 @@ fn on_field(addr: usize) {
     }
     let game_items = update_game_tab(r);
     fill_pending();
+    if game_items && !on_clothes_tab() {
+        on_items_field(r, off);
+    }
     if !game_items || !on_clothes_tab() {
         return;
     }
@@ -1065,6 +1091,204 @@ fn on_field(addr: usize) {
             write_empty_root_field(r, off);
         }
     }
+}
+
+fn gear_worn(ped: usize) -> Vec<crate::gear_back::Gear> {
+    worn(ped).iter().filter(|p| crate::gear_back::is_gear(p.slot)).map(|p| (p.item, p.variant, p.slot)).collect()
+}
+
+/// The gear worn, looked at no more than every 100 ms.
+fn gear_lately() -> Vec<crate::gear_back::Gear> {
+    let now = ms() as u64;
+    let mut last = GEAR_WORN.lock().unwrap_or_else(|e| e.into_inner());
+    if now.saturating_sub(last.0) >= 100
+        && let Some(ped) = player_ped()
+    {
+        *last = (now, gear_worn(ped));
+    }
+    last.1.clone()
+}
+
+/// Whether the game itself has something to do on a tile.
+fn game_can_use(tile: usize) -> bool {
+    let snap = NATIVE_SNAP.lock().unwrap_or_else(|e| e.into_inner())[tile];
+    snap.valid && snap.enabled != 0 && snap.empty != 1
+}
+
+/// Whether the prompt of a tile is ours: `Some(on)`, whether its gear is on.
+fn gear_offer(tile: usize) -> Option<bool> {
+    if !crate::gear_back::is_tile(tile) {
+        return None;
+    }
+    let (now, worn) = (ms() as u64, gear_lately());
+    let tiles = GEAR.lock().unwrap_or_else(|e| e.into_inner());
+    let ours = GEAR_OURS.load(Ordering::Relaxed) >> tile & 1 != 0;
+    if tiles.can_put_back(now, tile, &worn) {
+        Some(false)
+    } else if tiles.is_on(now, tile, &worn) && (ours || !game_can_use(tile)) {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+/// How the game shows a tile with its gear on and off.
+fn note_gear_tile(tile: usize, slot: usize) {
+    if !crate::gear_back::is_tile(slot) || GEAR_OURS.load(Ordering::Relaxed) >> slot & 1 != 0 || !game_can_use(slot) {
+        return;
+    }
+    let on = GEAR.lock().unwrap_or_else(|e| e.into_inner()).is_on(ms() as u64, slot, &gear_lately());
+    GEAR_SHOWN.lock().unwrap_or_else(|e| e.into_inner())[slot][on as usize] = read::<[u64; GEAR_TILE_WORDS]>(tile + 0x10);
+}
+
+/// The words that differ between a tile shown off and on, for the state `on`. Addresses are left out: the
+/// game moves what they lead to.
+fn shown_changes(shown: &[Option<[u64; GEAR_TILE_WORDS]>; 2], on: bool, is_address: impl Fn(u64) -> bool) -> Vec<(usize, u64)> {
+    let (Some(when_off), Some(when_on)) = (&shown[0], &shown[1]) else { return Vec::new() };
+    when_off
+        .iter()
+        .zip(when_on)
+        .enumerate()
+        .filter(|&(_, (&a, &b))| a != b && !is_address(a) && !is_address(b))
+        .map(|(i, (&a, &b))| (i * 8, if on { b } else { a }))
+        .collect()
+}
+
+/// A tile of the ITEMS tab whose gear only we can take off or put back: shown as one to use.
+fn offer_gear_tile(tile: usize, slot: usize) {
+    let Some(on) = gear_offer(slot) else { return };
+    if GEAR_OURS.load(Ordering::Relaxed) >> slot & 1 != 0 {
+        let shown = GEAR_SHOWN.lock().unwrap_or_else(|e| e.into_inner())[slot];
+        for (i, word) in shown_changes(&shown, on, |w| w > 0x1_0000 && read::<u64>(w as usize).is_some()) {
+            write(tile + 0x10 + i, word);
+        }
+    }
+    if read::<u64>(tile + 0x10) == Some(0) {
+        write(tile + 0x10, ICON.load(Ordering::Relaxed));
+    }
+    write(tile + 0x18, 1u8);
+    write(tile + 0x19, 1u8);
+    write(tile + 0x1F, 0u8);
+}
+
+fn gear_label(on: Option<bool>) {
+    if on.is_none() && !GEAR_LABEL.swap(false, Ordering::Relaxed) {
+        return;
+    }
+    GEAR_LABEL.store(on.is_some(), Ordering::Relaxed);
+    bbc_mods::pause_entries::set_label(TXT_PROMPT_FALLBACK, on.map(|on| if on { c"Take Off" } else { c"Put On" }));
+}
+
+/// A root field on the ITEMS tab: the prompt works for gear only we can take off or put back.
+fn on_items_field(r: usize, off: usize) {
+    let f = read::<u32>(r + R_FOCUS).unwrap_or(FOCUS_NONE) as usize;
+    if off == R_FOCUS {
+        if f >= 8 {
+            gear_label(None);
+            return;
+        }
+        ITEMS_FOCUS.store(f as u8, Ordering::Relaxed);
+        // The script doesn't write the prompt for a tile with nothing in it.
+        match gear_offer(f) {
+            Some(on) if !game_can_use(f) || GEAR_OURS.load(Ordering::Relaxed) >> f & 1 != 0 => offer_gear_prompt(r, on),
+            _ => gear_label(None),
+        }
+        return;
+    }
+    if f >= 8 || !matches!(off, R_USE_ENABLED | R_USE_VISIBLE | R_USE_LABEL) {
+        return;
+    }
+    let Some(on) = gear_offer(f) else { return };
+    if off == R_USE_LABEL {
+        write(r + off, 0u64);
+        gear_label(Some(on));
+    } else {
+        write(r + off, 1u8);
+    }
+}
+
+fn offer_gear_prompt(r: usize, on: bool) {
+    gear_label(Some(on));
+    IN_OURS.with(|flag| flag.set(true));
+    write(r + R_USE_LABEL, 0u64);
+    refresh_field(r + R_USE_LABEL);
+    for o in [R_USE_VISIBLE, R_USE_ENABLED] {
+        write(r + o, 1u8);
+        refresh_field(r + o);
+    }
+    IN_OURS.with(|flag| flag.set(false));
+}
+
+/// The use prompt was pressed on the ITEMS tab. `true`: the game isn't to see the press.
+fn use_items_tile() -> bool {
+    use crate::gear_back::Press;
+    let f = ITEMS_FOCUS.load(Ordering::Relaxed) as usize;
+    if !crate::gear_back::is_tile(f) {
+        return false;
+    }
+    let bit = 1u8 << f;
+    let ours = GEAR_OURS.load(Ordering::Relaxed) & bit != 0;
+    let game = game_can_use(f) && !ours;
+    if f == crate::gear_back::VEST && game {
+        return false; // armour from the player's bag
+    }
+    let Some(ped) = player_ped() else { return false };
+    let now = ms() as u64;
+    let press = GEAR.lock().unwrap_or_else(|e| e.into_inner()).press(now, f, &gear_worn(ped));
+    let (pieces, add) = match press {
+        Press::Nothing => return false,
+        Press::Off(pieces) => (pieces, false),
+        Press::On(pieces) => (pieces, true),
+    };
+    log(format!(
+        "{now} UNDRESS ITEMS tile {f}: {} {}{}",
+        if add { "on again" } else { "off" },
+        pieces.iter().map(|g| format!("{:08x}/{:08x} slot {:08x}", g.0, g.1, g.2)).collect::<Vec<_>>().join(", "),
+        if add || !game { "" } else { " (the game shows it)" }
+    ));
+    let steps = pieces.into_iter().map(|(item, variant, slot)| Step { piece: Piece { item, variant, slot }, add }).collect();
+    GEAR_STEPS.lock().unwrap_or_else(|e| e.into_inner()).push(steps);
+    if !add && game {
+        return false; // the game's own "off" on the tile and the prompt
+    }
+    GEAR_OURS.fetch_or(bit, Ordering::Relaxed);
+    GEAR_SHOW.store(f as u8, Ordering::Relaxed);
+    NEED_REDRAW.store(true, Ordering::Relaxed);
+    true
+}
+
+fn on_items_tab() -> bool {
+    TAB_STATE.load(Ordering::Relaxed) == TAB_ITEMS
+}
+
+/// Another character is played: what each took off stays theirs.
+fn switch_gear(from: (u32, u64), to: (u32, u64)) {
+    let mut of = GEAR_OF.lock().unwrap_or_else(|e| e.into_inner());
+    let now = of.iter().position(|(m, w, _)| (*m, *w) == to).map(|i| of.swap_remove(i).2).unwrap_or_default();
+    let before = std::mem::replace(&mut *GEAR.lock().unwrap_or_else(|e| e.into_inner()), now);
+    of.retain(|(m, w, _)| (*m, *w) != from);
+    of.push((from.0, from.1, before));
+    if of.len() > 8 {
+        of.remove(0);
+    }
+    GEAR_OURS.store(0, Ordering::Relaxed);
+}
+
+/// Takes off and puts on what was pressed on the ITEMS tab, and follows what is worn.
+fn keep_gear(player: usize, now: u64, st: &mut State) {
+    let steps = std::mem::take(&mut *GEAR_STEPS.lock().unwrap_or_else(|e| e.into_inner()));
+    st.queue.extend(steps);
+    if now.saturating_sub(GEAR_LOOKED_AT.load(Ordering::Relaxed)) < 200 {
+        return;
+    }
+    GEAR_LOOKED_AT.store(now, Ordering::Relaxed);
+    if GEAR_OURS.load(Ordering::Relaxed) != 0 && !wheel_is_open() {
+        GEAR_OURS.store(0, Ordering::Relaxed);
+        gear_label(None);
+    }
+    let gear = gear_worn(player);
+    GEAR.lock().unwrap_or_else(|e| e.into_inner()).settle(now, &gear);
+    *GEAR_WORN.lock().unwrap_or_else(|e| e.into_inner()) = (now, gear);
 }
 
 /// One of our root fields for clothing slot `i` (0..ITEMS.len()).
@@ -1180,6 +1404,23 @@ fn redraw() {
         }
         return;
     }
+    let show = GEAR_SHOW.swap(255, Ordering::Relaxed) as usize;
+    if !clothes && show < 8 && wheel_is_open() {
+        // Off or on, as the press left it, and the prompt for the other.
+        let tile = SLOT_TILE[show].load(Ordering::Relaxed);
+        if tile_slot(tile) == Some(show as u32) {
+            offer_gear_tile(tile, show);
+            IN_OURS.with(|flag| flag.set(true));
+            refresh_object(tile);
+            IN_OURS.with(|flag| flag.set(false));
+        }
+        if read::<u32>(r + R_FOCUS) == Some(show as u32)
+            && let Some(on) = gear_offer(show)
+        {
+            offer_gear_prompt(r, on);
+        }
+        return;
+    }
     // Partial redraw: update focused clothing slot's checkmark + prompt after taking off / putting on a piece.
     if !clothes || !wheel_is_open() {
         return;
@@ -1201,8 +1442,25 @@ fn layer_state(i: usize) -> (bool, bool) {
 // ---------------------------------------------------------------------------------------------------------------
 // The tick: on a game script thread, at the natives lock
 
+/// A jump of another mod's that leads nowhere is put right before the game takes it.
+fn mend_other_mods() {
+    static LOOKED_AT: AtomicU64 = AtomicU64::new(0);
+    static SAID: AtomicU32 = AtomicU32::new(0);
+    let now = ms() as u64;
+    if now.saturating_sub(LOOKED_AT.load(Ordering::Relaxed)) < 100 {
+        return;
+    }
+    LOOKED_AT.store(now, Ordering::Relaxed);
+    bbc_mods::mend::check();
+    let mended = bbc_mods::mend::mended();
+    if SAID.swap(mended, Ordering::Relaxed) != mended {
+        tracing::info!("PerfectAim's movement fix jumped to nowhere (it would have crashed the game): repaired ({mended})");
+    }
+}
+
 /// Called by the natives-lock hook on every script command; cheap when idle.
 pub(crate) fn tick() {
+    mend_other_mods();
     if !ON.load(Ordering::Relaxed) || IN_TICK.with(|f| f.get()) {
         return;
     }
@@ -1290,6 +1548,7 @@ fn work(now: u64) {
         st.readds = 0;
         st.rebase = None;
         st.base_for = 0;
+        switch_gear((st.model, st.who), (model, who));
         st.model = model;
         st.who = who;
         if who == MANDY_MODEL {
@@ -1305,6 +1564,7 @@ fn work(now: u64) {
             crate::swap::load_own_look_files(0);
         }
     }
+    keep_gear(player, now, &mut st);
     // Vicki's nude base: once it is on (her nipples piece shows in the worn list) or after 8 s, the base's clothes come
     // off and hers go back on in ONE atomic composed (`kind == 3`) request.
     if let Some((keep, since)) = st.rebase.clone() {
@@ -1675,6 +1935,8 @@ unsafe extern "win64" fn hook_pad_set_button(pad: usize, btn: u32, mut pressed: 
                     if down && !was && on_clothes_tab() && wheel_is_open() {
                         INPUT.store(1, Ordering::Relaxed);
                         SWALLOW_A.store(true, Ordering::Relaxed);
+                    } else if down && !was && on_items_tab() && wheel_is_open() && use_items_tile() {
+                        SWALLOW_A.store(true, Ordering::Relaxed);
                     }
                     if SWALLOW_A.load(Ordering::Relaxed) {
                         if !down {
@@ -1778,4 +2040,24 @@ pub fn install(base: usize) {
     apply_tab_labels(get_on());
     crate::undress_log::install(base, std::env::var("BBC_UNDRESS_LOG").ok().as_deref() == Some("1"));
     tracing::info!("undress: installed (on = {}, 3-tab WEAPONS|ITEMS|CLOTHES)", get_on());
+}
+
+#[cfg(test)]
+mod gear_tests {
+    use super::*;
+
+    #[test]
+    fn a_tile_is_shown_on_or_off_with_the_games_own_words() {
+        let (mut off, mut on) = ([0u64; GEAR_TILE_WORDS], [0u64; GEAR_TILE_WORDS]);
+        // The same icon; another text; an object of the game's that has moved.
+        off[0] = 9;
+        on[0] = 9;
+        (off[4], on[4]) = (5, 6);
+        (off[8], on[8]) = (0x1ab5_c65a0, 0x1ab0_c65a0);
+        let shown = [Some(off), Some(on)];
+        let address = |w: u64| w > 0x1_0000_0000;
+        assert_eq!(shown_changes(&shown, true, address), [(0x20, 6)]);
+        assert_eq!(shown_changes(&shown, false, address), [(0x20, 5)]);
+        assert!(shown_changes(&[None, Some(on)], true, address).is_empty());
+    }
 }

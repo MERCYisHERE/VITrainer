@@ -155,7 +155,7 @@ pub fn fetch_latest_manager_release(
     }
 }
 
-/// Extract a verified VISE Manager ZIP safely into `stage_dir`, stripping a single
+/// Extract a verified VISE Manager ZIP safely into `stage_dir`, removing a single
 /// top-level wrapper folder when present and verifying `VISE-Manager.exe` exists inside.
 pub fn extract_manager_zip(zip_path: &Path, stage_dir: &Path) -> ViseResult<()> {
     let file = File::open(zip_path)
@@ -326,7 +326,7 @@ pub fn stage_manager_update(
         MAX_MANAGER_BYTES,
         120,
     )
-    .map_err(|e| ViseError::update(format!("Manager update download/verify failed: {}", e)))?;
+    .map_err(|e| ViseError::new(e.kind, format!("Manager update download/verify failed: {}", e)))?;
 
     let safe_ver = release
         .version
@@ -341,96 +341,435 @@ pub fn stage_manager_update(
         .collect::<String>();
     let stage_dir = update_root.join(format!("stage-{}", safe_ver));
     extract_manager_zip(&zip_path, &stage_dir)?;
+    File::open(stage_dir.join(MANAGER_EXE_NAME))
+        .map_err(|e| ViseError::blocked_file(MANAGER_EXE_NAME, e))?;
     Ok(stage_dir)
 }
 
-fn validate_cmd_path(path: &Path) -> ViseResult<String> {
-    let raw = path.to_string_lossy().into_owned();
-    let cleaned = raw
-        .strip_prefix(r"\\?\UNC\")
-        .map(|r| format!(r"\\{}", r))
-        .or_else(|| raw.strip_prefix(r"\\?\").map(ToOwned::to_owned))
-        .unwrap_or(raw);
-    if cleaned.is_empty()
-        || cleaned.contains('\r')
-        || cleaned.contains('\n')
-        || cleaned.contains('"')
-        || cleaned.contains('\0')
+/// File name prefix for the temporary updater image. Cleanup refuses every other name.
+pub const UPDATER_EXE_PREFIX: &str = "VISE-Manager-updater-";
+
+const REPLACE_TRIES: u32 = 40;
+const REPLACE_BACKOFF: std::time::Duration = std::time::Duration::from_millis(150);
+const PARENT_WAIT_MS: u32 = 30_000;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApplySelfUpdateArgs {
+    pub parent_pid: u32,
+    pub target: PathBuf,
+    pub source: PathBuf,
+}
+
+pub fn updater_exe_path_for_pid(pid: u32) -> PathBuf {
+    std::env::temp_dir().join(format!("{UPDATER_EXE_PREFIX}{pid}.exe"))
+}
+
+fn flag_value(args: &[String], name: &str) -> Result<String, String> {
+    let eq = format!("{name}=");
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if arg == name {
+            let value = args.get(i + 1).ok_or_else(|| format!("missing value for {name}"))?;
+            if value.starts_with("--") || value.is_empty() {
+                return Err(format!("missing value for {name}"));
+            }
+            return Ok(value.clone());
+        }
+        if let Some(rest) = arg.strip_prefix(&eq) {
+            if rest.is_empty() {
+                return Err(format!("missing value for {name}"));
+            }
+            return Ok(rest.to_string());
+        }
+        i += 1;
+    }
+    Err(format!("missing {name}"))
+}
+
+/// Parse `--apply-self-update --parent-pid <pid> --target <path> --source <path>`.
+pub fn parse_apply_self_update_args(args: &[String]) -> Result<ApplySelfUpdateArgs, String> {
+    if !args.iter().any(|a| a == "--apply-self-update") {
+        return Err("missing --apply-self-update".into());
+    }
+    let parent_raw = flag_value(args, "--parent-pid")?;
+    let parent_pid: u32 = parent_raw
+        .parse()
+        .map_err(|_| format!("--parent-pid must be a process id, got {parent_raw:?}"))?;
+    if parent_pid == 0 {
+        return Err("--parent-pid must be non-zero".into());
+    }
+    let target = PathBuf::from(flag_value(args, "--target")?);
+    let source = PathBuf::from(flag_value(args, "--source")?);
+    if target.as_os_str().is_empty() || source.as_os_str().is_empty() {
+        return Err("update paths must not be empty".into());
+    }
+    if target.components().any(|c| matches!(c, std::path::Component::ParentDir))
+        || source.components().any(|c| matches!(c, std::path::Component::ParentDir))
     {
-        return Err(ViseError::update(format!(
-            "Unsafe path for self-update helper script: {:?}",
-            cleaned
-        )));
+        return Err("update paths must not contain ..".into());
     }
-    Ok(cleaned)
+    Ok(ApplySelfUpdateArgs {
+        parent_pid,
+        target,
+        source,
+    })
 }
 
-/// Write the Windows `.cmd` helper script that waits for `pid` to exit, removes
-/// any stale legacy `_internal/` folder if upgrading from an older layout, copies
-/// staged files into `install_dir`, relaunches `VISE-Manager.exe`, and cleans up.
-pub fn write_apply_script(
-    script_path: &Path,
-    pid: u32,
-    staged_dir: &Path,
-    install_dir: &Path,
-) -> ViseResult<PathBuf> {
-    let stage_str = validate_cmd_path(staged_dir)?;
-    let install_str = validate_cmd_path(install_dir)?;
-    let exe_str = validate_cmd_path(&install_dir.join(MANAGER_EXE_NAME))?;
+pub fn parse_cleanup_updater_arg(args: &[String]) -> Option<PathBuf> {
+    flag_value(args, "--cleanup-updater").ok().map(PathBuf::from)
+}
 
-    let lines = [
-        "@echo off",
-        "setlocal EnableExtensions",
-        &format!("set \"TARGET_PID={}\"", pid),
-        &format!("set \"STAGE_DIR={}\"", stage_str),
-        &format!("set \"INSTALL_DIR={}\"", install_str),
-        &format!("set \"APP_EXE={}\"", exe_str),
-        "set /a TRIES=0",
-        ":wait_exit",
-        "tasklist /FI \"PID eq %TARGET_PID%\" /FO TABLE /NH >\"%~dp0wait-pid.txt\" 2>nul",
-        "if errorlevel 1 (",
-        "    ping -n 3 127.0.0.1 >nul",
-        "    goto apply_now",
-        ")",
-        "findstr /R /C:\" %TARGET_PID% \" \"%~dp0wait-pid.txt\" >nul 2>&1",
-        "if not errorlevel 1 goto waiting",
-        "goto apply_now",
-        ":waiting",
-        "set /a TRIES+=1",
-        "if %TRIES% GEQ 60 goto failed",
-        "ping -n 2 127.0.0.1 >nul",
-        "goto wait_exit",
-        ":apply_now",
-        "del \"%~dp0wait-pid.txt\" >nul 2>&1",
-        "robocopy \"%STAGE_DIR%\" \"%INSTALL_DIR%\" /E /R:8 /W:1 /NFL /NDL /NJH /NJS /NP >\"%~dp0robocopy.log\" 2>&1",
-        "if errorlevel 8 goto failed",
-        "del \"%~dp0robocopy.log\" >nul 2>&1",
-        "if not exist \"%STAGE_DIR%\\_internal\" if exist \"%INSTALL_DIR%\\_internal\" (",
-        "    rmdir /S /Q \"%INSTALL_DIR%\\_internal\" >nul 2>&1",
-        ")",
-        "rmdir /S /Q \"%STAGE_DIR%\" >nul 2>&1",
-        "start \"\" \"%APP_EXE%\"",
-        "del \"%~f0\" >nul 2>&1",
-        "exit /b 0",
-        ":failed",
-        "echo Manager update failed. Close Manager and retry. Staged files retained. >\"%INSTALL_DIR%\\update-failed.log\"",
-        "if exist \"%~dp0robocopy.log\" type \"%~dp0robocopy.log\" >>\"%INSTALL_DIR%\\update-failed.log\"",
-        "exit /b 1",
-        "",
+fn strip_verbatim(path: &Path) -> PathBuf {
+    let raw = path.to_string_lossy();
+    if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{rest}"));
+    }
+    if let Some(rest) = raw.strip_prefix(r"\\?\") {
+        return PathBuf::from(rest);
+    }
+    path.to_path_buf()
+}
+
+fn normalize_path(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in strip_verbatim(path).components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other.as_os_str()),
+        }
+    }
+    out
+}
+
+fn paths_equal(left: &Path, right: &Path) -> bool {
+    normalize_path(left)
+        .to_string_lossy()
+        .eq_ignore_ascii_case(&normalize_path(right).to_string_lossy())
+}
+
+/// Accept only `<temp>\VISE-Manager-updater-*.exe`. Anything else is refused.
+pub fn validate_cleanup_updater_path(path: &Path) -> Result<PathBuf, String> {
+    if path.as_os_str().is_empty() {
+        return Err("cleanup path is empty".into());
+    }
+    if path.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        return Err("cleanup path must not contain ..".into());
+    }
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| "cleanup path has no file name".to_string())?;
+    if !name.starts_with(UPDATER_EXE_PREFIX) || !name.to_ascii_lowercase().ends_with(".exe") {
+        return Err("cleanup path is not a VISE Manager updater image".into());
+    }
+    if name.contains('/') || name.contains('\\') {
+        return Err("cleanup path is not a VISE Manager updater image".into());
+    }
+    let allowed = std::env::temp_dir().join(name);
+    if !paths_equal(path, &allowed) {
+        return Err("cleanup path is outside the temp directory".into());
+    }
+    Ok(allowed)
+}
+
+pub fn delete_updater_if_safe(path: &Path) -> Result<(), String> {
+    let allowed = validate_cleanup_updater_path(path)?;
+    match fs::remove_file(&allowed) {
+        Ok(()) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(format!("could not remove updater image: {err}")),
+    }
+}
+
+fn manager_update_log_path() -> PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("VISE").join("manager-update.log")
+}
+
+pub fn log_manager_update(message: &str) {
+    let path = manager_update_log_path();
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let _ = writeln!(file, "[{stamp}] {message}");
+    }
+}
+
+#[cfg(windows)]
+fn show_update_error(message: &str) {
+    use std::os::windows::ffi::OsStrExt;
+    let text: Vec<u16> = std::ffi::OsStr::new(message)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let title: Vec<u16> = std::ffi::OsStr::new("VISE Manager")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            title.as_ptr(),
+            0x0000_0010,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn show_update_error(message: &str) {
+    eprintln!("{message}");
+}
+
+#[cfg(windows)]
+#[link(name = "user32")]
+extern "system" {
+    fn MessageBoxW(hwnd: *mut std::ffi::c_void, text: *const u16, caption: *const u16, utype: u32) -> i32;
+}
+
+/// Wait until `pid` exits, or until 30 seconds elapse. A process that is already gone is success.
+#[cfg(windows)]
+pub fn wait_for_parent_exit(pid: u32) -> Result<(), String> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject};
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    const WAIT_OBJECT_0: u32 = 0;
+    const WAIT_TIMEOUT: u32 = 0x0000_0102;
+    unsafe {
+        let handle = OpenProcess(SYNCHRONIZE, 0, pid);
+        if handle.is_null() {
+            let err = std::io::Error::last_os_error();
+            if err.raw_os_error() == Some(87) {
+                return Ok(());
+            }
+            return Err(format!("OpenProcess({pid}) failed: {err}"));
+        }
+        let status = WaitForSingleObject(handle, PARENT_WAIT_MS);
+        let _ = CloseHandle(handle);
+        if status == WAIT_OBJECT_0 || status == WAIT_TIMEOUT {
+            Ok(())
+        } else {
+            Err(format!("WaitForSingleObject returned {status}"))
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn wait_for_parent_exit(pid: u32) -> Result<(), String> {
+    let _ = pid;
+    Err("waiting for the parent process is only supported on Windows".into())
+}
+
+fn staged_new_path(target: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.new", target.display()))
+}
+
+fn swap_staged_over_target(staged_new: &Path, target: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+        };
+        let to_wide = |path: &Path| -> Vec<u16> {
+            path.as_os_str()
+                .encode_wide()
+                .chain(std::iter::once(0))
+                .collect()
+        };
+        let from = to_wide(staged_new);
+        let to = to_wide(target);
+        let ok = unsafe {
+            MoveFileExW(
+                from.as_ptr(),
+                to.as_ptr(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+            )
+        };
+        if ok == 0 {
+            Err(std::io::Error::last_os_error().to_string())
+        } else {
+            Ok(())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let backup = PathBuf::from(format!("{}.bak", target.display()));
+        if target.exists() {
+            fs::rename(target, &backup).map_err(|e| e.to_string())?;
+            if let Err(err) = fs::rename(staged_new, target) {
+                let restored = fs::rename(&backup, target);
+                if restored.is_err() {
+                    return Err(format!(
+                        "replacement failed ({err}) and the previous executable could not be restored"
+                    ));
+                }
+                return Err(err.to_string());
+            }
+            let _ = fs::remove_file(&backup);
+            Ok(())
+        } else {
+            fs::rename(staged_new, target).map_err(|e| e.to_string())
+        }
+    }
+}
+
+/// Copy `source` to `<target>.new`, then move it over `target`. On failure the
+/// previous `target` file is left in place and the temporary sibling is removed.
+pub fn replace_target_from_source(source: &Path, target: &Path) -> Result<(), String> {
+    replace_target_from_source_attempts(source, target, REPLACE_TRIES)
+}
+
+pub fn replace_target_from_source_attempts(
+    source: &Path,
+    target: &Path,
+    max_tries: u32,
+) -> Result<(), String> {
+    if max_tries == 0 {
+        return Err("replacement needs at least one attempt".into());
+    }
+    if !source.is_file() {
+        return Err(format!("update source is missing: {}", source.display()));
+    }
+    if target.as_os_str().is_empty() {
+        return Err("update target is empty".into());
+    }
+    let had_target = target.is_file();
+    let staged_new = staged_new_path(target);
+    if let Some(parent) = target.parent() {
+        if !parent.as_os_str().is_empty() && !parent.exists() {
+            return Err(format!(
+                "update target directory does not exist: {}",
+                parent.display()
+            ));
+        }
+    }
+    fs::copy(source, &staged_new).map_err(|err| {
+        format!(
+            "failed to prepare {} from {}: {err}",
+            staged_new.display(),
+            source.display()
+        )
+    })?;
+
+    let mut last_error = String::from("replacement did not run");
+    for attempt in 0..max_tries {
+        match swap_staged_over_target(&staged_new, target) {
+            Ok(()) => return Ok(()),
+            Err(err) => {
+                last_error = err;
+                if attempt + 1 < max_tries {
+                    std::thread::sleep(REPLACE_BACKOFF);
+                }
+            }
+        }
+    }
+
+    let _ = fs::remove_file(&staged_new);
+    if had_target && !target.is_file() {
+        return Err(format!(
+            "replacement failed and {} is missing ({last_error})",
+            target.display()
+        ));
+    }
+    Err(format!(
+        "could not replace {} ({last_error})",
+        target.display()
+    ))
+}
+
+fn spawn_detached(exe: &Path, args: &[std::ffi::OsString]) -> Result<(), String> {
+    use std::process::{Command, Stdio};
+    let mut command = Command::new(exe);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+        command.creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB);
+    }
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|err| format!("failed to start {}: {err}", exe.display()))
+}
+
+pub fn relaunch_updated_manager(target: &Path, updater_image: &Path) -> Result<(), String> {
+    let args = [
+        std::ffi::OsString::from("--cleanup-updater"),
+        updater_image.as_os_str().to_owned(),
     ];
-    let script = lines.join("\r\n");
-
-    if let Some(parent) = script_path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let mut f = File::create(script_path)?;
-    f.write_all(script.as_bytes())?;
-    f.sync_all()?;
-    Ok(script_path.to_path_buf())
+    spawn_detached(target, &args)
 }
 
-/// Write and spawn the detached Windows self-update helper `.cmd` script for `staged_dir`,
-/// which swaps the running `VISE-Manager.exe` after this process exits and relaunches it.
+/// Apply mode for the temporary updater image. Waits for the parent, swaps the
+/// executable, then starts the installed image so it can delete this copy.
+pub fn run_apply_self_update(args: &[String]) -> i32 {
+    let parsed = match parse_apply_self_update_args(args) {
+        Ok(parsed) => parsed,
+        Err(err) => {
+            log_manager_update(&format!("self-update arguments rejected: {err}"));
+            show_update_error(&format!("VISE Manager could not apply the update.\n\n{err}"));
+            return 2;
+        }
+    };
+    log_manager_update(&format!(
+        "applying update parent={} target={} source={}",
+        parsed.parent_pid,
+        parsed.target.display(),
+        parsed.source.display()
+    ));
+    if let Err(err) = wait_for_parent_exit(parsed.parent_pid) {
+        log_manager_update(&format!("parent wait failed, continuing with file swap: {err}"));
+    }
+    if let Err(err) = replace_target_from_source(&parsed.source, &parsed.target) {
+        log_manager_update(&format!("self-update failed: {err}"));
+        show_update_error(&format!(
+            "VISE Manager could not replace itself. The installed app was left in place.\n\n{err}"
+        ));
+        return 1;
+    }
+    if let Err(err) = relaunch_updated_manager(&parsed.target, &parsed.source) {
+        log_manager_update(&format!("updated manager did not start: {err}"));
+        show_update_error(&format!(
+            "VISE Manager was updated but did not restart.\n\n{err}"
+        ));
+        return 1;
+    }
+    log_manager_update("self-update applied");
+    0
+}
+
+/// Remove a validated updater image when startup was given `--cleanup-updater`.
+pub fn cleanup_updater_from_args(args: &[String]) {
+    let Some(path) = parse_cleanup_updater_arg(args) else {
+        return;
+    };
+    if let Err(err) = delete_updater_if_safe(&path) {
+        log_manager_update(&format!("updater cleanup skipped: {err}"));
+    }
+}
+
+pub fn installed_exe() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.with_file_name(MANAGER_EXE_NAME))
+}
+
+/// Copy the verified staged executable into the temp directory and start it in
+/// apply mode. The current process must exit afterwards so the file lock drops.
 pub fn launch_self_update_helper(staged_dir: &Path) -> ViseResult<()> {
     let staged = fs::canonicalize(staged_dir).unwrap_or_else(|_| staged_dir.to_path_buf());
     if !staged.is_dir() {
@@ -439,7 +778,8 @@ pub fn launch_self_update_helper(staged_dir: &Path) -> ViseResult<()> {
             staged.display()
         )));
     }
-    if !staged.join(MANAGER_EXE_NAME).is_file() {
+    let staged_exe = staged.join(MANAGER_EXE_NAME);
+    if !staged_exe.is_file() {
         return Err(ViseError::update(format!(
             "Staged self-update directory is missing {}.",
             MANAGER_EXE_NAME
@@ -449,48 +789,40 @@ pub fn launch_self_update_helper(staged_dir: &Path) -> ViseResult<()> {
     let current_exe = std::env::current_exe().map_err(|e| {
         ViseError::update(format!("Failed to resolve current executable path: {}", e))
     })?;
-    let install_dir = current_exe.parent().ok_or_else(|| {
-        ViseError::update("Failed to determine VISE Manager installation directory.")
-    })?;
-
-    let helper_dir = staged
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(std::env::temp_dir);
-    let script_path = helper_dir.join("apply-update.cmd");
-
-    write_apply_script(&script_path, std::process::id(), &staged, install_dir)?;
-
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        use std::process::{Command, Stdio};
-
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-        let script_str = validate_cmd_path(&script_path)?;
-        let helper_dir_str = validate_cmd_path(&helper_dir)?;
-        Command::new("cmd.exe")
-            .args(["/c", &script_str])
-            .current_dir(&helper_dir_str)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW)
-            .spawn()
-            .map_err(|e| {
-                ViseError::update(format!("Failed to launch self-update helper script: {}", e))
-            })?;
-        Ok(())
-    }
 
     #[cfg(not(windows))]
     {
-        let _ = script_path;
-        Err(ViseError::update(
+        let _ = (staged_exe, current_exe);
+        return Err(ViseError::update(
             "Self-update relaunch is only supported on Windows.",
-        ))
+        ));
+    }
+
+    #[cfg(windows)]
+    {
+        let pid = std::process::id();
+        let updater_exe = updater_exe_path_for_pid(pid);
+        fs::copy(&staged_exe, &updater_exe).map_err(|e| {
+            ViseError::update(format!(
+                "Failed to stage updater image {}: {}",
+                updater_exe.display(),
+                e
+            ))
+        })?;
+        let args = [
+            std::ffi::OsString::from("--apply-self-update"),
+            std::ffi::OsString::from("--parent-pid"),
+            std::ffi::OsString::from(pid.to_string()),
+            std::ffi::OsString::from("--target"),
+            current_exe.as_os_str().to_owned(),
+            std::ffi::OsString::from("--source"),
+            updater_exe.as_os_str().to_owned(),
+        ];
+        if let Err(err) = spawn_detached(&updater_exe, &args) {
+            let _ = fs::remove_file(&updater_exe);
+            return Err(ViseError::update(err));
+        }
+        Ok(())
     }
 }
 
@@ -640,23 +972,131 @@ mod tests {
     }
 
     #[test]
-    fn write_apply_script_handles_pid_robocopy_and_legacy_internal_cleanup() {
-        let tmp = TempDir::new().unwrap();
-        let stage = tmp.path().join("self-update").join("stage-1.2.0");
-        let install = tmp.path().join("app");
-        let script = tmp.path().join("self-update").join("apply-update.cmd");
+    fn parse_apply_self_update_args_reads_pid_target_and_source() {
+        let args = vec![
+            "VISE-Manager.exe".into(),
+            "--apply-self-update".into(),
+            "--parent-pid".into(),
+            "4321".into(),
+            "--target".into(),
+            r"C:\Apps\VISE-Manager.exe".into(),
+            "--source".into(),
+            r"C:\Users\x\AppData\Local\Temp\VISE-Manager-updater-4321.exe".into(),
+        ];
+        let parsed = parse_apply_self_update_args(&args).unwrap();
+        assert_eq!(parsed.parent_pid, 4321);
+        assert_eq!(parsed.target, PathBuf::from(r"C:\Apps\VISE-Manager.exe"));
+        assert!(parsed
+            .source
+            .ends_with("VISE-Manager-updater-4321.exe"));
 
-        write_apply_script(&script, 4321, &stage, &install).unwrap();
-        let text = fs::read_to_string(&script).unwrap();
-        assert!(text.contains("TARGET_PID=4321"));
-        assert!(text.contains("if %TRIES% GEQ 60 goto failed"));
-        assert!(text.contains("update-failed.log"));
-        assert!(!text.contains("delims=,"));
-        assert!(text.contains("/FO TABLE /NH"));
-        assert!(text.find("if errorlevel 8 goto failed").unwrap() < text.find("_internal").unwrap());
-        assert!(text.contains("robocopy"));
-        assert!(text.contains("_internal"));
-        assert!(text.contains("start \"\" \"%APP_EXE%\""));
-        assert!(text.contains("del \"%~f0\""));
+        let equals = vec![
+            "app".into(),
+            "--parent-pid=99".into(),
+            "--apply-self-update".into(),
+            "--target=D:\\VISE-Manager.exe".into(),
+            "--source=D:\\Temp\\VISE-Manager-updater-99.exe".into(),
+        ];
+        let parsed = parse_apply_self_update_args(&equals).unwrap();
+        assert_eq!(parsed.parent_pid, 99);
+
+        assert!(parse_apply_self_update_args(&["--apply-self-update".into()]).is_err());
+        assert!(parse_apply_self_update_args(&[
+            "--apply-self-update".into(),
+            "--parent-pid".into(),
+            "0".into(),
+            "--target".into(),
+            "a.exe".into(),
+            "--source".into(),
+            "b.exe".into(),
+        ])
+        .is_err());
+        assert!(parse_apply_self_update_args(&[
+            "--apply-self-update".into(),
+            "--parent-pid".into(),
+            "4".into(),
+            "--target".into(),
+            r"C:\Apps\..\VISE-Manager.exe".into(),
+            "--source".into(),
+            "b.exe".into(),
+        ])
+        .is_err());
+    }
+
+    #[test]
+    fn cleanup_updater_path_stays_inside_temp_and_prefix() {
+        let temp = std::env::temp_dir();
+        let ok = temp.join("VISE-Manager-updater-4242.exe");
+        assert_eq!(validate_cleanup_updater_path(&ok).unwrap(), ok);
+
+        fs::write(&ok, b"updater").unwrap();
+        delete_updater_if_safe(&ok).unwrap();
+        assert!(!ok.exists());
+        delete_updater_if_safe(&ok).unwrap();
+
+        assert!(validate_cleanup_updater_path(&PathBuf::from(
+            r"C:\Windows\System32\VISE-Manager-updater-1.exe"
+        ))
+        .is_err());
+        assert!(validate_cleanup_updater_path(&temp.join("notes.txt")).is_err());
+        assert!(validate_cleanup_updater_path(&temp.join("VISE-Manager-updater-1.txt")).is_err());
+        assert!(validate_cleanup_updater_path(
+            &temp.join("sub").join("VISE-Manager-updater-1.exe")
+        )
+        .is_err());
+        assert!(validate_cleanup_updater_path(
+            &temp.join("..").join("VISE-Manager-updater-1.exe")
+        )
+        .is_err());
+
+        let outside = temp.join("do-not-delete.txt");
+        fs::write(&outside, b"keep").unwrap();
+        assert!(delete_updater_if_safe(&outside).is_err());
+        assert_eq!(fs::read(&outside).unwrap(), b"keep");
+        fs::remove_file(&outside).unwrap();
+
+        let args = vec![
+            "VISE-Manager.exe".into(),
+            "--cleanup-updater".into(),
+            ok.to_string_lossy().into_owned(),
+        ];
+        assert_eq!(parse_cleanup_updater_arg(&args).unwrap(), ok);
+        assert!(parse_cleanup_updater_arg(&["VISE-Manager.exe".into()]).is_none());
+    }
+
+    #[test]
+    fn replace_target_from_source_swaps_bytes_and_keeps_target_on_failure() {
+        let tmp = TempDir::new().unwrap();
+        let source = tmp.path().join("source.exe");
+        let target = tmp.path().join("VISE-Manager.exe");
+        fs::write(&source, b"NEW-EXE").unwrap();
+        fs::write(&target, b"OLD-EXE").unwrap();
+
+        replace_target_from_source_attempts(&source, &target, 2).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"NEW-EXE");
+        assert!(source.is_file());
+        assert!(!staged_new_path(&target).exists());
+
+        fs::write(&target, b"OLD-EXE").unwrap();
+        let missing = tmp.path().join("missing.exe");
+        let err = replace_target_from_source_attempts(&missing, &target, 1).unwrap_err();
+        assert!(err.contains("missing"));
+        assert_eq!(fs::read(&target).unwrap(), b"OLD-EXE");
+
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            fs::write(&source, b"BLOCKED").unwrap();
+            let _lock = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(0)
+                .open(&target)
+                .unwrap();
+            let err = replace_target_from_source_attempts(&source, &target, 1).unwrap_err();
+            assert!(err.contains("VISE-Manager.exe"));
+            drop(_lock);
+            assert_eq!(fs::read(&target).unwrap(), b"OLD-EXE");
+            assert!(!staged_new_path(&target).exists());
+        }
     }
 }

@@ -227,6 +227,17 @@ both warm and cold, then Back and a second launch. Check a ringing call
 and an expired SMS separately. The offline tests cannot establish frame
 timing or confirm that the script registers Messenger on this path.
 
+### Selection in the Messages list
+
+Seen on screen on 2026-12-27 with VISE 1.1.0 plus this change (Tequila 0.7.2
+native, one PC), and matched with the `game ui phone: messenger` log lines.
+
+| Result | How it was checked |
+| --- | --- |
+| The script opens the chat screen only while one of its own conversations is selected, and drops that selection when a chat closes. With the FOCUS of custom rows hidden, ACCEPT on a second custom row logged `opening chat` and no `chat rendered` until a stock row had been focused again. | seen on screen, 2026-12-27 |
+| Giving the script the FOCUS of a stock conversation while a custom row has it opens custom chats one after the other, and a stock chat afterwards. | seen on screen, 2026-12-27 |
+| A cleared notify, then one appended notify per row, redraws the list in its new order. | seen on screen, 2026-12-27 |
+
 ## Save slots stay out of this path
 
 `VISE::_ADD_TEXT_MESSAGE` (`0x5649534554584D31`, "VISETXM1") writes a message

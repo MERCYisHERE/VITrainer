@@ -29,13 +29,25 @@ namespace vise_vfs {
 // GTA VI 1.0.2.1 local UTF-8 path cap (matches fiDeviceLocal::FixName 255-char buffer).
 inline constexpr std::size_t kStreamMaxPathBytes = 250u;
 
+// `<stream file>.needs`: the textures a loose stream file needs (stream_needs.hpp).
+inline constexpr std::string_view kNeedsSidecarExt = "needs";
+
 // Verified RAGE9 1.0.2.1 sentinel constants for RawStreamer / strPackfileManager.
 inline constexpr uint16_t kInvalidRawEntryIndex = 0xFFFFu;
 inline constexpr uint32_t kInvalidFileTypeId    = 0xFFu;
 inline constexpr uint32_t kInvalidLocalSlot     = 0x3FFFFFu;
 inline constexpr uint32_t kInvalidStrIndex      = 0xFFFFFFFFu;
 inline constexpr uint32_t kGameInvalidStrIndex  = 0x0FFFFFFFu;
-inline constexpr uint32_t kDrawableType           = 0x02u;
+inline constexpr uint32_t kDrawableType           = 0x02u; // .zdr
+inline constexpr uint32_t kFragmentType           = 0x03u; // .zft
+inline constexpr uint32_t kDrawableDictionaryType = 0x04u; // .zdd
+
+// Archive TOC column 0x97C27D974803FFEC: external textures the game keeps ready
+// for these drawable-like resources. A loose file has no such list.
+[[nodiscard]] inline constexpr bool has_stock_texture_list(uint32_t type_id) noexcept {
+    return type_id == kDrawableType || type_id == kFragmentType ||
+           type_id == kDrawableDictionaryType;
+}
 inline constexpr uint32_t kStaticBoundsFileTypeId = 0x06u;
 inline constexpr uint32_t kMapDataFileTypeId    = 0x49u;
 inline constexpr uint32_t kMapTypesFileTypeId   = 0x4Au;
@@ -297,6 +309,8 @@ struct StreamScanStats {
     bool hit_file_limit = false;
     // "stem.ext kept 'winner' skipped 'loser'" — first sorted path wins.
     std::vector<std::string> stem_collisions;
+    // `<file>.needs` sidecars (stream_needs.hpp), sorted. Not stream files.
+    std::vector<std::string> needs_sidecars;
 };
 
 struct StreamCounters {
@@ -533,6 +547,79 @@ inline void add_bytes_saturating(std::uintmax_t& total, std::uintmax_t delta) no
     return number != 0u;
 }
 
+// The key RawStreamer gives a loose file (`GetHash64`): the low 64 bits of MurmurHash3
+// x64-128, seed 0, of its lowercase stem. A stock asset is listed under the same number.
+[[nodiscard]] constexpr uint64_t stem_hash64(std::string_view stem) noexcept {
+    constexpr uint64_t c1 = 0x87c37b91114253d5ULL;
+    constexpr uint64_t c2 = 0x4cf5ad432745937fULL;
+    const auto rotl = [](uint64_t x, unsigned r) noexcept { return (x << r) | (x >> (64u - r)); };
+    const auto fmix = [](uint64_t k) noexcept {
+        k ^= k >> 33u;
+        k *= 0xff51afd7ed558ccdULL;
+        k ^= k >> 33u;
+        k *= 0xc4ceb9fe1a85ec53ULL;
+        k ^= k >> 33u;
+        return k;
+    };
+    const auto byte = [stem](std::size_t i) noexcept {
+        return static_cast<uint64_t>(static_cast<unsigned char>(stem[i]));
+    };
+    const std::size_t len = stem.size();
+    uint64_t h1 = 0u;
+    uint64_t h2 = 0u;
+    std::size_t i = 0u;
+    for (; i + 16u <= len; i += 16u) {
+        uint64_t k1 = 0u;
+        uint64_t k2 = 0u;
+        for (std::size_t b = 0u; b < 8u; ++b) {
+            k1 |= byte(i + b) << (8u * b);
+            k2 |= byte(i + 8u + b) << (8u * b);
+        }
+        k1 *= c1;
+        k1 = rotl(k1, 31u);
+        k1 *= c2;
+        h1 ^= k1;
+        h1 = rotl(h1, 27u);
+        h1 += h2;
+        h1 = h1 * 5u + 0x52dce729u;
+        k2 *= c2;
+        k2 = rotl(k2, 33u);
+        k2 *= c1;
+        h2 ^= k2;
+        h2 = rotl(h2, 31u);
+        h2 += h1;
+        h2 = h2 * 5u + 0x38495ab5u;
+    }
+    uint64_t k1 = 0u;
+    uint64_t k2 = 0u;
+    for (std::size_t b = 0u; i + b < len; ++b) {
+        if (b < 8u) {
+            k1 |= byte(i + b) << (8u * b);
+        } else {
+            k2 |= byte(i + b) << (8u * (b - 8u));
+        }
+    }
+    if (len - i > 8u) {
+        k2 *= c2;
+        k2 = rotl(k2, 33u);
+        k2 *= c1;
+        h2 ^= k2;
+    }
+    if (len > i) {
+        k1 *= c1;
+        k1 = rotl(k1, 31u);
+        k1 *= c2;
+        h1 ^= k1;
+    }
+    h1 ^= static_cast<uint64_t>(len);
+    h2 ^= static_cast<uint64_t>(len);
+    h1 += h2;
+    h2 += h1;
+    h1 = fmix(h1);
+    h2 = fmix(h2);
+    return h1 + h2;
+}
+
 // Validates a relative filesystem path inside `mods/stream/` and extracts
 // lowercase ASCII `out_stem` and `out_ext` (without leading dot).
 // Rejects `..` traversal, control characters, empty stems, and extensionless files.
@@ -727,6 +814,14 @@ public:
                     std::string utf8_local(
                         reinterpret_cast<const char*>(u8_full.data()), u8_full.size());
 
+                    if (ext == kNeedsSidecarExt) {
+                        if (stats.needs_sidecars.size() < max_files) {
+                            stats.needs_sidecars.push_back(std::move(utf8_local));
+                        }
+                        it.increment(ec);
+                        continue;
+                    }
+
                     if (utf8_local.empty() ||
                         stream_detail::has_control_chars(utf8_local) ||
                         stream_detail::has_parent_traversal_segment(utf8_local)) {
@@ -789,17 +884,21 @@ public:
                       return a.entry.local_utf8_path < b.entry.local_utf8_path;
                   });
 
-        // Same lowered stem+ext from two packs (packA/foo.zcd and packB/foo.zcd) or
-        // loose vs package: highest-precedence path wins; the rest are skipped and named.
+        // One asset from two packs (packA/foo.zcd and packB/foo.zcd), loose vs package, or
+        // by its name and by its number (vehiclecontent.zmt and 0xfbdbcf412c1e487f.zmt,
+        // both of which would replace the slot): highest-precedence path wins; the rest
+        // are skipped and named.
         {
             std::unordered_map<std::string, std::size_t> winners;
             next_entries.reserve(scanned.size());
             winners.reserve(scanned.size());
             for (auto& row : scanned) {
                 auto& item = row.entry;
-                std::string ident;
-                ident.reserve(item.stem.size() + item.ext.size() + 1u);
-                ident.append(item.stem);
+                uint64_t number = 0u;
+                if (!parse_entry_number_stem(item.stem, number)) {
+                    number = stem_hash64(item.stem);
+                }
+                std::string ident = std::to_string(number);
                 ident.push_back('\n');
                 ident.append(item.ext);
                 const auto found = winners.find(ident);
@@ -836,6 +935,7 @@ public:
                   });
 
         stats.file_count = next_entries.size();
+        std::sort(stats.needs_sidecars.begin(), stats.needs_sidecars.end());
 
         {
             std::unique_lock lock(mutex_);
@@ -1383,6 +1483,13 @@ inline void apply_entry_number(std::string_view stem, StreamAssetMeta& meta) noe
     }
 }
 
+// `addon/0x<16 hex digits>.<ext>` is a new asset known only by its number, such as an
+// archive tool's add line. It is registered under that number instead of its file name.
+[[nodiscard]] inline bool is_numbered_addon(const StreamEntry& entry) noexcept {
+    uint64_t number = 0u;
+    return parse_entry_number_stem(entry.stem, number) && is_early_addon_path(entry.local_utf8_path);
+}
+
 [[nodiscard]] inline bool matches_map_override(const StreamAssetMeta& stock,
                                                const StreamAssetMeta& loose) noexcept {
     // Both stores return true from the streaming module's UsesHash64 slot.
@@ -1553,7 +1660,87 @@ public:
     virtual void replace_object_handle(uint32_t str_index,
                                        uint32_t raw_handle,
                                        bool is_resource) = 0;
+
+    // Packfile handle currently bound to a streaming slot. 0 when unknown.
+    // Read before ReplaceLate overwrites it.
+    virtual uint32_t object_handle(uint32_t /*str_index*/) { return 0u; }
+
+    // Archive external-texture collection for `handle` (TOC 0x97C27D974803FFEC).
+    // Null when the asset has no list.
+    virtual void* stock_texture_collection(uint32_t /*handle*/) { return nullptr; }
+
+    // Keep that list attached to the streaming slot after a loose-file swap.
+    virtual void preserve_stock_texture_list(uint32_t /*str_index*/,
+                                             uint32_t /*stock_handle*/,
+                                             void* /*collection*/) {}
+
+    // Whether the streaming module for `file_type_id` looks its assets up by hash64
+    // (module vtable +0xC8). Returns false while the module is not ready.
+    virtual bool module_uses_hash64(uint32_t /*file_type_id*/, bool& out_uses_hash64) {
+        out_uses_hash64 = false;
+        return false;
+    }
+
+    // Makes RawStreamer's GetHash64 answer `key` for `raw_handle`; 0 undoes it.
+    virtual bool set_raw_key(uint32_t /*raw_handle*/, uint64_t /*key*/) { return false; }
 };
+
+inline constexpr const char* kNoStockNumberReason =
+    "no stock asset of this type has this number (a new asset named by its number goes in an addon/ folder)";
+
+enum class NumberedAddonResult : uint8_t {
+    Registered,
+    NotReady,
+    Failed,
+};
+
+// Registers a new asset under `key`. RegisterStreamingFile registers a loose file
+// under the hash RawStreamer gives it, that of its file name, so the file's handle is
+// made to answer `key` first. Whether RegisterStreamingFile asks for the hash there is
+// not confirmed, so afterwards the module has to find the new slot under `key`;
+// otherwise the file is left as it was registered. The callables are the backend's:
+//   uses_hash64(type, bool&) -> bool ready, set_key(raw, key) -> bool,
+//   register_file(raw, uint32_t&) -> bool, find(type, key, uint32_t&, uint32_t&) -> bool.
+template <typename UsesHash64, typename SetKey, typename RegisterFile, typename FindSlot>
+[[nodiscard]] NumberedAddonResult register_numbered_addon(uint32_t file_type_id,
+                                                          uint32_t raw_handle,
+                                                          uint64_t key,
+                                                          uint32_t& out_str_index,
+                                                          const char*& out_reason,
+                                                          UsesHash64&& uses_hash64,
+                                                          SetKey&& set_key,
+                                                          RegisterFile&& register_file,
+                                                          FindSlot&& find) {
+    out_str_index = kInvalidStrIndex;
+    out_reason = nullptr;
+    bool wide = false;
+    if (!uses_hash64(file_type_id, wide)) {
+        return NumberedAddonResult::NotReady;
+    }
+    if (!wide) {
+        out_reason = "this type is looked up by a 32-bit hash, so a 64-bit number cannot name a new asset of it";
+        return NumberedAddonResult::Failed;
+    }
+    if (key == 0u || !set_key(raw_handle, key)) {
+        out_reason = "RawStreamer's GetHash64 could not be made to answer the number";
+        return NumberedAddonResult::Failed;
+    }
+    uint32_t str_index = kInvalidStrIndex;
+    if (!register_file(raw_handle, str_index) || !valid_stream_index(str_index)) {
+        (void)set_key(raw_handle, 0u);
+        out_reason = "RegisterStreamingFile failed for add-on asset";
+        return NumberedAddonResult::Failed;
+    }
+    out_str_index = str_index;
+    uint32_t local_idx = kInvalidLocalSlot;
+    uint32_t found = kInvalidStrIndex;
+    if (!find(file_type_id, key, local_idx, found) || found != str_index) {
+        (void)set_key(raw_handle, 0u);
+        out_reason = "the game registered the file, but not under its number (left registered under its file name)";
+        return NumberedAddonResult::Failed;
+    }
+    return NumberedAddonResult::Registered;
+}
 
 // Portable Layer 2 router executing the exact boot-interception, add-on registration,
 // late-replacement, and IsLoaded safety flow against any `IStreamBackend`.
@@ -1674,6 +1861,8 @@ public:
         bool intercepted = false;
         std::size_t matched_entry_idx = 0u;
         uint64_t matched_gen = 0u;
+        uint32_t matched_type_id = kInvalidFileTypeId;
+        void* stock_collection = nullptr;
         std::string matched_path;
 
         if (index_ != nullptr && index_->enabled()) {
@@ -1697,7 +1886,11 @@ public:
                             (backend_->query_collection_asset(raw_idx, loose) &&
                              matches_map_override(meta, loose))) {
                             effective_handle = raw_idx;
+                            matched_type_id = meta.file_type_id;
                             intercepted = true;
+                            if (has_stock_texture_list(matched_type_id)) {
+                                stock_collection = backend_->stock_texture_collection(handle);
+                            }
                         } else {
                             emit_log(StreamEventKind::SyncError, matched_path.c_str(),
                                      "map override requires matching stock hash64 and RSC8 version");
@@ -1710,6 +1903,9 @@ public:
         const bool ok = backend_->call_register_streaming_file(effective_handle, out_str_index);
         if (intercepted && index_ != nullptr) {
             if (ok && valid_stream_index(out_str_index)) {
+                if (has_stock_texture_list(matched_type_id) && stock_collection != nullptr) {
+                    backend_->preserve_stock_texture_list(out_str_index, handle, stock_collection);
+                }
                 index_->mark_entry_state_if_generation(
                     matched_gen, matched_entry_idx, StreamEntryState::InterceptedAtMount, out_str_index);
                 index_->record_mount_intercept();
@@ -1777,11 +1973,41 @@ public:
                 if (early_addons_only) {
                     return false;
                 }
-                index_->mark_entry_state_if_generation(gen, i, StreamEntryState::Failed);
-                ++summary.failures;
-                emit_log(StreamEventKind::SyncError, entry.local_utf8_path.c_str(),
-                         "no stock asset of this type has this number");
-                return true;
+                if (!is_early_addon_path(entry.local_utf8_path)) {
+                    index_->mark_entry_state_if_generation(gen, i, StreamEntryState::Failed);
+                    ++summary.failures;
+                    emit_log(StreamEventKind::SyncError, entry.local_utf8_path.c_str(),
+                             kNoStockNumberReason);
+                    return true;
+                }
+                uint32_t new_str_index = kInvalidStrIndex;
+                const char* reason = nullptr;
+                const auto result = register_numbered_addon(
+                    entry.file_type_id, static_cast<uint32_t>(entry.raw_entry_idx), number,
+                    new_str_index, reason,
+                    [&](uint32_t type, bool& wide) { return backend_->module_uses_hash64(type, wide); },
+                    [&](uint32_t raw, uint64_t key) { return backend_->set_raw_key(raw, key); },
+                    [&](uint32_t raw, uint32_t& out) { return backend_->call_register_streaming_file(raw, out); },
+                    [&](uint32_t type, uint64_t key, uint32_t& local, uint32_t& found) {
+                        return backend_->find_existing_slot(type, 0u, key, local, found);
+                    });
+                if (result == NumberedAddonResult::NotReady) {
+                    ++summary.not_ready;
+                    return true;
+                }
+                if (result == NumberedAddonResult::Failed) {
+                    index_->mark_entry_state_if_generation(gen, i, StreamEntryState::Failed);
+                    ++summary.failures;
+                    emit_log(StreamEventKind::SyncError, entry.local_utf8_path.c_str(), reason);
+                    return false;
+                }
+                index_->mark_entry_state_if_generation(
+                    gen, i, StreamEntryState::RegisteredAddon, new_str_index);
+                index_->record_addon_registered();
+                ++summary.addons_registered;
+                emit_log(StreamEventKind::RegisteredAddon, entry.local_utf8_path.c_str(),
+                         "registered brand-new add-on streaming asset under its number");
+                return false;
             }
 
             if (plan.action == StreamSyncAction::RegisterAddon) {
@@ -1811,10 +2037,21 @@ public:
                 emit_log(StreamEventKind::BindFailed, entry.local_utf8_path.c_str(),
                          unreadable_resource_error(entry.local_utf8_path));
             } else if (plan.action == StreamSyncAction::ReplaceLate) {
+                void* stock_collection = nullptr;
+                uint32_t stock_handle = 0u;
+                if (has_stock_texture_list(entry.file_type_id)) {
+                    stock_handle = backend_->object_handle(plan.str_index);
+                    if ((stock_handle >> 16u) != 0u) {
+                        stock_collection = backend_->stock_texture_collection(stock_handle);
+                    }
+                }
                 backend_->replace_object_handle(
                     plan.str_index,
                     static_cast<uint32_t>(entry.raw_entry_idx),
                     entry.is_resource);
+                if (stock_collection != nullptr) {
+                    backend_->preserve_stock_texture_list(plan.str_index, stock_handle, stock_collection);
+                }
                 index_->mark_entry_state_if_generation(
                     gen, i, StreamEntryState::ReplacedLate, plan.str_index);
                 index_->record_late_replacement();

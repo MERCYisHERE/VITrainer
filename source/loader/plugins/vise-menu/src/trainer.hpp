@@ -583,6 +583,10 @@ public:
     bool clear_row_key_binding(const std::string& row_id);
     void cycle_row_key_binding_condition(const std::string& row_id);
     void clear_all_row_key_bindings();
+    // Startup toggles: rows switched ON once per launch by the overlay thread.
+    [[nodiscard]] std::vector<StartupToggle> startup_toggles() const;
+    [[nodiscard]] bool is_startup_pinned(std::string_view row_id) const;
+    void toggle_startup_pin(const StartupToggle& row);
     [[nodiscard]] bool is_game_foreground() const noexcept;
     // Thread-safe query for menu_ext ABI 1.3 (`get_row_toggle_state`).
     [[nodiscard]] vise_status_t get_row_toggle_state(std::string_view row_id, bool& out_enabled);
@@ -1739,6 +1743,7 @@ private:
     mutable std::atomic<int> update_reminder_cache_{-1};
     QuickHotkeyBindings quick_hotkeys_{};
     RowKeyBindingSet row_bindings_{};
+    std::vector<StartupToggle> startup_toggles_;
     std::atomic<std::uint64_t> row_bindings_rev_{1u};
     // Whether each bound row still exists. Each answer is refreshed after a few
     // seconds, at most one stale page per Key Bindings page build, so an open

@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
-use crate::hooks::{call_targets, ptr_ok, NativeFirstPersonHooks};
+use crate::hooks::{call_targets, is_taken, ptr_ok, NativeFirstPersonHooks};
 use larp_loader::callhook::{self, Regs};
 
 const THIRD_PERSON: u32 = 0;
@@ -25,7 +25,16 @@ const GP_SWITCHED_TO_FP_AT: usize = 0xBF2;
 const PATCH_AT: &[u8] = &[0xB8, 0x98, 0x01, 0x00, 0x00];
 const PATCH_TO: &[u8] = &[0xB8, 0x01, 0x00, 0x00, 0x00];
 
+/// The runner switches the view itself, on the same prompt: this plugin then adds the prompt and
+/// the field of view, and keeps no view state of its own that could fight the runner's.
+static RUNNER_VIEW: AtomicBool = AtomicBool::new(false);
+/// The runner shows the prompt itself.
+static RUNNER_PROMPT: AtomicBool = AtomicBool::new(false);
+/// The prompt goes away once the view is back in third person.
+static PROMPT_LEAVING: AtomicBool = AtomicBool::new(false);
+
 struct ViewStateRuntime {
+    base: usize,
     layout: crate::hooks::ViewStateLayout,
     after_stub: usize,
     set_view_mode: usize,
@@ -321,7 +330,7 @@ fn should_inject_native_fp_prompt(mgr: u64, existing_hash: u32, ctx: u64) -> boo
 }
 
 unsafe extern "C" fn register_prompt_entered(regs: *mut Regs) {
-    if !crate::ENABLED.load(Ordering::Acquire) { return; }
+    if !crate::ENABLED.load(Ordering::Acquire) && !PROMPT_LEAVING.load(Ordering::Acquire) { return; }
     let Some(rt) = VS_RT.get() else {
         return;
     };
@@ -343,10 +352,10 @@ unsafe extern "C" fn register_prompt_entered(regs: *mut Regs) {
 /// # Safety
 /// Mapped title image at `base`.
 pub unsafe fn precheck_view_state(base: usize, p: &NativeFirstPersonHooks) -> Result<(), String> {
-    if !call_targets(
-        base + p.view_state_pre_toggle_call,
-        base + p.view_state_pre_toggle_target,
-    ) {
+    let ours = |site: usize, target: usize| call_targets(base + site, base + target);
+    if !ours(p.view_state_pre_toggle_call, p.view_state_pre_toggle_target)
+        && !is_taken(base, base + p.view_state_pre_toggle_call)
+    {
         return Err(format!(
             "view_state_pre_toggle_call mismatch at title+{:#x}",
             p.view_state_pre_toggle_call
@@ -360,19 +369,17 @@ pub unsafe fn precheck_view_state(base: usize, p: &NativeFirstPersonHooks) -> Re
             p.native_prompt_allow_patch
         ));
     }
-    if !call_targets(
-        base + p.register_prompt_call,
-        base + p.register_prompt_target,
-    ) {
+    if !ours(p.register_prompt_call, p.register_prompt_target)
+        && !is_taken(base, base + p.register_prompt_call)
+    {
         return Err(format!(
             "register_prompt_call mismatch at title+{:#x}",
             p.register_prompt_call
         ));
     }
-    if !call_targets(
-        base + p.cam_postfx_start_call,
-        base + p.cam_postfx_start_target,
-    ) {
+    if !ours(p.cam_postfx_start_call, p.cam_postfx_start_target)
+        && !is_taken(base, base + p.cam_postfx_start_call)
+    {
         return Err(format!(
             "cam_postfx_start_call mismatch at title+{:#x}",
             p.cam_postfx_start_call
@@ -386,6 +393,7 @@ pub fn prepare_view_state(base: usize, p: &NativeFirstPersonHooks) -> Result<(),
     let after_stub = callhook::after_stub(view_state_pre_toggle_returned)
         .map_err(|e| format!("after_stub failed: {e}"))?;
     let _ = VS_RT.set(ViewStateRuntime {
+        base,
         layout: p.view_state_layout,
         after_stub,
         set_view_mode: base + p.set_view_mode,
@@ -404,6 +412,27 @@ pub fn prepare_view_state(base: usize, p: &NativeFirstPersonHooks) -> Result<(),
 
 pub(crate) fn set_enabled(enabled: bool) {
     if !enabled { ON.store(false, Ordering::Release); }
+    // A runner's first person can only be left with the prompt: it stays until then.
+    let stays = !enabled && RUNNER_VIEW.load(Ordering::Acquire) && !RUNNER_PROMPT.load(Ordering::Acquire)
+        && VS_RT.get().is_some_and(|rt| unsafe { crate::fov::view_is_first_person(rt.base) });
+    PROMPT_LEAVING.store(stays, Ordering::Release);
+    if !stays { set_prompt_allowed(enabled); }
+}
+
+/// Takes the prompt away once the runner's first person was left.
+pub(crate) fn finish_leaving() {
+    if PROMPT_LEAVING.load(Ordering::Acquire) { set_enabled(false); }
+}
+
+/// Takes everything back at once.
+pub(crate) fn shut_down() {
+    ON.store(false, Ordering::Release);
+    PROMPT_LEAVING.store(false, Ordering::Release);
+    set_prompt_allowed(false);
+}
+
+fn set_prompt_allowed(enabled: bool) {
+    if RUNNER_PROMPT.load(Ordering::Acquire) { return; }
     let Some(rt) = VS_RT.get() else { return; };
     let (expected, desired) = if enabled { (PATCH_AT, PATCH_TO) } else { (PATCH_TO, PATCH_AT) };
     let found = unsafe { std::slice::from_raw_parts(rt.prompt_patch as *const u8, expected.len()) };
@@ -423,10 +452,44 @@ pub(crate) fn set_enabled(enabled: bool) {
 pub unsafe fn install_view_state_hooks(base: usize, p: &NativeFirstPersonHooks) -> bool {
     let site = base + p.view_state_pre_toggle_call;
     let target = base + p.view_state_pre_toggle_target;
-    if unsafe { crate::restore::redirect_call(site, target, view_state_pre_toggle_entered) }.is_err() {
+    let runner_view = is_taken(base, site);
+    RUNNER_VIEW.store(runner_view, Ordering::Release);
+    if !runner_view
+        && unsafe { crate::restore::redirect_call(site, target, view_state_pre_toggle_entered) }.is_err()
+    {
         return false;
     }
+    let runner_prompt = is_taken(base, base + p.register_prompt_call);
+    RUNNER_PROMPT.store(runner_prompt, Ordering::Release);
+    if !runner_prompt && !unsafe { install_prompt(base, p) } {
+        return false;
+    }
+    is_taken(base, base + p.cam_postfx_start_call)
+        || unsafe {
+            crate::restore::redirect_call(
+                base + p.cam_postfx_start_call,
+                base + p.cam_postfx_start_target,
+                cam_postfx_start_entered,
+            )
+        }
+        .is_ok()
+}
 
+/// What the runner does itself, for the log.
+pub(crate) fn runner_parts() -> Option<&'static str> {
+    match (RUNNER_VIEW.load(Ordering::Acquire), RUNNER_PROMPT.load(Ordering::Acquire)) {
+        (true, true) => Some("the runner switches the view and shows the prompt; the field of view is this plugin's"),
+        (true, false) => Some("the runner switches the view; the prompt and the field of view are this plugin's"),
+        (false, true) => Some("the runner shows the prompt"),
+        (false, false) => None,
+    }
+}
+
+/// The camera menu's first-person prompt.
+///
+/// # Safety
+/// As [`install_view_state_hooks`].
+unsafe fn install_prompt(base: usize, p: &NativeFirstPersonHooks) -> bool {
     let patch_site = base + p.native_prompt_allow_patch;
     let found = unsafe { std::slice::from_raw_parts(patch_site as *const u8, PATCH_AT.len()) };
     if found != PATCH_TO
@@ -440,18 +503,6 @@ pub unsafe fn install_view_state_hooks(base: usize, p: &NativeFirstPersonHooks) 
             base + p.register_prompt_call,
             base + p.register_prompt_target,
             register_prompt_entered,
-        )
-    }
-    .is_err()
-    {
-        return false;
-    }
-
-    if unsafe {
-        crate::restore::redirect_call(
-            base + p.cam_postfx_start_call,
-            base + p.cam_postfx_start_target,
-            cam_postfx_start_entered,
         )
     }
     .is_err()

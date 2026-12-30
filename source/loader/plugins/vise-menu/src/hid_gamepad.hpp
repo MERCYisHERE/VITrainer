@@ -3,7 +3,10 @@
 #include "sdl3_gamepad.hpp"
 
 #include <array>
+#include <atomic>
+#include <mutex>
 #include <span>
+#include <thread>
 
 #ifdef _WIN32
 #include <setupapi.h>
@@ -118,71 +121,69 @@ public:
 
     ~HidGamepadPoller() {
         shutdown();
-        if (event_) CloseHandle(event_);
-        if (setupapi_) FreeLibrary(setupapi_);
-        if (hid_) FreeLibrary(hid_);
     }
 
+    // Present only copies the worker's last report. SetupDi / CreateFile stay on the worker.
     [[nodiscard]] bool poll(std::int64_t now_ms, GamepadSnapshot& out) {
-        if (device_ == INVALID_HANDLE_VALUE && now_ms >= next_scan_ms_) {
-            next_scan_ms_ = now_ms + 1000;
-            if (resolve()) {
-                scan();
-                last_report_ms_ = now_ms;
-            }
+        (void)now_ms;
+        ensure_worker();
+        GamepadSnapshot snap{};
+        {
+            std::lock_guard<std::mutex> lock(publish_mu_);
+            snap = published_;
         }
-        // Drain queued input while bounding the work done on the render thread.
-        for (int i = 0; device_ != INVALID_HANDLE_VALUE && i < 16; ++i) {
-            DWORD bytes = 0;
-            if (pending_) {
-                if (!GetOverlappedResult(device_, &read_, &bytes, FALSE)) {
-                    if (GetLastError() != ERROR_IO_INCOMPLETE) {
-                        pending_ = false;
-                        shutdown();
-                    }
-                    break;
-                }
-                pending_ = false;
-            } else {
-                ResetEvent(event_);
-                if (!ReadFile(device_, report_.data(), report_size_, &bytes, &read_)) {
-                    pending_ = GetLastError() == ERROR_IO_PENDING;
-                    if (!pending_) shutdown();
-                    break;
-                }
-            }
-            if (bytes == 0 || bytes > report_.size()) {
-                shutdown();
-                break;
-            }
-            if (decode_sony_hid_report(product_, {report_.data(), bytes}, latest_)) {
-                last_report_ms_ = now_ms;
-            } else {
-                latest_ = {};
-            }
-        }
-        if (device_ != INVALID_HANDLE_VALUE && now_ms - last_report_ms_ > 1000) {
-            shutdown();
-        }
-        if (!latest_.connected) {
+        if (!snap.connected) {
             return false;
         }
-        out = latest_;
+        out = std::move(snap);
         return true;
     }
 
-    void shutdown() noexcept {
-        if (device_ != INVALID_HANDLE_VALUE) {
-            if (pending_) {
-                (void)CancelIoEx(device_, &read_);
-                DWORD transferred = 0;
-                (void)GetOverlappedResult(device_, &read_, &transferred, TRUE);
-            }
-            CloseHandle(device_);
+    // Menu-closed + no open pad skips enumeration. An open handle keeps reading so a
+    // connected Sony pad can still toggle the menu.
+    void set_discovery(bool enabled) noexcept {
+        discovery_.store(enabled, std::memory_order_release);
+        if (event_ != nullptr) {
+            (void)SetEvent(event_);
         }
-        device_ = INVALID_HANDLE_VALUE;
-        pending_ = false;
-        latest_ = {};
+    }
+
+    void release_device() noexcept {
+        release_.store(true, std::memory_order_release);
+        if (event_ != nullptr) {
+            (void)SetEvent(event_);
+        }
+    }
+
+    void shutdown() noexcept {
+        const bool was_started = started_.exchange(false, std::memory_order_acq_rel);
+        stop_.store(true, std::memory_order_release);
+        if (event_ != nullptr) {
+            (void)SetEvent(event_);
+        }
+        if (worker_.joinable()) {
+            worker_.join();
+        }
+        if (was_started || device_ != INVALID_HANDLE_VALUE) {
+            close_device();
+        }
+        if (event_ != nullptr) {
+            CloseHandle(event_);
+            event_ = nullptr;
+        }
+        if (setupapi_ != nullptr) {
+            FreeLibrary(setupapi_);
+            setupapi_ = nullptr;
+        }
+        if (hid_ != nullptr) {
+            FreeLibrary(hid_);
+            hid_ = nullptr;
+        }
+        resolved_ = false;
+        {
+            std::lock_guard<std::mutex> lock(publish_mu_);
+            published_ = {};
+        }
     }
 
 private:
@@ -210,6 +211,135 @@ private:
             load(setupapi_, "SetupDiGetDeviceInterfaceDetailW", get_detail_) &&
             load(setupapi_, "SetupDiDestroyDeviceInfoList", free_devices_);
         return resolved_;
+    }
+
+    void ensure_worker() noexcept {
+        if (started_.load(std::memory_order_acquire) || stop_.load(std::memory_order_acquire)) {
+            return;
+        }
+        bool expected = false;
+        if (!started_.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
+            return;
+        }
+        if (event_ == nullptr) {
+            event_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        }
+        if (event_ == nullptr) {
+            started_.store(false, std::memory_order_release);
+            return;
+        }
+        try {
+            worker_ = std::thread([this] { worker_main(); });
+        } catch (...) {
+            started_.store(false, std::memory_order_release);
+        }
+    }
+
+    void worker_main() noexcept {
+        while (!stop_.load(std::memory_order_acquire)) {
+            if (release_.exchange(false, std::memory_order_acq_rel)) {
+                close_device();
+            }
+            if (device_ == INVALID_HANDLE_VALUE) {
+                if (!discovery_.load(std::memory_order_acquire)) {
+                    if (event_ != nullptr) {
+                        (void)WaitForSingleObject(event_, 200u);
+                        (void)ResetEvent(event_);
+                    } else {
+                        Sleep(200u);
+                    }
+                    continue;
+                }
+                if (resolve()) {
+                    scan();
+                }
+                if (device_ == INVALID_HANDLE_VALUE) {
+                    publish({});
+                    if (event_ != nullptr) {
+                        (void)WaitForSingleObject(event_, 2000u);
+                        (void)ResetEvent(event_);
+                    } else {
+                        Sleep(2000u);
+                    }
+                    continue;
+                }
+                last_report_ms_ = GetTickCount64();
+            }
+
+            for (int i = 0; device_ != INVALID_HANDLE_VALUE && i < 8; ++i) {
+                if (stop_.load(std::memory_order_acquire) ||
+                    release_.load(std::memory_order_acquire)) {
+                    break;
+                }
+                DWORD bytes = 0;
+                if (pending_) {
+                    const DWORD wait = WaitForSingleObject(event_, 8u);
+                    if (wait == WAIT_TIMEOUT) {
+                        break;
+                    }
+                    if (!GetOverlappedResult(device_, &read_, &bytes, FALSE)) {
+                        if (GetLastError() != ERROR_IO_INCOMPLETE) {
+                            pending_ = false;
+                            close_device();
+                        }
+                        break;
+                    }
+                    pending_ = false;
+                } else {
+                    ResetEvent(event_);
+                    if (!ReadFile(device_, report_.data(), report_size_, &bytes, &read_)) {
+                        pending_ = GetLastError() == ERROR_IO_PENDING;
+                        if (!pending_) {
+                            close_device();
+                        }
+                        break;
+                    }
+                }
+                if (bytes == 0 || bytes > report_.size()) {
+                    close_device();
+                    break;
+                }
+                GamepadSnapshot decoded{};
+                if (decode_sony_hid_report(product_, {report_.data(), bytes}, decoded)) {
+                    last_report_ms_ = GetTickCount64();
+                    publish(decoded);
+                }
+            }
+            const auto now_ms = static_cast<std::int64_t>(GetTickCount64());
+            if (device_ != INVALID_HANDLE_VALUE && now_ms - last_report_ms_ > 1000) {
+                close_device();
+                publish({});
+            }
+            if (device_ == INVALID_HANDLE_VALUE) {
+                continue;
+            }
+            if (!pending_) {
+                (void)WaitForSingleObject(event_, 4u);
+            }
+        }
+        close_device();
+        publish({});
+    }
+
+    void publish(const GamepadSnapshot& snap) noexcept {
+        try {
+            std::lock_guard<std::mutex> lock(publish_mu_);
+            published_ = snap;
+        } catch (...) {
+        }
+    }
+
+    void close_device() noexcept {
+        if (device_ != INVALID_HANDLE_VALUE) {
+            if (pending_) {
+                (void)CancelIoEx(device_, &read_);
+                DWORD transferred = 0;
+                (void)GetOverlappedResult(device_, &read_, &transferred, TRUE);
+            }
+            CloseHandle(device_);
+        }
+        device_ = INVALID_HANDLE_VALUE;
+        pending_ = false;
     }
 
     void scan() noexcept {
@@ -275,9 +405,14 @@ private:
     DWORD next_interface_ = 0;
     std::uint16_t product_ = 0;
     std::array<std::uint8_t, 128> report_{};
-    std::int64_t next_scan_ms_ = 0;
     std::int64_t last_report_ms_ = 0;
-    GamepadSnapshot latest_{};
+    std::mutex publish_mu_{};
+    GamepadSnapshot published_{};
+    std::thread worker_{};
+    std::atomic<bool> started_{false};
+    std::atomic<bool> stop_{false};
+    std::atomic<bool> discovery_{true};
+    std::atomic<bool> release_{false};
 
     decltype(&HidD_GetHidGuid) get_guid_ = nullptr;
     decltype(&HidD_GetAttributes) get_attributes_ = nullptr;
@@ -294,11 +429,19 @@ private:
 
 class NativeGamepadPoller {
 public:
+    void set_hid_discovery(bool enabled) noexcept {
+#ifdef _WIN32
+        hid_.set_discovery(enabled);
+#else
+        (void)enabled;
+#endif
+    }
+
     [[nodiscard]] bool poll(std::int64_t now_ms, GamepadSnapshot& out) {
         const bool sdl_connected = sdl_.poll(now_ms, out);
 #ifdef _WIN32
         if (sdl_connected && is_playstation_gamepad(out.kind)) {
-            hid_.shutdown();
+            hid_.release_device();
         } else if (hid_.poll(now_ms, out)) {
             return true;
         }

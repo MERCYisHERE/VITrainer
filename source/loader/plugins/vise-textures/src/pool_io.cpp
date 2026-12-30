@@ -100,6 +100,14 @@ std::string read_stock_pool_file(const std::filesystem::path& game_root, const s
         !read_at(in, keys_at, out.keys.data(), out.keys.size() * sizeof(std::uint64_t))) {
         return "cannot read the records or keys";
     }
+    const std::uint64_t after_keys_at = keys_at + static_cast<std::uint64_t>(n) * 8u;
+    if (out.record_bytes > out.file_size || after_keys_at > out.file_size - out.record_bytes) {
+        return "the directory does not end in the file";
+    }
+    out.after_keys.resize(out.record_bytes);
+    if (!read_at(in, after_keys_at, out.after_keys.data(), out.after_keys.size())) {
+        return "cannot read what is behind the keys";
+    }
     const std::uint64_t end = out.chunks.back();
     if ((end & 0x3FFFFFFull) * 256u != out.file_size ||
         ((end >> 30u) & 0x3FFFFFull) * 4096u != out.virtual_size || (out.virtual_size % 4096u) != 0u) {

@@ -1003,6 +1003,12 @@ void PackageWatch::fill_package(const PackageInfo& package, PackageRead& read)
         plan = Plan::full;
         break;
     case WatchSignal::Absent:
+#if defined(_WIN32)
+        // No notification yet: the first scan still has to read the package. Once a cache
+        // exists, do not stat the tree on the script thread while the handle is down.
+        if (valid)
+            plan = Plan::reuse;
+#else
         if (!valid || !it->second.complete)
             break;
         if (!it->second.state.item && !it->second.state.oversized) {
@@ -1035,6 +1041,7 @@ void PackageWatch::fill_package(const PackageInfo& package, PackageRead& read)
             if (meta.mtime != file.last_write_time || metadata_within_grace(meta.mtime))
                 plan = Plan::reread;
         }
+#endif
         break;
     }
 
@@ -1123,8 +1130,15 @@ const PackageSnapshot* PackageWatch::poll(double seconds, bool include_unchanged
     if (!read_packages(reads)) {
         pending_states_.clear();
         pending_ = false;
+#if defined(_WIN32)
+        until_poll_ = 2.0;
+#endif
         return nullptr;
     }
+#if defined(_WIN32)
+    if (!state_ || !state_->watch.armed())
+        until_poll_ = 2.0;
+#endif
 
     std::set<std::u8string> cap_rejected;
     for (auto& read : reads) {

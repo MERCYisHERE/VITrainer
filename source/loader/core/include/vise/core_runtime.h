@@ -133,7 +133,9 @@ typedef enum vise_external_hud_cmd_kind {
     VISE_EXT_HUD_CMD_LINE = 4,
     VISE_EXT_HUD_CMD_TEXT = 5,
     VISE_EXT_HUD_CMD_PUSH_CLIP = 6,
-    VISE_EXT_HUD_CMD_POP_CLIP = 7
+    VISE_EXT_HUD_CMD_POP_CLIP = 7,
+    /* reserved = image id; r1,g1,b1,a1 = UV bounds. Struct size unchanged. */
+    VISE_EXT_HUD_CMD_IMAGE = 8
 } vise_external_hud_cmd_kind_t;
 
 enum {
@@ -147,7 +149,7 @@ typedef struct vise_external_hud_cmd_v1 {
     int32_t weight;       /* VISE_TEXT_WEIGHT_* for TEXT */
     uint32_t text_offset; /* byte offset in snapshot text pool (TEXT) */
     uint32_t text_len;    /* byte length in snapshot text pool (TEXT) */
-    uint32_t reserved;
+    uint32_t reserved;    /* image id (IMAGE), zero otherwise */
     float x;              /* x or x1 */
     float y;              /* y or y1 */
     float w;              /* w or x2 */
@@ -156,7 +158,7 @@ typedef struct vise_external_hud_cmd_v1 {
     float g;
     float b;
     float a;
-    float r1;             /* gradient end color */
+    float r1;             /* gradient end color, or IMAGE u0,v0,u1,v1 */
     float g1;
     float b1;
     float a1;
@@ -192,6 +194,22 @@ typedef struct vise_external_hud_poll_v1 {
     int32_t out_active;      /* 1 when external HUD fallback owns rendering */
     int32_t out_truncated;   /* 1 if caller buffer was smaller than the full frame */
 } vise_external_hud_poll_v1_t;
+
+/* CPU RGBA transfer; query with no buffer, then copy. A matching known_revision
+ * avoids copying unchanged pixels. Image ids never get reused. */
+typedef struct vise_external_hud_image_v1 {
+    uint32_t size;
+    uint32_t image_id;
+    uint64_t known_revision;
+    uint8_t* pixels;
+    uint32_t capacity;
+    uint32_t width;
+    uint32_t height;
+    uint32_t required_bytes;
+    uint64_t revision;
+} vise_external_hud_image_v1_t;
+typedef int (VISE_CALL *vise_core_read_external_hud_image_v1_fn)(vise_external_hud_image_v1_t* image);
+VISE_CORE_API int VISE_CALL vise_core_read_external_hud_image_v1(vise_external_hud_image_v1_t* image);
 
 typedef int (VISE_CALL *vise_core_poll_external_hud_v1_fn)(vise_external_hud_poll_v1_t* io_poll);
 

@@ -2109,6 +2109,9 @@ select.ctrl-input.ctrl-xs {
 }
 .modal-body h2:first-child, .modal-body h3:first-child { margin-top: 0; }
 .modal-body ul { padding-left: 18px; margin: 8px 0; display: flex; flex-direction: column; gap: 6px; }
+.modal-body .av-path { overflow-wrap: anywhere; }
+.modal-body .av-steps { padding-left: 18px; margin: 14px 0; display: flex; flex-direction: column; gap: 6px; }
+.modal-body .av-note { margin-bottom: 0; color: var(--fg-3); }
 .modal-body a { color: var(--accent); text-decoration: none; }
 .modal-body a:hover { text-decoration: underline; }
 .modal-footer {

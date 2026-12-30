@@ -1,5 +1,7 @@
 add_library(vise_adapter_xinput1_4 SHARED
     proxy.cpp
+    ../../plugins/vise-textures/src/native_file_bridge.cpp
+    ../../plugins/vise-textures/src/runner_files.cpp
     xinput1_4.def
 )
 

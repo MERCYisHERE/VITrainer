@@ -44,7 +44,113 @@ bool fits_pool_extent(std::uint64_t file_size, std::uint64_t virtual_size, std::
     return (file_size + delta) / 256u <= 0x3FFFFFFu;
 }
 
+bool is_added_key(const PoolPlan& plan, std::uint64_t key) noexcept {
+    for (const std::uint64_t one : plan.added_keys()) {
+        if (one == key) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// `span` lies entirely inside `plan.region` and its size fits in size_t.
+bool span_in_region(const PoolPlan& plan, const PoolPlan::Span& span) noexcept {
+    return span.size <= plan.region.size() && span.at <= plan.region.size() - span.size &&
+           span.size <= static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max());
+}
+
 }  // namespace
+
+bool image_payload_is_blank(std::span<const std::uint8_t> payload) noexcept {
+    for (const std::uint8_t byte : payload) {
+        if (byte != 0u) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool added_key_payload_is_blank(const PoolPlan& plan, std::uint64_t key) noexcept {
+    if (!is_added_key(plan, key)) {
+        return false;
+    }
+    for (const PoolPlan::Span& span : plan.spans) {
+        if (span.key != key || span.size == 0u) {
+            continue;
+        }
+        if (!span_in_region(plan, span)) {
+            return true;
+        }
+        const auto bytes = std::span<const std::uint8_t>(plan.region.data() + static_cast<std::size_t>(span.at),
+                                                          static_cast<std::size_t>(span.size));
+        if (!image_payload_is_blank(bytes)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::uint64_t added_payload_bytes(const PoolPlan& plan, std::uint64_t key) noexcept {
+    if (!is_added_key(plan, key)) {
+        return 0u;
+    }
+    std::uint64_t bytes = 0;
+    for (const PoolPlan::Span& span : plan.spans) {
+        if (span.key != key) {
+            continue;
+        }
+        if (bytes > std::numeric_limits<std::uint64_t>::max() - span.size) {
+            return 0u;
+        }
+        bytes += span.size;
+    }
+    return bytes;
+}
+
+std::vector<std::uint64_t> pinnable_added_keys(const PoolPlan& plan) {
+    std::vector<std::uint64_t> keys;
+    for (const std::uint64_t key : plan.added_keys()) {
+        if (!added_key_payload_is_blank(plan, key)) {
+            keys.push_back(key);
+        }
+    }
+    return keys;
+}
+
+bool write_added_payload(PoolPlan& plan, std::uint64_t key, std::span<const std::uint8_t> bytes) noexcept {
+    if (!is_added_key(plan, key)) {
+        return false;
+    }
+    struct Piece {
+        std::size_t at = 0;
+        std::size_t size = 0;
+    };
+    Piece pieces[32]{};
+    std::size_t count = 0;
+    std::uint64_t need = 0;
+    for (const PoolPlan::Span& span : plan.spans) {
+        if (span.key != key) {
+            continue;
+        }
+        if (count == 32u || !span_in_region(plan, span) ||
+            need > std::numeric_limits<std::uint64_t>::max() - span.size) {
+            return false;
+        }
+        need += span.size;
+        pieces[count++] = Piece{static_cast<std::size_t>(span.at), static_cast<std::size_t>(span.size)};
+    }
+    if (need == 0u || need != static_cast<std::uint64_t>(bytes.size())) {
+        return false;
+    }
+    std::size_t cursor = 0;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (pieces[i].size != 0u) {
+            std::memcpy(plan.region.data() + pieces[i].at, bytes.data() + cursor, pieces[i].size);
+        }
+        cursor += pieces[i].size;
+    }
+    return true;
+}
 
 std::string plan_pool(const StockPool& stock, const std::string& rel, bool in_pack,
                       const std::vector<const DgtexItem*>& items, PoolPlan& out,
@@ -79,6 +185,7 @@ std::string plan_pool(const StockPool& stock, const std::string& rel, bool in_pa
     out.header = stock.header;
     out.records = stock.records;
     out.keys = stock.keys;
+    out.after_keys = stock.after_keys;
     out.stock_chunks = stock.chunks;
 
     // Replaced textures keep their index places; added ones are appended in key order.

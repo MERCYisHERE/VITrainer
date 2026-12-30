@@ -3339,6 +3339,7 @@ private:
     vise::luau::EngineAudioScriptState engine_audio_;
     std::vector<std::string>* dev_eval_prints_ = nullptr;
     std::size_t dev_eval_print_bytes_ = 0u;
+    bool dev_eval_api_installed_ = false;
 };
 
 std::size_t EventBus::emit(Script* emitter, std::string_view name,
@@ -3596,16 +3597,20 @@ bool Script::dev_eval(std::string_view code, std::string& out_result_json,
         }
     } scope(*this, &out_prints);
 
-    if (lua_cpcall(vm, install_api, nullptr) != LUA_OK) {
-        if (lua_type(vm, -1) == LUA_TSTRING) {
-            std::size_t len = 0u;
-            const char* s = lua_tolstring(vm, -1, &len);
-            out_error.assign(s ? s : "", std::min(len, kDevEvalMaxErrorBytes));
-        } else {
-            out_error = "failed to initialize Luau eval environment";
+    if (!dev_eval_api_installed_) {
+        if (lua_cpcall(vm, install_api, nullptr) != LUA_OK) {
+            if (lua_type(vm, -1) == LUA_TSTRING) {
+                std::size_t len = 0u;
+                const char* s = lua_tolstring(vm, -1, &len);
+                out_error.assign(s ? s : "", std::min(len, kDevEvalMaxErrorBytes));
+            } else {
+                out_error = "failed to initialize Luau eval environment";
+            }
+            lua_settop(vm, 0);
+            return false;
         }
-        lua_settop(vm, 0);
-        return false;
+        luaL_sandboxthread(vm);
+        dev_eval_api_installed_ = true;
     }
 
     const int base_top = lua_gettop(vm);
@@ -9175,6 +9180,8 @@ struct Runtime {
             if (entry.second.active && entry.second.active->needs_tick())
                 entry.second.active->tick(dt);
         }
+        if (dev_eval_script && dev_eval_script->needs_tick())
+            dev_eval_script->tick(dt);
         process_dev_evals_locked();
         follow_vehicle_shops_locked();
         const auto tick_end = std::chrono::steady_clock::now();
@@ -9492,6 +9499,10 @@ struct Runtime {
     bool force_reload_locked(std::size_t& reloaded_out, std::string& message_out) noexcept
     {
         reloaded_out = 0u;
+        if (dev_eval_script) {
+            dev_eval_script->unload(Script::UnloadReason::reload);
+            dev_eval_script.reset();
+        }
         try {
             if (directory) {
                 poll_directory(1.0, true, &reloaded_out);
@@ -9598,11 +9609,22 @@ struct Runtime {
             std::vector<std::string> prints;
             std::string error;
             try {
-                Script eval_script(host, this, menus, &ui_bridge, &event_bus, nullptr,
-                                   std::nullopt, false, limits.max_storage_bytes,
-                                   directory.has_value(), limits.max_memory_bytes);
-                ok = eval_script.dev_eval(job->code, result_json, prints, error);
+                if (!dev_eval_script ||
+                    dev_eval_script->memory_bytes() >= (limits.max_memory_bytes * 7u) / 8u) {
+                    if (dev_eval_script) {
+                        dev_eval_script->unload(Script::UnloadReason::reload);
+                        dev_eval_script.reset();
+                    }
+                    dev_eval_script = std::make_unique<Script>(
+                        host, this, menus, &ui_bridge, &event_bus, nullptr, std::nullopt, false,
+                        limits.max_storage_bytes, directory.has_value(), limits.max_memory_bytes);
+                }
+                ok = dev_eval_script->dev_eval(job->code, result_json, prints, error);
             } catch (const std::bad_alloc&) {
+                if (dev_eval_script) {
+                    dev_eval_script->unload(Script::UnloadReason::reload);
+                    dev_eval_script.reset();
+                }
                 ok = false;
                 result_json = "null";
                 error = "Luau evaluation out of memory";
@@ -10302,6 +10324,10 @@ struct Runtime {
 
     void unload_all(Script::UnloadReason reason) noexcept
     {
+        if (dev_eval_script) {
+            dev_eval_script->unload(reason);
+            dev_eval_script.reset();
+        }
         if (active)
             active->unload(reason);
         for (auto& entry : watched) {
@@ -10324,6 +10350,7 @@ struct Runtime {
         ModuleVersions rejected_shared;
         std::optional<vise::luau::PackageInfo> package;
         std::unique_ptr<Script> active;
+    std::unique_ptr<Script> dev_eval_script;
     };
 
     vise::Host host;
@@ -10375,6 +10402,7 @@ struct Runtime {
     std::string queued_source;
     std::string queued_last_error;
     std::unique_ptr<Script> active;
+    std::unique_ptr<Script> dev_eval_script;
     std::optional<vise::luau::DirectoryWatch> directory;
     // require() hashes keyed by the name passed to require(). Settled modules are not opened.
     ModuleFingerprintCache module_fingerprints;
@@ -11393,15 +11421,36 @@ int Script::require_module(lua_State* vm)
             chunk_name = "@" + self.package_->id + "/scripts/lib/" +
                          std::string(local_name) + ".luau";
         } else {
-            error = read_module(self.runtime_->directory->directory(), name_view,
-                                self.runtime_->limits.max_source_bytes, source, &file_key);
-            if (!error) {
-                remember_module_version(self.runtime_->module_fingerprints,
-                                        self.runtime_->directory->directory(), module_key, source);
-            } else {
-                self.runtime_->module_fingerprints.erase(module_key);
+            // Inside a package, check the package's own scripts/lib/ first so mods using
+            // standard require("foo") or require("lib/foo") work identically whether
+            // installed flat in scripts/ or inside packages/<id>/ (#646).
+            std::optional<std::filesystem::path> pkg_fallback_path;
+            if (self.package_) {
+                pkg_fallback_path =
+                    vise::luau::resolve_package_module_path(self.package_->root, name_view);
+                if (!pkg_fallback_path && name_view.starts_with("lib/")) {
+                    pkg_fallback_path = vise::luau::resolve_package_module_path(
+                        self.package_->root, name_view.substr(4u));
+                }
             }
-            chunk_name = "@lib/" + module_key + ".luau";
+            if (pkg_fallback_path) {
+                std::error_code canonical_ec;
+                const auto canonical = std::filesystem::canonical(*pkg_fallback_path, canonical_ec);
+                const auto key_utf8 = (canonical_ec ? *pkg_fallback_path : canonical).generic_u8string();
+                file_key.assign(key_utf8.begin(), key_utf8.end());
+                error = read_module_file(*pkg_fallback_path, self.runtime_->limits.max_source_bytes, source);
+                chunk_name = "@" + self.package_->id + "/scripts/lib/" + module_key + ".luau";
+            } else {
+                error = read_module(self.runtime_->directory->directory(), name_view,
+                                    self.runtime_->limits.max_source_bytes, source, &file_key);
+                if (!error) {
+                    remember_module_version(self.runtime_->module_fingerprints,
+                                            self.runtime_->directory->directory(), module_key, source);
+                } else {
+                    self.runtime_->module_fingerprints.erase(module_key);
+                }
+                chunk_name = "@lib/" + module_key + ".luau";
+            }
         }
         // Package-local names are validated without the two-byte `@/` prefix,
         // and they get their own budget so local imports cannot crowd out the
@@ -11422,7 +11471,7 @@ int Script::require_module(lua_State* vm)
             }
         }
         if (error)
-            luaL_errorL(vm, "%s", error);
+            luaL_errorL(vm, "%s (%s)", error, module_key.c_str());
     } catch (const std::bad_alloc&) {
         luaL_errorL(vm, "require() out of memory");
     }
@@ -19534,8 +19583,8 @@ static vise_status_t watch_scripts(vise_str_view_t directory, vise_str_view_t ro
         const bool scripts_missing =
             error == std::errc::no_such_file_or_directory ||
             (!error && scripts_status.type() == std::filesystem::file_type::not_found);
-        const bool scripts_directory =
-            !error && std::filesystem::is_directory(scripts_status);
+        std::error_code follow_error;
+        const bool scripts_directory = !error && std::filesystem::is_directory(path, follow_error);
         if (!scripts_directory && !scripts_missing)
             return VISE_ERR_INVALID_ARG;
 

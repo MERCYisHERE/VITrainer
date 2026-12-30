@@ -58,7 +58,7 @@ fn default_body_root() -> PathBuf {
             return PathBuf::from(p);
         }
     }
-    if let Ok(exe) = std::env::current_exe() {
+    if let Ok(exe) = bbc_mods::start::current_exe() {
         if let Some(dir) = exe.parent() {
             // Prefer `plugins/body_studio` so VITrainer's `vitrainer-vfs.asi` never treats
             // JSON preset files under `mods/` as RAGE VFS loose overrides and stays in standby.
@@ -1467,7 +1467,7 @@ mod tests {
     #[test]
     fn rename_and_delete_update_the_real_store_and_live_links() {
         // A private directory beside the test executable. Never use a game store.
-        let root = std::env::current_exe().unwrap().parent().unwrap().join(format!(
+        let root = bbc_mods::start::current_exe().unwrap().parent().unwrap().join(format!(
             "preset-test-{}-{}", std::process::id(),
             std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
         ));

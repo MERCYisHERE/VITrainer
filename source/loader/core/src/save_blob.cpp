@@ -1,6 +1,7 @@
 #include <vise/save_blob.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <mutex>
 #include <optional>
@@ -42,6 +43,7 @@ namespace {
 // Once a payload was set it is a new load: carrying data the player reloaded
 // away into later saves is worse than a script seeing one load too many.
 constexpr std::uint64_t same_load_ms = 60000u;
+std::atomic<std::uint64_t> g_session_epoch{0u};
 
 struct Entry {
     std::string data;
@@ -112,6 +114,11 @@ bool save_blob_name_ok(std::string_view name) noexcept
                        [](char c) { return c >= 0x20 && c <= 0x7E; });
 }
 
+std::uint64_t save_blob_session_epoch() noexcept
+{
+    return g_session_epoch.load(std::memory_order_acquire);
+}
+
 SaveBlobStatus save_blob_current(std::string_view name, std::uint64_t& generation,
                                  std::string& data, bool& present, bool& known)
 {
@@ -177,6 +184,7 @@ std::map<std::string, bool> names()
 
 void read_begins()
 {
+    g_session_epoch.fetch_add(1u, std::memory_order_acq_rel);
     State& s = state();
     std::lock_guard lock(s.mutex);
     s.reading = true;
@@ -248,6 +256,7 @@ bool report_delete(std::uint64_t generation, const std::string& name, const std:
 
 std::uint64_t reset_for_new_game()
 {
+    g_session_epoch.fetch_add(1u, std::memory_order_acq_rel);
     State& s = state();
     std::lock_guard lock(s.mutex);
     ++s.generation;

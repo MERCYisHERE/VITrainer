@@ -121,7 +121,7 @@ bool test_frame_hitch_diagnostic()
     CHECK(snap.last_frame_us == 5000u);
     CHECK(snap.frame_hitch_count == 1u);
     CHECK(snap.frame_severe_count == 0u);
-    CHECK(std::strcmp(snap.last_hitch, "hitch 5000us top script:hud 3000us") == 0);
+    CHECK(std::strcmp(snap.last_hitch, "hitch 5000us top script:hud 3000us, vise-vfs 2000us") == 0);
 
     // A quiet frame keeps the previous diagnostic.
     tracker.end_frame();
@@ -129,7 +129,7 @@ bool test_frame_hitch_diagnostic()
     CHECK(snap.frames == 3u);
     CHECK(snap.last_frame_us == 0u);
     CHECK(snap.frame_hitch_count == 1u);
-    CHECK(std::strcmp(snap.last_hitch, "hitch 5000us top script:hud 3000us") == 0);
+    CHECK(std::strcmp(snap.last_hitch, "hitch 5000us top script:hud 3000us, vise-vfs 2000us") == 0);
 
     CHECK(tracker.record("vise-luau", 10000));
     CHECK(tracker.record("vise-menu", 8000));
@@ -138,7 +138,7 @@ bool test_frame_hitch_diagnostic()
     CHECK(snap.last_frame_us == 18000u);
     CHECK(snap.frame_hitch_count == 2u);
     CHECK(snap.frame_severe_count == 1u);
-    CHECK(std::strcmp(snap.last_hitch, "severe 18000us top vise-luau 10000us") == 0);
+    CHECK(std::strcmp(snap.last_hitch, "severe 18000us top vise-luau 10000us, vise-menu 8000us") == 0);
 
     // Exact thresholds do not trip.
     PerfBudgetTracker edge;
@@ -152,6 +152,40 @@ bool test_frame_hitch_diagnostic()
     CHECK(snap.frame_hitch_count == 1u);
     CHECK(snap.frame_severe_count == 0u);
     CHECK(std::strcmp(snap.last_hitch, "hitch 16667us top vise-menu 16667us") == 0);
+    return true;
+}
+
+bool test_top_three_contributors()
+{
+    PerfBudgetTracker tracker;
+    CHECK(tracker.record("heavy.asi", 70000));
+    CHECK(tracker.record("medium.asi", 25000));
+    CHECK(tracker.record("light.asi", 10000));
+    CHECK(tracker.record("tiny.asi", 500));
+    tracker.end_frame();
+    PerfBudgetTracker::Snapshot snap = tracker.snapshot();
+    CHECK(snap.last_frame_us == 105500u);
+    CHECK(snap.frame_severe_count == 1u);
+    // Top 3 in descending order; fourth contributor absent.
+    CHECK(std::strstr(snap.last_hitch, "heavy.asi 70000us") != nullptr);
+    CHECK(std::strstr(snap.last_hitch, "medium.asi 25000us") != nullptr);
+    CHECK(std::strstr(snap.last_hitch, "light.asi 10000us") != nullptr);
+    CHECK(std::strstr(snap.last_hitch, "tiny.asi") == nullptr);
+    const char* p1 = std::strstr(snap.last_hitch, "heavy.asi");
+    const char* p2 = std::strstr(snap.last_hitch, "medium.asi");
+    const char* p3 = std::strstr(snap.last_hitch, "light.asi");
+    CHECK(p1 != nullptr);
+    CHECK(p2 != nullptr);
+    CHECK(p3 != nullptr);
+    CHECK(p1 < p2);
+    CHECK(p2 < p3);
+
+    // Single contributor still works.
+    PerfBudgetTracker single;
+    CHECK(single.record("only.asi", 20000));
+    single.end_frame();
+    snap = single.snapshot();
+    CHECK(std::strcmp(snap.last_hitch, "severe 20000us top only.asi 20000us") == 0);
     return true;
 }
 
@@ -406,6 +440,7 @@ int main()
         {"hitch_thresholds_are_strict", test_hitch_thresholds_are_strict},
         {"saturated_duration", test_saturated_duration},
         {"frame_hitch_diagnostic", test_frame_hitch_diagnostic},
+        {"top_three_contributors", test_top_three_contributors},
         {"slot_saturation_and_truncation", test_slot_saturation_and_truncation},
         {"reset", test_reset},
         {"single_sample_percentile", test_single_sample_percentile},

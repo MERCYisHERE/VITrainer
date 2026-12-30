@@ -125,6 +125,31 @@ const MT_SETTINGS: &[Setting] = &[
     toggle(MT_INI, "log", "Gearbox Diagnostics", "false"),
 ];
 
+/// Mods that are part of the trainer but chosen in Setup like the others: their number there, from 0.
+pub const LEGAL_OPEN_CARRY: u32 = 14;
+pub const RADIO_VOLUME: u32 = 15;
+
+/// Whether a selection file has a mod from 14 on. One saved before they could be chosen had them all.
+fn chosen_in(text: &str, number: u32) -> bool {
+    let value = |key: &str| get(text, key).and_then(|v| v.parse::<u32>().ok());
+    if value("known").unwrap_or(14) <= number { return true; }
+    // `mask` holds the first 13 mods, `mask2` the rest.
+    value("mask2").unwrap_or(0) >> (number - 13) & 1 == 1
+}
+
+/// Whether a built-in mod was chosen in Setup (asked once: Setup only runs with the game closed).
+pub fn chosen(number: u32) -> bool {
+    use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
+    static ASKED: AtomicU32 = AtomicU32::new(0);
+    static CHOSEN: AtomicU32 = AtomicU32::new(0);
+    let bit = 1 << number;
+    if ASKED.load(Relaxed) & bit == 0 {
+        if read("VITrainer-OptionalMods.ini").is_none_or(|text| chosen_in(&text, number)) { CHOSEN.fetch_or(bit, Relaxed); }
+        ASKED.fetch_or(bit, Relaxed);
+    }
+    CHOSEN.load(Relaxed) & bit != 0
+}
+
 fn path(file: &str) -> Option<String> {
     Some(format!("{}plugins\\{file}", zrox::core_plugin::core_dir()?))
 }
@@ -393,3 +418,21 @@ pub fn first_person_loaded() -> bool {
     f()!=0
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn built_in_mods_are_chosen_in_setup() {
+        // Saved before they could be chosen: everyone had them.
+        for text in ["mask=0", "mask=8191\r\nmask2=0\r\n", "[VITrainer]\r\nmask=8191\r\nmask2=1\r\n"] {
+            assert!(chosen_in(text, LEGAL_OPEN_CARRY) && chosen_in(text, RADIO_VOLUME), "{text}");
+        }
+        let with = |mask2: u32| format!("[VITrainer]\r\nmask=0\r\nmask2={mask2}\r\nknown=16\r\n");
+        assert_eq!((chosen_in(&with(0), LEGAL_OPEN_CARRY), chosen_in(&with(0), RADIO_VOLUME)), (false, false));
+        assert_eq!((chosen_in(&with(2), LEGAL_OPEN_CARRY), chosen_in(&with(2), RADIO_VOLUME)), (true, false));
+        assert_eq!((chosen_in(&with(5), LEGAL_OPEN_CARRY), chosen_in(&with(5), RADIO_VOLUME)), (false, true));
+        assert_eq!((chosen_in(&with(7), LEGAL_OPEN_CARRY), chosen_in(&with(7), RADIO_VOLUME)), (true, true));
+    }
+}

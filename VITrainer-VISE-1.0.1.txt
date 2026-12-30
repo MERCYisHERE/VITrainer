@@ -1,8 +1,8 @@
-VITrainer 1.0.4 with the VISE 1.2.0 runtime and BBC Mods 0.7.86
+VITrainer 1.0.5 with the VISE 1.2.2 runtime and BBC Mods 0.7.86
 
 Install or update using VITrainer-Setup.exe. The canonical vise-menu.asi contains the VITrainer menu. Open the menu with F4 or RB + D-pad Left.
 
-VISE 1.2.0 (upgraded from 1.0.1) adds native Settings pages for plugins, PlayStation controllers without SDL3 or XInput, live weapon, time cycle and mod shop APIs for scripts, custom full kits, and texture and story save fixes for TEQUILA, LMB and other native runners, on top of ViceHook 0.34.0 compatibility.
+VISE 1.2.2 (upgraded from 1.0.1) removes periodic frame time spikes, and adds native Settings pages for plugins, PlayStation controllers without SDL3 or XInput, live weapon, time cycle and mod shop APIs for scripts, custom full kits, and texture and story save fixes for TEQUILA, LMB and other native runners, on top of ViceHook 0.34.0 compatibility.
 BBC Mods 0.7.86 provides Body Studio 1.5.5, VISF 0.1.41 (196 positions across 25 packs + Siren for Lucia), Lucia Emotes 0.1.2, Undress Wheel, Mandy & Vicki Wardrobe Tab, Chainsaw, Classic Mode, and Car Trunk Wardrobe.
 
 This bundle targets game build 1.0.2.1.

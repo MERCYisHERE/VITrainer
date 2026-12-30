@@ -3,10 +3,33 @@
 #include <vise/pattern_scanner.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <limits>
 
+#if defined(_WIN32)
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#  ifndef NOMINMAX
+#    define NOMINMAX
+#  endif
+#  include <windows.h>
+#endif
+
 namespace vise::core {
+
+// Clancy 3.1.4's CLANCY_SPIN_FIX overwrites a verified prologue (the scripts'
+// lock at RVA 0x4B40) with a jump into clancy_native.dll or clancy-game.exe.
+// `readable` bytes at `entry` may be read. True when that jump's target is
+// executable code in one of those modules and every expect byte past the
+// patch still matches (a 5-byte E9 may be followed by one 0xCC/0x90; a
+// 12-byte movabs/jmp may be padded out to 14).
+bool clancy_spin_detour_matches(const void* entry, std::size_t readable,
+                                const Pattern& expect) noexcept;
+
 namespace {
 
 std::string hex32(uint64_t value)
@@ -132,26 +155,38 @@ bool native_relay_at(const LocatorImage& image, uint32_t rva) noexcept
     return true;
 }
 
-bool code_matches(const LocatorImage& image, uint32_t rva, const Pattern& pattern) noexcept
+bool bytes_match_from(const LocatorImage& image, uint32_t rva, const Pattern& pattern,
+                      std::size_t first) noexcept
 {
-    if (code_range_of(image.code, rva, pattern.length) == nullptr)
-        return false;
-    std::size_t first = 0u;
-    if (pattern.length >= 8u && native_relay_at(image, rva)) {
-        std::size_t tail_literals = 0u;
-        for (std::size_t i = 5u; i < pattern.length; ++i) {
-            if (!pattern.bytes[i].wildcard)
-                ++tail_literals;
-        }
-        if (tail_literals >= 3u)
-            first = 5u;
-    }
     for (std::size_t i = first; i < pattern.length; ++i) {
         if (!pattern.bytes[i].wildcard &&
             std::to_integer<uint8_t>(image.image[rva + i]) != pattern.bytes[i].value)
             return false;
     }
     return true;
+}
+
+bool code_matches(const LocatorImage& image, uint32_t rva, const Pattern& pattern) noexcept
+{
+    const CodeRange* range = code_range_of(image.code, rva, pattern.length);
+    if (range == nullptr)
+        return false;
+    if (bytes_match_from(image, rva, pattern, 0u))
+        return true;
+    if (pattern.length >= 8u && native_relay_at(image, rva)) {
+        std::size_t tail_literals = 0u;
+        for (std::size_t i = 5u; i < pattern.length; ++i) {
+            if (!pattern.bytes[i].wildcard)
+                ++tail_literals;
+        }
+        if (tail_literals >= 3u && bytes_match_from(image, rva, pattern, 5u))
+            return true;
+    }
+    const uint64_t have64 = static_cast<uint64_t>(range->rva) + range->size - rva;
+    const std::size_t have = have64 > max_pattern_bytes ? max_pattern_bytes
+                                                        : static_cast<std::size_t>(have64);
+    const auto* entry = reinterpret_cast<const std::uint8_t*>(image.image.data()) + rva;
+    return clancy_spin_detour_matches(entry, have, pattern);
 }
 
 uint16_t read_u16(std::span<const std::byte> bytes, std::size_t at) noexcept
@@ -167,6 +202,201 @@ uint32_t read_u32(std::span<const std::byte> bytes, std::size_t at) noexcept
 }
 
 } // namespace
+
+#if defined(_WIN32)
+namespace {
+
+bool memory_allows(const void* address, std::size_t size, bool execute) noexcept
+{
+    if (address == nullptr || size == 0u)
+        return false;
+    const auto* cursor = static_cast<const std::uint8_t*>(address);
+    const auto* const end = cursor + size;
+    while (cursor < end) {
+        MEMORY_BASIC_INFORMATION info{};
+        if (VirtualQuery(cursor, &info, sizeof(info)) == 0 || info.State != MEM_COMMIT ||
+            info.RegionSize == 0u)
+            return false;
+        if ((info.Protect & (PAGE_GUARD | PAGE_NOACCESS)) != 0u)
+            return false;
+        const DWORD protect = info.Protect & 0xFFu;
+        const bool can_read = protect == PAGE_READONLY || protect == PAGE_READWRITE ||
+                              protect == PAGE_WRITECOPY || protect == PAGE_EXECUTE_READ ||
+                              protect == PAGE_EXECUTE_READWRITE || protect == PAGE_EXECUTE_WRITECOPY;
+        if (!can_read)
+            return false;
+        if (execute && protect != PAGE_EXECUTE_READ && protect != PAGE_EXECUTE_READWRITE &&
+            protect != PAGE_EXECUTE_WRITECOPY)
+            return false;
+        const auto* region_end =
+            static_cast<const std::uint8_t*>(info.BaseAddress) + info.RegionSize;
+        if (region_end <= cursor)
+            return false;
+        cursor = region_end;
+    }
+    return true;
+}
+
+bool wide_name_is(const wchar_t* have, const wchar_t* want) noexcept
+{
+    for (; *have != L'\0' && *want != L'\0'; ++have, ++want) {
+        wchar_t left = *have;
+        wchar_t right = *want;
+        if (left >= L'A' && left <= L'Z')
+            left = static_cast<wchar_t>(left - L'A' + L'a');
+        if (right >= L'A' && right <= L'Z')
+            right = static_cast<wchar_t>(right - L'A' + L'a');
+        if (left != right)
+            return false;
+    }
+    return *have == L'\0' && *want == L'\0';
+}
+
+// The file name of the module that owns `address`, compared to Clancy's
+// service DLL and the native host executable.
+bool clancy_module_owns(const void* address) noexcept
+{
+    HMODULE module = nullptr;
+    if (address == nullptr ||
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(address), &module) == 0 ||
+        module == nullptr)
+        return false;
+    std::array<wchar_t, 1024> path{};
+    const DWORD wrote = GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()));
+    if (wrote == 0u || wrote >= path.size())
+        return false;
+    const wchar_t* base = path.data();
+    for (const wchar_t* cursor = path.data(); *cursor != L'\0'; ++cursor) {
+        if (*cursor == L'\\' || *cursor == L'/')
+            base = cursor + 1;
+    }
+    return wide_name_is(base, L"clancy_native.dll") || wide_name_is(base, L"clancy-game.exe");
+}
+
+std::uintptr_t add_disp(const std::uint8_t* base, std::size_t offset, std::int32_t disp) noexcept
+{
+    const auto address = static_cast<std::intptr_t>(reinterpret_cast<std::uintptr_t>(base));
+    return static_cast<std::uintptr_t>(address + static_cast<std::intptr_t>(offset) + disp);
+}
+
+// Reads one of the three Clancy entry jumps. `patch` is the instruction
+// length before optional int3/nop padding.
+bool decode_clancy_jump(const std::uint8_t* live, const std::uint8_t* bytes, std::size_t count,
+                        std::uintptr_t& target, std::size_t& patch, std::size_t& patch_limit) noexcept
+{
+    target = 0u;
+    patch = 0u;
+    patch_limit = 0u;
+    if (live == nullptr || bytes == nullptr || count < 5u)
+        return false;
+    if (bytes[0] == 0xE9u) {
+        std::int32_t rel = 0;
+        std::memcpy(&rel, bytes + 1u, sizeof(rel));
+        target = add_disp(live, 5u, rel);
+        patch = 5u;
+        patch_limit = 6u; // one 0xCC or 0x90 after the rel32 jump
+        return target != 0u;
+    }
+    if (count >= 6u && bytes[0] == 0xFFu && bytes[1] == 0x25u) {
+        std::int32_t disp = 0;
+        std::memcpy(&disp, bytes + 2u, sizeof(disp));
+        if (disp == 0) {
+            if (count < 14u)
+                return false;
+            std::uint64_t absolute = 0u;
+            std::memcpy(&absolute, bytes + 6u, sizeof(absolute));
+            if (absolute == 0u)
+                return false;
+            target = static_cast<std::uintptr_t>(absolute);
+            patch = 14u;
+            patch_limit = 14u;
+            return true;
+        }
+        const std::uint8_t* slot = reinterpret_cast<const std::uint8_t*>(add_disp(live, 6u, disp));
+        if (!memory_allows(slot, sizeof(std::uint64_t), false))
+            return false;
+        std::uint64_t absolute = 0u;
+        std::memcpy(&absolute, slot, sizeof(absolute));
+        if (absolute == 0u)
+            return false;
+        target = static_cast<std::uintptr_t>(absolute);
+        patch = 6u;
+        patch_limit = 6u;
+        return true;
+    }
+    if (count >= 12u && bytes[0] == 0x48u && bytes[1] == 0xB8u && bytes[10] == 0xFFu &&
+        bytes[11] == 0xE0u) {
+        std::uint64_t absolute = 0u;
+        std::memcpy(&absolute, bytes + 2u, sizeof(absolute));
+        if (absolute == 0u)
+            return false;
+        target = static_cast<std::uintptr_t>(absolute);
+        patch = 12u;
+        patch_limit = 14u;
+        return true;
+    }
+    return false;
+}
+
+bool expect_tail_matches(const std::uint8_t* bytes, std::size_t count, const Pattern& expect,
+                         std::size_t from) noexcept
+{
+    if (expect.length > count)
+        return false;
+    // The patch already covers the whole expect: nothing past it has to match.
+    if (from >= expect.length)
+        return true;
+    for (std::size_t i = from; i < expect.length; ++i) {
+        if (!expect.bytes[i].wildcard && bytes[i] != expect.bytes[i].value)
+            return false;
+    }
+    return true;
+}
+
+} // namespace
+#endif
+
+bool clancy_spin_detour_matches(const void* entry, std::size_t readable,
+                                const Pattern& expect) noexcept
+{
+#if !defined(_WIN32)
+    (void)entry;
+    (void)readable;
+    (void)expect;
+    return false;
+#else
+    if (entry == nullptr || expect.length == 0u || readable < 5u)
+        return false;
+    const std::size_t count = readable < max_pattern_bytes ? readable : max_pattern_bytes;
+    if (!memory_allows(entry, count, false))
+        return false;
+    std::array<std::uint8_t, max_pattern_bytes> bytes{};
+    std::memcpy(bytes.data(), entry, count);
+    const auto* live = static_cast<const std::uint8_t*>(entry);
+    std::uintptr_t target = 0u;
+    std::size_t patch = 0u;
+    std::size_t patch_limit = 0u;
+    if (expect.length > count ||
+        !decode_clancy_jump(live, bytes.data(), count, target, patch, patch_limit))
+        return false;
+    bool tail = false;
+    for (std::size_t used = patch; used <= patch_limit && used <= count; ++used) {
+        if (expect_tail_matches(bytes.data(), count, expect, used)) {
+            tail = true;
+            break;
+        }
+        if (used == patch_limit || used >= count ||
+            (bytes[used] != 0xCCu && bytes[used] != 0x90u))
+            break;
+    }
+    if (!tail)
+        return false;
+    return memory_allows(reinterpret_cast<const void*>(target), 1u, true) &&
+           clancy_module_owns(reinterpret_cast<const void*>(target));
+#endif
+}
 
 std::optional<uint32_t> LocatorResult::rva(std::string_view name) const noexcept
 {

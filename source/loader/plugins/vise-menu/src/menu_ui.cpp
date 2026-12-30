@@ -39,6 +39,7 @@ struct ThemePalette {
     ImU32 header_bl;
     ImU32 header_br;
     ImU32 accent;
+    ImU32 accent_sel; // Darker accent, readable on the light selected row.
     ImU32 accent_dim;
     ImU32 footer_bg;
     ImU32 toggle_on;
@@ -57,6 +58,7 @@ ThemePalette palette_for(int theme_id) noexcept {
     p.header_bl = imu(s.header_bl);
     p.header_br = imu(s.header_br);
     p.accent = imu(s.accent);
+    p.accent_sel = imu(banner::mix(s.accent, banner::Rgba{0, 0, 0, 255}, 0.40f));
     p.accent_dim = imu(s.accent_dim);
     p.footer_bg = imu(s.footer_bg);
     p.toggle_on = imu(s.toggle_on);
@@ -333,11 +335,33 @@ bool text_needs_glyph_fallback(std::string_view text, ImFont* font, const Fallba
     return false;
 }
 
+ImVec2 measure_visual_text(ImFont* font, float font_size, const char* text,
+                           float wrap_w, const FallbackGlyphProvider* fb);
+
+// ImGui and the fallback atlas must not wrap already reordered Arabic.
+std::string layout_arabic(ImFont* font, float size, std::string_view text, float wrap,
+                          const FallbackGlyphProvider* fb) {
+    return layout_arabic_text(text, wrap, [&](const char* glyph) {
+        return measure_visual_text(font, size, glyph, 0.0f, fb).x;
+    });
+}
+
 ImVec2 measure_utf8_text(ImFont* font, float font_size, const char* text,
                          float wrap_w = 0.0f, const FallbackGlyphProvider* fb = nullptr) {
     if (!font || !text || text[0] == '\0') {
         return ImVec2(0.0f, 0.0f);
     }
+    std::string shaped;
+    if (contains_arabic(text)) {
+        shaped = layout_arabic(font, font_size, text, wrap_w, fb);
+        text = shaped.c_str();
+        wrap_w = 0.0f;
+    }
+    return measure_visual_text(font, font_size, text, wrap_w, fb);
+}
+
+ImVec2 measure_visual_text(ImFont* font, float font_size, const char* text,
+                           float wrap_w, const FallbackGlyphProvider* fb) {
     const std::string_view sv(text);
     if (!text_needs_glyph_fallback(sv, font, fb)) {
         return font->CalcTextSizeA(font_size, FLT_MAX, wrap_w, text);
@@ -390,6 +414,12 @@ void draw_utf8_text(ImDrawList* dl, ImFont* font, float font_size, ImVec2 pos, I
                     const char* text, float wrap_w = 0.0f, const FallbackGlyphProvider* fb = nullptr) {
     if (!dl || !font || !text || text[0] == '\0') {
         return;
+    }
+    std::string shaped;
+    if (contains_arabic(text)) {
+        shaped = layout_arabic(font, font_size, text, wrap_w, fb);
+        text = shaped.c_str();
+        wrap_w = 0.0f;
     }
     const std::string_view sv(text);
     if (!text_needs_glyph_fallback(sv, font, fb)) {
@@ -2630,7 +2660,10 @@ bool MenuUi::begin_key_capture() {
     }
     ensure_page_loaded(false);
     const MenuRow* row = selected_row();
-    if (row == nullptr || row->id.empty() || !is_row_kind_bindable(row->kind)) {
+    const bool has_rebind_target =
+        row != nullptr && !row->bind_target_row_id.empty() && is_valid_row_id(row->bind_target_row_id);
+    if (row == nullptr || row->id.empty() ||
+        (!is_row_kind_bindable(row->kind) && !(row->kind == RowKind::Submenu && has_rebind_target))) {
         push_toast("Highlight an action, toggle, slider, or choice to bind a key");
         return false;
     }
@@ -2638,8 +2671,6 @@ bool MenuUi::begin_key_capture() {
         push_toast("Rows on this page follow a changing list and cannot be bound to a key");
         return false;
     }
-    const bool has_rebind_target =
-        !row->bind_target_row_id.empty() && is_valid_row_id(row->bind_target_row_id);
     const std::string row_id = has_rebind_target ? row->bind_target_row_id : row->id;
     const std::string display = row->label;
     std::string english = (has_rebind_target && !row->bind_target_label.empty())
@@ -2704,8 +2735,8 @@ KeyCaptureResult MenuUi::poll_row_binding_keys(const std::function<bool(int vk)>
     return result;
 }
 
-std::optional<MenuRow> MenuUi::find_row_by_id(std::string_view row_id) {
-    return find_row_by_id_impl(row_id, nullptr);
+std::optional<MenuRow> MenuUi::find_row_by_id(std::string_view row_id, bool* out_page_bindable) {
+    return find_row_by_id_impl(row_id, out_page_bindable);
 }
 
 std::optional<MenuPage> MenuUi::build_page_snapshot(std::string_view page_id) const {
@@ -2744,6 +2775,23 @@ std::optional<MenuRow> MenuUi::find_row_by_id_impl(std::string_view row_id, bool
             return std::move(row);
         }
     }
+    for (const auto& [legacy_id, target_id] : page->legacy_row_aliases) {
+        if (legacy_id == row_id && target_id != row_id && is_valid_row_id(target_id)) {
+            std::optional<MenuPage> target_page = build_page_snapshot(row_id_page(target_id));
+            if (!target_page) {
+                return std::nullopt;
+            }
+            if (page_bindable != nullptr) {
+                *page_bindable = target_page->bindable;
+            }
+            for (auto& target_row : target_page->rows) {
+                if (target_row.id == target_id) {
+                    return std::move(target_row);
+                }
+            }
+            return std::nullopt;
+        }
+    }
     return std::nullopt;
 }
 
@@ -2758,6 +2806,16 @@ RowRunOutcome MenuUi::run_row_by_id(std::string_view row_id) {
     if (!found) {
         out.status = RowRunOutcome::Status::NotFound;
         return out;
+    }
+    if (page_bindable && found->kind == RowKind::Submenu &&
+        !found->bind_target_row_id.empty() && is_valid_row_id(found->bind_target_row_id) &&
+        found->bind_target_row_id != row_id) {
+        bool target_bindable = true;
+        if (std::optional<MenuRow> target = find_row_by_id_impl(found->bind_target_row_id, &target_bindable);
+            target && target_bindable && is_row_kind_bindable(target->kind)) {
+            found = std::move(target);
+            page_bindable = target_bindable;
+        }
     }
     const MenuRow& row = *found;
     out.kind = row.kind;
@@ -3267,6 +3325,7 @@ void MenuUi::step_row_horizontal(int delta) {
             break;
         }
         case RowKind::Action:
+        case RowKind::Submenu:
             if (row.on_secondary) {
                 invoke_row_callback(row.on_secondary);
                 emit_feedback(MenuSoundEvent::Favorite);
@@ -3274,7 +3333,6 @@ void MenuUi::step_row_horizontal(int delta) {
             break;
         case RowKind::SearchTrigger:
         case RowKind::TextInput:
-        case RowKind::Submenu:
         case RowKind::SectionHeader:
         default:
             break;
@@ -3371,6 +3429,21 @@ void MenuUi::nav_select() {
     }
 }
 
+bool MenuUi::can_pin_row(const MenuRow& row) const {
+    return startup_pin_handler_ && !row.on_secondary && row.kind == RowKind::Toggle &&
+           active_page_.bindable && is_startup_row_allowed(row.id);
+}
+
+std::string MenuUi::startup_pin_hint() const {
+    const MenuRow* row = selected_row();
+    if (text_input_active_ || row == nullptr || !can_pin_row(*row)) {
+        return {};
+    }
+    const char* key = !settings_.gamepad_enabled ? "F7: "
+        : is_playstation_gamepad(active_gamepad_kind()) ? "F7 / Square: " : "F7 / X: ";
+    return global_menu_i18n().translate(key) + global_menu_i18n().translate("Default ON / OFF");
+}
+
 void MenuUi::nav_secondary() {
     if (text_input_active_) {
         return;
@@ -3383,6 +3456,14 @@ void MenuUi::nav_secondary() {
     const MenuRow row = active_page_.rows[static_cast<std::size_t>(raw_idx)];
     if (row.on_secondary) {
         invoke_row_callback(row.on_secondary);
+        emit_feedback(MenuSoundEvent::Favorite);
+        ensure_page_loaded(true);
+    } else if (can_pin_row(row)) {
+        StartupToggle pin{row.id, row.label};
+        if (auto fresh = find_row_by_id(pin.row_id)) {
+            pin.label = fresh->label; // English, whatever the menu language
+        }
+        startup_pin_handler_(pin);
         emit_feedback(MenuSoundEvent::Favorite);
         ensure_page_loaded(true);
     }
@@ -3850,6 +3931,9 @@ void MenuUi::render(ImDrawList* dl, float screen_w, float screen_h,
 
                 // Determine right-hand reserved width so label never overlaps right control.
                 float right_reserve = 12.0f * ui_scale + scroll_reserve;
+                // A dot marks a toggle that is switched on at every start.
+                const bool default_on = can_pin_row(row) && startup_is_pinned_ && startup_is_pinned_(row.id);
+                const float default_dot_w = default_on ? 11.0f * text_scale : 0.0f;
                 std::string value_str;
                 switch (row.kind) {
                     case RowKind::Submenu:
@@ -3859,7 +3943,7 @@ void MenuUi::render(ImDrawList* dl, float screen_w, float screen_h,
                         }
                         break;
                     case RowKind::Toggle:
-                        right_reserve = 52.0f * text_scale + scroll_reserve;
+                        right_reserve = 52.0f * text_scale + default_dot_w + scroll_reserve;
                         if (!row.right_text.empty()) {
                             right_reserve += measure_utf8_text(f_body, body_size * 0.86f, row.right_text.c_str(), 0.0f, fb).x + 10.0f * ui_scale;
                         }
@@ -3916,7 +4000,10 @@ void MenuUi::render(ImDrawList* dl, float screen_w, float screen_h,
                 const float ly = snap_px(rcy - lsz.y * 0.5f);
                 const float label_clip_max = std::max(lx + 40.0f, menu_x + menu_w - pad_x - right_reserve);
 
-                dl->PushClipRect(ImVec2(menu_x, ry0), ImVec2(label_clip_max, ry1), true);
+                const bool arabic_label = contains_arabic(row_label_cstr);
+                const float label_left = arabic_label ? lx : menu_x;
+                if (arabic_label) lx = label_clip_max - lsz.x;
+                dl->PushClipRect(ImVec2(label_left, ry0), ImVec2(label_clip_max, ry1), true);
                 draw_utf8_text(dl, row_font, body_size, ImVec2(lx, ly), text_col, row_label_cstr, 0.0f, fb);
                 dl->PopClipRect();
 
@@ -3936,19 +4023,24 @@ void MenuUi::render(ImDrawList* dl, float screen_w, float screen_h,
                         draw_double_chevron_right(dl, right_edge, rcy, 10.0f * ui_scale, chev_col);
                         break;
                     }
-                    case RowKind::Toggle:
+                    case RowKind::Toggle: {
+                        const float pill_w_est = std::clamp(body_size * 2.55f, 38.0f * text_scale, 48.0f * text_scale);
+                        if (default_on) {
+                            dl->AddCircleFilled(ImVec2(right_edge - pill_w_est - 6.0f * text_scale, rcy), 3.0f * text_scale,
+                                                is_sel ? pal.accent_sel : pal.accent);
+                        }
                         if (!row.right_text.empty()) {
                             const float rsz_font = body_size * 0.86f;
                             const ImVec2 rsz = measure_utf8_text(f_body, rsz_font, row.right_text.c_str(), 0.0f, fb);
                             const ImU32 rcol = is_sel ? IM_COL32(42, 52, 68, 225) : IM_COL32(158, 174, 198, 215);
-                            const float pill_w_est = std::clamp(body_size * 2.55f, 38.0f * text_scale, 48.0f * text_scale);
                             draw_utf8_text(dl, f_body, rsz_font,
-                                           ImVec2(snap_px(right_edge - pill_w_est - 8.0f * ui_scale - rsz.x),
+                                           ImVec2(snap_px(right_edge - pill_w_est - default_dot_w - 8.0f * ui_scale - rsz.x),
                                                   snap_px(rcy - rsz.y * 0.5f)),
                                            rcol, row.right_text.c_str(), 0.0f, fb);
                         }
                         draw_toggle_pill(dl, f_bold, body_size, right_edge, rcy, row.bool_val, is_sel, pal, text_scale, fb);
                         break;
+                    }
                     case RowKind::IntSlider:
                     case RowKind::FloatSlider:
                     case RowKind::Choice:
@@ -4070,6 +4162,9 @@ void MenuUi::render(ImDrawList* dl, float screen_w, float screen_h,
         if (const MenuRow* sel = selected_row()) {
             desc_text = sel->description;
         }
+        if (const std::string pin_hint = startup_pin_hint(); !pin_hint.empty()) {
+            desc_text += (desc_text.empty() ? "" : "\n") + pin_hint;
+        }
         std::string desc_scratch;
         const char* desc_cstr = desc_text.empty() ? "" : resolve_display_text(desc_text, f_body, desc_scratch);
         constexpr int kLargePageHintMinRows = 24;
@@ -4129,7 +4224,14 @@ void MenuUi::render(ImDrawList* dl, float screen_w, float screen_h,
         // The filtered selection is authoritative. Never display the previous
         // row's image while the current picture is still loading.
         const MenuRow* selected = selected_row();
-        if (settings_.picture_previews && !text_input_active_ && selected && (selected->picture.key || selected->picture.style == art::Style::Paint)) {
+        const bool suppress_stock_fallback_on_3d_preset =
+            settings_.live_hover_previews && selected &&
+            selected->hover_preview.kind == HoverPreviewKind::Vehicle &&
+            selected->hover_preview.variant != 0u &&
+            selected->picture.badge != nullptr;
+        if (settings_.picture_previews && !text_input_active_ && selected &&
+            !suppress_stock_fallback_on_3d_preset &&
+            (selected->picture.key || selected->picture.style == art::Style::Paint)) {
             const auto& pic = selected->picture;
             const float gap = snap_px(12.0f * ui_scale);
             const float left_space = menu_x - 2.0f * gap;
@@ -4159,12 +4261,13 @@ void MenuUi::render(ImDrawList* dl, float screen_w, float screen_h,
                     const float pad = std::min(pad_x, 12.0f * ui_scale);
                     float right_edge = px + pw - pad;
                     if (pic.badge) {
+                        const std::string badge_tr = global_menu_i18n().translate(pic.badge);
                         const float fs = std::min(sub_size, bar_h * .39f);
-                        const auto z = f_bold->CalcTextSizeA(fs, FLT_MAX, 0, pic.badge);
+                        const auto z = measure_utf8_text(f_bold, fs, badge_tr.c_str(), 0.0f, fb);
                         if (z.x < pw * .46f) {
                             const float by = snap_px(py + (bar_h - z.y) * .5f);
                             dl->AddRectFilled({right_edge-z.x-5, by-2}, {right_edge+5, by+z.y+2}, IM_COL32(0,0,0,104), 3);
-                            dl->AddText(f_bold, fs, {right_edge-z.x, by}, pal.accent, pic.badge);
+                            draw_utf8_text(dl, f_bold, fs, {right_edge-z.x, by}, pal.accent, badge_tr.c_str(), 0.0f, fb);
                             right_edge -= z.x + pad + 6;
                         }
                     }

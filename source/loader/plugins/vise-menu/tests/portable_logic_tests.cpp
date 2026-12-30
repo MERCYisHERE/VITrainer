@@ -1,3 +1,4 @@
+#include "../src/composition_commit.hpp"
 #include "../../scarlett_image.hpp"
 #include "addon_index.hpp"
 #include "hid_gamepad.hpp"
@@ -621,6 +622,12 @@ void test_vehicle_catalog() {
     CHECK(find_vehicle_variant("lowline", 0x25A217E7u) != nullptr);
     CHECK(find_vehicle_variant("montagne", 0x25A217E7u) == nullptr);
     CHECK(find_vehicle_variant("montagne", 0u) == nullptr);
+    CHECK(!is_cross_category_vehicle_variant(*find_vehicle_variant("tempesta", 0x015C91B5u)));
+    CHECK(is_cross_category_vehicle_variant(*find_vehicle_variant("montagne", 0xB6213FB3u)));
+    CHECK(vehicle_category_spawn_count(*find_vehicle_category("veh_cat_super")) == 8u);
+    CHECK(vehicle_category_spawn_count(*find_vehicle_category("veh_cat_emergency")) == 42u);
+    CHECK(vehicle_category_spawn_count(*find_vehicle_category("veh_cat_service")) == 11u);
+    CHECK(vehicle_category_spawn_count(*find_vehicle_category("veh_cat_military")) == 10u);
     const auto* first = find_catalog_vehicle_by_model(kVehicleCatalog[0].model);
     CHECK(first != nullptr && std::string_view(first->model) == kVehicleCatalog[0].model);
     CHECK(find_catalog_vehicle_by_hash(natives::model_hash64(kVehicleCatalog[0].model)) == first);
@@ -3697,7 +3704,8 @@ void test_community_locale_packs() {
         bool require_cyrillic;
         bool require_cjk;
     };
-    static constexpr std::array<PackExpect, 9> kPacks = {{
+    static constexpr std::array<PackExpect, 10> kPacks = {{
+        {"ar",    "ar.json",    "العربية",        false, false},
         {"es",    "es.json",    "Español",        false, false},
         {"pt-BR", "pt-BR.json", "Português (BR)", false, false},
         {"de",    "de.json",    "Deutsch",        false, false},
@@ -3731,6 +3739,37 @@ void test_community_locale_packs() {
         "Control Pipe Status",
     }};
 
+    CHECK(sanitize_language_code("AR") == "ar");
+    // Existing regional packs keep their original identity across reloads.
+    {
+        ScopedTempDir regional("arabic_locales");
+        for (std::string code : {"ar", "ar-SA", "ar-EG", "ar-AE"}) {
+            std::ofstream file(regional.path / (code + ".json"), std::ios::binary);
+            file << R"({"Settings":")" << code << R"("})";
+        }
+        MenuI18n packs(regional.path);
+        for (const auto* code : {"ar-SA", "ar-EG", "ar-AE", "ar"}) {
+            CHECK(packs.set_language(code));
+            packs.refresh_locales();
+            CHECK(packs.language() == code);
+            CHECK(packs.translate("Settings") == code);
+        }
+    }
+    const auto unit = [](const char*) { return 1.0f; };
+    CHECK(layout_arabic_text("ABCDE", 2, unit) == "AB\nCD\nE");
+    CHECK(layout_arabic_text("a bc\n\nxyz", 2, unit) == "a\nbc\n\nxy\nz");
+    CHECK(layout_arabic_text("A", 0.5f, unit) == "A");
+    CHECK(contains_arabic("العربية"));
+    CHECK(!contains_arabic("Windows 11"));
+#if defined(_WIN32) && __has_include(<icu.h>)
+    CHECK(arabic_visual_line("باب") == "\uFE8F\uFE8E\uFE91");
+    CHECK(arabic_visual_line("مركبة 0xD6B5257B").starts_with("0xD6B5257B"));
+    CHECK(layout_arabic_text("بببب", 2, unit) == "\uFE92\uFE91\n\uFE90\uFE92");
+    CHECK(layout_arabic_text("بببب", 0, unit) == arabic_visual_line("بببب"));
+    CHECK(layout_arabic_text("باب 1234", 3, unit) == "\uFE8F\uFE8E\uFE91\n123\n4");
+    CHECK(layout_arabic_text("لا", 1, unit) == arabic_visual_line("لا"));
+    CHECK(arabic_visual_line("سرعة 125 km/h").find("125 km/h") != std::string::npos);
+#endif
     for (const auto& pack : kPacks) {
         const auto file_path = locales_dir / pack.filename;
         CHECK(std::filesystem::is_regular_file(file_path));
@@ -3767,7 +3806,7 @@ void test_community_locale_packs() {
                     saw_cjk = true;
                 }
                 // The CJK fallback fonts lack letters such as U+1EBF.
-                if (std::string_view(pack.code) == "vi") {
+                if (std::string_view(pack.code) == "vi" || std::string_view(pack.code) == "ar") {
                     CHECK(in_overlay_primary_ranges(cp));
                 }
             }
@@ -3785,10 +3824,10 @@ void test_community_locale_packs() {
         }
     }
 
-    // Load all 9 packs via MenuI18n and verify discovery, switching, and UTF-8 corpus.
+    // Load all 10 packs via MenuI18n and verify discovery, switching, and UTF-8 corpus.
     MenuI18n i18n(locales_dir);
     const auto avail = i18n.available_locales();
-    CHECK(avail.size() >= 11u); // en, zh-CN, de, es, fr, ko-KR, pt-BR, ru, tr, vi, zh-TW
+    CHECK(avail.size() >= 12u); // en, zh-CN, ar, de, es, fr, ko-KR, pt-BR, ru, tr, vi, zh-TW
     for (const auto& pack : kPacks) {
         CHECK(i18n.set_language(pack.code));
         CHECK(i18n.language() == pack.code);
@@ -3803,6 +3842,14 @@ void test_community_locale_packs() {
         CHECK(i18n.active_language_needs_cjk());
     }
 
+    CHECK(i18n.set_language("ar"));
+    CHECK(i18n.translate("MAIN MENU") == "القائمة الرئيسية");
+    CHECK(i18n.translate("Save Current Vehicle") == "حفظ المركبة الحالية");
+    CHECK(contains_arabic(i18n.translate_builtin("NPC disguise active. Restore your original protagonist before saving.")));
+    CHECK(i18n.translate("Clone Current Vehicle") == "نسخ المركبة الحالية");
+    CHECK(i18n.translate("My Garage") == "قراجي");
+    CHECK(i18n.translate("SAVED GARAGE (2 / 256)") == "القراج (2 / 256)");
+    CHECK(i18n.translate("Saved vehicle: Hellcat") == "تم حفظ المركبة: Hellcat");
     CHECK(i18n.set_language("ko-KR"));
     CHECK(i18n.translate("MAIN MENU") == "메인 메뉴");
     CHECK(i18n.translate("Apply loadout 'Night' | Vehicle: Bravado Banshee (Right/F7/X: Delete)") ==
@@ -4378,6 +4425,117 @@ void test_relationship_logic() {
         std::memcpy(bad_offset, live_bytes, sizeof(bad_offset));
         bad_offset[16] = 0x10u;
         CHECK(!decode_lock_accessor_bytes(bad_offset, 0x045156F0u, global_rva, lock_offset));
+    }
+}
+
+// Startup toggles (ON by default): persistence, blocked rows, one-time apply, toasts.
+void test_startup_toggles_portable() {
+    using namespace vise_menu;
+    // JSON round trip, with a bad id and a duplicate dropped.
+    MenuProfileData prof{};
+    prof.startup_toggles = {{"self/super_jump", "Super \"Jump\""}, {"bad id", "x"},
+                            {"self/super_jump", "again"}, {"misc/pause_game", "Pause Game"},
+                            {"ext_my_mod/radar", "Radar"}};
+    MenuSettingsStore store;
+    store.set_data(prof);
+    MenuProfileData back{};
+    CHECK(MenuSettingsStore::parse_json(store.serialize_json(), back));
+    CHECK(back.startup_toggles.size() == 2u);
+    CHECK(back.startup_toggles[0].row_id == "self/super_jump");
+    CHECK(back.startup_toggles[0].label == "Super \"Jump\"");
+    CHECK(back.startup_toggles[1].row_id == "ext_my_mod/radar");
+    for (const char* id : {"settings/lock_game_input", "luau_scripts/a_luau", "self_training_jason/lock",
+                           "veh_extras/emergency_siren", "self/noclip", "camera/freecam", "bad id"}) {
+        CHECK(!is_startup_row_allowed(id));
+    }
+    for (const char* id : {"self/god_mode", "vehicle/seatbelt", "veh_handling/drift_mode", "ext_mod/x"}) {
+        CHECK(is_startup_row_allowed(id));
+    }
+    // A settings file from before this feature, and a wrong type.
+    MenuProfileData old{};
+    CHECK(MenuSettingsStore::parse_json("{\"ui\": {\"theme\": 1}}", old) && old.startup_toggles.empty());
+    CHECK(MenuSettingsStore::parse_json("{\"ui\": {\"theme\": 1}, \"startup_toggles\": 7}", old) &&
+          old.startup_toggles.empty());
+
+    // Not ready: nothing. Ready: after the delay, once; a late row is retried.
+    StartupToggleRunner run(back.startup_toggles);
+    int jump = 0, radar = 0;
+    bool radar_exists = false;
+    auto apply = [&](const std::string& id) {
+        if (id == "self/super_jump") { ++jump; return true; }
+        ++radar;
+        return radar_exists;
+    };
+    CHECK(run.poll(false, 0.0, apply).empty() && jump == 0);
+    (void)run.poll(true, 10.0, apply);
+    (void)run.poll(true, 14.9, apply);
+    CHECK(jump == 0);
+    (void)run.poll(false, 14.95, apply); // stalled: the delay starts over
+    (void)run.poll(true, 15.0, apply);
+    (void)run.poll(true, 19.9, apply);
+    CHECK(jump == 0);
+    (void)run.poll(true, 20.0, apply);
+    CHECK(jump == 1 && radar == 1 && !run.done());
+    radar_exists = true;
+    (void)run.poll(true, 20.5, apply);
+    CHECK(radar == 1);
+    (void)run.poll(true, 21.0, apply);
+    CHECK(jump == 1 && radar == 2 && run.done());
+    // A row that never appears is given up on and reported once.
+    StartupToggleRunner gone(std::vector<StartupToggle>{StartupToggle{"self/removed", "Removed"}});
+    auto never = [](const std::string&) { return false; };
+    CHECK(gone.poll(true, 0.0, never).empty());
+    CHECK(gone.poll(true, 59.0, never).empty());
+    CHECK(gone.poll(true, 60.0, never).size() == 1u && gone.done());
+
+    // Several rows given up on at once share one toast.
+    const auto same = [](const std::string& s) { return s; };
+    CHECK(describe_missing_startup_toggles({}, same).empty());
+    CHECK(describe_missing_startup_toggles({{"ext_a/radar", "Radar"}}, same) == "Radar");
+    CHECK(describe_missing_startup_toggles({{"ext_a/radar", ""}, {"ext_a/b", "B"}, {"ext_a/c", "C"}}, same) ==
+          "ext_a/radar (+2)");
+
+    // Extension rows share a one-command mailbox: one at a time, built-in rows all at
+    // once, and a missing extension row does not use up the turn.
+    std::vector<std::string> ran;
+    auto record = [&](const std::string& id) {
+        if (id == "ext_a/missing") { return false; }
+        ran.push_back(id);
+        return true;
+    };
+    StartupToggleRunner mixed(std::vector<StartupToggle>{
+        {"ext_a/missing", ""}, {"ext_a/one", ""}, {"self/super_jump", ""},
+        {"extensions/two", ""}, {"self/god_mode", ""}});
+    (void)mixed.poll(true, 0.0, record);
+    (void)mixed.poll(true, 5.0, record);
+    CHECK((ran == std::vector<std::string>{"ext_a/one", "self/super_jump", "self/god_mode"}));
+    // Two rows queued within the 2 s stall limit could run in one script tick after a hitch.
+    (void)mixed.poll(true, 6.0, record);
+    (void)mixed.poll(true, 7.4, record);
+    CHECK(ran.size() == 3u);
+    (void)mixed.poll(true, 8.5, record);
+    CHECK(ran.size() == 4u && ran.back() == "extensions/two" && !mixed.done());
+
+    // A full list of extension rows takes longer than the give-up time; none is dropped.
+    std::vector<StartupToggle> many;
+    for (std::size_t i = 0u; i < kMaxStartupToggles; ++i) {
+        many.push_back({"ext_mod/t" + std::to_string(i), ""});
+    }
+    StartupToggleRunner queue(many);
+    ran.clear();
+    (void)queue.poll(true, 0.0, record);
+    for (std::size_t i = 0u; i < kMaxStartupToggles; ++i) {
+        CHECK(!queue.done());
+        CHECK(queue.poll(true, 5.0 + static_cast<double>(i) * kStartupToggleExtensionGapSec, record).empty());
+        CHECK(ran.size() == i + 1u);
+    }
+    CHECK(queue.done());
+
+    // Pin toasts are composed with the row's label and still translated.
+    const auto& i18n = global_menu_i18n();
+    for (const std::string toast : {"Super Jump: ON by default", "Super Jump: no longer ON by default"}) {
+        const std::string zh = i18n.translate_in("zh-CN", toast);
+        CHECK(zh != toast && zh.find("default") == std::string::npos);
     }
 }
 
@@ -4988,6 +5146,14 @@ void test_vehicle_spawn_task_arguments() {
     };
     CHECK(call.ctx.arg_count == std::size(expected));
     CHECK(std::equal(std::begin(expected), std::end(expected), call.ctx.args));
+
+    constexpr uint64_t preset_hash = 0x2F56BEA2ull;
+    const auto preset_call = vise_menu::scarlett::make_vehicle_create_task_call(
+        preset_hash, {1.5f, -2.0f, 3.25f}, -0.5f, token, true);
+    CHECK(preset_call.ctx.arg_count == std::size(expected));
+    CHECK(preset_call.ctx.args[0] == preset_hash);
+    CHECK(preset_call.ctx.args[8] == 0x0001000000000000ull);
+    CHECK(preset_call.ctx.args[13] == token);
 }
 
 void test_kbd_nav_poller_text_input_and_repeat() {
@@ -6599,9 +6765,246 @@ void test_npc_spawner_zh_cn_i18n() {
     CHECK(i18n.translate("Type to filter Police NPC models.").find("NPC 模型。") != std::string::npos);
 }
 
+void test_zh_cn_override_prefix_precedence_and_v101_i18n() {
+    using namespace vise_menu;
+
+    ScopedTempDir tmp("i18n_zh_v101");
+    {
+        std::ofstream zh(tmp.path / "zh-CN.json", std::ios::binary);
+        zh << R"json({
+            "BODYGUARDS": "护卫",
+            "Active": "活跃",
+            "Spawned ": "已生成：",
+            "Spawning ": "正在生成：",
+            "Remove ": "卸载 ",
+            "Enter a vehicle model name or 0x... hash64": "旧模型输入提示",
+            "Sit in a vehicle first": "自定义坐车提示"
+        })json";
+        std::ofstream tr(tmp.path / "tr.json", std::ios::binary);
+        tr << R"json({"Active":"Etkin"})json";
+        std::ofstream zhtw(tmp.path / "zh-TW.json", std::ios::binary);
+        zhtw << R"json({"Active":"啟用"})json";
+    }
+
+    MenuI18n ov_i18n(tmp.path);
+    CHECK(ov_i18n.set_language("zh-CN"));
+    // Exact external override still has highest priority.
+    CHECK(ov_i18n.translate("Sit in a vehicle first") == "自定义坐车提示");
+    // Built-in exact & structured dynamic templates beat external fuzzy prefix splits.
+    CHECK(ov_i18n.translate("Spawned NPC changed; select it again") == "已生成的 NPC 列表已变化，请重新选择");
+    CHECK(ov_i18n.translate("Spawning NPC: Cop...") == "正在生成 NPC：Cop...");
+    CHECK(ov_i18n.translate("Spawned NPC: Cop (tracked: 2)") == "已生成 NPC：Cop（已追踪：2）");
+    CHECK(ov_i18n.translate("Enter a vehicle model name or 0x... hash64 (optional :0xPresetHash)") ==
+          "请输入载具模型名或以 0x 开头的 64 位哈希（可选 :0x预设哈希）");
+    CHECK(ov_i18n.translate("Remove All Key Bindings") == "清除全部按键绑定");
+    // Legitimate external zh-CN.json prefix overrides remain intact.
+    CHECK(ov_i18n.translate("BODYGUARDS (12)") == "护卫 (12)");
+    CHECK(ov_i18n.translate("Active: 3 mods") == "活跃：3 mods");
+    // Non-zh-CN languages (en and community packs) keep exact existing behavior.
+    CHECK(ov_i18n.translate_in("en", "Spawned NPC changed; select it again") == "Spawned NPC changed; select it again");
+    CHECK(ov_i18n.translate_in("tr", "Active: 3 mods") == "Etkin: 3 mods");
+    CHECK(ov_i18n.translate_in("zh-TW", "Active: 3 mods") == "啟用：3 mods");
+
+    // Built-in v1.0.1 coverage without external overrides.
+    MenuI18n i18n(tmp.path / "empty_locales");
+    CHECK(i18n.set_language("zh-CN"));
+    const std::string corpus = i18n.collect_active_utf8_corpus();
+    const auto check_zh = [&](std::string_view key, std::string_view expected) {
+        const std::string got = i18n.translate(key);
+        if (got != expected) {
+            std::fprintf(stderr, "check_zh mismatch: key='%.*s' got='%s' expected='%.*s'\n",
+                         int(key.size()), key.data(), got.c_str(), int(expected.size()), expected.data());
+        }
+        CHECK(got == expected);
+        // Every non-ASCII codepoint emitted by translation must be in the active glyph corpus.
+        std::size_t pos = 0u;
+        while (pos < got.size()) {
+            const std::size_t start = pos;
+            std::uint32_t cp = 0u;
+            CHECK(decode_utf8_codepoint(got, pos, cp));
+            if (cp >= 0x80u) {
+                CHECK(corpus.find(got.substr(start, pos - start)) != std::string::npos);
+            }
+        }
+    };
+
+    check_zh("Remove All Key Bindings", "清除全部按键绑定");
+    check_zh("Removes every row key binding. Press twice within 3 seconds to confirm.",
+             "移除所有菜单项的按键绑定。请在 3 秒内连按两次以确认。");
+    check_zh("Press again to remove all key bindings", "再按一次以清除全部按键绑定");
+    check_zh("All key bindings removed", "已清除全部按键绑定");
+    check_zh("Enter a non-zero 32-bit preset hash (e.g. 0x1AF8E89A)", "请输入非零 32 位预设哈希（例如 0x1AF8E89A）");
+    check_zh("Sit in a vehicle first", "请先坐进一辆载具");
+    check_zh("Enter a 32-bit 0xPresetHash (e.g. 0x1AF8E89A)", "请输入 32 位 0x 预设哈希（例如 0x1AF8E89A）");
+    check_zh("No runtime vehicle presets found (game catalog not loaded yet)", "未找到运行时载具预设（游戏目录尚未加载）");
+    check_zh("UNLISTED", "未收录");
+    check_zh("Applied preset: 0x1AF8E89A", "已应用预设：0x1AF8E89A");
+    check_zh("Preset rejected on this vehicle: 0x1AF8E89A", "当前载具不接受此预设：0x1AF8E89A");
+    check_zh("No runtime presets returned for Caracara 4x4", "未找到该载具的运行时预设：Caracara 4x4");
+    check_zh("Found 5 preset(s) for Caracara 4x4 (2 unlisted / standout)",
+             "为 Caracara 4x4 找到 5 个预设（2 个未收录 / 特色）");
+    check_zh("Found 12 live preset(s) (4 unlisted / standout)",
+             "找到 12 个实时预设（4 个未收录 / 特色）");
+    check_zh("Runtime Preset 0xCAFEBABE", "运行时预设 0xCAFEBABE");
+    check_zh("caracara4x4:0xCAFEBABE | Make item 0x13579BDF | Unlisted preset for current vehicle; apply now or use in Spawn by Name / 0xHash.",
+             "caracara4x4:0xCAFEBABE · 部件项 0x13579BDF · 当前载具的未收录预设；立即应用或用于“按模型名或哈希生成”。");
+    check_zh("0xCAFEBABE | Make item 0x13579BDF | Unlisted runtime preset; apply to your current vehicle.",
+             "0xCAFEBABE · 部件项 0x13579BDF · 未收录运行时预设；应用到当前载具。");
+    check_zh("Refused: cannot modify player ped", "已拒绝：无法修改玩家角色");
+    check_zh("Refused: cannot modify preserved protagonist", "已拒绝：无法修改保留的原主角");
+    check_zh("Refused: cannot modify story partner", "已拒绝：无法修改剧情同伴");
+    check_zh("Invalid NPC handle", "无效的 NPC 句柄");
+    check_zh("Wait for this NPC's outfit request to finish", "请等待此 NPC 的服装请求完成");
+    check_zh("NPC no longer exists", "该 NPC 已不存在");
+    check_zh("NPC deletion failed; NPC remains tracked", "删除 NPC 失败，该 NPC 仍在追踪列表中");
+    check_zh("Wait for the NPC outfit request to finish before deleting all", "请等待 NPC 服装请求完成后再全部删除");
+    check_zh("Wait for the NPC spawn to finish before deleting all", "请等待 NPC 生成完成后再全部删除");
+    check_zh("Deleted 3 spawned NPC(s)", "已删除 3 个已生成的 NPC");
+    check_zh("Deleted 2 spawned NPC(s); failed to delete 1 NPC(s)", "已删除 2 个已生成的 NPC；1 个删除失败");
+    check_zh("NPC spawn already in progress", "正在生成 NPC，请稍候");
+    check_zh("NPC spawn timed out: Cop", "NPC 生成超时：Cop");
+    check_zh("NPC spawner unavailable (unknown)", "NPC 生成器不可用（未知原因）");
+    check_zh("Engine refused NPC spawn: Cop", "引擎拒绝生成 NPC：Cop");
+    check_zh("NPC spawn failed: Cop", "NPC 生成失败：Cop");
+    CHECK(i18n.translate("Remove Scarf") == "移除 Scarf");
+    check_zh("NPC outfit removal failed: Hat", "NPC 服装移除失败：帽子");
+    check_zh("NPC outfit stripped: Hat", "已移除 NPC 服装：帽子");
+    check_zh("NPC outfit removal queued: Hat", "已排队移除 NPC 服装：帽子");
+    check_zh("NPC outfit request not armed: Hat", "NPC 服装移除请求未就绪：帽子");
+    check_zh("No matching outfit items found: Hat", "未找到匹配的服装物品：帽子");
+    check_zh("Stopped NPC animation", "已停止 NPC 动画");
+    check_zh("NPC animation canceled: target no longer exists", "NPC 动画已取消：目标已不存在");
+    check_zh("NPC Anim: Dance", "NPC 动画：Dance");
+    check_zh("Anim dict not found: 0x12345678", "未找到动画字典：0x12345678");
+    check_zh("Streaming NPC anim dict 0x12345678...", "正在加载 NPC 动画字典：0x12345678...");
+    check_zh("Playing NPC anim: clip_a", "正在播放 NPC 动画：clip_a");
+    check_zh("Timed out loading NPC anim dict 0x12345678", "加载 NPC 动画字典超时：0x12345678");
+    check_zh("NPC anim did not start: clip_a", "NPC 动画未能播放：clip_a");
+    check_zh("1 dict", "1 个字典");
+    check_zh("4 dicts", "4 个字典");
+    check_zh("Play on this NPC | Key: anim_key", "在此 NPC 上播放 · 动作标识：anim_key");
+    check_zh("No parsed clips. Dict hash 0x12345678 strIdx 9", "未解析到动作片段。字典哈希 0x12345678 · 流索引 9");
+    check_zh("3 clip(s). Dict hash 0x12345678", "3 个动作片段。字典哈希 0x12345678");
+    check_zh("Play on this NPC. Clip hash 0xABCD1234  duration 1.5s", "在此 NPC 上播放。片段哈希 0xABCD1234 · 时长 1.5 秒");
+    check_zh("Streamed packs refreshed: 2 clip dictionaries", "已刷新流式动作包：2 个动作片段字典");
+    check_zh("Quitting game...", "正在退出游戏...");
+    check_zh("Game pause unavailable", "游戏暂停不可用");
+    check_zh("Could not resume game yet. Retrying.", "暂无法恢复游戏，正在重试。");
+
+    // v1.1.0+ UI, Safe Guard, Story Flow, garage/prop set, Luau manager, and spawn toasts.
+    check_zh("Lock Game Input", "锁定游戏输入");
+    check_zh("Block gameplay controls while the trainer is open. Turn off to move while browsing.",
+             "打开修改器时屏蔽游戏操作。关闭此项可在浏览菜单时移动。");
+    check_zh("Safe Guard: Script entry payload size mismatch. The bytes do not fit the program type.",
+             "安全防护：脚本入口参数载荷大小不匹配，字节长度与程序类型不符。");
+    check_zh("Safe Guard: Script entry type is not a single plain launch argument.",
+             "安全防护：脚本入口参数类型不是单一普通启动参数。");
+    check_zh("Blocked: Wait 12s for streaming teardown cooldown (prevents back-to-back mission restart crash).",
+             "已拦截：请等待 12 秒流式卸载冷却（防止连续重启任务导致崩溃）。");
+    check_zh("RUNNING (3)", "运行中 (3)");
+    check_zh("PAUSED (0)", "已暂停 (0)");
+    check_zh("ACTIVE NODE 0x12345678", "活跃节点 0x12345678");
+    check_zh("No Active Story Nodes", "暂无活跃剧情节点");
+    check_zh("ACTIVE | PASS", "活跃 · 跳过");
+    check_zh("Press again within 3s to skip/pass Flow node 0x12345678 (code 0)",
+             "3 秒内再按一次以跳过剧情节点：Flow node 0x12345678（代码 0）");
+    check_zh("Story Flow completed for 0x12345678", "剧情流程已完成：0x12345678");
+    check_zh("Story Flow pass failed for 0x12345678", "剧情节点跳过失败：0x12345678");
+    check_zh("Skipping missions can skip side-task setup. Skipping Meet the Heders can break Send money to Lorena and the Halifax quest. Advances the story to this node. Use a separate save slot. This node can start on its own.",
+             "跳过任务可能会跳过支线前置；跳过“Meet the Heders”可能影响给 Lorena 转账与 Halifax 任务。此操作会将剧情推进到此节点，请使用独立存档位，该节点可自动开始。");
+    check_zh("Skipping Meet the Heders can leave Lorena's BuckMe payee missing and block the Halifax quest. If the car is stuck in the moving truck, try pumping LT to reverse out. Advances the story to this node. Use a separate save slot. Follow the game's mission prompt.",
+             "跳过“Meet the Heders”可能导致 Lorena 的 BuckMe 收款人缺失并卡住 Halifax 任务。若车辆卡在搬家卡车内，可尝试点按 LT 倒车脱困。此操作会将剧情推进到此节点，请使用独立存档位并按游戏提示继续。");
+    check_zh("Skipping Meet the Heders can leave Lorena's BuckMe payee missing and block the Halifax quest. If the car is stuck in the moving truck, try pumping LT to reverse out. Marks this node complete. Press twice within 3 seconds to confirm. Requires free roam. Use a separate save slot.",
+             "跳过“Meet the Heders”可能导致 Lorena 的 BuckMe 收款人缺失并卡住 Halifax 任务。若车辆卡在搬家货车内，可尝试点按 LT 倒车脱困。将该节点标记为完成。3 秒内按两次确认，需处于自由探索状态，请使用独立存档位。");
+    check_zh("Spawned bodyguard: John", "已生成保镖：John");
+    check_zh("Could not save vehicle. Check the name, space, and save file.",
+             "无法保存载具。请检查名称、空间与存档文件。");
+    check_zh("Could not delete prop set", "无法删除物体方案");
+    check_zh("Active script limit reached (64) - disable one first",
+             "已达运行脚本数量上限 (64)，请先禁用一个");
+    check_zh("Example exceeds 256 KB Luau script limit",
+             "示例脚本超过 256 KB 的 Luau 脚本大小限制");
+    check_zh("Vehicle spawn timed out (timeout)", "载具生成超时（timeout）");
+    check_zh("Vehicle spawn timed out (loading model): Vapid Caracara 4x4",
+             "载具生成超时（正在加载模型）：卡拉卡拉四驱车");
+    check_zh("Vehicle spawn timed out (waiting for vehicle creation): Progen Emerus",
+             "载具生成超时（等待创建载具）：艾梅鲁斯");
+    check_zh("Vehicle spawn timed out (waiting for script context): Pegassi Tempesta",
+             "载具生成超时（等待脚本上下文）：风暴");
+    check_zh("Vehicle spawn cancelled: wrong vehicle model", "载具生成已取消：载具模型不匹配");
+    check_zh("When: Always", "生效条件：始终生效");
+    check_zh("When: On foot only", "生效条件：仅步行");
+    check_zh("When: In a vehicle only", "生效条件：仅在载具中");
+    {
+        const auto repo_locales = std::filesystem::path(__FILE__).parent_path().parent_path() / "locales";
+        if (std::filesystem::exists(repo_locales / "zh-CN.json")) {
+            MenuI18n repo_i18n(repo_locales);
+            CHECK(repo_i18n.set_language("zh-CN"));
+            CHECK(repo_i18n.translate("When: Always") == "生效条件：始终生效");
+            CHECK(repo_i18n.translate("wardrobe.label.Ferruccio Tucci Blouse (Black, White & Gold)") ==
+                  "费鲁乔·图齐衬衫（黑色、白色&金色）");
+            CHECK(repo_i18n.translate("wardrobe.label.Classic Tennis Shoes (Black Gator & White)") ==
+                  "经典网球鞋（黑色鳄鱼纹&白色）");
+        }
+    }
+    check_zh("Applied toggles for loadout 'Cruise' (offline)", "已应用配置开关“Cruise”（离线模式）");
+    check_zh("FAVORITES (4)", "收藏 (4)");
+    check_zh("ALL STORY MISSIONS (35)", "全部主线任务 (35)");
+
+    // v1.2.0 garage factory preset, clone, and restore-verification UI/toasts.
+    check_zh("Factory Preset", "出厂预设");
+    check_zh("No factory preset", "不使用出厂预设");
+    check_zh("Parts only", "仅部件");
+    check_zh("Vehicle data not ready. Try again in a moment.", "载具数据尚未就绪，请稍后再试。");
+    check_zh("Unverified preset. Restoring saved parts only.", "预设未经验证，仅恢复已保存的部件。");
+    check_zh("Could not update garage entry", "无法更新车库条目");
+    check_zh("Garage copy cancelled: wrong vehicle model", "车库复制已取消：载具模型不匹配");
+    check_zh("Garage copy cancelled: tracker still present", "车库复制已取消：追踪器仍存在");
+    check_zh("Garage copy cancelled: could not verify installed parts", "车库复制已取消：无法校验已安装部件");
+    check_zh("Read: 0xD6B5257B | Devil's Rope Gauntlet", "读取：0xD6B5257B · 恶魔之绳铁腕");
+    check_zh("Preset: 0x12345678", "预设：0x12345678");
+    check_zh("Saved vehicle: MyCar | Parts only", "已保存载具：MyCar · 仅部件");
+    check_zh("Saved vehicle: MyCar | Read: 0xD6B5257B | Devil's Rope Gauntlet",
+             "已保存载具：MyCar · 读取：0xD6B5257B · 恶魔之绳铁腕");
+    check_zh("gauntlet4 | Parts only", "gauntlet4 · 仅部件");
+    check_zh("gauntlet4 | Preset: 0xD6B5257B | Devil's Rope Gauntlet",
+             "gauntlet4 · 预设：0xD6B5257B · 恶魔之绳铁腕");
+    check_zh("emerus | Choose stock or factory preset. Left/Right, F7, or Gamepad X stars/unstars.",
+             "emerus · 选择基础车型或原厂预设。左右键、F7 或手柄 X 键可切换收藏。");
+    check_zh("gauntlet4:0xD6B5257B | Spawn 'gauntlet4' with its preset. Left/Right, F7, or Gamepad X stars/unstars.",
+             "gauntlet4:0xD6B5257B · 按预设生成 gauntlet4。左右键、F7 或手柄 X 键可切换收藏。");
+    check_zh("BASE MODEL", "基础车型预览");
+    check_zh("Devil's Rope Gauntlet", "恶魔之绳铁腕");
+    check_zh("Alpha Bison", "头领野牛");
+    check_zh("Enforcer Coquette", "执法者科奎特");
+    check_zh("Valiant Tempesta", "英勇风暴");
+    check_zh("FACTORY PRESET | MyCar", "出厂预设 · MyCar");
+    check_zh("[Saved] No factory preset", "[已保存] 不使用出厂预设");
+    check_zh("[Saved] Captured 0x12345678", "[已保存] 已捕获 0x12345678");
+    check_zh("Captured 0x12345678", "已捕获 0x12345678");
+    check_zh("Updated factory preset: MyCar", "已更新出厂预设：MyCar");
+    check_zh("Spawned & entered Progen Emerus (missing: 2, extra: 1)",
+             "已生成并进入：艾梅鲁斯（缺失：2，多余：1）");
+    check_zh("Spawned MyCar (preset or kit not confirmed)", "已生成：MyCar（预设或套件未确认）");
+    check_zh("Spawned & entered MyCar (check plate or stance)", "已生成并进入：MyCar（请检查车牌或姿态）");
+}
+
 } // namespace
 
+bool test_composition_resource_bound()
+{
+    struct Compositor {
+        int pending = 0, peak = 0;
+        long Commit() noexcept { ++pending; if (pending > peak) peak = pending; return 0; }
+        long WaitForCommitCompletion() noexcept { pending = 0; return 0; }
+    } device;
+    for (int frame = 0; frame < 100000; ++frame)
+        if (vise_menu::commit_composition_frame(&device) < 0) return false;
+    return device.pending == 0 && device.peak == 1;
+}
+
 int main() {
+    if (!test_composition_resource_bound()) return 1;
     test_scarlett_image_cache();
     test_core_attribute_writes_and_restore();
     {
@@ -6669,6 +7072,7 @@ int main() {
     test_criminal_profile();
     test_relationship_logic();
     test_row_key_bindings_portable();
+    test_startup_toggles_portable();
     test_menu_banner_geometry_and_theme_colors();
     test_menu_chrome_studio();
     test_vehicle_tracker_strip_logic();
@@ -6678,6 +7082,7 @@ int main() {
     test_world_chaos_logic();
     test_animal_controls_logic();
     test_npc_spawner_zh_cn_i18n();
+    test_zh_cn_override_prefix_precedence_and_v101_i18n();
 
     if (g_failures != 0) {
         std::fprintf(stderr, "vise_menu_portable_tests: %d failure(s)\n", g_failures);

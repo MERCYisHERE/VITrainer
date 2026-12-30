@@ -11,6 +11,7 @@ struct HoverPreviewTarget {
     uint64_t hash = 0u;
     uint32_t variant = 0u;
 
+    [[nodiscard]] constexpr uint32_t vehicle_preset() const noexcept { return variant; }
     [[nodiscard]] bool operator==(const HoverPreviewTarget&) const noexcept = default;
 };
 

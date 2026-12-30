@@ -45,6 +45,13 @@ namespace vise::core {
 
 using SaveBlobLog = void (*)(bool warn, const char* line);
 
+// Only these service modules may own the runner's replacements. Function targets
+// still undergo the normal executable-owner checks before anything is patched.
+inline constexpr std::array save_blob_native_modules{
+    L"darner_native.dll", L"hustler_game.dll", L"cointosser_native.dll",
+    L"larpsandwich_native.dll", L"tequila_native.dll", L"suspect_native.dll",
+    L"clancy_native.dll"};
+
 inline constexpr std::size_t save_blob_max_bytes = 4096u;
 inline constexpr std::size_t save_blob_max_names = 16u;
 inline constexpr std::size_t save_blob_max_name = 64u;
@@ -105,6 +112,9 @@ const char* install_save_blob_over_title_functions(std::uint64_t image_base,
 std::uint64_t save_blob_title_function_polls() noexcept;
 
 bool save_blob_installed() noexcept;
+
+// Monotonic session boundary, including repeated reads of the same save.
+std::uint64_t save_blob_session_epoch() noexcept;
 
 // Number of accepted asynchronous submissions containing the game's story data.
 std::uint64_t save_blob_story_write_count() noexcept;

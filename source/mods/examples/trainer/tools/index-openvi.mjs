@@ -397,6 +397,13 @@ try {
     await packs.close();
 }
 if (!modelRows.length || !partRows.length) throw new Error('No verified models or wardrobe records');
+// Models share most of their parts: each is written once, and per model its places among them.
+const partKey = (row) => row.readUInt32LE(0) * 2 ** 32 + row.readUInt32LE(4);
+const uniqueParts = [...new Map(partRows.map((row) => [row.toString('latin1'), row])).values()].sort((a, b) => partKey(a) - partKey(b));
+const partPlaces = new Map(uniqueParts.map((row, place) => [row.toString('latin1'), place]));
+if (uniqueParts.length > 0xffff) throw new Error('Too many parts for a 16-bit place');
+const modelParts = Buffer.alloc(partRows.length * 2);
+partRows.forEach((row, i) => modelParts.writeUInt16LE(partPlaces.get(row.toString('latin1')), i * 2));
 const garmentRows = [];
 for (const piece of [...global.values()].sort((a, b) => a.id - b.id || a.state - b.state)) {
     const row = Buffer.alloc(40);
@@ -413,7 +420,8 @@ for (const piece of [...global.values()].sort((a, b) => a.id - b.id || a.state -
 }
 await Promise.all([
     writeFile(new URL('../src/openvi-models.bin', import.meta.url), Buffer.concat(modelRows)),
-    writeFile(new URL('../src/openvi-parts.bin', import.meta.url), Buffer.concat(partRows)),
+    writeFile(new URL('../src/openvi-parts.bin', import.meta.url), Buffer.concat(uniqueParts)),
+    writeFile(new URL('../src/openvi-model-parts.bin', import.meta.url), modelParts),
     writeFile(new URL('../src/openvi-strings.bin', import.meta.url), Buffer.concat(strings)),
     writeFile(new URL('../src/openvi-wardrobe.bin', import.meta.url), Buffer.concat(garmentRows)),
     writeFile(new URL('../src/openvi-looks.bin', import.meta.url), Buffer.concat(lookRows)),

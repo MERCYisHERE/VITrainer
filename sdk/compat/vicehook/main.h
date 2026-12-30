@@ -460,6 +460,149 @@ VH_API int savesBackup(void);
 VH_API int savesRestore(const char* id);
 VH_API int savesCancel(void);
 
+/* Full ViceHook 0.34.0 parity surfaces (0.21.0 - 0.33.0) */
+VH_API void drawBlur(float x, float y, float w, float h, float strength, uint32_t tint);
+
+VH_API int catalogGet(const char* kind, char* out, int cap);
+VH_API int catalogGetError(char* out, int cap);
+
+#define VH_PART_RIM_SIZE    0x3D37E0DFu
+#define VH_PART_WHEEL_SIZE  0x50A76E0Eu
+#define VH_PART_WHEEL_WIDTH 0x96BEECA0u
+VH_API BOOL vehiclePartValue(uint32_t part, uint32_t field, float* out);
+
+VH_API int thumbGet(const char* kind, const char* key, int size);
+VH_API int thumbGetError(char* out, int cap);
+
+VH_API BOOL vehicleSirenTraffic(Vehicle vehicle, BOOL on);
+
+VH_API BOOL weaponStatGet(uint32_t weapon, const char* stat, float* value);
+VH_API BOOL weaponStatSet(uint32_t weapon, const char* stat, float value);
+VH_API BOOL weaponStatClear(uint32_t weapon, const char* stat);
+
+typedef struct VhAmmo {
+    uint32_t weapon;
+    int32_t magazineSize;
+    int32_t rounds;
+    int32_t total;
+} VhAmmo;
+VH_STATIC_ASSERT(sizeof(VhAmmo) == 16, "VhAmmo ABI size");
+VH_API int pedAmmo(Ped ped, VhAmmo* out, int cap);
+VH_API BOOL pedAmmoSet(Ped ped, uint32_t weapon, int rounds, int total);
+
+VH_API BOOL awardAdd(uint32_t newKey, uint32_t item, uint32_t like);
+VH_API BOOL awardRemove(uint32_t key);
+VH_API BOOL awardHas(uint32_t key);
+
+typedef struct VhWheel {
+    float radius;
+    float rotationSpeed;
+    float load;
+    float driveShare;
+    uint32_t driven;
+} VhWheel;
+VH_STATIC_ASSERT(sizeof(VhWheel) == 20, "VhWheel ABI size");
+VH_API int vehicleWheels(Ped vehicle, VhWheel* out, int cap);
+
+typedef struct VhUpdate {
+    char name[64];
+    char current[24];
+    char latest[24];
+    int newer;
+    int answered;
+    char file[128];
+    char sha256[65];
+    char url[200];
+} VhUpdate;
+VH_STATIC_ASSERT(sizeof(VhUpdate) == 516, "VhUpdate ABI size");
+VH_API int updatesState(void);
+VH_API void updatesAnswer(BOOL yes);
+VH_API BOOL updatesCheck(void);
+VH_API int updatesStatus(int* requests);
+VH_API int updatesList(VhUpdate* out, int cap);
+
+VH_API int hudTextCard(const char* sender, const char* text, uint64_t picture, float seconds, int layer);
+VH_API int hudTextCardStatus(int id);
+VH_API BOOL hudTextCardOpened(int id);
+VH_API void hudTextCardClear(int id);
+
+VH_API int textureSwapAdd(const char* store, uint64_t offset, uint32_t storedSize, uint32_t size, const void* bytes);
+VH_API BOOL textureSwapRemove(int id);
+VH_API int textureReplace(const char* store, uint64_t key, const char* png);
+VH_API int textureSwapReads(int id);
+
+VH_API int pedsDressed(Ped* out, int cap);
+
+typedef struct VhWornPiece {
+    uint32_t item;
+    uint32_t category;
+} VhWornPiece;
+VH_STATIC_ASSERT(sizeof(VhWornPiece) == 8, "VhWornPiece ABI size");
+VH_API int pedWorn(Ped ped, VhWornPiece* out, int cap);
+VH_API BOOL pedWornRemove(Ped ped, uint32_t item);
+VH_API BOOL pedWornRemoveCategories(Ped ped, const uint32_t* categories, int count);
+
+typedef struct VhWornKey {
+    uint32_t item;
+    uint32_t category;
+    uint8_t key[12];
+    uint32_t hasKey;
+} VhWornKey;
+VH_STATIC_ASSERT(sizeof(VhWornKey) == 24, "VhWornKey ABI size");
+VH_API int pedWornKeys(Ped ped, VhWornKey* out, int cap);
+VH_API BOOL pedWornEquip(Ped ped, const uint8_t* key);
+
+typedef struct VhBodyControl {
+    uint32_t id;
+    float value;
+} VhBodyControl;
+VH_STATIC_ASSERT(sizeof(VhBodyControl) == 8, "VhBodyControl ABI size");
+VH_API int pedBody(Ped ped, VhBodyControl* out, int cap);
+VH_API BOOL pedBodySet(Ped ped, uint32_t id, float value);
+
+typedef struct VhPhoneContact {
+    uint32_t contact;
+    int simCount;
+    uint32_t sims[4];
+} VhPhoneContact;
+VH_STATIC_ASSERT(sizeof(VhPhoneContact) == 24, "VhPhoneContact ABI size");
+
+typedef struct VhPhoneSim {
+    uint32_t sim;
+    uint32_t lead;
+    uint32_t newest;
+} VhPhoneSim;
+VH_STATIC_ASSERT(sizeof(VhPhoneSim) == 12, "VhPhoneSim ABI size");
+
+VH_API int phoneContacts(VhPhoneContact* out, int cap);
+VH_API int phoneSims(VhPhoneSim* out, int cap);
+VH_API int phoneSimThreads(uint32_t sim, uint32_t* out, int cap);
+
+#define VH_CALL_NONE         0
+#define VH_CALL_RINGING      1
+#define VH_CALL_DIALING      2
+#define VH_CALL_TALKING      3
+#define VH_CALL_ENDED        4
+#define VH_CALL_INCOMING     1
+#define VH_CALL_OUTGOING     2
+#define VH_CALL_HEARD        1
+#define VH_CALL_NOT_ANSWERED 2
+#define VH_CALL_HUNG_UP      3
+typedef struct VhPhoneCall {
+    int state;
+    uint32_t contact;
+    int direction;
+    int end;
+    uint32_t set;
+    uint32_t conversation;
+    int handle;
+    int phase;
+    uint32_t flags;
+    int reserved[4];
+} VhPhoneCall;
+VH_STATIC_ASSERT(sizeof(VhPhoneCall) == 52, "VhPhoneCall ABI size");
+VH_API int phoneCall(VhPhoneCall* out);
+
 /* Optional plugin export: extern "C" __declspec(dllexport) void ViceHookOnLoad(void);
  * Called outside the loader lock. Register a script fiber for native calls. */
 

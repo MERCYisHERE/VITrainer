@@ -12,6 +12,7 @@
 #include <vise/code_locator.hpp>
 #include <vise/core_runtime.h>
 #include <vise/external_hud.hpp>
+#include <vise/external_hud_images.hpp>
 #include <vise/fault_guard.hpp>
 #include <vise/game_backdrop.hpp>
 #include <vise/game_ui_runtime.hpp>
@@ -6241,6 +6242,40 @@ std::optional<uint32_t> read_game_frame_count() noexcept
 
 thread_local bool g_in_story_tick = false;
 
+// SEH stays in a function with no unwindable locals so /W4 stays clean.
+// An access violation in the title script-list walk (Tequila Native, where
+// LARP_SCRIPT_GUARD is absent) is logged once and returned from safely.
+#if defined(_MSC_VER)
+bool script_interp_call(Gta6ScriptInterpFn orig, void* script_thread) noexcept
+{
+    __try {
+        orig(script_thread);
+        return true;
+    } __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION
+                    ? EXCEPTION_EXECUTE_HANDLER
+                    : EXCEPTION_CONTINUE_SEARCH) {
+        return false;
+    }
+}
+#endif
+
+void call_script_interp(Gta6ScriptInterpFn orig, void* script_thread) noexcept
+{
+    if (orig == nullptr)
+        return;
+#if defined(_MSC_VER)
+    if (script_interp_call(orig, script_thread))
+        return;
+    static std::atomic<bool> logged{false};
+    if (logged.exchange(true, std::memory_order_relaxed))
+        return;
+    log_runtime_message(VISE_LOG_WARN,
+        "script tick: access violation in the title script-list walk; returned safely");
+#else
+    orig(script_thread);
+#endif
+}
+
 void script_tick_detour(void* script_thread)
 {
     g_script_bridge.hook_entries.fetch_add(1u, std::memory_order_relaxed);
@@ -6250,8 +6285,7 @@ void script_tick_detour(void* script_thread)
     // dispatching on a different game script. VM calls can reenter this hook.
     thread_local bool in_vise_tick = false;
     if (g_in_story_tick) {
-        if (orig)
-            orig(script_thread);
+        call_script_interp(orig, script_thread);
         return;
     }
     if (!in_vise_tick && g_script_bridge.active.load(std::memory_order_acquire)) {
@@ -6494,8 +6528,7 @@ void script_tick_detour(void* script_thread)
         }
     }
 
-    if (orig)
-        orig(script_thread);
+    call_script_interp(orig, script_thread);
 }
 
 std::string path_to_utf8(const std::filesystem::path& path)
@@ -9985,8 +10018,7 @@ private:
                 };
                 HMODULE native_module = nullptr;
                 if (title_1021) {
-                    for (const auto* name : {L"darner_native.dll", L"hustler_game.dll",
-                                             L"cointosser_native.dll", L"larpsandwich_native.dll"}) {
+                    for (const auto* name : vise::core::save_blob_native_modules) {
                         native_module = GetModuleHandleW(name);
                         if (native_module)
                             break;
@@ -10890,6 +10922,14 @@ private:
                 if (count_ok && change_ok) {
                     g_game_ui.game.settings_value_change = reinterpret_cast<void (*)(void*, void*)>(
                         change_trampoline.load(std::memory_order_acquire));
+                    g_game_ui.settings_tab.store(config.settings_tab, std::memory_order_release);
+                    if (config.settings_tab != 0x8CB118F1u) {
+                        char line[96]{};
+                        std::snprintf(line, sizeof(line),
+                                      "game ui settings rows: section goes on Settings tab 0x%08X (vise.ini settings_tab)",
+                                      static_cast<unsigned>(config.settings_tab));
+                        log(VISE_LOG_INFO, line);
+                    }
                     vise::core::game_ui_set_settings_ready(g_game_ui, true);
                     log(VISE_LOG_INFO, "game ui settings rows: ready (two detours installed)");
                 } else {
@@ -12116,7 +12156,10 @@ private:
                         "script-thread inline hook installed at " +
                             format_hex_u64(matched_base + hook_cfg.rva) +
                             " (rva=" + format_hex_u32(hook_cfg.rva) +
-                            ", patch_len=" + std::to_string(hook_cfg.patch_len) + ")");
+                            ", patch_len=" + std::to_string(hook_cfg.patch_len) +
+                            (hook_error == "chained over existing E9 detour"
+                                 ? "; chained over existing E9 detour)"
+                                 : ")"));
                 } else {
                     g_script_bridge.ped_spawn = nullptr;
                     g_script_bridge.object_spawn = nullptr;
@@ -12977,19 +13020,17 @@ private:
                                 return true;
                             if (vh_stats.overlay_commands > 0u || vh_stats.active_notifications > 0u)
                                 return true;
-                            // Keep ViceHook's viewport size and raster HUD timestamp fresh (<1s
-                            // fallback threshold) without running ImGui on every idle Present.
-                            const uint32_t resizes = ctx->overlay
-                                ? ctx->overlay->stats().resize_count
-                                : 0u;
-                            const uint64_t now_ms = GetTickCount64();
-                            const uint64_t last_ms =
-                                ctx->last_vh_heartbeat_ms.load(std::memory_order_relaxed);
-                            if (last_ms == 0u || now_ms - last_ms >= 400u ||
-                                resizes != ctx->last_vh_resize_count.load(std::memory_order_relaxed)) {
-                                ctx->last_vh_heartbeat_ms.store(now_ms, std::memory_order_relaxed);
-                                ctx->last_vh_resize_count.store(resizes, std::memory_order_relaxed);
-                                return true;
+                            // Idle ViceHook still needs a current viewport, but that is a client
+                            // rect publish — not an ImGui frame and not the Luau runtime lock.
+                            HWND hwnd = ctx->overlay != nullptr ? ctx->overlay->window() : nullptr;
+                            if (hwnd == nullptr || !IsWindow(hwnd))
+                                hwnd = GetForegroundWindow();
+                            RECT client{};
+                            if (hwnd != nullptr && GetClientRect(hwnd, &client)) {
+                                const float vw = static_cast<float>(client.right - client.left);
+                                const float vh = static_cast<float>(client.bottom - client.top);
+                                if (vw >= 1.0f && vh >= 1.0f)
+                                    vise::core::external_hud_buffer().set_viewport_size(vw, vh);
                             }
                         }
                         return false;
@@ -13817,6 +13858,11 @@ VISE_CORE_API void VISE_CALL vise_core_set_menu_open(int32_t open)
     std::lock_guard<std::mutex> lk(g_active_core_mutex);
     if (g_active_core != nullptr)
         g_active_core->set_menu_open(is_open);
+}
+
+VISE_CORE_API int VISE_CALL vise_core_read_external_hud_image_v1(vise_external_hud_image_v1_t* image)
+{
+    return vise::core::external_hud_read_image(image);
 }
 
 VISE_CORE_API int VISE_CALL vise_core_poll_external_hud_v1(vise_external_hud_poll_v1_t* io_poll)

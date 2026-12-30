@@ -1,16 +1,20 @@
 #include "../src/hover_preview.hpp"
+#include "../src/factory_versions.hpp"
 #include "../src/menu_settings.hpp"
 #include "../src/trainer.hpp"
+#include "../src/vehicle_catalog.hpp"
 #include "../src/weapon_catalog.hpp"
 
 #include <algorithm>
 #include <bit>
 #include <cmath>
-#include <initializer_list>
 #include <cstdio>
+#include <initializer_list>
 #include <limits>
 #include <numbers>
+#include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace {
 
@@ -44,6 +48,8 @@ struct Mock {
     bool result_ready = false;
     bool result_refused = false;
     bool entity_exists = false;
+    bool entity_visible = false;
+    bool fail_apply_preset = false;
     bool restore_allowed = true;
     bool force_apply = true;
     int transient_failures_left = 0;
@@ -51,9 +57,14 @@ struct Mock {
     int appearance_allocations = 0;
     uint32_t next_collection = 0u; // Collection 0 is valid.
     uint32_t appearance = kOriginalAppearance;
+    uint64_t last_requested_model = 0u;
     float heading = 0.0f;
+    float submitted_heading = 0.0f;
     vise::Vec3 spawn_pos{};
     HoverPreviewTarget submitted{};
+    VehiclePreviewCreatePlan last_vehicle_plan{};
+    vise::NativeCall last_vehicle_task_call{};
+    std::vector<uint32_t> applied_presets;
     std::unordered_map<uint32_t, uint32_t> outfits;
     std::unordered_map<uint64_t, int> calls;
 
@@ -97,7 +108,9 @@ struct Mock {
         case natives::hash::IS_PLAYER_SWITCH_IN_PROGRESS: ctx->returns[0] = m.switching; break;
         case natives::hash::IS_MODEL_VALID:
         case natives::hash::IS_MODEL_A_VEHICLE:
-        case natives::hash::IS_WEAPON_VALID: ctx->returns[0] = 1u; break;
+        case natives::hash::IS_WEAPON_VALID:
+        case natives::hash::IS_MOD_INSTALLED_ON_VEHICLE: ctx->returns[0] = 1u; break;
+        case natives::hash::REQUEST_MODEL: m.last_requested_model = ctx->args[0]; break;
         case natives::hash::HAS_MODEL_LOADED: ctx->returns[0] = m.model_loaded; break;
         case natives::hash::PERSCHAR_GET_INDEX_FROM_PED:
             ctx->return_count = 2u;
@@ -116,6 +129,18 @@ struct Mock {
             break;
         case natives::hash::SET_ENTITY_ALPHA:
             CHECK(ctx->arg_count == 4u && ctx->args[2] == 200u);
+            break;
+        case natives::hash::SET_ENTITY_VISIBLE:
+            if (first == kGhost.lo) {
+                m.entity_visible = ctx->args[2] != 0u;
+            }
+            break;
+        case natives::hash::APPLY_VEHICLE_PRESET_BY_HASH:
+            if (m.fail_apply_preset) {
+                return VISE_ERR_UNAVAILABLE;
+            }
+            CHECK(ctx->arg_count == 3u && first == kGhost.lo);
+            m.applied_presets.push_back(static_cast<uint32_t>(ctx->args[2]));
             break;
         case natives::hash::DELETE_ENTITY:
         case natives::hash::DELETE_VEHICLE: {
@@ -153,7 +178,7 @@ struct Mock {
     }
 
     static bool submit(const natives::Invoker&, HoverPreviewTarget target, vise::Vec3 pos,
-                       float, scarlett::AsyncEntityTask& task, bool& transient_retry) noexcept {
+                       float heading, scarlett::AsyncEntityTask& task, bool& transient_retry) noexcept {
         ++current->submissions;
         if (current->transient_failures_left > 0) {
             --current->transient_failures_left;
@@ -163,6 +188,13 @@ struct Mock {
         transient_retry = false;
         current->submitted = target;
         current->spawn_pos = pos;
+        current->submitted_heading = heading;
+        if (target.kind == HoverPreviewKind::Vehicle) {
+            const auto plan = plan_vehicle_preview_create(target);
+            current->last_vehicle_plan = plan;
+            current->last_vehicle_task_call = scarlett::make_vehicle_create_task_call(
+                plan.create_key, pos, heading, 42u, plan.preset_hash_mode);
+        }
         task.active = true;
         return true;
     }
@@ -475,9 +507,26 @@ void test_ui_and_hud_guard() {
              std::pair{"wardrobe_cat_0", HoverPreviewKind::Wardrobe}}) {
         const auto page = trainer.build_page(id);
         CHECK(std::ranges::any_of(page.rows, [kind](const MenuRow& row) {
-            return row.hover_preview.kind == kind && row.hover_preview.hash != 0u &&
-                   static_cast<bool>(row.on_activate);
+            const bool actionable = static_cast<bool>(row.on_activate) ||
+                                    (row.kind == RowKind::Submenu && !row.target_menu.empty());
+            return row.hover_preview.kind == kind && row.hover_preview.hash != 0u && actionable;
         }));
+    }
+    const auto emerus_versions = trainer.build_page("veh_versions_emerus");
+    CHECK(emerus_versions.show_preview_status);
+    CHECK(emerus_versions.rows.size() >= 2u);
+    if (emerus_versions.rows.size() >= 2u) {
+        CHECK(emerus_versions.rows[0].hover_preview.kind == HoverPreviewKind::Vehicle);
+        CHECK(emerus_versions.rows[0].hover_preview.hash != 0u);
+        CHECK(emerus_versions.rows[0].hover_preview.variant == 0u);
+        CHECK(static_cast<bool>(emerus_versions.rows[0].on_activate));
+        for (std::size_t i = 1u; i < emerus_versions.rows.size(); ++i) {
+            CHECK(emerus_versions.rows[i].hover_preview.kind == HoverPreviewKind::Vehicle);
+            CHECK(emerus_versions.rows[i].hover_preview.hash ==
+                  emerus_versions.rows[0].hover_preview.hash);
+            CHECK(emerus_versions.rows[i].hover_preview.variant != 0u);
+            CHECK(static_cast<bool>(emerus_versions.rows[i].on_activate));
+        }
     }
 
     const auto clear_sample = [&] {
@@ -672,10 +721,267 @@ void test_deferred_outfit_collection_release() {
     }
 }
 
+void test_vehicle_preset_previews() {
+    const auto* emerus_model = factory::find_model("emerus");
+    const auto* emerus_entry = find_catalog_vehicle_by_model("emerus");
+    CHECK(emerus_model != nullptr && emerus_model->count >= 2u && emerus_entry != nullptr);
+    if (emerus_model == nullptr || emerus_model->count < 2u || emerus_entry == nullptr) {
+        return;
+    }
+    const uint64_t emerus_hash = emerus_entry->expected_mm3_lo64;
+    uint32_t own_preset_a = 0u;
+    uint32_t own_preset_b = 0u;
+    for (std::size_t i = emerus_model->first; i < emerus_model->first + emerus_model->count; ++i) {
+        const uint32_t p = factory::versions[i].preset;
+        if (!factory::is_other_kit_preset(p)) {
+            if (own_preset_a == 0u) {
+                own_preset_a = p;
+            } else if (own_preset_b == 0u) {
+                own_preset_b = p;
+                break;
+            }
+        }
+    }
+    CHECK(own_preset_a != 0u && own_preset_b != 0u);
+
+    uint64_t other_kit_model_hash = 0u;
+    uint32_t other_kit_preset = 0u;
+    for (const auto& m : factory::models) {
+        const auto* cat = find_catalog_vehicle_by_model(m.model);
+        if (cat == nullptr) {
+            continue;
+        }
+        for (std::size_t i = m.first; i < m.first + m.count; ++i) {
+            if (factory::versions[i].is_other_kit()) {
+                other_kit_model_hash = cat->expected_mm3_lo64;
+                other_kit_preset = factory::versions[i].preset;
+                break;
+            }
+        }
+        if (other_kit_preset != 0u) {
+            break;
+        }
+    }
+    CHECK(other_kit_preset != 0u && other_kit_model_hash != 0u);
+    CHECK(factory::is_other_kit_preset(other_kit_preset));
+
+    // (a) Own-kit preset hover: 4-tick SettlingPreset (hidden) -> APPLY_VEHICLE_PRESET_BY_HASH -> Visible.
+    {
+        Mock mock;
+        mock.model_loaded = true;
+        mock.result_ready = true;
+        natives::Invoker inv;
+        inv.bind(&mock.host);
+        HoverPreview preview({&Mock::submit, &Mock::poll});
+        const auto tick = [&](double dt) { preview.tick(inv, kPed, dt, false); };
+
+        const HoverPreviewSelection own_sel{
+            {HoverPreviewKind::Vehicle, emerus_hash, own_preset_a}, 10u, 1};
+        CHECK(own_sel.target.vehicle_preset() == own_preset_a);
+        preview.select(inv, own_sel);
+        tick(0.0);
+        tick(0.221); // Debounce -> LoadingModel
+        tick(0.016); // LoadingModel -> Creating
+        CHECK(mock.submissions == 1);
+        CHECK(!mock.last_vehicle_plan.preset_hash_mode);
+        CHECK(mock.last_vehicle_plan.post_spawn_apply_preset);
+        CHECK(mock.last_vehicle_task_call.ctx.args[0] == emerus_hash);
+        CHECK(mock.last_vehicle_task_call.ctx.args[8] == 0u);
+
+        tick(0.100); // Creation completes -> enters SettlingPreset (hidden)
+        CHECK(std::string_view(preview.debug_state().phase) == "settling_preset");
+        CHECK(mock.entity_exists && !mock.entity_visible);
+        CHECK(mock.applied_presets.empty());
+        CHECK(mock.calls[natives::hash::SET_ENTITY_ALPHA] == 0);
+
+        // Ticks 1..3 of the 4-tick modkit settle window keep the entity hidden.
+        for (int i = 0; i < 3; ++i) {
+            tick(0.100);
+            CHECK(std::string_view(preview.debug_state().phase) == "settling_preset");
+            CHECK(!mock.entity_visible && mock.applied_presets.empty());
+        }
+
+        // Tick 4 applies the own-kit preset, updates turntable heading, sets alpha=200 & visible=true.
+        tick(0.100);
+        CHECK(std::string_view(preview.debug_state().phase) == "visible");
+        CHECK(mock.entity_visible);
+        CHECK(mock.applied_presets.size() == 1u && mock.applied_presets[0] == own_preset_a);
+        CHECK(mock.calls[natives::hash::SET_ENTITY_ALPHA] == 1);
+        // 5 ticks of 0.100s at 25 deg/s = 12.5 deg of continuous rotation during settle.
+        CHECK(std::fabs(mock.heading - 12.5f * std::numbers::pi_v<float> / 180.0f) < 0.001f);
+
+        // Verify failed in-place preset switch deletes the preview vehicle cleanly and releases the model.
+        mock.fail_apply_preset = true;
+        preview.select(inv, {{HoverPreviewKind::Vehicle, emerus_hash, own_preset_b}, 10u, 2});
+        tick(0.0);
+        tick(0.121); // in-place debounce elapses -> APPLY_VEHICLE_PRESET_BY_HASH fails
+        CHECK(std::string_view(preview.debug_state().phase) == "finished");
+        CHECK(!mock.entity_exists);
+        CHECK(mock.calls[natives::hash::SET_MODEL_AS_NO_LONGER_NEEDED] == 1);
+    }
+
+    // (a2) Fresh own-kit preset failure during SettlingPreset cleans up entity and releases model.
+    {
+        Mock mock;
+        mock.model_loaded = true;
+        mock.result_ready = true;
+        mock.fail_apply_preset = true;
+        natives::Invoker inv;
+        inv.bind(&mock.host);
+        HoverPreview preview({&Mock::submit, &Mock::poll});
+        const auto tick = [&](double dt) { preview.tick(inv, kPed, dt, false); };
+
+        preview.select(inv, {{HoverPreviewKind::Vehicle, emerus_hash, own_preset_b}, 10u, 2});
+        tick(0.0);
+        tick(0.221); // debounce -> requests model
+        tick(0.016); // submits task
+        tick(0.016); // creation completes -> enters SettlingPreset
+        CHECK(std::string_view(preview.debug_state().phase) == "settling_preset");
+        CHECK(mock.entity_exists && !mock.entity_visible);
+        for (int i = 0; i < 4; ++i) {
+            tick(0.016);
+        }
+        CHECK(std::string_view(preview.debug_state().phase) == "finished");
+        CHECK(!mock.entity_exists);
+        CHECK(mock.calls[natives::hash::SET_MODEL_AS_NO_LONGER_NEEDED] == 1);
+    }
+
+    // (a3) After a model-load timeout enters Finished, moving to a changed selection
+    // (different page/row) with the same target restarts debouncing instead of staying stuck.
+    {
+        Mock mock;
+        mock.model_loaded = false;
+        natives::Invoker inv;
+        inv.bind(&mock.host);
+        HoverPreview preview({&Mock::submit, &Mock::poll});
+        const auto tick = [&](double dt) { preview.tick(inv, kPed, dt, false); };
+
+        preview.select(inv, {{HoverPreviewKind::Vehicle, emerus_hash, 0u}, 10u, 0});
+        tick(0.0);
+        tick(0.221); // LoadingModel
+        tick(8.1);   // timeout -> Finished
+        CHECK(std::string_view(preview.debug_state().phase) == "finished");
+
+        mock.model_loaded = true;
+        preview.select(inv, {{HoverPreviewKind::Vehicle, emerus_hash, 0u}, 11u, 0});
+        CHECK(std::string_view(preview.debug_state().phase) == "debounce");
+    }
+
+    // (b) Other-kit preset hover: streams base 64-bit model, submits preset_hash_mode=true
+    // (cell 0 = preset hash, cell 8 = 0x0001000000000000ull), direct Creating -> Visible with 0 settle ticks.
+    {
+        Mock mock;
+        mock.model_loaded = true;
+        mock.result_ready = true;
+        natives::Invoker inv;
+        inv.bind(&mock.host);
+        HoverPreview preview({&Mock::submit, &Mock::poll});
+        const auto tick = [&](double dt) { preview.tick(inv, kPed, dt, false); };
+
+        preview.select(
+            inv, {{HoverPreviewKind::Vehicle, other_kit_model_hash, other_kit_preset}, 11u, 1});
+        tick(0.0);
+        tick(0.221); // requests base 64-bit model hash
+        CHECK(mock.calls[natives::hash::REQUEST_MODEL] == 1);
+        CHECK(mock.last_requested_model == other_kit_model_hash);
+        tick(0.016); // submits native preset-create task
+        CHECK(mock.submissions == 1);
+        CHECK(mock.last_vehicle_plan.preset_hash_mode);
+        CHECK(!mock.last_vehicle_plan.post_spawn_apply_preset);
+        CHECK(mock.last_vehicle_task_call.ctx.args[0] == static_cast<uint64_t>(other_kit_preset));
+        CHECK(mock.last_vehicle_task_call.ctx.args[8] == 0x0001000000000000ull);
+
+        tick(0.100); // direct Creating -> Visible on the very next tick, zero post-spawn preset native
+        CHECK(std::string_view(preview.debug_state().phase) == "visible");
+        CHECK(mock.entity_exists && mock.entity_visible);
+        CHECK(mock.applied_presets.empty());
+        CHECK(mock.calls[natives::hash::APPLY_VEHICLE_PRESET_BY_HASH] == 0);
+        CHECK(mock.calls[natives::hash::SET_ENTITY_ALPHA] == 1);
+        preview.shutdown(inv);
+        CHECK(mock.calls[natives::hash::SET_MODEL_AS_NO_LONGER_NEEDED] == 1);
+    }
+
+    // (c) Same-model preset switch & (d) Submenu-to-stock seamless no-despawn navigation.
+    {
+        Mock mock;
+        mock.model_loaded = true;
+        mock.result_ready = true;
+        natives::Invoker inv;
+        inv.bind(&mock.host);
+        HoverPreview preview({&Mock::submit, &Mock::poll});
+        const auto tick = [&](double dt) { preview.tick(inv, kPed, dt, false); };
+
+        // Hover Emerus submenu row in veh_cat_super ({Vehicle, emerus_hash, 0u}, page 1, row 4).
+        preview.select(inv, {{HoverPreviewKind::Vehicle, emerus_hash, 0u}, 1u, 4});
+        tick(0.0);
+        tick(0.221);
+        tick(0.016);
+        tick(0.200); // Visible + rotates 5 deg
+        CHECK(std::string_view(preview.debug_state().phase) == "visible");
+        CHECK(mock.submissions == 1 && mock.calls[natives::hash::REQUEST_MODEL] == 1);
+        const float heading_on_category_row = mock.heading;
+        CHECK(heading_on_category_row > 0.05f);
+
+        // (d) Enter veh_versions_emerus -> Row 0 Stock ({Vehicle, emerus_hash, 0u}, page 2, row 0).
+        // Identical HoverPreviewTarget must NOT despawn or re-submit!
+        preview.select(inv, {{HoverPreviewKind::Vehicle, emerus_hash, 0u}, 2u, 0});
+        CHECK(mock.entity_exists && mock.calls[natives::hash::DELETE_VEHICLE] == 0);
+        CHECK(std::string_view(preview.debug_state().phase) == "visible");
+        tick(0.200); // keeps rotating seamlessly (+5 deg)
+        CHECK(mock.submissions == 1 && mock.calls[natives::hash::DELETE_VEHICLE] == 0);
+        const float preserved_heading = mock.heading;
+        CHECK(preserved_heading > heading_on_category_row);
+
+        // (c) Scroll down to Preset A on the same model:
+        // - Reuses the live preview vehicle IN-PLACE (0 DELETE_VEHICLE, 0 new submissions, 0 flicker);
+        // - Keeps base model pinned and turntable rotating smoothly;
+        // - Applies Preset A after kInPlacePresetDebounce (0.050s).
+        preview.select(inv, {{HoverPreviewKind::Vehicle, emerus_hash, own_preset_a}, 2u, 1});
+        CHECK(mock.entity_exists && mock.calls[natives::hash::DELETE_VEHICLE] == 0);
+        CHECK(mock.calls[natives::hash::SET_MODEL_AS_NO_LONGER_NEEDED] == 0);
+        CHECK(std::string_view(preview.debug_state().phase) == "visible");
+        tick(0.030);
+        CHECK(mock.applied_presets.empty()); // still within 0.050s in-place debounce
+        tick(0.025); // 0.055s >= kInPlacePresetDebounce -> applied in-place
+        CHECK(mock.submissions == 1 && mock.calls[natives::hash::DELETE_VEHICLE] == 0);
+        CHECK(mock.applied_presets.size() == 1u && mock.applied_presets[0] == own_preset_a);
+        CHECK(mock.heading > preserved_heading);
+
+        // Scroll to Preset B on the same model -> still IN-PLACE (resets via default_preset if needed,
+        // then applies Preset B), zero DELETE_VEHICLE and zero CREATE_VEHICLE_ASYNC!
+        preview.select(inv, {{HoverPreviewKind::Vehicle, emerus_hash, own_preset_b}, 2u, 2});
+        CHECK(mock.entity_exists && mock.calls[natives::hash::DELETE_VEHICLE] == 0);
+        tick(0.055);
+        CHECK(mock.submissions == 1 && mock.calls[natives::hash::DELETE_VEHICLE] == 0);
+        CHECK(!mock.applied_presets.empty() && mock.applied_presets.back() == own_preset_b);
+        CHECK(mock.calls[natives::hash::REQUEST_MODEL] == 1);
+
+        // Switching back to Stock (variant == 0u) from a modified preset cleanly respawns Stock
+        // with warm-pinned model, short 0.080s debounce, and preserved turntable heading.
+        const float heading_before_stock = mock.heading;
+        preview.select(inv, {{HoverPreviewKind::Vehicle, emerus_hash, 0u}, 2u, 0});
+        CHECK(!mock.entity_exists && mock.calls[natives::hash::DELETE_VEHICLE] == 1);
+        CHECK(mock.calls[natives::hash::SET_MODEL_AS_NO_LONGER_NEEDED] == 0);
+        tick(0.0);
+        tick(0.085);
+        tick(0.016);
+        CHECK(mock.submissions == 2 && mock.calls[natives::hash::REQUEST_MODEL] == 1);
+        CHECK(std::fabs(mock.submitted_heading - heading_before_stock) < 0.0001f);
+        tick(0.016);
+        CHECK(std::string_view(preview.debug_state().phase) == "visible");
+
+        // Leaving Vehicle finally releases the pinned model once.
+        preview.select(inv, {});
+        CHECK(mock.calls[natives::hash::DELETE_VEHICLE] == 2);
+        CHECK(mock.calls[natives::hash::SET_MODEL_AS_NO_LONGER_NEEDED] == 1);
+    }
+}
+
 } // namespace
 
 int run_hover_preview_tests() {
     test_entity_previews();
+    test_vehicle_preset_previews();
     test_wardrobe_previews();
     test_ui_and_hud_guard();
     test_settings_round_trip();

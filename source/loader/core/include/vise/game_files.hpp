@@ -10,6 +10,7 @@
 #define VISE_GAME_FILES_HPP
 
 #include <cstdint>
+#include <filesystem>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -67,6 +68,12 @@ bool read_smallest_movie(const GameArchiveCalls& calls,
                          std::string& reason,
                          std::string& seen,
                          uint64_t max_size = game_file_max_size);
+
+// Late injection fallback: inspect only the named archive or loose movie under
+// root/pack (bounded traversal). Reads uncompressed, structurally valid GFX/FWS
+// bytes; never mounts an archive or calls a different fiCollection subclass.
+bool read_disk_fontlib(const std::filesystem::path& root,
+                       std::vector<uint8_t>& out, std::string& reason);
 
 // True when an archive's name (a path or a bare name) is `wanted`: its last
 // path part, ASCII case ignored.

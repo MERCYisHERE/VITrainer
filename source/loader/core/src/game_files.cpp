@@ -1,7 +1,11 @@
 #include <vise/game_files.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
+#include <fstream>
+#include <span>
+#include <vise/swf_raster.hpp>
 
 namespace vise::core {
 
@@ -52,6 +56,120 @@ bool game_archive_is(std::string_view name, std::string_view wanted) noexcept
 bool game_name_holds(std::string_view text, std::string_view word) noexcept
 {
     return holds(text, word);
+}
+
+namespace {
+// A movie must have a bounded header, RECT, frame header and complete tag
+// stream ending in End. Random GFX signatures inside other data are ignored.
+bool complete_movie(std::span<const uint8_t> bytes) noexcept
+{
+    if (bytes.size() < 14u ||
+        !((bytes[0] == 'G' && bytes[1] == 'F' && bytes[2] == 'X') ||
+          (bytes[0] == 'F' && bytes[1] == 'W' && bytes[2] == 'S')))
+        return false;
+    const auto bits = bytes[8] >> 3u;
+    std::size_t at = 8u + (5u + 4u * bits + 7u) / 8u + 4u;
+    for (uint32_t tags = 0u; tags < 100000u && at + 2u <= bytes.size(); ++tags) {
+        const uint16_t tag = static_cast<uint16_t>(bytes[at] | (bytes[at + 1u] << 8u));
+        at += 2u;
+        uint32_t length = tag & 63u;
+        if (length == 63u) {
+            if (bytes.size() - at < 4u)
+                return false;
+            std::memcpy(&length, bytes.data() + at, 4u);
+            at += 4u;
+        }
+        if (length > bytes.size() - at)
+            return false;
+        if ((tag >> 6u) == 0u)
+            return length == 0u && at == bytes.size();
+        at += length;
+    }
+    return false;
+}
+
+bool disk_font_movie(const std::filesystem::path& path, std::vector<uint8_t>& out)
+{
+    constexpr uint64_t max_archive_bytes = 64ull << 20;
+    std::error_code ec;
+    const auto size = std::filesystem::file_size(path, ec);
+    if (ec || size < 14u || size > max_archive_bytes)
+        return false;
+    std::ifstream input(path, std::ios::binary);
+    std::vector<uint8_t> bytes(static_cast<std::size_t>(size));
+    if (!input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())))
+        return false;
+    unsigned candidates = 0u;
+    for (std::size_t at = 0u; at + 14u <= bytes.size() && candidates < 32u; ++at) {
+        if (bytes[at] != 'G' && bytes[at] != 'F')
+            continue;
+        uint32_t length = 0u;
+        std::memcpy(&length, bytes.data() + at + 4u, 4u);
+        if (length < 14u || length > game_file_max_size || length > bytes.size() - at)
+            continue;
+        const auto movie = std::span(bytes).subspan(at, length);
+        if (!complete_movie(movie))
+            continue;
+        ++candidates;
+        // Validate the font the atlas actually needs through its bounds-checked
+        // parser. An unrelated button movie must not replace the font library.
+        swf::FontRaster font;
+        std::string why;
+        constexpr std::array<uint32_t, 1> probe{'H'};
+        if (!swf::rasterize_font(movie, "gta_art_deco_regular", 30, probe, font, why))
+            continue;
+        out.assign(movie.begin(), movie.end());
+        return true;
+    }
+    return false;
+}
+} // namespace
+
+bool read_disk_fontlib(const std::filesystem::path& root,
+                       std::vector<uint8_t>& out, std::string& reason)
+{
+    out.clear();
+    reason = "no readable scaleform_fontlib.rpf or gfxfontlib_efigs.gfx on disk";
+    if (root.empty())
+        return false;
+    // Probe the usual flat layouts first, before unrelated directory entries
+    // can consume the traversal budget.
+    for (const auto& directory : {root, root / "pack"}) {
+        for (const char* name : {"scaleform_fontlib.rpf", "gfxfontlib_efigs.gfx"}) {
+            const auto path = directory / name;
+            if (disk_font_movie(path, out)) {
+                reason = "read font library from disk: " + path.string();
+                return true;
+            }
+        }
+    }
+    // A missing root is normal in offline hosts. Never follow directory links.
+    std::error_code ec;
+    std::filesystem::recursive_directory_iterator it(
+        root, std::filesystem::directory_options::skip_permission_denied, ec), end;
+    unsigned checked = 0u;
+    unsigned files = 0u;
+    for (; !ec && it != end && checked < 1024u && files < 16u; it.increment(ec), ++checked) {
+        if (it.depth() >= 3 || it->is_symlink(ec))
+            it.disable_recursion_pending();
+        if (ec)
+            break;
+        const auto name = it->path().filename().u8string();
+        const std::string_view text(reinterpret_cast<const char*>(name.data()), name.size());
+        if (!game_archive_is(text, "scaleform_fontlib.rpf") &&
+            !game_archive_is(text, "gfxfontlib_efigs.gfx"))
+            continue;
+        if (!it->is_regular_file(ec) || ec)
+            continue;
+        ++files;
+        if (disk_font_movie(it->path(), out)) {
+            reason = "read font library from disk: " + it->path().string();
+            return true;
+        }
+        reason = "font archive found on disk, but no complete uncompressed Latin font movie: " +
+                 it->path().string();
+    }
+    return false;
 }
 
 // Reads a whole open file in pieces and closes it; `label` names it in `reason`.

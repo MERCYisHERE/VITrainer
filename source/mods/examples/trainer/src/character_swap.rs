@@ -24,6 +24,8 @@ pub const LUCIA_LEAD: usize = LUCIA;
 /// model itself (off).
 pub const MODEL_CHANGER_KEY: &str = "pref.model_changer_swap";
 const ON_KEY: &str = "swap.on";
+/// Whether the other lead keeps their hat, glasses, mask and vest when yours change.
+const OWN_GEAR_KEY: &str = "swap.own_gear";
 const NEARBY_OUTFIT: &str = "nearby_outfit";
 const SAVED_OUTFIT: &str = "saved_outfit";
 const SAVED_OUTFIT_MODEL: &str = "saved_outfit_model";
@@ -73,7 +75,8 @@ pub const ROW_LUCIA: usize = 2;
 pub const ROW_JASON: usize = 3;
 pub const ROW_LUCIA_SELF: usize = 4;
 pub const ROW_JASON_SELF: usize = 5;
-pub const ROW_MODEL_CHANGER: usize = 6;
+pub const ROW_OWN_GEAR: usize = 6;
+pub const ROW_MODEL_CHANGER: usize = 7;
 
 pub fn lead_name(lead: usize) -> &'static str {
     if lead == LUCIA { "Lucia" } else { "Jason" }
@@ -87,7 +90,7 @@ pub fn lead_model(lead: usize) -> Model {
     Model::from_hash(if lead == LUCIA { LUCIA_KEY } else { JASON_KEY })
 }
 
-fn key(lead: usize, what: &str) -> String {
+pub(crate) fn key(lead: usize, what: &str) -> String {
     format!("swap.{}.{what}", lead_id(lead))
 }
 
@@ -576,12 +579,8 @@ fn watch_restore_lead_outfit_items(g: &Game<'_>, lead: usize, outfit: String, di
                 let still_wrong = g
                     .player()
                     .ok()
-                    .and_then(|me| me.worn_items(g).ok())
-                    .is_some_and(|worn| {
-                        !is_valid_lead_outfit(g, lead, &worn)
-                            || (!items.is_empty()
-                                && items.iter().filter(|i| worn.iter().any(|w| w.hash == i.hash)).count() * 2 < items.len())
-                    });
+                    .and_then(|me| crate::wardrobe_piece::worn(g, &me).ok())
+                    .is_some_and(|worn| !is_valid_lead_outfit(g, lead, &worn) || !not_on(&worn, &items).is_empty());
                 if still_wrong && tries < 3 {
                     submitted = false;
                     ready_since = None;
@@ -700,7 +699,8 @@ fn bbc_take_over(g: &Game<'_>, immediate_uninstall: bool) {
         zrox::__private::rt::bbc_compat::set_bbc_character_swap_ini(true);
         let _ = g.store().remove(BBC_WAS_ON_KEY);
     }
-    let has_bbc_swap = bbc_was_on || zrox::__private::rt::bbc_compat::has_character_swap_ini();
+    // Its own swap being off, VITrainer's hooks stay: they keep both leads in their own looks.
+    let has_bbc_swap = bbc_was_on || zrox::__private::rt::bbc_compat::bbc_character_swap_ini_on() == Some(true);
     if !has_bbc_swap || !g.character_swap_installed() {
         return;
     }
@@ -729,6 +729,49 @@ fn bbc_take_over(g: &Game<'_>, immediate_uninstall: bool) {
     }
 }
 
+/// The pieces of `wanted` that aren't among `worn`. A piece the game never lists, such as makeup, is
+/// not counted, and one that goes on by itself matches in any variant.
+pub(crate) fn not_on(worn: &[Item], wanted: &[Item]) -> Vec<Item> {
+    wanted
+        .iter()
+        .copied()
+        .filter(|&item| {
+            !crate::wardrobe_piece::is_non_readback_overlay(item.hash)
+                && !worn.iter().any(|&w| crate::ward_item_key(w) == crate::ward_item_key(item)
+                    || (w.hash == item.hash && crate::reference_data::appearance(item.hash).is_some()))
+        })
+        .collect()
+}
+
+fn note_missing(what: &str, missing: &[Item], of: usize) {
+    if missing.is_empty() {
+        return;
+    }
+    let names: Vec<String> = missing.iter().take(12).map(|i| format!("{} ({:08x}:{:08x})", crate::item_label(i.hash), i.hash, i.variant)).collect();
+    zrox::log!("character swap: {what}: {} of {of} piece(s) didn't go on: {}", missing.len(), names.join(", "));
+}
+
+/// After a saved look went on without some of its pieces: what is worn now isn't saved over it
+/// until something changes.
+fn keep_saved_look(g: &Game<'_>, lead: usize, model: u64) {
+    if let Some(base) = g.player().ok().and_then(|me| me.worn_items(g).ok()) {
+        let native_rev = crate::wardrobe_piece::native_revision();
+        *LAST_SNAPSHOT.lock() = Some(SnapshotCache { lead, swapped: model, native_rev, base });
+    }
+}
+
+/// Has the clothes of a saved look loaded while the character itself is still on its way, so they
+/// go on right after. Lets go of them once the look is on or another one is chosen.
+fn stream_ahead(g: &Game<'_>, lead: usize, items: &[Item]) {
+    let generation = OUTFIT_GENERATION[lead].load(Ordering::Acquire);
+    let mut started = false;
+    looks::stream_ahead(g, items.to_vec(), move |_| {
+        let restoring = RESTORING[lead].load(Ordering::Acquire);
+        started |= restoring;
+        OUTFIT_GENERATION[lead].load(Ordering::Acquire) == generation && (restoring || !started)
+    });
+}
+
 /// Snapshots the currently worn clothes of either an active swapped NPC (for restart persistence)
 /// or a default lead (so restoring original character brings back the exact pre-swap outfit).
 pub fn snapshot_clothes(g: &Game<'_>, force_save: bool) {
@@ -755,7 +798,8 @@ pub fn snapshot_clothes(g: &Game<'_>, force_save: bool) {
                                 && !RESTORING_LEAD[lead].load(Ordering::Acquire)
                                 && is_valid_lead_outfit(g, lead, &base)
                             {
-                                let items = crate::wardrobe_piece::worn_with_base(&me, base.clone());
+                                let items = crate::lead_looks::current(lead, 0)
+                                    .unwrap_or_else(|| crate::wardrobe_piece::worn_with_base(&me, base.clone()));
                                 if is_valid_lead_outfit(g, lead, &items) {
                                     let list = item_list(&items);
                                     let k = key(lead, LEAD_OUTFIT);
@@ -768,7 +812,8 @@ pub fn snapshot_clothes(g: &Game<'_>, force_save: bool) {
                             }
                         } else if !RESTORING[lead].load(Ordering::Acquire) && ready(g, lead) {
                             if !base.is_empty() && has_intact_body(g, lead_model(lead), Some(Model::from_hash(model)), &base) {
-                                let items = if g.store().get(&key(lead, COPIED_BODY)).is_some() { base.clone() }
+                                let items = if let Some(kept) = crate::lead_looks::current(lead, model) { kept }
+                                    else if g.store().get(&key(lead, COPIED_BODY)).is_some() { base.clone() }
                                     else { crate::wardrobe_piece::worn_with_base(&me, base.clone()) };
                                 let list = item_list(&items);
                                 let model_hex = format!("{model:016x}");
@@ -911,8 +956,9 @@ fn watch_saved_outfit(g: &Game<'_>, lead: usize, model: u64, outfit: String, edi
     let saved_hair: Vec<Item> = target_items.iter().copied()
         .filter(|item| crate::wardrobe::Entry::worn(g, model_id, *item).is_hairstyle())
         .collect();
+    stream_ahead(g, lead, &target_items);
 
-    g.every(250, move |g| {
+    g.every(100, move |g| {
         if OUTFIT_GENERATION[lead].load(Ordering::Acquire) != generation { return Ok(Flow::Stop); }
         if model == 0 || !g.character_swap_on() || chosen_model(g, lead) != model {
             RESTORING[lead].store(false, Ordering::Release);
@@ -954,12 +1000,10 @@ fn watch_saved_outfit(g: &Game<'_>, lead: usize, model: u64, outfit: String, edi
                 if let Ok(me) = g.player() {
                     if let Ok(base) = me.worn_items(g) {
                         let worn = crate::wardrobe_piece::worn_with_base(&me, base);
-                        let matched = target_items
-                            .iter()
-                            .filter(|t| worn.iter().any(|w| crate::ward_item_key(*w) == crate::ward_item_key(**t)))
-                            .count();
-                        let hair_ready = saved_hair.iter().all(|item| worn.iter().any(|w| crate::ward_item_key(*w) == crate::ward_item_key(*item)));
-                        let matches_saved = hair_ready && !worn.is_empty() && matched == target_items.len();
+                        let missing = not_on(&worn, &target_items);
+                        let matched = target_items.len() - missing.len();
+                        let hair_ready = not_on(&worn, &saved_hair).is_empty();
+                        let matches_saved = !worn.is_empty() && missing.is_empty();
                         if !matches_saved {
                             verified_since = None;
                             if retries < 4 && now >= next_retry_at {
@@ -1004,6 +1048,13 @@ fn watch_saved_outfit(g: &Game<'_>, lead: usize, model: u64, outfit: String, edi
             }
             if elapsed_verify >= 16_000 {
                 RESTORING[lead].store(false, Ordering::Release);
+                if let Some(worn) = g.player().ok().and_then(|me| crate::wardrobe_piece::worn(g, &me).ok()) {
+                    let missing = not_on(&worn, &target_items);
+                    if !missing.is_empty() {
+                        note_missing("saved clothes", &missing, target_items.len());
+                        keep_saved_look(g, lead, model);
+                    }
+                }
                 watch_swap_anatomy(g, lead, model, edit.clone());
                 return Ok(Flow::Stop);
             }
@@ -1019,7 +1070,7 @@ fn watch_saved_outfit(g: &Game<'_>, lead: usize, model: u64, outfit: String, edi
             return Ok(Flow::Continue);
         }
         let settled = *ready_since.get_or_insert(now);
-        if edit.get().pending || now.saturating_sub(settled) < 400 {
+        if edit.get().pending || now.saturating_sub(settled) < 200 {
             return Ok(Flow::Continue);
         }
         let count = target_items.len();
@@ -1083,11 +1134,12 @@ pub fn start(g: &Game<'_>, edit: looks::EditState) {
             "bbc_mods.dll not present — running standalone"
         }
     );
+    g.set_own_gear(g.store().get_bool(OWN_GEAR_KEY).unwrap_or(false));
     let on = g.store().get_bool(ON_KEY).unwrap_or(true);
     g.set_character_swap(on);
     if any_npc_swapped(g) {
         let _ = vitrainer_take_over(g);
-    } else if bbc_present && zrox::__private::rt::bbc_compat::has_character_swap_ini() {
+    } else if bbc_present && zrox::__private::rt::bbc_compat::bbc_character_swap_ini_on() == Some(true) {
         bbc_take_over(g, true);
     } else {
         // Always install lightweight dress observation hooks when BBC isn't owning Character Swap
@@ -1095,6 +1147,11 @@ pub fn start(g: &Game<'_>, edit: looks::EditState) {
         // default leads as well as swapped characters.
         let _ = g.character_swap_install();
     }
+    crate::lead_looks::start(g, [LUCIA, JASON].map(|lead| {
+        let model = if on { chosen_model(g, lead) } else { 0 };
+        let same = g.store().get(&key(lead, SAVED_OUTFIT_MODEL)).as_deref() == Some(format!("{model:016x}").as_str());
+        g.store().get(&key(lead, SAVED_OUTFIT)).filter(|s| model != 0 && same && !s.is_empty()).map(|s| (model, s))
+    }));
     for lead in [LUCIA, JASON] {
         if on && resume_copied_outfit(g, lead, edit.clone()) { continue; }
         if let Some(outfit) = g.store().get(&key(lead, NEARBY_OUTFIT)) {
@@ -1117,7 +1174,13 @@ pub fn start(g: &Game<'_>, edit: looks::EditState) {
     }
     // Keep the swapped character's exact clothes saved periodically so even a hard exit keeps them.
     g.every(3_000, |g| {
+        looks::keep_known(g);
         snapshot_clothes(g, false);
+        Ok(Flow::Continue)
+    });
+    // A new choice of character shows as soon as its files are in.
+    g.every(1, |g| {
+        g.character_swap_sync();
         Ok(Flow::Continue)
     });
 }
@@ -1175,6 +1238,7 @@ fn wear_look_inner(
     if named_like_child(name) {
         return Err(Error::Refused("Jason and Lucia can only play as grown-up people"));
     }
+    crate::lead_looks::forget(g, lead, true);
     // Capture the lead's own outfit right before swapping away from them so restoring brings it back.
     capture_lead_outfit(g, lead);
     RESTORING_LEAD[lead].store(false, Ordering::Release);
@@ -1205,6 +1269,7 @@ fn wear_look_inner(
     push(g, lead);
     g.set_swap_skip_next_dress(lead, !apply_default_look);
     g.set_character_swap(true);
+    g.character_swap_sync();
     // Playing as a model of the Model Changer: back to the lead, who then wears the character.
     if g.player_model_changed() {
         g.restore_player_model()?;
@@ -1271,6 +1336,7 @@ pub fn wear_nearby(g: &Game<'_>, lead: usize, model: Model, name: &str, items: &
         g.store().set(&key(lead, SAVED_OUTFIT_MODEL), format!("{:016x}", model.hash()))?;
         let _ = g.store().save();
         watch_nearby_outfit(g, lead, outfit, edit);
+        stream_ahead(g, lead, items);
     }
     Ok(())
 }
@@ -1316,8 +1382,10 @@ fn watch_copied_outfit(g: &Game<'_>, lead: usize, model: Model, items: Vec<Item>
     let mut active_since = None;
     let mut ready_since = None;
     let pending = key(lead, NEARBY_OUTFIT);
+    // After a restart the pieces come from wardrobes that have to be loaded first.
+    let mut donors: Option<(Vec<looks::Donor>, u64)> = None;
     RESTORING[lead].store(playing(g) == Some(lead), Ordering::Release);
-    g.every(100, move |g| {
+    g.every(50, move |g| {
         if OUTFIT_GENERATION[lead].load(Ordering::Acquire) != generation {
             if let Some(outfit) = snapshot.take() { outfit.release(g); }
             return Ok(Flow::Stop);
@@ -1352,15 +1420,22 @@ fn watch_copied_outfit(g: &Game<'_>, lead: usize, model: Model, items: Vec<Item>
         let outfit = match snapshot.take() {
             Some(outfit) => outfit,
             None => {
+                let (from, since) = donors.get_or_insert_with(|| (looks::hold_donors_of(g, &items), now));
+                let late = now.saturating_sub(*since) >= 6_000;
+                if !late && !looks::donors_ready(from) {
+                    return Ok(Flow::Continue);
+                }
                 let Ok(outfit) = Outfit::new(g) else { return Ok(Flow::Continue) };
-                for &item in &items {
+                let missing: Vec<Item> = items.iter().copied().filter(|&item| {
                     let _ = g.prepare_item(item);
-                    if outfit.add(g, item).is_err() {
+                    outfit.add(g, item).is_err()
+                }).collect();
+                if !missing.is_empty() {
+                    if !late || missing.len() == items.len() {
                         outfit.release(g);
-                        RESTORING[lead].store(false, Ordering::Release);
-                        say(g, &format!("Couldn't restore {name}'s original item {:08x}:{}", item.hash, item.variant));
-                        return Ok(Flow::Stop);
+                        return Ok(Flow::Continue);
                     }
+                    note_missing(&name, &missing, items.len());
                 }
                 outfit
             }
@@ -1371,7 +1446,8 @@ fn watch_copied_outfit(g: &Game<'_>, lead: usize, model: Model, items: Vec<Item>
             return Err(error);
         }
         let _ = sync_runtime_body(g, lead, &items);
-        let expected = items.clone();
+        let on = outfit.items(g);
+        let expected: Vec<Item> = items.iter().copied().filter(|item| on.iter().any(|have| have.hash == item.hash)).collect();
         let done_edit = edit.clone();
         let done_name = name.clone();
         let done_pending = pending.clone();
@@ -1425,17 +1501,13 @@ fn watch_nearby_outfit(g: &Game<'_>, lead: usize, outfit: String, edit: looks::E
     let pending = key(lead, NEARBY_OUTFIT);
     let model = chosen_model(g, lead);
     let target_items = parse_item_list(&outfit);
-    let non_native: Vec<Item> = target_items
-        .iter()
-        .copied()
-        .filter(|i| crate::reference_data::appearance(i.hash).is_none())
-        .collect();
     let mut active_since = None;
     let mut ready_since = None;
     let mut submitted = false;
     let mut submitted_at = 0u64;
-    let mut verified_at: Option<u64> = None;
-    let mut reapplied = false;
+    let mut landed_at: Option<u64> = None;
+    let mut whole_since: Option<u64> = None;
+    let mut retries = 0u8;
     g.every(33, move |g| {
         if OUTFIT_GENERATION[lead].load(Ordering::Acquire) != generation { return Ok(Flow::Stop); }
         if model == 0 || chosen_model(g, lead) != model {
@@ -1447,41 +1519,44 @@ fn watch_nearby_outfit(g: &Game<'_>, lead: usize, outfit: String, edit: looks::E
             if edit.get().pending {
                 if now.saturating_sub(submitted_at) >= 12_000 {
                     RESTORING[lead].store(false, Ordering::Release);
+                    keep_saved_look(g, lead, model);
                     return Ok(Flow::Stop);
                 }
                 return Ok(Flow::Continue);
             }
-            // Brief guard after the saved outfit lands so any late game default-look dress
-            // cannot overwrite the saved character's clothes.
-            let done_at = *verified_at.get_or_insert(now);
-            if !reapplied && !target_items.is_empty() && playing(g) == Some(lead) {
-                if let Ok(me) = g.player() {
-                    if let Ok(worn) = me.worn_items(g) {
-                        let matched = non_native
-                            .iter()
-                            .filter(|i| worn.iter().any(|w| w.hash == i.hash))
-                            .count();
-                        if !non_native.is_empty() && matched * 5 < non_native.len() * 3 {
-                            reapplied = true;
-                            verified_at = None;
-                            submitted_at = now;
-                            let _ = crate::npc_clothes::restore_with_anatomy(
-                                g,
-                                &me,
-                                Model::from_hash(model),
-                                target_items.clone(),
-                                edit.clone(),
-                            );
-                            return Ok(Flow::Continue);
-                        }
-                    }
-                }
-            }
-            if now.saturating_sub(done_at) >= 600 {
+            // Every piece has to be on, and stay on for a moment: the game may still put the
+            // character's usual look on late.
+            let landed = *landed_at.get_or_insert(now);
+            if playing(g) != Some(lead) || target_items.is_empty() {
                 RESTORING[lead].store(false, Ordering::Release);
                 return Ok(Flow::Stop);
             }
-            return Ok(Flow::Continue);
+            let Some(me) = g.player().ok() else { return Ok(Flow::Continue) };
+            let Ok(worn) = crate::wardrobe_piece::worn(g, &me) else { return Ok(Flow::Continue) };
+            let missing = not_on(&worn, &target_items);
+            if missing.is_empty() {
+                if now.saturating_sub(*whole_since.get_or_insert(now)) >= 600 {
+                    RESTORING[lead].store(false, Ordering::Release);
+                    return Ok(Flow::Stop);
+                }
+                return Ok(Flow::Continue);
+            }
+            whole_since = None;
+            if now.saturating_sub(landed) < 200 {
+                return Ok(Flow::Continue);
+            }
+            if retries < 3 {
+                retries += 1;
+                landed_at = None;
+                submitted_at = now;
+                looks::quietly(&edit);
+                let _ = crate::npc_clothes::restore_with_anatomy(g, &me, Model::from_hash(model), target_items.clone(), edit.clone());
+                return Ok(Flow::Continue);
+            }
+            note_missing("saved look", &missing, target_items.len());
+            RESTORING[lead].store(false, Ordering::Release);
+            keep_saved_look(g, lead, model);
+            return Ok(Flow::Stop);
         }
         if g.store().get(&pending).as_deref() != Some(outfit.as_str()) {
             RESTORING[lead].store(false, Ordering::Release);
@@ -1544,6 +1619,10 @@ pub fn be_self_with_outfit(g: &Game<'_>, lead: usize, name: &str, items: Vec<Ite
     OUTFIT_GENERATION[lead].fetch_add(1, Ordering::AcqRel);
     zrox::bbc_mods::clear_naked_guard();
     let was_swapped = chosen_model(g, lead) != 0;
+    crate::lead_looks::forget(g, lead, true);
+    if !items.is_empty() {
+        crate::lead_looks::forget(g, lead, false);
+    }
     RESTORING[lead].store(false, Ordering::Release);
     g.store().set(&key(lead, "model"), "0")?;
     g.store().set(&key(lead, "look"), 0)?;
@@ -1555,6 +1634,7 @@ pub fn be_self_with_outfit(g: &Game<'_>, lead: usize, name: &str, items: Vec<Ite
     // wardrobe & clothing-store base resets from the startup/swapped NPC back to the lead.
     g.set_swap_skip_next_dress(lead, false);
     push(g, lead);
+    g.character_swap_sync();
     if g.player_model_changed() {
         g.restore_player_model()?;
     }
@@ -1585,6 +1665,7 @@ pub fn be_self(g: &Game<'_>, lead: usize, edit: looks::EditState) -> Result<()> 
     OUTFIT_GENERATION[lead].fetch_add(1, Ordering::AcqRel);
     zrox::bbc_mods::clear_naked_guard();
     let was_swapped = chosen_model(g, lead) != 0;
+    crate::lead_looks::forget(g, lead, true);
     RESTORING[lead].store(false, Ordering::Release);
     g.store().set(&key(lead, "model"), "0")?;
     g.store().set(&key(lead, "look"), 0)?;
@@ -1596,6 +1677,7 @@ pub fn be_self(g: &Game<'_>, lead: usize, edit: looks::EditState) -> Result<()> 
     // Lucia/Jason instead of staying stuck on the character loaded at startup.
     g.set_swap_skip_next_dress(lead, false);
     push(g, lead);
+    g.character_swap_sync();
     if was_swapped {
         let _ = watch_restore_lead_outfit(g, lead, false, edit);
     }
@@ -1702,10 +1784,25 @@ pub fn page(g: &Game<'_>) -> Page {
             .description("Pick any man from the Model Changer's people. The game's wardrobe, barber and shops dress him."),
         Row::action("Lucia As Herself").description("Lucia stops playing as someone else."),
         Row::action("Jason As Himself").description("Jason stops playing as someone else."),
+        Row::toggle("Independent Hats, Masks & Vests", g.own_gear())
+            .description("On: putting on or taking off a hat, glasses, mask, vest or bag only changes the character you're playing. Off: the other one copies you, as the game does."),
         Row::toggle("Model Changer Uses Character Swap", model_changer_preference(g))
             .description("With both settings enabled, picking a person keeps Jason's or Lucia's inventory, phone and story progress."),
     ];
     Page::new(PAGE, "Character Swap", rows)
+}
+
+/// Whether hats, glasses, masks, vests and bags only change on the character being played.
+pub fn set_own_gear(g: &Game<'_>, on: bool) -> Result<()> {
+    if on {
+        // (The hooks are out while bbc_mods.dll runs its own Character Swap.)
+        g.character_swap_install()?;
+    }
+    g.set_own_gear(on);
+    g.store().set(OWN_GEAR_KEY, on)?;
+    let _ = g.store().save();
+    say(g, if on { "Hats, masks and vests: only on who you play" } else { "Hats, masks and vests: the other one copies you" });
+    Ok(())
 }
 
 /// The row of a page to show again after a change on it.

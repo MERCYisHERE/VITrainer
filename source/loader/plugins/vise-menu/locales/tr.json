@@ -2864,5 +2864,13 @@
   "SPAWN ALL NPCS (": "TÜM NPC'LERİ OLUŞTUR (",
   "NPC ANIMATIONS": "NPC ANİMASYONLARI",
   "NPC CUSTOM CLIP DICT": "NPC ÖZEL KLİP SÖZLÜĞÜ",
-  "Sets the Fitness app Focus level and resets its progress to 0. The level has no verified effect on Focus duration or depletion in 1.0.2.1.": "Fitness uygulaması Odak seviyesini ayarlar ve ilerlemesini 0'a sıfırlar. Seviyenin 1.0.2.1'de Odak süresine veya tükenmesine doğrulanmış bir etkisi yoktur."
+  "Sets the Fitness app Focus level and resets its progress to 0. The level has no verified effect on Focus duration or depletion in 1.0.2.1.": "Fitness uygulaması Odak seviyesini ayarlar ve ilerlemesini 0'a sıfırlar. Seviyenin 1.0.2.1'de Odak süresine veya tükenmesine doğrulanmış bir etkisi yoktur.",
+  "Vehicle data not ready. Try again in a moment.": "Araç verisi hazır değil. Birazdan yeniden deneyin.",
+  "Unverified preset. Restoring saved parts only.": "Doğrulanmamış ön ayar. Yalnızca kayıtlı parçalar geri yükleniyor.",
+  "Set the preset for the next spawn. Keep saved parts and paint.": "Sonraki oluşturma için ön ayarı belirler. Kayıtlı parçalar ve boya korunur.",
+  "Factory Preset": "Fabrika Ön Ayarı",
+  "Save this vehicle with its current preset, kit and installed parts.": "Bu aracı mevcut ön ayarı, kiti ve takılı parçalarıyla kaydeder.",
+  "Copy this vehicle beside you using its installed parts, paint, plate and lights.": "Bu aracı takılı parçaları, boyası, plakası ve ışıklarıyla yanınıza kopyalar.",
+  "Updated factory preset: ": "Fabrika ön ayarı güncellendi: ",
+  "Could not update garage entry": "Garaj girdisi güncellenemedi"
 }

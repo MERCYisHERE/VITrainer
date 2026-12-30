@@ -11,66 +11,131 @@ use alloc::boxed::Box;
 use zrox::appearance::{Item, Outfit, Wait};
 use zrox::{Error, Flow, Game, Model, Result, ScriptHandle};
 
-use crate::{openvi_assets, say, ward_item_key, wardrobe};
+use crate::{clothing_owners, openvi_assets, say, ward_item_key, wardrobe};
 
-const MODEL_WARDROBE_WAIT_MS: u64 = 2_500;
+/// Clothes read from disk for the first time can take a few seconds; nothing waits longer than it
+/// has to.
+const MODEL_WARDROBE_WAIT_MS: u64 = 6_000;
 const DONOR_SETTLE_MS: u64 = 150;
+/// How long a look must stay the same before pieces the game doesn't list are taken as on.
+const UNLISTED_SETTLE_MS: u64 = 700;
+/// How long a look that changes nothing is waited for.
+const NO_CHANGE_MS: u64 = 2_500;
 
-/// Keeps donor population wardrobes streamed in for the currently applied outfit/item so
-/// NPC-sourced clothes (holsters, swimwear, heels, etc.) stay registered in GTA VI's item registry.
-static DONOR_HOLDS: zrox::host::Mutex<Vec<(u64, zrox::__private::rt::engine::PedOutfitRequest)>> =
-    zrox::host::Mutex::new(Vec::new());
+type Hold = zrox::__private::rt::engine::PedOutfitRequest;
+
+/// Whose clothes have to be loaded for a piece to go on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Donor {
+    /// An outfit that holds the very piece.
+    Outfit(clothing_owners::Outfit),
+    /// A person's usual clothes.
+    Person(Model),
+}
+
+impl Donor {
+    /// Asks for the clothes, without waiting for them.
+    pub fn ask(self, g: &Game<'_>) -> Option<Hold> {
+        match self {
+            Donor::Outfit(o) => g.hold_wardrobe_outfit(o.person, o.outfit),
+            Donor::Person(model) => g.hold_population_outfit(model),
+        }
+    }
+
+    /// Whether item `hash` comes in with it.
+    pub fn has(self, hash: u32) -> bool {
+        match self {
+            Donor::Outfit(o) => o.has(hash),
+            Donor::Person(model) => person_with(hash) == Some(model),
+        }
+    }
+}
+
+/// Asks, through `ask`, for the fewest clothes that have the items `hashes`. An outfit the game
+/// won't load is replaced by the next best.
+pub fn ask_for(hashes: &[u32], mut ask: impl FnMut(Donor) -> bool) -> Vec<Donor> {
+    const MOST_ROUNDS: usize = 4;
+    let mut left = hashes.to_vec();
+    let (mut asked, mut refused) = (Vec::new(), Vec::new());
+    for _ in 0..MOST_ROUNDS {
+        for outfit in clothing_owners::cover(&left, &refused) {
+            if ask(Donor::Outfit(outfit)) {
+                left.retain(|&hash| !outfit.has(hash));
+                asked.push(Donor::Outfit(outfit));
+            } else {
+                refused.push(outfit);
+            }
+        }
+        if left.is_empty() {
+            return asked;
+        }
+    }
+    for donor in left.iter().filter_map(|&hash| person_with(hash)).map(Donor::Person) {
+        if !asked.contains(&donor) && ask(donor) {
+            asked.push(donor);
+        }
+    }
+    asked
+}
+
+/// Whether anyone's clothes are known to have item `hash`.
+pub fn has_donor(hash: u32) -> bool {
+    clothing_owners::known(hash) || person_with(hash).is_some()
+}
+
+fn person_with(hash: u32) -> Option<Model> {
+    openvi_assets::wardrobe_item_by_hash(hash).and_then(|garment| garment.source)
+}
+
+/// Keeps the clothes of the people pieces come from loaded, so that the game keeps knowing the
+/// pieces (holsters, helmets, armour, heels...).
+static DONOR_HOLDS: zrox::host::Mutex<Vec<(Donor, Hold)>> = zrox::host::Mutex::new(Vec::new());
+const MOST_DONORS: usize = 24;
 
 pub fn clear_donor_holds() {
     DONOR_HOLDS.lock().clear();
 }
 
 pub fn hold_donor_model(g: &Game<'_>, src: Model) -> bool {
-    hold_donor_outfit(g, src)
+    hold_donor(g, Donor::Person(src))
 }
 
 pub fn donor_model_ready(src: Model) -> bool {
-    donor_hold_is_ready(src.hash())
+    donor_ready(Donor::Person(src))
 }
 
-fn hold_donor_outfit(g: &Game<'_>, src: Model) -> bool {
-    let mut guard = DONOR_HOLDS.lock();
-    if guard.iter().any(|(h, _)| *h == src.hash()) {
+fn hold_donor(g: &Game<'_>, donor: Donor) -> bool {
+    let mut held = DONOR_HOLDS.lock();
+    if held.iter().any(|(d, _)| *d == donor) {
         return true;
     }
-    if let Some(req) = g.hold_population_outfit(src) {
-        if guard.len() >= 32 {
-            guard.remove(0);
-        }
-        guard.push((src.hash(), req));
-        return true;
+    let Some(hold) = donor.ask(g) else { return false };
+    if held.len() >= MOST_DONORS {
+        held.remove(0);
     }
-    false
+    held.push((donor, hold));
+    true
 }
 
-fn donor_hold_is_ready(hash: u64) -> bool {
-    let guard = DONOR_HOLDS.lock();
-    guard
-        .iter()
-        .find(|(m, _)| *m == hash)
-        .is_none_or(|(_, req)| req.ready())
+/// Holds the clothes the items `hashes` come from; those already held come first.
+fn hold_for(g: &Game<'_>, hashes: &[u32]) -> Vec<Donor> {
+    let held: Vec<Donor> = DONOR_HOLDS.lock().iter().map(|(donor, _)| *donor)
+        .filter(|donor| hashes.iter().any(|&hash| donor.has(hash)))
+        .collect();
+    let left: Vec<u32> = hashes.iter().copied().filter(|&hash| !held.iter().any(|donor| donor.has(hash))).collect();
+    let mut all = held;
+    if !left.is_empty() {
+        all.extend(ask_for(&left, |donor| hold_donor(g, donor)));
+    }
+    all
 }
 
-fn donor_holds_ready(hashes: &[u64]) -> bool {
-    let guard = DONOR_HOLDS.lock();
-    hashes.iter().all(|h| {
-        guard
-            .iter()
-            .find(|(m, _)| m == h)
-            .is_none_or(|(_, req)| req.ready())
-    })
+fn donor_ready(donor: Donor) -> bool {
+    DONOR_HOLDS.lock().iter().find(|(d, _)| *d == donor).is_none_or(|(_, hold)| hold.ready())
 }
 
-fn donor_source_of(item: Item) -> Option<Model> {
-    openvi_assets::wardrobe_item(item)
-        .or_else(|| openvi_assets::wardrobe_item(Item { hash: item.hash, variant: openvi_assets::DEFAULT_VARIANT }))
-        .or_else(|| openvi_assets::wardrobe_item_by_hash(item.hash))
-        .and_then(|garment| garment.source)
+pub fn donors_ready(donors: &[Donor]) -> bool {
+    donors.iter().all(|&donor| donor_ready(donor))
 }
 
 /// A try-on waits less: once the items are in, the game dresses the character within a frame or
@@ -118,6 +183,69 @@ fn includes(have: &[Item], items: &[Item]) -> bool {
 
 fn active(g: &Game<'_>, target: ScriptHandle) -> bool {
     g.player().is_ok_and(|p| p.handle().ok() == Some(target))
+}
+
+/// Starts loading `items` before they are asked to go on, so that putting them on is quick. They are
+/// kept loaded while `wanted` holds (at most [`AHEAD_MS`]).
+pub fn stream_ahead(g: &Game<'_>, items: Vec<Item>, mut wanted: impl FnMut(&Game<'_>) -> bool + 'static) {
+    const AHEAD_MS: u64 = 20_000;
+    let donors = hold_donors_of(g, &items);
+    let started = g.now_ms();
+    let mut held: Option<Outfit> = None;
+    g.every(1, move |g| {
+        let waited = g.now_ms().saturating_sub(started);
+        if waited >= AHEAD_MS || !wanted(g) {
+            if let Some(outfit) = held.take() {
+                outfit.release(g);
+            }
+            return Ok(Flow::Stop);
+        }
+        if held.is_some() {
+            return Ok(Flow::Continue);
+        }
+        // The character's own wardrobe comes in with its look: the rest waits for that.
+        let known = items.iter().all(|item| g.item_wardrobe_info(item.hash).exists);
+        if waited < MODEL_WARDROBE_WAIT_MS && !(known && donors_ready(&donors)) {
+            return Ok(Flow::Continue);
+        }
+        let outfit = Outfit::new(g)?;
+        let tags = [crate::npc_body::FEMALE_TAG, crate::npc_body::MALE_TAG];
+        let asked = zrox::appearance::with_outfit_tags(g, &tags, || {
+            for &item in &items {
+                let _ = add_item(g, outfit, item);
+            }
+            outfit.stream(g)
+        });
+        if !asked {
+            outfit.release(g);
+            return Ok(Flow::Stop);
+        }
+        held = Some(outfit);
+        Ok(Flow::Continue)
+    });
+}
+
+/// Asks for the clothes `items` come from, where the game doesn't know the items yet. Gives the
+/// donors still loading.
+pub fn hold_donors_of(g: &Game<'_>, items: &[Item]) -> Vec<Donor> {
+    let missing: Vec<u32> = items.iter().map(|item| item.hash).filter(|&hash| !g.item_wardrobe_info(hash).exists).collect();
+    if missing.is_empty() {
+        return Vec::new();
+    }
+    let before = DONOR_HOLDS.lock().len();
+    let donors = hold_for(g, &missing);
+    if DONOR_HOLDS.lock().len() != before {
+        zrox::log!("wardrobe: {} piece(s) not loaded: {} outfit(s) asked for", missing.len(), donors.len());
+    }
+    donors.into_iter().filter(|&donor| !donor_ready(donor)).collect()
+}
+
+/// Keeps the clothes the player wears known to the game: a piece whose owner's wardrobe has gone is
+/// left out by the next change of clothes. Call it now and then.
+pub fn keep_known(g: &Game<'_>) {
+    if let Some(worn) = g.player().ok().and_then(|me| me.worn_items(g).ok()) {
+        let _ = hold_donors_of(g, &worn);
+    }
 }
 
 fn prepare(g: &Game<'_>, mut item: Item) -> Item {
@@ -311,44 +439,40 @@ pub fn wear_over(
     // flow through `apply_wear` (with content-tag unlock + ModMee conflict/layering rules),
     // and still fall back to `wardrobe_piece::try_wear` if the collection refuses them.
     let needs_native_first = entry.is_grill()
-        || (!g.item_wardrobe_info(item.hash).exists && entry.source.is_none() && entry.uses_native_piece());
+        || (!g.item_wardrobe_info(item.hash).exists && !has_donor(item.hash) && entry.uses_native_piece());
     if replace && needs_native_first
         && crate::wardrobe_piece::try_wear(g, target, &entry, &state) {
         return Ok(());
     }
-    let source = entry
-        .source
-        .filter(|&m| me.model().ok() != Some(m) && !g.item_wardrobe_info(item.hash).exists);
-    if let Some(source) = source {
-        if hold_donor_outfit(g, source) {
-            let src_hash = source.hash();
-            if !donor_hold_is_ready(src_hash) {
-                say(g, "Loading the wardrobe item…");
-                let ready_since: Cell<Option<u64>> = Cell::new(None);
-                g.when(
-                    MODEL_WARDROBE_WAIT_MS,
-                    move |g| {
-                        if !active(g, target) || g.item_wardrobe_info(item.hash).exists {
-                            return true;
-                        }
-                        if donor_hold_is_ready(src_hash) {
-                            let now = g.now_ms();
-                            let since = ready_since.get().unwrap_or_else(|| {
-                                ready_since.set(Some(now));
-                                now
-                            });
-                            return now.saturating_sub(since) >= DONOR_SETTLE_MS;
-                        }
-                        false
-                    },
-                    move |g, _| {
-                        apply_wear(g, target, entry, replace, dye, base, state, None);
-                        Ok(())
-                    },
-                );
-                return Ok(());
-            }
-        }
+    // A piece of someone's who isn't around: their clothes are loaded first.
+    // So are those of what is worn, or the change would leave it out.
+    let mut needed = base.clone().unwrap_or_default();
+    needed.extend(me.worn_items(g).unwrap_or_default());
+    needed.push(item);
+    let donors = hold_donors_of(g, &needed);
+    if !donors.is_empty() {
+        say(g, "Loading the wardrobe item…");
+        let ready_since: Cell<Option<u64>> = Cell::new(None);
+        g.when(
+            MODEL_WARDROBE_WAIT_MS,
+            move |g| {
+                if !active(g, target) || needed.iter().all(|i| g.item_wardrobe_info(i.hash).exists) {
+                    return true;
+                }
+                if !donors_ready(&donors) {
+                    return false;
+                }
+                let now = g.now_ms();
+                let since = ready_since.get().unwrap_or(now);
+                ready_since.set(Some(since));
+                now.saturating_sub(since) >= DONOR_SETTLE_MS
+            },
+            move |g, _| {
+                apply_wear(g, target, entry, replace, dye, base, state, None);
+                Ok(())
+            },
+        );
+        return Ok(());
     }
     apply_wear(g, target, entry, replace, dye, base, state, None);
     Ok(())
@@ -703,29 +827,13 @@ pub fn restore_with_donors(
     // wardrobe archive!) in parallel for any anatomy owners or saved items whose definitions
     // aren't registered in memory yet. Only wait for donors that are actually still streaming;
     // already-ready donors never stall for native-only items that won't enter `item_wardrobe_info`.
-    let mut missing_items: Vec<u32> = Vec::new();
-    let mut pending_donors: Vec<u64> = Vec::new();
-    for src in extra_donors {
-        if actor_model != Some(src) && hold_donor_outfit(g, src) && !donor_hold_is_ready(src.hash()) {
-            if !pending_donors.contains(&src.hash()) {
-                pending_donors.push(src.hash());
-            }
-        }
-    }
-    for &item in &items {
-        if !g.item_wardrobe_info(item.hash).exists {
-            if let Some(src) = donor_source_of(item) {
-                if actor_model != Some(src) && hold_donor_outfit(g, src) {
-                    if !donor_hold_is_ready(src.hash()) {
-                        if !pending_donors.contains(&src.hash()) {
-                            pending_donors.push(src.hash());
-                        }
-                        if !missing_items.contains(&item.hash) {
-                            missing_items.push(item.hash);
-                        }
-                    }
-                }
-            }
+    let missing_items: Vec<u32> = items.iter().map(|item| item.hash)
+        .filter(|&hash| !g.item_wardrobe_info(hash).exists && has_donor(hash))
+        .collect();
+    let mut pending_donors = hold_donors_of(g, &items);
+    for donor in extra_donors.into_iter().filter(|&src| actor_model != Some(src)).map(Donor::Person) {
+        if hold_donor(g, donor) && !donor_ready(donor) && !pending_donors.contains(&donor) {
+            pending_donors.push(donor);
         }
     }
     if !pending_donors.is_empty() {
@@ -740,11 +848,11 @@ pub fn restore_with_donors(
                 }
                 if !wait_items.is_empty()
                     && wait_items.iter().all(|&h| g.item_wardrobe_info(h).exists)
-                    && donor_holds_ready(&wait_donors)
+                    && donors_ready(&wait_donors)
                 {
                     return true;
                 }
-                if donor_holds_ready(&wait_donors) {
+                if donors_ready(&wait_donors) {
                     if wait_items.is_empty() {
                         return true;
                     }
@@ -850,6 +958,9 @@ fn apply_restore(g: &Game<'_>, target: ScriptHandle, items: Vec<Item>, state: Ed
         let (wait, wanted) = waits(&done_state);
         let wait = Wait { change_ms: wait.change_ms.max(2_500), ..wait };
         let restore_polls = Cell::new(0u8);
+        let before = me.worn_items(g).unwrap_or_default();
+        let settling: Cell<Option<(usize, u64)>> = Cell::new(None);
+        let unchanged: Cell<Option<u64>> = Cell::new(None);
         // `verify_expected` excludes non-readback face overlays (Makeup cat 36), so every checked
         // piece is observable through fast `ped.worn_items(g)` (~0.07 ms).
         g.time("wardrobe.outfit-submit", || outfit.apply_owned_waiting(
@@ -861,7 +972,24 @@ fn apply_restore(g: &Game<'_>, target: ScriptHandle, items: Vec<Item>, state: Ed
             move |have| {
                 let n = restore_polls.get().saturating_add(1);
                 restore_polls.set(n);
-                (!has_overlays || n >= 3) && includes(have, &verify_expected)
+                let on = verify_expected.iter().filter(|&&item| have.iter().any(|&w| same(w, item))).count();
+                if on == verify_expected.len() {
+                    return !has_overlays || n >= 3;
+                }
+                // The change is on, but the game doesn't list some of it: that is not waited out.
+                let now = zrox::__private::rt::sys::now_ms();
+                match settling.get() {
+                    // Nothing has changed (yet): perhaps nothing will.
+                    _ if includes(have, &before) && includes(&before, have) => {
+                        settling.set(None);
+                        let since = unchanged.get().unwrap_or(now);
+                        unchanged.set(Some(since));
+                        return now.saturating_sub(since) >= NO_CHANGE_MS;
+                    }
+                    Some((was, since)) if was == on => return now.saturating_sub(since) >= UNLISTED_SETTLE_MS,
+                    _ => settling.set(Some((on, now))),
+                }
+                false
             },
             move |g, result| {
                 match result {

@@ -2691,6 +2691,16 @@ impl Drop for PedOutfitRequest {
     }
 }
 
+/// Asks for the files of the look at `look` for model `id`, without waiting. The word holds them
+/// until [`release_model_request`].
+///
+/// # Safety
+/// `look` points at the 16 bytes of a look.
+pub unsafe fn request_look(id: u32, look: usize) -> Option<u16> {
+    let word = request_model_inner(id, look, true);
+    (word & g::model_request::INDEX_MASK != 0).then_some(word)
+}
+
 pub fn request_population_outfit(id: u32) -> Option<PedOutfitRequest> {
     let mut outfit = PedOutfitId([0; 4]);
     game_fn!(g::PED_POPULATION_OUTFIT, fn(*mut PedOutfitId, u32, usize) -> usize)(&mut outfit, id, 0);
@@ -2699,6 +2709,39 @@ pub fn request_population_outfit(id: u32) -> Option<PedOutfitRequest> {
     }
     let word = request_model_inner(id, &outfit as *const PedOutfitId as usize, true);
     (word & g::model_request::INDEX_MASK != 0).then(|| PedOutfitRequest { id, outfit, word })
+}
+
+/// The ped models by the hash their outfits are filed under, sorted: `(hash, model number)`.
+static PEDS_BY_WARDROBE: crate::sys::Mutex<Vec<(u32, u32)>> = crate::sys::Mutex::new(Vec::new());
+
+fn ped_of_wardrobe(filed: u32) -> Option<u32> {
+    let mut peds = PEDS_BY_WARDROBE.lock();
+    if peds.is_empty() {
+        let find = game_fn!(g::GET_ARCHETYPE_FROM_HASH, fn(u64, *mut u32, u8) -> usize);
+        for (hash, _) in all_models().into_iter().filter(|(_, kind)| *kind == archetype::TYPE_PED) {
+            let mut id = archetype::INVALID_MODEL_ID;
+            let record = find(hash, &mut id, 0);
+            if plausible(record) {
+                // SAFETY: a ped model's record, as Character Swap reads it.
+                peds.push((unsafe { rd::<u32>(record + g::MODEL_RECORD_WARDROBE) }, id & archetype::INVALID_MODEL_ID));
+            }
+        }
+        peds.sort_unstable();
+    }
+    peds.binary_search_by_key(&filed, |&(hash, _)| hash).ok().map(|at| peds[at].1)
+}
+
+/// Has the game load one outfit of a ped model: `filed` is the hash the model's outfits are filed
+/// under, `outfit` the outfit's own.
+pub fn request_wardrobe_outfit(filed: u32, outfit: u32) -> Option<PedOutfitRequest> {
+    let id = ped_of_wardrobe(filed)?;
+    let mut look = PedOutfitId([0; 4]);
+    game_fn!(g::MY_LOOKUP_OUTFIT, fn(*mut PedOutfitId, u32, u32) -> usize)(&mut look, id, outfit);
+    if look.0[0] != outfit {
+        return None;
+    }
+    let word = request_model_inner(id, &look as *const PedOutfitId as usize, true);
+    (word & g::model_request::INDEX_MASK != 0).then(|| PedOutfitRequest { id, outfit: look, word })
 }
 
 /// Whether a content tag is currently enabled. Only called from a live action.
@@ -2946,7 +2989,9 @@ fn create_ped_impl(model_id: u32, at: Vec3, heading: f32, outfit: Option<[u32; 3
     params.put(pp::FLAG_60, 0u8);
     params.put(pp::FLAG_64, 1u8);
     params.put(pp::FLAG_69, 1u8);
+    crate::character_swap::set_our_build(outfit.is_some());
     let ped = create(params.ptr());
+    crate::character_swap::set_our_build(false);
     if ped != 0 {
         post(ped, 0, 0);
     }
@@ -4381,6 +4426,52 @@ pub unsafe fn outfit_items(h: u32) -> Option<alloc::vec::Vec<[u32; 2]>> {
     });
     leave(lock);
     r
+}
+
+/// The pieces drawn on `ped` that its clothes, as the game reads them, leave out, as `[hash,
+/// variant]`: those of a wardrobe that is no longer loaded (a helmet of someone who isn't around
+/// any more), and scuba hoods and tanks (the [`g::ITEM_TAG_UNLISTED`] tag). `listed`: what the
+/// game did read, so a piece that came with a listed set isn't given twice.
+///
+/// # Safety
+/// `ped` must be a live `CPed`, inside the hook, in a verified game.
+pub unsafe fn unlisted_pieces(ped: usize, listed: &[[u32; 2]]) -> alloc::vec::Vec<[u32; 2]> {
+    use zrox_layout::game::ped_appearance as a;
+    let mut out: alloc::vec::Vec<[u32; 2]> = alloc::vec::Vec::new();
+    let look = game_fn!(g::PED_APPEARANCE, fn(u32) -> usize)(entity_id(ped));
+    if !plausible(look) {
+        return out;
+    }
+    let count = rd::<u32>(look + a::COUNT);
+    if count > a::MAX_PIECES {
+        return out;
+    }
+    let managed = game_fn!(g::WARDROBE_SLOT_MANAGED, fn(u32) -> u8);
+    let tagged = game_fn!(g::ITEM_HAS_TAG, fn(u32, u32, u32) -> u8);
+    for i in 0..count as usize {
+        let block = rd::<usize>(look + a::BLOCKS + i / a::PER_BLOCK * 8);
+        if !plausible(block) {
+            break;
+        }
+        let piece = block + i % a::PER_BLOCK * a::PIECE_SIZE;
+        let (def, record) = (rd::<usize>(piece), rd::<usize>(piece + a::PIECE_RECORD));
+        if !plausible_at(def, 4) || !plausible_at(record, 4) {
+            continue;
+        }
+        let known = rd::<u32>(def + a::DEF_ITEM);
+        if known == 0 {
+            continue;
+        }
+        if item_exists(known) && (managed(rd::<u32>(def + a::DEF_CATEGORY)) != 0 || tagged(0, known, g::ITEM_TAG_UNLISTED) == 0) {
+            continue;
+        }
+        let (item, set) = (rd::<u32>(record), rd::<u32>(record + a::RECORD_SET));
+        let there = |hash: u32| hash != 0 && listed.iter().chain(&out).any(|have| have[0] == hash);
+        if item != 0 && !there(item) && !there(set) {
+            out.push([item, rd::<u32>(record + a::RECORD_VARIANT)]);
+        }
+    }
+    out
 }
 
 /// Starts streaming outfit `h`'s items in (as the script command does, without its script

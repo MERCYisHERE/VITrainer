@@ -1,6 +1,8 @@
 #include "hover_preview.hpp"
 
+#include "factory_versions.hpp"
 #include "trainer.hpp"
+#include "vehicle_catalog.hpp"
 #include "wardrobe_catalog_data.hpp"
 #include "wardrobe_logic.hpp"
 
@@ -93,8 +95,10 @@ bool submit_preview_entity(const natives::Invoker& inv, HoverPreviewTarget targe
                            bool& transient_retry) noexcept {
     transient_retry = false;
     if (target.kind == HoverPreviewKind::Vehicle) {
+        const auto plan = plan_vehicle_preview_create(target);
         std::string reason;
-        if (scarlett::submit_vehicle_create_task(inv, target.hash, pos, heading, task, &reason)) {
+        if (scarlett::submit_vehicle_create_task(
+                inv, plan.create_key, pos, heading, task, &reason, plan.preset_hash_mode)) {
             return true;
         }
         transient_retry = scarlett::is_transient_task_token_reason(reason);
@@ -108,6 +112,20 @@ bool submit_preview_entity(const natives::Invoker& inv, HoverPreviewTarget targe
 }
 
 } // namespace
+
+VehiclePreviewCreatePlan plan_vehicle_preview_create(HoverPreviewTarget target) noexcept {
+    if (target.kind != HoverPreviewKind::Vehicle) {
+        return {};
+    }
+    const uint32_t preset = target.vehicle_preset();
+    if (preset == 0u) {
+        return {target.hash, false, false};
+    }
+    if (factory::is_other_kit_preset(preset)) {
+        return {static_cast<uint64_t>(preset), true, false};
+    }
+    return {target.hash, false, true};
+}
 
 bool gameplay_ped_ready(const natives::Invoker& inv, vise::NativeHandle ped) noexcept {
     return exists(inv, ped) &&
@@ -162,10 +180,18 @@ void HoverPreview::delete_entity(const natives::Invoker& inv, HoverPreviewKind k
     }
 }
 
-void HoverPreview::clear_entity(const natives::Invoker& inv) {
+void HoverPreview::clear_entity(const natives::Invoker& inv, bool keep_model) {
     delete_entity(inv, selection_.target.kind, entity_);
     entity_ = {};
-    release_model(inv);
+    entity_applied_preset_ = 0u;
+    entity_is_other_kit_ = false;
+    pending_inplace_preset_ = 0u;
+    inplace_debounce_ = 0.0;
+    inplace_reapply_timer_ = 0.0;
+    if (!keep_model) {
+        release_model(inv);
+    }
+    preset_settle_ticks_ = 0;
     // Keep ownership of any submitted task until the result can be deleted.
     phase_ = Phase::Debounce;
     debounce_started_ = false;
@@ -385,7 +411,51 @@ void HoverPreview::select(const natives::Invoker& inv, HoverPreviewSelection sel
     if (selection == selection_) {
         return;
     }
-    clear_entity(inv);
+    if (!activated_ &&
+        phase_ != Phase::Finished &&
+        (selection.target.kind == HoverPreviewKind::Vehicle ||
+         selection.target.kind == HoverPreviewKind::Weapon) &&
+        selection.target == selection_.target) {
+        selection_ = selection;
+        return;
+    }
+    const bool same_vehicle_model =
+        !activated_ &&
+        selection_.target.kind == HoverPreviewKind::Vehicle &&
+        selection.target.kind == HoverPreviewKind::Vehicle &&
+        selection.target.hash != 0u &&
+        selection.target.hash == selection_.target.hash;
+    if (same_vehicle_model) {
+        const uint32_t next_preset = selection.target.vehicle_preset();
+        const bool next_other_kit = next_preset != 0u && factory::is_other_kit_preset(next_preset);
+        // Fast path 1: reuse the live own-kit preview vehicle in-place (zero delete/respawn).
+        if (entity_.valid() && !entity_is_other_kit_ &&
+            (phase_ == Phase::Visible || phase_ == Phase::SettlingPreset) &&
+            next_preset != 0u && !next_other_kit) {
+            selection_ = selection;
+            if (phase_ == Phase::Visible) {
+                pending_inplace_preset_ = next_preset;
+                inplace_debounce_ = 0.0;
+                inplace_reapply_timer_ = 0.0;
+            }
+            return;
+        }
+        // Fast path 2: coalesce own-kit/stock selection changes while a base vehicle task is already in flight.
+        if (phase_ == Phase::Creating && task_.active && !task_preset_hash_mode_ && !next_other_kit) {
+            selection_ = selection;
+            task_target_ = selection.target;
+            return;
+        }
+    }
+    const bool keep_model =
+        selection.target.kind == HoverPreviewKind::Vehicle &&
+        selection.target.hash != 0u &&
+        selection.target.hash == requested_model_;
+    clear_entity(inv, keep_model);
+    if (!same_vehicle_model) {
+        turntable_model_ = 0u;
+    }
+    same_model_variant_switch_ = same_vehicle_model;
     const bool leaving_wardrobe =
         selection.target.kind != HoverPreviewKind::Wardrobe ||
         selection.page_revision != selection_.page_revision;
@@ -405,7 +475,9 @@ void HoverPreview::activate(const natives::Invoker& inv, HoverPreviewKind kind,
         return;
     }
     activated_ = true;
-    clear_entity(inv);
+    turntable_model_ = 0u;
+    same_model_variant_switch_ = false;
+    clear_entity(inv, false);
     if (appearance_changed_ && commit == selection_.target && same_ped(owner_, ped) &&
         gameplay_ped_ready(inv, ped) && !release_appearance_after_restore_) {
         pending_restore_reapply_ = {};
@@ -493,26 +565,46 @@ void HoverPreview::poll_entity(const natives::Invoker& inv) {
         return;
     }
     if (phase_ != Phase::Creating) {
-        delete_entity(inv, task_kind_, entity);
+        delete_entity(inv, task_target_.kind, entity);
         return;
     }
-    release_model(inv);
     if (result < 0 || !exists(inv, entity)) {
+        release_model(inv);
         phase_ = Phase::Finished;
         return;
     }
+    if (task_target_.kind != HoverPreviewKind::Vehicle) {
+        release_model(inv);
+    }
     entity_ = entity;
-    phase_ = Phase::Visible;
+    entity_applied_preset_ = 0u;
+    entity_is_other_kit_ = false;
+    pending_inplace_preset_ = 0u;
+    inplace_debounce_ = 0.0;
+    inplace_reapply_timer_ = 0.0;
     inv.call<void>(natives::hash::SET_ENTITY_AS_MISSION_ENTITY, entity_, true, true);
     inv.call<void>(natives::hash::FREEZE_ENTITY_POSITION, entity_, true);
     inv.call<void>(natives::hash::SET_ENTITY_COLLISION, entity_, false, false, false);
     inv.call<void>(natives::hash::SET_ENTITY_INVINCIBLE, entity_, true);
-    if (task_kind_ == HoverPreviewKind::Vehicle) {
+    if (task_target_.kind == HoverPreviewKind::Vehicle) {
         inv.call<void>(natives::hash::SET_VEHICLE_GRAVITY, entity_, false);
         inv.call<void>(natives::hash::SET_VEHICLE_DOORS_LOCKED, entity_, int32_t{2});
+        const auto plan = plan_vehicle_preview_create(task_target_);
+        if (plan.post_spawn_apply_preset) {
+            inv.call<void>(natives::hash::SET_ENTITY_VISIBLE, entity_, false);
+            preset_settle_ticks_ = kVehiclePresetSettleTicks;
+            phase_ = Phase::SettlingPreset;
+            return;
+        }
+        if (plan.preset_hash_mode) {
+            entity_applied_preset_ = task_target_.vehicle_preset();
+            entity_is_other_kit_ = true;
+        }
         inv.call<void>(natives::hash::SET_ENTITY_ALPHA, entity_, int32_t{200}, false);
     }
     inv.call<void>(natives::hash::SET_ENTITY_VISIBLE, entity_, true);
+    ++preview_count_;
+    phase_ = Phase::Visible;
 }
 
 void HoverPreview::tick(const natives::Invoker& inv, vise::NativeHandle ped, double dt, bool blocked) {
@@ -522,7 +614,9 @@ void HoverPreview::tick(const natives::Invoker& inv, vise::NativeHandle ped, dou
     const bool ready = !activated_ && !blocked && target.kind != HoverPreviewKind::None &&
                        gameplay_ped_ready(inv, ped);
     if (!ready || !same_ped(ped, owner_)) {
-        clear_entity(inv);
+        turntable_model_ = 0u;
+        same_model_variant_switch_ = false;
+        clear_entity(inv, false);
         release_appearance_after_restore_ = true;
         if (!restore_appearance(inv)) {
             poll_entity(inv);
@@ -531,9 +625,12 @@ void HoverPreview::tick(const natives::Invoker& inv, vise::NativeHandle ped, dou
         owner_ = ready ? ped : vise::NativeHandle{};
     }
 
+    const bool had_active_task = task_.active;
     poll_entity(inv);
+    const bool entered_settling_this_tick =
+        had_active_task && !task_.active && phase_ == Phase::SettlingPreset;
     if (!ready || task_.active ||
-        (phase_ != Phase::Visible &&
+        (phase_ != Phase::Visible && phase_ != Phase::SettlingPreset &&
          (release_appearance_after_restore_ || scarlett::game_image_base() == 0u) &&
          !restore_appearance(inv))) {
         return;
@@ -542,22 +639,135 @@ void HoverPreview::tick(const natives::Invoker& inv, vise::NativeHandle ped, dou
         debounce_started_ = true;
         return;
     }
+    if (phase_ == Phase::SettlingPreset) {
+        if (!entity_.valid() || !exists(inv, entity_)) {
+            entity_ = {};
+            release_model(inv);
+            phase_ = Phase::Finished;
+            return;
+        }
+        heading_ = std::remainder(heading_ + kTurnRate * static_cast<float>(dt),
+                                  2.0f * std::numbers::pi_v<float>);
+        if (entered_settling_this_tick || --preset_settle_ticks_ > 0) {
+            return;
+        }
+        const uint32_t preset = target.vehicle_preset();
+        vise::NativeCall preset_call{};
+        preset_call.push_handle(entity_);
+        preset_call.push_u32(preset);
+        const bool fitted = apply_vehicle_kit(
+            preset,
+            [&](uint32_t part) {
+                return inv.call<bool>(natives::hash::IS_MOD_INSTALLED_ON_VEHICLE, entity_, part);
+            },
+            [&]() {
+                return inv.call_raw(natives::hash::APPLY_VEHICLE_PRESET_BY_HASH, preset_call);
+            },
+            [&](uint32_t part) {
+                inv.call<void>(natives::hash::SET_VEHICLE_MOD_ADD, entity_, part, false);
+            });
+        if (!fitted) {
+            delete_entity(inv, HoverPreviewKind::Vehicle, entity_);
+            entity_ = {};
+            release_model(inv);
+            phase_ = Phase::Finished;
+            return;
+        }
+        entity_applied_preset_ = preset;
+        entity_is_other_kit_ = false;
+        inplace_reapply_timer_ = kInPlacePresetReapplyDelay;
+        inv.call<void>(natives::hash::SET_ENTITY_HEADING, entity_, heading_);
+        inv.call<void>(natives::hash::SET_ENTITY_ALPHA, entity_, int32_t{200}, false);
+        inv.call<void>(natives::hash::SET_ENTITY_VISIBLE, entity_, true);
+        ++preview_count_;
+        phase_ = Phase::Visible;
+        return;
+    }
     if (phase_ == Phase::Visible) {
         if (entity_.valid()) {
             if (exists(inv, entity_)) {
                 heading_ = std::remainder(heading_ + kTurnRate * static_cast<float>(dt),
                                           2.0f * std::numbers::pi_v<float>);
                 inv.call<void>(natives::hash::SET_ENTITY_HEADING, entity_, heading_);
+                const double step = (std::isfinite(dt) && dt > 0.0) ? dt : 0.0;
+                if (pending_inplace_preset_ != 0u) {
+                    inplace_debounce_ += step;
+                    if (inplace_debounce_ >= kInPlacePresetDebounce) {
+                        const uint32_t next_preset = pending_inplace_preset_;
+                        pending_inplace_preset_ = 0u;
+                        inplace_debounce_ = 0.0;
+                        uint32_t default_preset = 0u;
+                        if (const auto* cat = find_catalog_vehicle_by_hash(target.hash)) {
+                            if (const auto* fm = factory::find_model(cat->model)) {
+                                default_preset = fm->default_preset;
+                            }
+                        }
+                        if (entity_applied_preset_ != 0u && default_preset != 0u &&
+                            default_preset != next_preset) {
+                            vise::NativeCall reset_call{};
+                            reset_call.push_handle(entity_);
+                            reset_call.push_u32(default_preset);
+                            (void)inv.call_raw(natives::hash::APPLY_VEHICLE_PRESET_BY_HASH, reset_call);
+                        }
+                        vise::NativeCall preset_call{};
+                        preset_call.push_handle(entity_);
+                        preset_call.push_u32(next_preset);
+                        const bool fitted = apply_vehicle_kit(
+                            next_preset,
+                            [&](uint32_t part) {
+                                return inv.call<bool>(natives::hash::IS_MOD_INSTALLED_ON_VEHICLE, entity_, part);
+                            },
+                            [&]() {
+                                return inv.call_raw(natives::hash::APPLY_VEHICLE_PRESET_BY_HASH, preset_call);
+                            },
+                            [&](uint32_t part) {
+                                inv.call<void>(natives::hash::SET_VEHICLE_MOD_ADD, entity_, part, false);
+                            });
+                        if (fitted) {
+                            entity_applied_preset_ = next_preset;
+                            inplace_reapply_timer_ = kInPlacePresetReapplyDelay;
+                            ++preview_count_;
+                        } else {
+                            delete_entity(inv, HoverPreviewKind::Vehicle, entity_);
+                            entity_ = {};
+                            entity_applied_preset_ = 0u;
+                            entity_is_other_kit_ = false;
+                            inplace_reapply_timer_ = 0.0;
+                            release_model(inv);
+                            phase_ = Phase::Finished;
+                        }
+                    }
+                } else if (inplace_reapply_timer_ > 0.0) {
+                    inplace_reapply_timer_ -= step;
+                    if (inplace_reapply_timer_ <= 0.0) {
+                        inplace_reapply_timer_ = 0.0;
+                        if (entity_applied_preset_ != 0u && !entity_is_other_kit_) {
+                            vise::NativeCall reapply_call{};
+                            reapply_call.push_handle(entity_);
+                            reapply_call.push_u32(entity_applied_preset_);
+                            (void)inv.call_raw(natives::hash::APPLY_VEHICLE_PRESET_BY_HASH, reapply_call);
+                        }
+                    }
+                }
             } else {
                 entity_ = {};
+                entity_applied_preset_ = 0u;
+                entity_is_other_kit_ = false;
+                pending_inplace_preset_ = 0u;
+                inplace_reapply_timer_ = 0.0;
+                release_model(inv);
                 phase_ = Phase::Finished;
             }
         }
         return;
     }
 
+    const double active_debounce =
+        (target.kind == HoverPreviewKind::Vehicle && same_model_variant_switch_)
+            ? kSameVehicleVariantDebounce
+            : debounce(target.kind);
     elapsed_ += dt;
-    if (phase_ == Phase::Debounce && elapsed_ >= debounce(target.kind)) {
+    if (phase_ == Phase::Debounce && elapsed_ >= active_debounce) {
         phase_ = Phase::Finished;
         if (target.kind == HoverPreviewKind::Wardrobe) {
             preview_appearance(inv, ped);
@@ -566,7 +776,7 @@ void HoverPreview::tick(const natives::Invoker& inv, vise::NativeHandle ped, dou
                 const auto pose = preview_pose(inv, ped, target);
                 bool transient_retry = false;
                 if (pose && tasks_.submit(inv, target, pose->position, pose->heading, task_, transient_retry)) {
-                    task_kind_ = target.kind;
+                    task_target_ = target;
                     heading_ = pose->heading;
                     phase_ = Phase::Creating;
                 } else if (pose && transient_retry) {
@@ -576,10 +786,15 @@ void HoverPreview::tick(const natives::Invoker& inv, vise::NativeHandle ped, dou
             }
         } else if (inv.call<bool>(natives::hash::IS_MODEL_VALID, target.hash) &&
                    inv.call<bool>(natives::hash::IS_MODEL_A_VEHICLE, target.hash)) {
-            requested_model_ = target.hash;
-            inv.call<void>(natives::hash::REQUEST_MODEL, requested_model_);
+            if (requested_model_ != target.hash) {
+                release_model(inv);
+                requested_model_ = target.hash;
+                inv.call<void>(natives::hash::REQUEST_MODEL, requested_model_);
+            }
             elapsed_ = 0.0;
             phase_ = Phase::LoadingModel;
+        } else {
+            release_model(inv);
         }
     } else if (phase_ == Phase::LoadingModel) {
         if (elapsed_ >= kModelTimeout) {
@@ -587,10 +802,18 @@ void HoverPreview::tick(const natives::Invoker& inv, vise::NativeHandle ped, dou
             phase_ = Phase::Finished;
         } else if (inv.call<bool>(natives::hash::HAS_MODEL_LOADED, requested_model_)) {
             const auto pose = preview_pose(inv, ped, target);
+            const float spawn_heading =
+                (pose && target.kind == HoverPreviewKind::Vehicle && turntable_model_ == target.hash)
+                    ? heading_
+                    : (pose ? pose->heading : 0.0f);
             bool transient_retry = false;
-            if (pose && tasks_.submit(inv, target, pose->position, pose->heading, task_, transient_retry)) {
-                task_kind_ = target.kind;
-                heading_ = pose->heading;
+            if (pose && tasks_.submit(inv, target, pose->position, spawn_heading, task_, transient_retry)) {
+                task_target_ = target;
+                task_preset_hash_mode_ = plan_vehicle_preview_create(target).preset_hash_mode;
+                heading_ = spawn_heading;
+                if (target.kind == HoverPreviewKind::Vehicle) {
+                    turntable_model_ = target.hash;
+                }
                 phase_ = Phase::Creating;
             } else if (pose && transient_retry) {
                 elapsed_ = 0.0;
@@ -606,10 +829,18 @@ void HoverPreview::tick(const natives::Invoker& inv, vise::NativeHandle ped, dou
             phase_ = Phase::Finished;
         } else {
             const auto pose = preview_pose(inv, ped, target);
+            const float spawn_heading =
+                (pose && target.kind == HoverPreviewKind::Vehicle && turntable_model_ == target.hash)
+                    ? heading_
+                    : (pose ? pose->heading : 0.0f);
             bool transient_retry = false;
-            if (pose && tasks_.submit(inv, target, pose->position, pose->heading, task_, transient_retry)) {
-                task_kind_ = target.kind;
-                heading_ = pose->heading;
+            if (pose && tasks_.submit(inv, target, pose->position, spawn_heading, task_, transient_retry)) {
+                task_target_ = target;
+                task_preset_hash_mode_ = plan_vehicle_preview_create(target).preset_hash_mode;
+                heading_ = spawn_heading;
+                if (target.kind == HoverPreviewKind::Vehicle) {
+                    turntable_model_ = target.hash;
+                }
                 phase_ = Phase::Creating;
             } else if (!pose || !transient_retry) {
                 release_model(inv);
@@ -638,6 +869,7 @@ HoverPreview::DebugState HoverPreview::debug_state() const noexcept {
     case Phase::LoadingModel: phase_name = "loading_model"; break;
     case Phase::Submitting: phase_name = "submitting"; break;
     case Phase::Creating: phase_name = "creating"; break;
+    case Phase::SettlingPreset: phase_name = "settling_preset"; break;
     case Phase::Visible: phase_name = "visible"; break;
     case Phase::Finished: phase_name = "finished"; break;
     }

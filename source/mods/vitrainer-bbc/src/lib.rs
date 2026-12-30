@@ -172,8 +172,8 @@ fn host_log(host: &VitrainerHostApiV1, level: i32, msg: &str) {
     }
 }
 
-fn init_logging() {
-    let log_dir = std::env::current_exe()
+fn log_folder() -> PathBuf {
+    bbc_mods::start::current_exe()
         .ok()
         .and_then(|p| p.parent().map(PathBuf::from))
         .map(|d| {
@@ -184,9 +184,15 @@ fn init_logging() {
             }
         })
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("logs");
+        .join("logs")
+}
+
+fn init_logging() {
+    let log_dir = log_folder();
     let _ = std::fs::create_dir_all(&log_dir);
-    let log_path = log_dir.join("vitrainer-bbc.log");
+    // A native runner that cannot start falls back to the classic one: keep its log.
+    let native = bbc_mods::start::native_base().is_some();
+    let log_path = log_dir.join(if native { "vitrainer-bbc-native.log" } else { "vitrainer-bbc.log" });
     if let Ok(file) = OpenOptions::new().create(true).write(true).truncate(true).open(&log_path) {
         let _ = tracing_subscriber::fmt()
             .with_ansi(false)
@@ -251,7 +257,7 @@ fn call_site_bridge(target: usize, old: &[u8; 5], hook: usize) -> Result<(), Str
 fn initialize_lucia_emotes(base:usize,tls_index:u32,external_bbc:bool) {
     if tls_index==u32::MAX {return;}
     let loaded=!unsafe{GetModuleHandleA(c"lucia_emotes.dll".as_ptr().cast())}.is_null();
-    let installed=external_bbc && std::env::current_exe().ok().and_then(|e|e.parent().map(|p|{
+    let installed=external_bbc && bbc_mods::start::current_exe().ok().and_then(|e|e.parent().map(|p|{
         [p.join("mods/lucia_emotes.dll"),p.join("bin/mods/lucia_emotes.dll"),
          p.parent().unwrap_or(p).join("mods/lucia_emotes.dll")].iter().any(|f|f.is_file())
     })).unwrap_or(false);
@@ -269,7 +275,7 @@ fn initialize_car_wardrobe(base: usize, tls_index: u32) {
     }
     let mut module = unsafe { GetModuleHandleA(c"car_wardrobe.dll".as_ptr().cast()) };
     if module.is_null() {
-        let Ok(exe) = std::env::current_exe() else { return };
+        let Ok(exe) = bbc_mods::start::current_exe() else { return };
         let Some(dir) = exe.parent() else { return };
         for root in [Some(dir), dir.parent()].into_iter().flatten() {
             let dll = root.join("mods").join("car_wardrobe.dll");
@@ -288,11 +294,71 @@ fn initialize_car_wardrobe(base: usize, tls_index: u32) {
         tracing::info!("car wardrobe: external BBC plugin detected");
         return;
     }
-    if let Some(init) = unsafe { GetProcAddress(module, c"bbc_mod_init".as_ptr().cast()) } {
+    let start = unsafe { GetProcAddress(module, c"vi_car_wardrobe_start".as_ptr().cast()) }
+        .or_else(|| unsafe { GetProcAddress(module, c"bbc_mod_init".as_ptr().cast()) });
+    if let Some(init) = start {
         let init: extern "C" fn(usize, u32) -> i32 = unsafe { std::mem::transmute(init) };
         let status = init(base, tls_index);
         tracing::info!("car wardrobe: runtime initialization returned {status}");
     }
+}
+
+/// Sets the selected mods up. The order matters: later ones chain onto the hooks of earlier ones.
+fn set_up_mods(base: usize, image_size: usize, tls_index: u32, bbc_overridden: bool, log: &dyn Fn(&str)) {
+    if optional_mods::enabled(7) { initialize_car_wardrobe(base, tls_index); }
+
+    // Unlocked Photomode + Live runs both standalone and alongside external BBC Mod Manager
+    // (bbc_mods.dll does not touch any Photo Mode or timer hooks).
+    if optional_mods::enabled(5) {
+        photo_mode::install(base);
+        PHOTO_READY.store(true, Ordering::Release);
+    }
+
+    if bbc_overridden {
+        if optional_mods::enabled(11) { initialize_lucia_emotes(base, tls_index, true); }
+        phone_folder::install_external(base);
+        return;
+    }
+
+    let start_msg = format!(
+        "vitrainer-bbc v{} (BBC Mods 0.7.86) initializing standalone (base={base:#x}, size={image_size:#x}, tls_index={tls_index})", env!("CARGO_PKG_VERSION")
+    );
+    tracing::info!("{start_msg}");
+    log(&start_msg);
+
+    bbc_mods::host::set_detour(detour_bridge);
+    bbc_mods::host::set_call_site(call_site_bridge);
+    bbc_mods::host::set_title_tls_index(tls_index);
+    bbc_mods::host::set_title_base(base);
+
+    // 1. Shared text lookup hook (chained cleanly onto vitrainer_core.dll if present).
+    bbc_mods::pause_entries::install_text_hook(base);
+    // 2. Undress Wheel + Mandy & Vicki Wardrobe Tab (must install BEFORE Classic Mode patches 0x0012_AC20).
+    let body_studio = optional_mods::enabled(4);
+    let wardrobe_tab = optional_mods::enabled(2);
+    let undress_wheel = optional_mods::enabled(1);
+    if undress_wheel || wardrobe_tab || body_studio {
+        undress_wardrobe::swap::install(base);
+    }
+    if undress_wheel { undress_wardrobe::undress::install(base); }
+    if wardrobe_tab || body_studio {
+        // Body Studio uses the shared wardrobe preview SDK, independently of the Mandy tab.
+        undress_wardrobe::wardrobe::install(base);
+        if !wardrobe_tab {
+            if let Some(switch) = bbc_mods::switches::find_switch("wardrobe.mv_tab") { switch.set(false); }
+        }
+    }
+    if optional_mods::enabled(0) { classic_mode::install(base); }
+    if optional_mods::enabled(12) { intimacy::install(base); }
+    if optional_mods::enabled(3) { chainsaw::init_embedded(base, tls_index); }
+    if body_studio { vi_body::init_embedded(base, tls_index); }
+    if optional_mods::enabled(11) { initialize_lucia_emotes(base, tls_index, false); }
+    phone_folder::install(base);
+
+    READY.store(true, Ordering::Release);
+    let done_msg = "vitrainer-bbc: selected optional BBC modules initialized cleanly (standalone mode)";
+    tracing::info!("{done_msg}");
+    log(done_msg);
 }
 
 #[unsafe(no_mangle)]
@@ -365,62 +431,16 @@ pub unsafe extern "C" fn vitrainer_plugin_init(
         let base = img.base_address as usize;
         let image_size = img.image_size as usize;
         GAME_BASE.store(base, Ordering::Release);
+        bbc_mods::crash::install(&log_folder(), base);
         let tls_index = unsafe { read_title_tls_index(base, image_size) };
-
-        if optional_mods::enabled(7) { initialize_car_wardrobe(base, tls_index); }
-
-        // Unlocked Photomode + Live runs both standalone and alongside external BBC Mod Manager
-        // (bbc_mods.dll does not touch any Photo Mode or timer hooks).
-        if optional_mods::enabled(5) {
-            photo_mode::install(base);
-            PHOTO_READY.store(true, Ordering::Release);
-        }
-
-        if bbc_overridden {
-            if optional_mods::enabled(11) { initialize_lucia_emotes(base, tls_index, true); }
-            phone_folder::install_external(base);
-            return;
-        }
-
-        let start_msg = format!(
-            "vitrainer-bbc v{} (BBC Mods 0.7.86) initializing standalone (base={base:#x}, size={image_size:#x}, tls_index={tls_index})", env!("CARGO_PKG_VERSION")
-        );
-        tracing::info!("{start_msg}");
-        host_log(host_ref, VITRAINER_LOG_INFO, &start_msg);
-
-        bbc_mods::host::set_detour(detour_bridge);
-        bbc_mods::host::set_call_site(call_site_bridge);
-        bbc_mods::host::set_title_tls_index(tls_index);
-        bbc_mods::host::set_title_base(base);
-
-        // 1. Shared text lookup hook (chained cleanly onto vitrainer_core.dll if present).
-        bbc_mods::pause_entries::install_text_hook(base);
-        // 2. Undress Wheel + Mandy & Vicki Wardrobe Tab (must install BEFORE Classic Mode patches 0x0012_AC20).
-        let body_studio = optional_mods::enabled(4);
-        let wardrobe_tab = optional_mods::enabled(2);
-        let undress_wheel = optional_mods::enabled(1);
-        if undress_wheel || wardrobe_tab || body_studio {
-            undress_wardrobe::swap::install(base);
-        }
-        if undress_wheel { undress_wardrobe::undress::install(base); }
-        if wardrobe_tab || body_studio {
-            // Body Studio uses the shared wardrobe preview SDK, independently of the Mandy tab.
-            undress_wardrobe::wardrobe::install(base);
-            if !wardrobe_tab {
-                if let Some(switch) = bbc_mods::switches::find_switch("wardrobe.mv_tab") { switch.set(false); }
-            }
-        }
-        if optional_mods::enabled(0) { classic_mode::install(base); }
-        if optional_mods::enabled(12) { intimacy::install(base); }
-        if optional_mods::enabled(3) { chainsaw::init_embedded(base, tls_index); }
-        if body_studio { vi_body::init_embedded(base, tls_index); }
-        if optional_mods::enabled(11) { initialize_lucia_emotes(base, tls_index, false); }
-        phone_folder::install(base);
-
-        READY.store(true, Ordering::Release);
-        let done_msg = "vitrainer-bbc: selected optional BBC modules initialized cleanly (standalone mode)";
-        tracing::info!("{done_msg}");
-        host_log(host_ref, VITRAINER_LOG_INFO, done_msg);
+        // Under a native runner this runs later, on a thread of ours: the loader's log is only used now.
+        let host = bbc_mods::start::native_base().is_none().then_some(host as usize);
+        bbc_mods::start::set_up(base, move || {
+            let log = |msg: &str| if let Some(host) = host {
+                host_log(unsafe { &*(host as *const VitrainerHostApiV1) }, VITRAINER_LOG_INFO, msg);
+            };
+            set_up_mods(base, image_size, tls_index, bbc_overridden, &log);
+        });
     });
 
     VITRAINER_OK

@@ -1086,6 +1086,57 @@ typedef struct vise_gameui_api_v1 {
         void* ctx,
         vise_gameui_sprite_budget_v1* out);
 
+    /* Show a native settings page row only while the controller row, a switch,
+     * int or list row on the same page, holds a value in [min_value, max_value].
+     * A list row's value is its option index. A hidden controller hides its
+     * dependents too. controller_row_id 0 removes the rule. VISE applies the
+     * rule inside the menu, so it works while plugin ticks are stopped. Hidden
+     * rows keep their values. Check table size before use. */
+    vise_status_t (VISE_CALL* settings_page_row_set_visible_when)(
+        void* ctx,
+        uint32_t row_id,
+        uint32_t controller_row_id,
+        int32_t min_value,
+        int32_t max_value);
+
+    /* Check size before use. Adds a multiple-choice row (the title's own
+     * left/right selector) to a Settings section. The row reads "label: choice",
+     * as the title draws the choice itself only from lists in its own data. Two
+     * options named exactly "Off" and "On" become the title's own switch, which
+     * draws those words. `options` are the 2 to 4 choice names; `descriptions` is NULL or one text per choice, shown in
+     * the Settings page's description pane while that choice is selected (an
+     * entry may be NULL). `value` is the starting choice, 0-based. Texts are
+     * 1..255 bytes of UTF-8. settings_row_poll() reports the choice and
+     * settings_row_remove() removes the row. NOT_SUPPORTED when the title's
+     * selector rows could not be verified on this build. */
+    vise_status_t (VISE_CALL* settings_choice_add)(
+        void* ctx,
+        uint32_t section_id,
+        const char* label,
+        const char* const* options,
+        const char* const* descriptions,
+        uint32_t count,
+        int32_t value,
+        uint32_t* out_id);
+
+    /* Check size before use. Sets a Settings row's value without reporting a
+     * change. An open Settings page shows it when the page is next built. */
+    vise_status_t (VISE_CALL* settings_row_set)(void* ctx, uint32_t id, int32_t value);
+
+    /* In settings_row_needs' choice_mask: hide the row instead of greying it. */
+#define VISE_SETTINGS_NEED_HIDE 0x80000000u
+
+    /* Check size before use. Greys a multiple-choice row out unless another
+     * multiple-choice row, other_id, is on one of the choices in choice_mask
+     * (bit 0 is the first choice). An open page follows at once, also while the
+     * game is paused. Up to two conditions per row, all of which must hold
+     * (OUT_OF_MEMORY for a third); one on a removed row counts as met. With
+     * VISE_SETTINGS_NEED_HIDE in the mask the row is left out of the list until
+     * the condition holds. A greyed or hidden row keeps its value and still
+     * reports it. */
+    vise_status_t (VISE_CALL* settings_row_needs)(
+        void* ctx, uint32_t id, uint32_t other_id, uint32_t choice_mask);
+
     /* App registry for the Mods folder. Check table size before use.
      * VITrainer: always the last entry, so that every entry above keeps the place
      * it has in the VISE release this is built from. */

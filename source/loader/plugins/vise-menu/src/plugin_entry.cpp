@@ -62,6 +62,7 @@ struct PluginRuntime {
     vise_menu::RowBindingPoller row_binding_poller;
     vise_menu::RowKeyBindingSet row_bindings_cache;
     std::uint64_t row_bindings_seen_rev = 0u;
+    vise_menu::StartupToggleRunner startup_toggles; // Overlay thread only once it runs.
 
     // Opt-in local control pipe (disabled by default; managed strictly on the overlay thread
     // once the overlay starts, and stopped after overlay.stop() on shutdown).
@@ -148,6 +149,25 @@ void handle_row_key_capture(PluginRuntime& rt) {
         case vise_menu::KeyCaptureEvent::None:
         default:
             break;
+    }
+}
+
+// Switches the pinned rows on, once per launch, when the script thread is live.
+void apply_startup_toggles(PluginRuntime& rt, const vise_menu::HudState& hud) {
+    if (rt.startup_toggles.done()) {
+        return;
+    }
+    const bool ready = hud.natives_ready && hud.script_tick_status == vise_menu::ScriptTickStatus::Live;
+    const double now = std::chrono::duration<double>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    const auto missing = rt.startup_toggles.poll(ready, now, [&rt](const std::string& row_id) {
+        // Idempotent: a toggle that is already on is left alone.
+        return rt.ui.set_toggle_row_by_id(row_id, true).status == vise_menu::RowRunOutcome::Status::Ran;
+    });
+    if (!missing.empty()) {
+        rt.ui.push_toast("ON by default toggle unavailable: " +
+                         vise_menu::describe_missing_startup_toggles(
+                             missing, [](const std::string& s) { return vise_menu::tr(s); }));
     }
 }
 
@@ -248,8 +268,15 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
 
         const auto initial_settings = rt->trainer.load_settings();
         rt->ui.set_settings(initial_settings);
+        rt->startup_toggles = vise_menu::StartupToggleRunner(rt->trainer.startup_toggles());
         rt->ui.set_page_builder([raw = rt.get()](const std::string& menu_id) {
             return raw->trainer.build_page(menu_id);
+        });
+
+        rt->ui.set_startup_pin_handler([raw = rt.get()](const vise_menu::StartupToggle& row) {
+            raw->trainer.toggle_startup_pin(row);
+        }, [raw = rt.get()](std::string_view row_id) {
+            return raw->trainer.is_startup_pinned(row_id);
         });
 
         rt->ui.set_action_observer([raw = rt.get()] {
@@ -343,6 +370,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
                 vise_menu::HudState hud = raw->trainer.hud_snapshot();
 #ifdef _WIN32
                 fire_row_key_bindings(*raw, hud);
+                apply_startup_toggles(*raw, hud);
 #endif
                 const bool pipe_running = raw->control_pipe.is_running();
                 const std::string pipe_name = pipe_running
@@ -353,7 +381,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
                         return vise_menu::execute_control_pipe_request(
                             req, raw->ui, raw->trainer, hud, pipe_running, pipe_name);
                     });
-                bool keep_fast = pipe_running ||
+                bool keep_fast = pipe_running || !raw->startup_toggles.done() ||
                     (raw->row_bindings_cache.enabled && !raw->row_bindings_cache.items.empty());
                 if (!keep_fast) {
                     std::lock_guard<std::mutex> lk(raw->ui_bridge_mutex);

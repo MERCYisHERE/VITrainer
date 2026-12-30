@@ -4,7 +4,7 @@ project(VISE VERSION 0.1.0 LANGUAGES C CXX)
 
 # Embedded in the runtime and compared with GitHub releases/latest.
 # Release builds pass -DVISE_RELEASE_VERSION=<tag without a leading v>.
-set(VISE_RELEASE_VERSION "1.2.0" CACHE STRING
+set(VISE_RELEASE_VERSION "1.2.2" CACHE STRING
     "Release version embedded in VISE and compared with GitHub releases/latest")
 if(NOT VISE_RELEASE_VERSION MATCHES "^[0-9A-Za-z.+-]+$")
     message(FATAL_ERROR "VISE_RELEASE_VERSION must be a semver-like token without spaces")
@@ -40,6 +40,17 @@ option(VISE_BUILD_LUAU_TESTS "Build the optional first-party Luau offline fixtur
 if(MSVC AND (VISE_BUILD_LUAU_PLUGIN OR (VISE_BUILD_PLUGINS AND VISE_BUILD_MENU_PLUGIN))
         AND NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
+# Release images keep a CodeView record whose path is the PDB file name only.
+# /MT stays as set above. CFG and CET stay off (runtime hooks).
+if(MSVC)
+    foreach(_vise_link_flags
+            CMAKE_EXE_LINKER_FLAGS_RELEASE
+            CMAKE_SHARED_LINKER_FLAGS_RELEASE
+            CMAKE_MODULE_LINKER_FLAGS_RELEASE)
+        string(APPEND ${_vise_link_flags} " /DEBUG /OPT:REF /OPT:ICF /INCREMENTAL:NO")
+    endforeach()
 endif()
 
 if(VISE_BUILD_LUAU_TESTS AND NOT VISE_BUILD_HOSTS)

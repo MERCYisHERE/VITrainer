@@ -54,18 +54,18 @@ Select any image to see the full-size menu. [Jump to installation](#install-in-a
 | :--- | :--- |
 | [![Manual transmission, tire smoke and Photo Mode](docs/assets/gallery/14-Mods.png)](docs/assets/gallery/14-Mods.png) | [![Theme, colors, opacity, header and logo settings](docs/assets/gallery/16-Settings.png)](docs/assets/gallery/16-Settings.png) |
 
-## New in v1.0.4
+## New in v1.0.5
 
-- **Volumetric Tire Smoke:** new optional mod. Real rolling smoke that follows RPM and wheel speed, on hard surfaces only, with drift trails that hang in the air. Change everything while you play.
-- **Legal Open Carry:** new mod. Hold or wear a gun and nobody minds until you aim, shoot or are wanted.
-- **Manual Transmission 0.3.0:** the gear decides the direction, Left Trigger is only the brake, and shifts with the clutch held are instant.
-- **Weather that stays:** a weather picked in the menu holds until you change it, also on runners with their own "Weather Fix".
-- **Saved per car:** Tire Grip and Wheel Angle are remembered for each exact vehicle.
-- **Engine Swap sounds fixed:** new Turbo Sound and Supercharger Sound sliders, and only the fitted upgrade is heard.
-- **Fast Run, No Ragdoll and clothing:** rebuilt movement options, and taking off a hat or using the shower no longer resets your look.
-- **Smoother:** fixed short freezes and stutters caused by the menu.
-- **VISE 1.2.0:** upgraded from 1.0.1, with all VITrainer loader changes carried over.
-- **Setup:** all 14 optional mods, with cleanup of old separate tire smoke copies.
+- **Radio Volume:** new optional mod. Turn the car radio up or down from the game's own radio menu, with three slider styles.
+- **Clothes that stay:** Jason and Lucia each keep their own look through character switches, houses, loading and restarts.
+- **Whole outfits saved:** every clothing piece and prop, and every character's clothes load from the menu.
+- **Faster character swaps,** and hats, masks and glasses that go on and off the loadout wheel properly.
+- **Free Combat and the wardrobe:** LB and RB change tabs again in wardrobe and shop menus.
+- **Native and classic renderers** from the same installation, detected at launch.
+- **Manual Transmission gauge** stays on screen after changing TEQUILA graphics settings.
+- **Fewer crashes:** PerfectAim's movement fix is repaired while you play, and a crash log is written if anything goes wrong.
+- **VISE 1.2.2:** no more periodic frame time spikes, better native runner support.
+- **Setup:** all 16 optional mods.
 
 [Full changelog](Changelog.txt).
 
@@ -84,14 +84,14 @@ Select any image to see the full-size menu. [Jump to installation](#install-in-a
 | Other recognized compatible runners | Browse to their executable or runner directory |
 
 
-- **VISE 1.2.0** is included, alongside the ViceHook 0.34.0-compatible ABI, Luau scripting, native plugins, layered XML/PSIN VFS resource streaming, native-mode runner support, and input support.
+- **VISE 1.2.2** is included, alongside the ViceHook 0.34.0-compatible ABI, Luau scripting, native plugins, layered XML/PSIN VFS resource streaming, native-mode runner support, and input support.
 - Existing BBC Mod Manager installations use the compatibility bootstrap. VITrainer’s integrated BBC features and a standalone BBC installation are detected so both need not run the same feature twice.
 - The release is for locally owned game files and offline story mode. The trainer bundle supplies its own runtime; game executables, RPF archives and game saves are supplied by your installation.
 
 ## Install in a few clicks
 
 1. Close the game and its runner.
-2. Download **`VITrainer-Setup.exe`** (standalone web installer — automatically fetches & SHA-256 verifies the latest release) **or** the full offline **`VITrainer-v1.0.4-Windows-x64.zip`** from [Releases](https://github.com/MERCYisHERE/VITrainer/releases/latest).
+2. Download **`VITrainer-Setup.exe`** (standalone web installer — automatically fetches & SHA-256 verifies the latest release) **or** the full offline **`VITrainer-v1.0.5-Windows-x64.zip`** from [Releases](https://github.com/MERCYisHERE/VITrainer/releases/latest).
 3. Double-click **`VITrainer-Setup.exe`** *(if using the ZIP, extract all files first and run `VITrainer-Setup.exe` from the extracted folder)*.
 4. Pick your detected runner chip (`LMB`, `VODKA`, `TEQUILA`, `Whiskey`, `Larp`, etc.) or click **Browse...** to select any custom runner folder.
 5. Keep or customize **Optional mods**, **Check updates on launch**, and **Desktop & Start shortcut**, then click **Install now**.
@@ -140,7 +140,7 @@ When a newer release is available, the **Update Available** prompt opens showing
 | Peds & Bodyguards | Search and spawn people or animals, recruit and direct bodyguards, choose squad weapons, spawn attackers and inspect nearby characters. |
 | Camera | Drift-follow camera with three control styles, vehicle and character customization framing, free camera with dolly paths, first-person adaptation, realistic steering wheel and adjustable camera motion effects. |
 | Graphics | Screen filters, night and thermal vision, exposure, saturation, contrast, detail distance, independent sun glare, speed vignette and nitrous tint controls. |
-| Mods | Body Studio, wardrobe and companion modules, VI Emotes, Lucia Emotes, photomode unlock, Car Trunk Wardrobe, Native First Person, Discord Rich Presence, Manual Transmission, Volumetric Tire Smoke and Legal Open Carry, with integrated settings. |
+| Mods | Body Studio, wardrobe and companion modules, VI Emotes, Lucia Emotes, photomode unlock, Car Trunk Wardrobe, Native First Person, Discord Rich Presence, Manual Transmission, Volumetric Tire Smoke, Legal Open Carry and Radio Volume, with integrated settings. |
 | Menu Settings | Themes, header artwork, logo colors and sizes, background blur, position, width, overall size, sounds, animations, saved profiles and diagnostics. |
 | Progression | Mission tools, timer freezing, player/cosmetic unlocks and automatic map reveal. |
 | Quick Access | Search, favorites, recent actions, menu profiles, live player monitor and Script Hook status. |

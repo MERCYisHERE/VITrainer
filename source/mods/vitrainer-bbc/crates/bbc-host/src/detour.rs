@@ -124,6 +124,10 @@ unsafe fn with_threads_quiesced<F, R>(lo: usize, hi: usize, write_fn: F) -> Resu
 where
     F: FnOnce() -> Result<R, String>,
 {
+    // The game waits at its start: nothing runs its code.
+    if crate::start::at_gate() {
+        return write_fn();
+    }
     for _ in 0..24 {
         let Some(guard) = (unsafe { SuspendedThreads::suspend_all() }) else {
             return Err("CreateToolhelp32Snapshot failed while patching".into());
@@ -139,7 +143,7 @@ where
     Err(format!("thread remained inside patch range {lo:#x}..{hi:#x}"))
 }
 
-fn alloc_near(target: usize) -> Result<usize, String> {
+pub(crate) fn alloc_near(target: usize) -> Result<usize, String> {
     const GRANULE: usize = 0x1_0000;
     let above = target.next_multiple_of(GRANULE);
     for k in 0..(1usize << 14) {

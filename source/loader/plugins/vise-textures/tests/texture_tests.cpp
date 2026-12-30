@@ -354,6 +354,92 @@ void test_added_single_mip_residency() {
     check(!set.requested() && !set.resident && releases == 1, "shutdown releases exactly once");
 }
 
+const PoolPlan::Span* span_for(const PoolPlan& plan, std::uint64_t key) {
+    for (const PoolPlan::Span& span : plan.spans) {
+        if (span.key == key) {
+            return &span;
+        }
+    }
+    return nullptr;
+}
+
+void test_blank_added_payloads_are_not_pinned() {
+    check(image_payload_is_blank(std::span<const std::uint8_t>{}), "an empty image payload is blank");
+    const std::uint8_t zeros[8]{};
+    const std::uint8_t tail[4]{0, 0, 0, 1};
+    const std::uint8_t head[4]{1, 0, 0, 0};
+    check(image_payload_is_blank(std::span<const std::uint8_t>(zeros, 8)), "all-zero compressed or raw pixels are blank");
+    check(!image_payload_is_blank(std::span<const std::uint8_t>(tail, 4)), "a trailing non-zero byte fills the payload");
+    check(!image_payload_is_blank(std::span<const std::uint8_t>(head, 4)), "a leading non-zero byte fills the payload");
+
+    // virtual size 0x11000 forces the 64 KiB texture onto a later page, with a zero gap in front.
+    const StockPool stock = make_stock(0x11000u, 0x21000u);
+    auto replaced = make_item(DgtexAction::Replace, stock.keys[0], 4096, "rep.dgtex");
+    replaced.data.assign(4096u, 0);
+    auto blank = make_item(DgtexAction::Add, 0x3000u, 4096, "blank.dgtex");
+    blank.data.assign(4096u, 0);
+    auto real = make_item(DgtexAction::Add, 0x4000u, 8192, "real.dgtex");
+    real.data.assign(8192u, 0);
+    real.data.back() = 0x5A;
+    auto gapped = make_item(DgtexAction::Add, 0x5000u, 4096, "gapped.dgtex", 65536);
+    gapped.data.assign(4096u, 0);
+    gapped.data.front() = 0x11;
+
+    PoolPlan plan;
+    std::vector<std::string> log;
+    check(plan_pool(stock, blank.pool_rel, false, {&replaced, &blank, &real, &gapped}, plan, log).empty(),
+          "blank and real additions plan together");
+    if (plan.added != 3u) {
+        check(false, "three additions were planned");
+        return;
+    }
+    const PoolPlan::Span* blank_span = span_for(plan, blank.key);
+    const PoolPlan::Span* real_span = span_for(plan, real.key);
+    const PoolPlan::Span* gap_span = span_for(plan, gapped.key);
+    if (blank_span == nullptr || real_span == nullptr || gap_span == nullptr || gap_span->at == 0u ||
+        gap_span->size != 4096u || real_span->size != 8192u) {
+        check(false, "each addition has its own image span");
+        return;
+    }
+    check(plan.region[static_cast<std::size_t>(gap_span->at - 1u)] == 0u, "alignment gap is zero filled");
+    check(plan.region[static_cast<std::size_t>(gap_span->at)] == 0x11u, "gapped payload starts after the gap");
+    check(plan.region[static_cast<std::size_t>(real_span->at + real_span->size - 1u)] == 0x5A,
+          "a non-zero byte on the last page still counts");
+    check(added_key_payload_is_blank(plan, blank.key), "all-zero added image is a placeholder");
+    check(!added_key_payload_is_blank(plan, real.key), "sparse non-zero payload is not a placeholder");
+    check(!added_key_payload_is_blank(plan, gapped.key), "gap zeros are not the image payload");
+    check(!added_key_payload_is_blank(plan, replaced.key), "a blank replacement is not an added placeholder");
+
+    const auto pinned = pinnable_added_keys(plan);
+    check(pinned.size() == 2u && pinned[0] == real.key && pinned[1] == gapped.key,
+          "blank added keys are skipped and real ones stay pinned in key order");
+
+    std::vector<std::uint8_t> too_small(3u, 1u);
+    check(!write_added_payload(plan, blank.key, too_small), "a short fill does not replace the placeholder");
+    std::vector<std::uint8_t> replacement(4096u, 1u);
+    check(!write_added_payload(plan, replaced.key, replacement), "replacements are not filled as added slots");
+    check(added_key_payload_is_blank(plan, blank.key), "rejected fills leave the placeholder blank");
+
+    std::vector<std::uint8_t> filled(4096u, 0u);
+    filled.back() = 0x2;
+    check(write_added_payload(plan, blank.key, filled), "a same-sized fill writes the image payload");
+    check(plan.region[static_cast<std::size_t>(blank_span->at + blank_span->size - 1u)] == 0x2u,
+          "the filled bytes are what the pool serves");
+    check(!added_key_payload_is_blank(plan, blank.key), "filled bytes are no longer blank");
+    const auto after = pinnable_added_keys(plan);
+    check(after.size() == 3u && after[0] == blank.key && after[1] == real.key && after[2] == gapped.key,
+          "a later non-blank fill pins the placeholder with the other added keys");
+
+    // A reload plans the file again. The same key is pinned once its payload is non-zero.
+    auto reloaded = blank;
+    reloaded.data = filled;
+    PoolPlan again;
+    check(plan_pool(stock, blank.pool_rel, false, {&reloaded}, again, log).empty(), "reloaded placeholder plans");
+    const auto reloaded_keys = pinnable_added_keys(again);
+    check(reloaded_keys.size() == 1u && reloaded_keys[0] == blank.key,
+          "a rescan of non-blank bytes includes the previously skipped key");
+}
+
 void test_plan_pool_replace() {
     const StockPool stock = make_stock();
     std::vector<std::string> log;
@@ -808,7 +894,32 @@ void test_pool_file_view() {
     const DgtexItem added = make_item(DgtexAction::Add, 0x3000u, 4096);
     PoolPlan adding;
     check(plan_pool(stock, "pool", false, {&added}, adding, log).empty(), "an addition plans");
-    check(!PoolFileView::make(std::move(adding), view).empty(), "and is refused as a file");
+    PoolPlan unread = adding;
+    check(!PoolFileView::make(std::move(unread), view).empty(), "but not as a file while the directory's end is unknown");
+    std::uint32_t behind = 0;
+    std::memcpy(&behind, stock.header.data() + 12, 4u);
+    adding.after_keys.assign(behind, 0x6B);
+    adding.new_chunks[1] = 0x2000u / 256u;  // where the pixels begin
+    PoolPlan crowded = adding;
+    crowded.new_chunks[1] = (stock.etpf + 256u) / 256u;  // the pixels begin right behind the stock directory
+    crowded.after_keys.assign(4096u, 0x6B);
+    const std::uint32_t much = 4096u;
+    std::memcpy(crowded.header.data() + 12, &much, 4u);
+    check(PoolFileView::make(std::move(crowded), view) == "no room for a longer texture list", "a list without room");
+
+    const PoolPlan longer = adding;
+    check(PoolFileView::make(std::move(adding), view).empty(), "an addition can be shown as a file");
+    check(!view.keys_read(), "nobody has read its keys yet");
+    std::vector<std::uint8_t> with(static_cast<std::size_t>(view.size()), 0x77);
+    check(view.apply(0u, with) == view.size() && view.keys_read(), "a read has the keys");
+    std::size_t at = static_cast<std::size_t>(stock.etpf);
+    check(read_u32(with, at + 8u) == stock.textures + 1u, "the directory counts one more");
+    check(std::memcmp(with.data() + at + 16u, longer.records.data(), longer.records.size()) == 0, "its records");
+    at += 16u + longer.records.size();
+    check(std::memcmp(with.data() + at, longer.keys.data(), longer.keys.size() * 8u) == 0, "its keys");
+    at += longer.keys.size() * 8u;
+    check(with[at] == 0x6B && with[at + behind - 1u] == 0x6B && with[at + behind] == 0x77,
+          "what stood behind the keys follows, then the stock file's own again");
 
     check(without_dot_segments(L"a\\.\\b/./c\\..\\d") == L"a\\b/c\\..\\d", "\"\\.\\\" steps go");
 }
@@ -820,6 +931,7 @@ int main() {
     test_plan_pool_add();
     test_added_base_and_tail();
     test_added_single_mip_residency();
+    test_blank_added_payloads_are_not_pinned();
     test_plan_pool_replace();
     test_plan_pool_alignment_gap();
     test_plan_all_dedupe_and_grouping();

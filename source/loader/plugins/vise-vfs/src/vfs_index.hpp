@@ -726,9 +726,11 @@ inline constexpr std::size_t kOpenBulkDrm     = 6u;   // +0x030 (delegates to sl
 inline constexpr std::size_t kCreateBulk      = 7u;   // +0x038
 inline constexpr std::size_t kCreateEx        = 8u;   // +0x040
 inline constexpr std::size_t kCreate          = 9u;   // +0x048 (delegates to slot 8)
-inline constexpr std::size_t kReadBulk        = 10u;  // +0x050
+// Cursor read of an ordinary Open handle. Historical names kept for SDK compatibility.
+inline constexpr std::size_t kReadSequential  = 10u;  // +0x050
+inline constexpr std::size_t kReadBulk        = kReadSequential;
 inline constexpr std::size_t kReadFull        = 11u;  // +0x058 (delegates to Open/Read)
-inline constexpr std::size_t kRead            = 12u;  // +0x060
+inline constexpr std::size_t kRead            = 12u;  // +0x060, offset-based
 inline constexpr std::size_t kWriteBulk       = 13u;  // +0x068
 inline constexpr std::size_t kWrite           = 14u;  // +0x070
 inline constexpr std::size_t kSeek            = 15u;  // +0x078

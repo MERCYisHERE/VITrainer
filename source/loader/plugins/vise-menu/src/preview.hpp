@@ -15,6 +15,7 @@ inline constexpr std::uint32_t rgba(std::uint8_t r, std::uint8_t g, std::uint8_t
     return std::uint32_t(r) | (std::uint32_t(g) << 8) | (std::uint32_t(b) << 16) | 0xff000000u;
 }
 Picture vehicle(std::uint64_t model, bool variant = false);
+Picture vehicle_preset(std::uint64_t model, std::uint32_t preset);
 Picture animal(std::uint64_t model);
 Picture object(std::uint64_t model);
 Picture inventory_icon(std::uint32_t item);

@@ -1,5 +1,8 @@
+#include <vise/code_locator.hpp>
+#include <vise/pattern_scanner.hpp>
 #include <vise/save_blob.hpp>
 
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -7,6 +10,11 @@
 #include <optional>
 #include <string>
 #include <vector>
+
+namespace vise::core {
+bool clancy_spin_detour_matches(const void* entry, std::size_t readable,
+                                const Pattern& expect) noexcept;
+}
 
 #ifdef _WIN32
 #  ifndef WIN32_LEAN_AND_MEAN
@@ -772,12 +780,298 @@ bool test_read_async_ordering_and_empty_noop()
     return true;
 }
 
+// Clancy 3.1.4: clancy_native.dll owns story-save jumps, and CLANCY_SPIN_FIX
+// may replace the scripts' lock prologue with a jump into that DLL (or into
+// clancy-game.exe). The bytes after the jump still have to be the lock.
+bool test_clancy_spin_detour()
+{
+    constexpr std::uint8_t prologue[] = {0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x53,
+                                         0x48, 0x83, 0xEC, 0x28, 0x8B, 0x69, 0x1C, 0x48};
+    Pattern expect{};
+    expect.length = sizeof(prologue);
+    for (std::size_t i = 0u; i < sizeof(prologue); ++i)
+        expect.bytes[i].value = prologue[i];
+
+    auto put_u16 = [](std::vector<std::uint8_t>& file, std::size_t at, std::uint16_t value) {
+        file[at] = static_cast<std::uint8_t>(value);
+        file[at + 1u] = static_cast<std::uint8_t>(value >> 8u);
+    };
+    auto put_u32 = [](std::vector<std::uint8_t>& file, std::size_t at, std::uint32_t value) {
+        for (std::size_t i = 0u; i < 4u; ++i)
+            file[at + i] = static_cast<std::uint8_t>(value >> (8u * i));
+    };
+    auto put_u64 = [](std::vector<std::uint8_t>& file, std::size_t at, std::uint64_t value) {
+        for (std::size_t i = 0u; i < 8u; ++i)
+            file[at + i] = static_cast<std::uint8_t>(value >> (8u * i));
+    };
+    std::vector<std::uint8_t> dll(0x400u, 0u);
+    dll[0] = 'M';
+    dll[1] = 'Z';
+    dll[0x3C] = 0x80u;
+    dll[0x80] = 'P';
+    dll[0x81] = 'E';
+    const std::size_t coff = 0x84u;
+    put_u16(dll, coff, 0x8664u);
+    put_u16(dll, coff + 2u, 1u);
+    put_u16(dll, coff + 16u, 0xF0u);
+    put_u16(dll, coff + 18u, 0x2022u);
+    const std::size_t opt = coff + 20u;
+    put_u16(dll, opt, 0x20Bu);
+    put_u32(dll, opt + 4u, 0x200u);
+    put_u32(dll, opt + 16u, 0x1000u);
+    put_u32(dll, opt + 20u, 0x1000u);
+    put_u64(dll, opt + 24u, 0x180000000ull);
+    put_u32(dll, opt + 32u, 0x1000u);
+    put_u32(dll, opt + 36u, 0x200u);
+    put_u16(dll, opt + 40u, 6u);
+    put_u16(dll, opt + 48u, 6u);
+    put_u32(dll, opt + 56u, 0x2000u);
+    put_u32(dll, opt + 60u, 0x200u);
+    put_u16(dll, opt + 68u, 3u);
+    put_u16(dll, opt + 70u, 0x0160u);
+    // One absolute relocation so the loader may move the image. The code has
+    // no addresses of its own.
+    put_u32(dll, opt + 152u, 0x1010u);
+    put_u32(dll, opt + 156u, 12u);
+    put_u64(dll, opt + 72u, 0x100000ull);
+    put_u64(dll, opt + 80u, 0x1000ull);
+    put_u64(dll, opt + 88u, 0x100000ull);
+    put_u64(dll, opt + 96u, 0x1000ull);
+    put_u32(dll, opt + 108u, 16u);
+    const std::size_t section = opt + 0xF0u;
+    dll[section] = '.';
+    dll[section + 1u] = 't';
+    dll[section + 2u] = 'e';
+    dll[section + 3u] = 'x';
+    dll[section + 4u] = 't';
+    put_u32(dll, section + 8u, 0x20u);
+    put_u32(dll, section + 12u, 0x1000u);
+    put_u32(dll, section + 16u, 0x200u);
+    put_u32(dll, section + 20u, 0x200u);
+    put_u32(dll, section + 36u, 0x60000020u);
+    dll[0x200] = 0xB8u;
+    dll[0x201] = 0x01u;
+    dll[0x205] = 0xC3u;
+    put_u32(dll, 0x210u, 0x1000u);
+    put_u32(dll, 0x214u, 12u);
+
+    wchar_t temp[MAX_PATH]{};
+    CHECK(GetTempPathW(MAX_PATH, temp) != 0u);
+    const std::wstring dir = std::wstring(temp) + L"vise-clancy-" + std::to_wstring(GetCurrentProcessId());
+    CHECK(CreateDirectoryW(dir.c_str(), nullptr) != 0 || GetLastError() == ERROR_ALREADY_EXISTS);
+    struct Loaded {
+        HMODULE module = nullptr;
+        std::wstring path{};
+        ~Loaded()
+        {
+            if (module != nullptr)
+                FreeLibrary(module);
+            if (!path.empty())
+                DeleteFileW(path.c_str());
+        }
+    };
+    auto load_as = [&](const wchar_t* name, Loaded& out) {
+        out.path = dir + L"\\" + name;
+        HANDLE file = CreateFileW(out.path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                                  FILE_ATTRIBUTE_TEMPORARY, nullptr);
+        CHECK(file != INVALID_HANDLE_VALUE);
+        DWORD wrote = 0u;
+        const BOOL ok = WriteFile(file, dll.data(), static_cast<DWORD>(dll.size()), &wrote, nullptr);
+        CloseHandle(file);
+        CHECK(ok != 0 && wrote == dll.size());
+        out.module = LoadLibraryW(out.path.c_str());
+        CHECK(out.module != nullptr);
+        return true;
+    };
+    Loaded native{};
+    Loaded game{};
+    CHECK(load_as(L"clancy_native.dll", native));
+    CHECK(load_as(L"clancy-game.exe", game));
+    const auto* native_code = reinterpret_cast<const std::uint8_t*>(native.module) + 0x1000u;
+    const auto* game_code = reinterpret_cast<const std::uint8_t*>(game.module) + 0x1000u;
+
+    SYSTEM_INFO info{};
+    GetSystemInfo(&info);
+    const std::uintptr_t grain = info.dwAllocationGranularity != 0u ? info.dwAllocationGranularity
+                                                                    : 0x10000u;
+    const auto origin = reinterpret_cast<std::uintptr_t>(native.module) & ~(grain - 1u);
+    void* image = nullptr;
+    for (std::uintptr_t delta = grain; image == nullptr && delta < 0x70000000u; delta += grain * 4u) {
+        for (int sign = 0; sign < 2 && image == nullptr; ++sign) {
+            std::uintptr_t guess = 0u;
+            if (sign == 0) {
+                if (origin <= delta)
+                    continue;
+                guess = origin - delta;
+            } else {
+                if (origin > ~std::uintptr_t{0} - delta)
+                    continue;
+                guess = origin + delta;
+            }
+            MEMORY_BASIC_INFORMATION region{};
+            if (VirtualQuery(reinterpret_cast<void*>(guess), &region, sizeof(region)) == 0 ||
+                region.State != MEM_FREE)
+                continue;
+            image = VirtualAlloc(reinterpret_cast<void*>(guess), 0x2000u, MEM_RESERVE | MEM_COMMIT,
+                                 PAGE_READWRITE);
+        }
+    }
+    struct Region {
+        void* address = nullptr;
+        ~Region()
+        {
+            if (address != nullptr)
+                VirtualFree(address, 0u, MEM_RELEASE);
+        }
+    } hold{image};
+    CHECK(image != nullptr);
+    auto* bytes = static_cast<std::uint8_t*>(image);
+    bytes[0x1000] = 0xDEu;
+    bytes[0x1001] = 0xADu;
+    bytes[0x1002] = 0xBEu;
+    bytes[0x1003] = 0xEFu;
+    std::uint8_t* const site = bytes + 0x1010u;
+    const auto restore = [&]() { std::memcpy(site, prologue, sizeof(prologue)); };
+    const auto rel32_fits = [](const std::uint8_t* from, const void* to) {
+        const auto rel = static_cast<std::int64_t>(reinterpret_cast<std::uintptr_t>(to)) -
+                         static_cast<std::int64_t>(reinterpret_cast<std::uintptr_t>(from));
+        return rel >= static_cast<std::int64_t>(INT32_MIN) && rel <= static_cast<std::int64_t>(INT32_MAX);
+    };
+    const auto write_e9 = [&](const void* target) {
+        restore();
+        const auto rel = static_cast<std::int32_t>(
+            static_cast<std::int64_t>(reinterpret_cast<std::uintptr_t>(target)) -
+            static_cast<std::int64_t>(reinterpret_cast<std::uintptr_t>(site + 5u)));
+        site[0] = 0xE9u;
+        std::memcpy(site + 1u, &rel, sizeof(rel));
+    };
+    const auto write_ff25 = [&](const void* target) {
+        restore();
+        std::uint64_t* const slot = reinterpret_cast<std::uint64_t*>(bytes + 0x1800u);
+        const auto absolute = reinterpret_cast<std::uint64_t>(target);
+        std::memcpy(slot, &absolute, sizeof(absolute));
+        const auto disp = static_cast<std::int32_t>(
+            reinterpret_cast<std::uintptr_t>(slot) -
+            reinterpret_cast<std::uintptr_t>(site + 6u));
+        site[0] = 0xFFu;
+        site[1] = 0x25u;
+        std::memcpy(site + 2u, &disp, sizeof(disp));
+    };
+    const auto write_ff25_inline = [&](const void* target) {
+        restore();
+        site[0] = 0xFFu;
+        site[1] = 0x25u;
+        const std::uint32_t disp = 0u;
+        std::memcpy(site + 2u, &disp, sizeof(disp));
+        const auto absolute = reinterpret_cast<std::uint64_t>(target);
+        std::memcpy(site + 6u, &absolute, sizeof(absolute));
+    };
+    const auto write_movabs = [&](const void* target) {
+        restore();
+        site[0] = 0x48u;
+        site[1] = 0xB8u;
+        const auto absolute = reinterpret_cast<std::uint64_t>(target);
+        std::memcpy(site + 2u, &absolute, sizeof(absolute));
+        site[10] = 0xFFu;
+        site[11] = 0xE0u;
+    };
+
+    CodeRange range{0x1000u, 0x1000u};
+    const LocatorImage view{
+        std::span<const std::byte>(reinterpret_cast<const std::byte*>(bytes), 0x2000u),
+        std::span<const CodeRange>(&range, 1u)};
+    const LocatorStep steps[] = {
+        {.name = "marker", .scan = "DE AD BE EF"},
+        {.name = "lock",
+         .from = "marker",
+         .offset = 0x10u,
+         .expect = "41 57 41 56 56 57 55 53 48 83 EC 28 8B 69 1C 48"},
+    };
+    const auto accepted = [&]() {
+        CHECK(clancy_spin_detour_matches(site, sizeof(prologue), expect));
+        const LocatorResult located = locate_code(steps, view);
+        CHECK(located.ok);
+        CHECK(located.rva("lock") == 0x1010u);
+        return true;
+    };
+    const auto rejected = [&]() {
+        CHECK(!clancy_spin_detour_matches(site, sizeof(prologue), expect));
+        CHECK(!locate_code(steps, view).ok);
+        return true;
+    };
+
+    CHECK(rel32_fits(site + 5u, native_code));
+    write_e9(native_code);
+    CHECK(accepted());
+    site[10] ^= 1u;
+    CHECK(rejected());
+
+    write_e9(native_code);
+    site[5] = 0xCCu;
+    CHECK(accepted());
+    site[8] ^= 1u;
+    CHECK(rejected());
+
+    write_ff25(native_code);
+    CHECK(accepted());
+    write_ff25_inline(native_code);
+    CHECK(accepted());
+    site[15] ^= 1u;
+    CHECK(rejected());
+
+    write_movabs(game_code);
+    CHECK(accepted());
+    site[12] = 0xCCu;
+    site[13] = 0x90u;
+    CHECK(accepted());
+    site[14] ^= 1u;
+    CHECK(rejected());
+
+    write_movabs(reinterpret_cast<const void*>(&test_clancy_spin_detour));
+    CHECK(rejected());
+    const auto* kernel = reinterpret_cast<const void*>(
+        GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetProcAddress"));
+    CHECK(kernel != nullptr);
+    write_movabs(kernel);
+    CHECK(rejected());
+
+    restore();
+    CHECK(!clancy_spin_detour_matches(site, sizeof(prologue), expect));
+    const LocatorResult stock = locate_code(steps, view);
+    CHECK(stock.ok);
+    CHECK(stock.rva("lock") == 0x1010u);
+
+    if (native.module != nullptr)
+        FreeLibrary(native.module);
+    if (game.module != nullptr)
+        FreeLibrary(game.module);
+    native.module = nullptr;
+    game.module = nullptr;
+    DeleteFileW(native.path.c_str());
+    DeleteFileW(game.path.c_str());
+    native.path.clear();
+    game.path.clear();
+    RemoveDirectoryW(dir.c_str());
+    return true;
+}
+
 #endif
 
 } // namespace
 
 int main()
 {
+    static_assert([] {
+        bool suspect = false;
+        bool cointosser = false;
+        bool clancy = false;
+        for (const auto* name : save_blob_native_modules) {
+            suspect |= std::wstring_view(name) == L"suspect_native.dll";
+            cointosser |= std::wstring_view(name) == L"cointosser_native.dll";
+            clancy |= std::wstring_view(name) == L"clancy_native.dll";
+        }
+        return suspect && cointosser && clancy;
+    }());
     struct Test {
         const char* name;
         bool (*fn)();
@@ -800,6 +1094,7 @@ int main()
 #ifdef _WIN32
         {"unbound_imports", test_unbound_imports},
         {"read_async_ordering_and_empty_noop", test_read_async_ordering_and_empty_noop},
+        {"clancy_spin_detour", test_clancy_spin_detour},
 #endif
     };
     int failed = 0;

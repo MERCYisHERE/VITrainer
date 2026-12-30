@@ -408,6 +408,9 @@ pub fn try_install_with_base(base: usize, host: Option<usize>) {
     }
 
     crate::INSTALLED.store(true, Ordering::Release);
+    if let Some(parts) = crate::firstperson::runner_parts() {
+        emit_log(host, VISE_LOG_INFO, &format!("NativeFirstPerson: {parts}"));
+    }
     emit_log(
         host,
         VISE_LOG_INFO,
@@ -1509,7 +1512,7 @@ pub unsafe extern "C" fn vise_plugin_shutdown(host: *const ViseHostHeader) {
     }
     crate::ENABLED.store(false, Ordering::Release);
     publish_prompt(false);
-    crate::firstperson::set_enabled(false);
+    crate::firstperson::shut_down();
     // Put the game's calls back so a reloaded copy of this plugin can install its own hooks.
     let (back, left) = crate::restore::restore_all();
     if back + left > 0 {

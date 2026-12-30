@@ -289,9 +289,14 @@ bool test_refuses_unsafe_starts()
         return true;
     };
 
-    // A function that is only a jump: a thunk, or one something already hooked.
+    // A canonical E9 is chained onto its target. A jump into the patched bytes,
+    // a short jump, and a non-canonical FF 25 are still refused.
     const uint8_t thunk[] = {0xE9, 0x00, 0x10, 0x00, 0x00, 0xCC, 0xCC, 0xCC};
-    CHECK(refused(thunk, "jump"));
+    CHECK(plan_entry_hook(thunk, fn_at, tramp_at, plan) == nullptr);
+    CHECK(plan.moved_len == 5u && plan.checked_len == 5u && !plan.resumes);
+    CHECK(ends_with_jump_to(plan, 0u, fn_at + 5u + 0x1000u));
+    const uint8_t into_self[] = {0xE9, 0xFC, 0xFF, 0xFF, 0xFF, 0xCC};
+    CHECK(refused(into_self, "own bytes"));
     const uint8_t short_thunk[] = {0xEB, 0x10, 0xCC, 0xCC, 0xCC, 0xCC};
     CHECK(refused(short_thunk, "jump"));
     const uint8_t import_thunk[] = {0xFF, 0x25, 0x00, 0x10, 0x00, 0x00, 0xCC};
@@ -506,9 +511,12 @@ bool test_refuses_bad_places()
     std::memcpy(page.bytes, sum_args, sizeof(sum_args));
     // The same function where its first five bytes cross an 8-byte boundary.
     std::memcpy(page.bytes + 0x44u, sum_args, sizeof(sum_args));
-    // A thunk.
+    // A canonical E9 thunk to the sum at the start of the page.
     const uint8_t thunk[] = {0xE9, 0xFB, 0xFE, 0xFF, 0xFF, 0xCC, 0xCC, 0xCC};
     std::memcpy(page.bytes + 0x100u, thunk, sizeof(thunk));
+    // A short jump is not a detour we can chain.
+    const uint8_t short_jump[] = {0xEB, 0x00, 0xC3, 0xCC, 0xCC};
+    std::memcpy(page.bytes + 0x180u, short_jump, sizeof(short_jump));
     // A function whose second instruction is cut off by the end of its memory.
     const uint8_t edge[] = {0x48, 0x89, 0xC8, 0x48, 0x8B, 0x05, 0x00, 0x00};
     auto* const at_edge = page.bytes + CodePage::size - sizeof(edge);
@@ -534,7 +542,7 @@ bool test_refuses_bad_places()
     CHECK(hook.install(page.bytes + 0x44u, detour, {}, nullptr, &reason) ==
           EntryHookResult::unsupported);
     CHECK(reason != nullptr && std::string_view(reason).find("8-byte") != std::string_view::npos);
-    CHECK(hook.install(page.bytes + 0x100u, detour, {}, nullptr, &reason) ==
+    CHECK(hook.install(page.bytes + 0x180u, detour, {}, nullptr, &reason) ==
           EntryHookResult::unsupported);
     CHECK(std::string_view(reason).find("jump") != std::string_view::npos);
     CHECK(hook.install(at_edge, detour, {}, nullptr, &reason) == EntryHookResult::unsupported);
@@ -551,6 +559,17 @@ bool test_refuses_bad_places()
     CHECK(!hook.installed());
     CHECK(std::memcmp(page.bytes, sum_args, sizeof(sum_args)) == 0);
     CHECK(std::memcmp(page.bytes + 0x44u, sum_args, sizeof(sum_args)) == 0);
+    CHECK(std::memcmp(page.bytes + 0x180u, short_jump, sizeof(short_jump)) == 0);
+
+    // The E9 thunk chains onto the sum, then comes back off.
+    void* original = nullptr;
+    CHECK(hook.install(page.bytes + 0x100u, detour, {}, &original, &reason) == EntryHookResult::ok);
+    CHECK(original != nullptr && page.bytes[0x100] == 0xE9u);
+    g_original = original;
+    CHECK(void_to_fn_ptr<SumFn>(page.bytes + 0x100u)(1, 2, 3) == 106);
+    CHECK(hook.uninstall());
+    CHECK(!hook.installed());
+    g_original = nullptr;
     CHECK(std::memcmp(page.bytes + 0x100u, thunk, sizeof(thunk)) == 0);
     return true;
 }
@@ -616,11 +635,26 @@ bool test_chains_native_relay()
         void* const bad_relay = bad_page.bytes + 0x300u;
         std::memcpy(bad_page.bytes + 0x200u, &bad_relay, sizeof(bad_relay));
         CHECK(bad_page.protect(0u, CodePage::size, PAGE_EXECUTE_READ));
+        // Missing CC padding is not an LMB relay, but the E9 itself is a detour.
+        // Stock bytes past the jump still chain, and the entry is patched.
         EntryHook bad_hook;
-        CHECK(bad_hook.install(bad_page.bytes, fn_ptr_to_void(&relay_detour_1), stock) ==
-              EntryHookResult::bytes_differ);
+        void* bad_orig = nullptr;
+        CHECK(bad_hook.install(bad_page.bytes, fn_ptr_to_void(&relay_detour_1), stock, &bad_orig) ==
+              EntryHookResult::ok);
+        CHECK(bad_page.bytes[0] == 0xE9u);
+        CHECK(std::memcmp(bad_page.bytes + 5u, stock + 5u, sizeof(stock) - 5u) == 0);
+        g_relay_orig_1 = bad_orig;
+        CHECK(void_to_fn_ptr<RelayFn>(bad_page.bytes)(40u) == 52u);
+        void* held_bad = nullptr;
+        std::memcpy(&held_bad, bad_page.bytes + 0x200u, sizeof(held_bad));
+        CHECK(held_bad == bad_relay);
+        CHECK(bad_hook.uninstall());
+        CHECK(std::memcmp(bad_page.bytes, jump, sizeof(jump)) == 0);
+        CHECK(void_to_fn_ptr<RelayFn>(bad_page.bytes)(40u) == 42u);
         CHECK(bad_hook.install(bad_page.bytes, fn_ptr_to_void(&relay_detour_1), {}) ==
-              EntryHookResult::unsupported);
+              EntryHookResult::ok);
+        CHECK(bad_hook.uninstall());
+        g_relay_orig_1 = nullptr;
     }
 
     EntryHook hook;
@@ -693,6 +727,104 @@ bool test_chains_native_relay()
     CHECK(std::memcmp(entry, before.data(), before.size()) == 0);
 
     vise::core::reset_native_relays_for_test();
+    return true;
+}
+
+void* g_chain_orig_a = nullptr;
+void* g_chain_orig_b = nullptr;
+
+int64_t chain_detour_a(int64_t a, int64_t b, int64_t c)
+{
+    return void_to_fn_ptr<SumFn>(g_chain_orig_a)(a, b, c) + 100;
+}
+
+int64_t chain_detour_b(int64_t a, int64_t b, int64_t c)
+{
+    return void_to_fn_ptr<SumFn>(g_chain_orig_b)(a, b, c) + 1000;
+}
+
+// Two hooks on one entry. The second names the stock prologue while the first
+// hook's E9 is live, and the inner hook cannot be removed out from under it.
+bool test_chains_over_live_detour()
+{
+    CodePage page;
+    CHECK(page.allocate());
+    std::memcpy(page.bytes, sum_args, sizeof(sum_args));
+    CHECK(page.protect(0u, CodePage::size, PAGE_EXECUTE_READ));
+    const auto fn = void_to_fn_ptr<SumFn>(page.bytes);
+    CHECK(fn(1, 2, 3) == 6);
+
+    EntryHook first;
+    const char* reason = nullptr;
+    g_chain_orig_a = nullptr;
+    g_chain_orig_b = nullptr;
+    CHECK(first.install(page.bytes, fn_ptr_to_void(&chain_detour_a), sum_args, &g_chain_orig_a,
+                        &reason) == EntryHookResult::ok);
+    CHECK(fn(1, 2, 3) == 106 && page.bytes[0] == 0xE9u);
+
+    EntryHook second;
+    // Five stock bytes are the whole prefix: they must still match the live E9.
+    CHECK(second.install(page.bytes, fn_ptr_to_void(&chain_detour_b),
+                         std::span<const uint8_t>(sum_args, 5u), &g_chain_orig_b, &reason) ==
+          EntryHookResult::bytes_differ);
+    auto wrong = std::to_array(sum_args);
+    wrong.back() ^= 0x01u;
+    CHECK(second.install(page.bytes, fn_ptr_to_void(&chain_detour_b), wrong, &g_chain_orig_b,
+                         &reason) == EntryHookResult::bytes_differ);
+    CHECK(!second.installed() && fn(1, 2, 3) == 106);
+
+    CHECK(second.install(page.bytes, fn_ptr_to_void(&chain_detour_b), sum_args, &g_chain_orig_b,
+                         &reason) == EntryHookResult::ok);
+    CHECK(fn(1, 2, 3) == 1106);
+    std::array<uint8_t, 5> outer_jump{};
+    std::memcpy(outer_jump.data(), page.bytes, outer_jump.size());
+
+    // The inner hook's jump is gone from the site. Removing it would leave the
+    // outer trampoline aimed at a stub this uninstall had just retired.
+    CHECK(!first.uninstall() && first.installed());
+    CHECK(std::memcmp(page.bytes, outer_jump.data(), outer_jump.size()) == 0);
+    CHECK(fn(1, 2, 3) == 1106);
+
+    CHECK(second.uninstall());
+    CHECK(fn(1, 2, 3) == 106);
+    CHECK(first.uninstall());
+    CHECK(std::memcmp(page.bytes, sum_args, sizeof(sum_args)) == 0);
+    CHECK(fn(1, 2, 3) == 6);
+
+    // An outside FF 25: stock bytes past the 14-byte prefix chain, and a
+    // buffer no longer than the prefix cannot skip it.
+    CodePage abs_page;
+    CHECK(abs_page.allocate());
+    std::array<uint8_t, 32> stock{};
+    stock.fill(0x90u);
+    std::memcpy(stock.data(), sum_args, sizeof(sum_args));
+    std::memcpy(abs_page.bytes + 0x200u, sum_args, sizeof(sum_args));
+    std::memcpy(abs_page.bytes, stock.data(), stock.size());
+    const uint64_t prior = reinterpret_cast<uint64_t>(abs_page.bytes + 0x200u);
+    abs_page.bytes[0] = 0xFFu;
+    abs_page.bytes[1] = 0x25u;
+    std::memset(abs_page.bytes + 2u, 0, 4u);
+    std::memcpy(abs_page.bytes + 6u, &prior, sizeof(prior));
+    std::array<uint8_t, 32> before{};
+    std::memcpy(before.data(), abs_page.bytes, before.size());
+    CHECK(abs_page.protect(0u, CodePage::size, PAGE_EXECUTE_READ));
+    const auto abs_fn = void_to_fn_ptr<SumFn>(abs_page.bytes);
+    CHECK(abs_fn(1, 2, 3) == 6);
+
+    EntryHook over_abs;
+    CHECK(over_abs.install(abs_page.bytes, fn_ptr_to_void(&chain_detour_a),
+                           std::span(stock).first(14u), &g_chain_orig_a, &reason) ==
+          EntryHookResult::bytes_differ);
+    CHECK(over_abs.install(abs_page.bytes, fn_ptr_to_void(&chain_detour_a), stock, &g_chain_orig_a,
+                           &reason) == EntryHookResult::ok);
+    CHECK(abs_fn(1, 2, 3) == 106);
+    CHECK(abs_page.bytes[0] == 0xE9u);
+    CHECK(std::memcmp(abs_page.bytes + 14u, stock.data() + 14u, stock.size() - 14u) == 0);
+    CHECK(over_abs.uninstall());
+    CHECK(std::memcmp(abs_page.bytes, before.data(), before.size()) == 0);
+    CHECK(abs_fn(1, 2, 3) == 6);
+    g_chain_orig_a = nullptr;
+    g_chain_orig_b = nullptr;
     return true;
 }
 
@@ -904,6 +1036,7 @@ int main()
 #if VISE_TEST_WIN64
     if (!test_hooks_and_restores() || !test_moved_instructions_still_work() ||
         !test_refuses_bad_places() || !test_chains_native_relay() ||
+        !test_chains_over_live_detour() ||
         !test_refuses_thread_inside_jump() || !test_two_threads_patch_at_once() ||
         !test_waits_for_another_patch() || !test_gives_up_on_a_stuck_patch())
         return 1;

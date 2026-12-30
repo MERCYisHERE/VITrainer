@@ -91,6 +91,9 @@ struct CoreConfig {
     // Set false in vise.ini to skip installing the GameUI text lookup hook
     // (title+0x37580D0) when coexisting with another mod hooking text lookup.
     bool game_ui_text = true;
+    // `settings_tab`: the Settings tab that gets the plugin Settings section.
+    // Display by default; Gameplay is opt-in.
+    uint32_t settings_tab = 0x8CB118F1u;
     // Set false in vise.ini to give the first plugin pause entries their own
     // native row instead of listing them in the VISE Plugins submenu.
     bool pause_plugins_submenu = true;

@@ -2,8 +2,6 @@
 
 #if VISE_NEAR_HOOK_WIN64
 
-#include <tlhelp32.h>
-
 #include <algorithm>
 #include <iterator>
 
@@ -30,6 +28,41 @@ HANDLE open_patch_lock(DWORD pid) noexcept
 // stalling the thread that asked for it.
 constexpr DWORD patch_lock_wait_ms = 2000u;
 
+using NextThreadFn = LONG(NTAPI*)(HANDLE process, HANDLE thread, ACCESS_MASK access, ULONG attributes,
+                                  ULONG flags, HANDLE* next);
+using QueryThreadFn = LONG(NTAPI*)(HANDLE thread, ULONG what, void* out, ULONG size, ULONG* needed);
+constexpr LONG status_no_more_entries = static_cast<LONG>(0x8000001Au);
+
+template <typename Fn>
+Fn ntdll_fn(const char* name) noexcept
+{
+    const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    return ntdll != nullptr ? reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(ntdll, name)))
+                            : nullptr;
+}
+
+QueryThreadFn query_thread_fn() noexcept
+{
+    static const QueryThreadFn fn = ntdll_fn<QueryThreadFn>("NtQueryInformationThread");
+    return fn;
+}
+
+// Under Wine a thread is listed before it runs: it has no TEB until then, and
+// GetThreadContext waits for it to start. When the thread creating it is
+// suspended here, that never happens. It has run none of the game's code and
+// stays suspended from its first instruction on, so its place needs no look.
+bool not_started(HANDLE thread) noexcept
+{
+    struct BasicInformation {
+        LONG_PTR exit_status;
+        void* teb;
+        ULONG_PTR rest[4];
+    } info{};
+    const QueryThreadFn query = query_thread_fn();
+    return query != nullptr &&
+           query(thread, 0u, &info, static_cast<ULONG>(sizeof(info)), nullptr) >= 0 && info.teb == nullptr;
+}
+
 } // namespace
 
 // false: a thread could not be listed or suspended; none is left suspended.
@@ -47,41 +80,51 @@ bool OtherThreadsSuspended::suspend() noexcept
         return false;
     }
 
-    // Repeat the snapshot after suspensions take effect to include threads
-    // created by game threads while the first snapshot was being processed.
-    for (int pass = 0; pass < 8; ++pass) {
-        const std::size_t previous_count = count_;
-        HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-        if (snapshot == INVALID_HANDLE_VALUE)
-            break;
+    // Looked up before any thread is suspended: the lookup takes the loader's lock.
+    const auto next_thread = ntdll_fn<NextThreadFn>("NtGetNextThread");
+    (void)query_thread_fn();
 
-        THREADENTRY32 entry{};
-        entry.dwSize = sizeof(entry);
-        bool listed = Thread32First(snapshot, &entry) != FALSE;
+    // Suspends the thread unless it is this one or already dealt with.
+    const auto take = [&](DWORD id) noexcept {
+        if (id == 0u)
+            return false;
+        if (id == self)
+            return true;
+        const auto end = threads_.begin() + static_cast<std::ptrdiff_t>(count_);
+        if (std::find_if(threads_.begin(), end,
+                         [&](const SuspendedThread& thread) { return thread.id == id; }) != end)
+            return true;
+        const auto skip_end = skipped_ids_.begin() + static_cast<std::ptrdiff_t>(skipped_count_);
+        if (std::find(skipped_ids_.begin(), skip_end, id) != skip_end)
+            return true;
+        return count_ < threads_.size() && suspend_one(pid, id);
+    };
+
+    // Walk the threads with NtGetNextThread, not a Toolhelp snapshot. A thread
+    // suspended here may hold a lock that making or reading a snapshot needs
+    // (under Wine: the heap's), and the wait for it would never end.
+    // Repeat the walk after suspensions take effect to include threads
+    // created by game threads during the one before.
+    for (int pass = 0; next_thread != nullptr && pass < 8; ++pass) {
+        const std::size_t previous_count = count_;
+        bool listed = true;
+        HANDLE at = nullptr;
         while (listed) {
-            if (entry.th32OwnerProcessID == pid && entry.th32ThreadID != self) {
-                const auto end = threads_.begin() + static_cast<std::ptrdiff_t>(count_);
-                const auto known = std::find_if(threads_.begin(), end, [&](const SuspendedThread& thread) {
-                    return thread.id == entry.th32ThreadID;
-                });
-                const auto skip_end =
-                    skipped_ids_.begin() + static_cast<std::ptrdiff_t>(skipped_count_);
-                const bool skipped =
-                    std::find(skipped_ids_.begin(), skip_end, entry.th32ThreadID) != skip_end;
-                if (known == end && !skipped &&
-                    (count_ == threads_.size() || !suspend_one(pid, entry.th32ThreadID))) {
-                    listed = false;
-                    break;
-                }
-            }
-            entry.dwSize = sizeof(entry);
-            SetLastError(ERROR_SUCCESS);
-            if (!Thread32Next(snapshot, &entry)) {
-                listed = GetLastError() == ERROR_NO_MORE_FILES;
+            HANDLE next = nullptr;
+            const LONG status =
+                next_thread(GetCurrentProcess(), at, THREAD_QUERY_LIMITED_INFORMATION, 0, 0, &next);
+            if (at != nullptr)
+                (void)CloseHandle(at);
+            at = nullptr;
+            if (status < 0) {
+                listed = status == status_no_more_entries;
                 break;
             }
+            at = next;
+            listed = take(GetThreadId(at));
         }
-        (void)CloseHandle(snapshot);
+        if (at != nullptr)
+            (void)CloseHandle(at);
         if (!listed)
             break;
         if (count_ == previous_count)
@@ -99,6 +142,8 @@ bool OtherThreadsSuspended::suspend() noexcept
 bool OtherThreadsSuspended::any_inside(std::uintptr_t lo, std::uintptr_t hi) const noexcept
 {
     for (std::size_t i = 0; i < count_; ++i) {
+        if (not_started(threads_[i].handle))
+            continue;
         CONTEXT context{};
         context.ContextFlags = CONTEXT_CONTROL;
         if (!GetThreadContext(threads_[i].handle, &context)) {
@@ -158,6 +203,8 @@ bool OtherThreadsSuspended::suspend_one(DWORD pid, DWORD id) noexcept
     }
     if (SuspendThread(thread) != static_cast<DWORD>(-1)) {
         threads_[count_++] = {id, thread};
+        if (not_started(thread))
+            return true;
         CONTEXT context{};
         context.ContextFlags = CONTEXT_CONTROL;
         return GetThreadContext(thread, &context) != 0 ||

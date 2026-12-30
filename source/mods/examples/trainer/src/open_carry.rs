@@ -59,6 +59,7 @@ pub fn set(g: &Game<'_>, on: bool) -> Result<()> {
 }
 
 pub fn load(g: &Game<'_>) {
+    if !crate::integrated_mods::chosen(crate::integrated_mods::LEGAL_OPEN_CARRY) { return; }
     if let Err(error) = apply(g, g.store().get_bool(KEY).unwrap_or(false)) { zrox::log!("Legal open carry: {error}"); }
 }
 

@@ -4,7 +4,9 @@
 use zrox::{appearance::Item, Model};
 
 const MODELS: &[u8] = include_bytes!("openvi-models.bin");
+/// Every part once, by item and state; which of them each model has, as places among them.
 const PARTS: &[u8] = include_bytes!("openvi-parts.bin");
+const MODEL_PARTS: &[u8] = include_bytes!("openvi-model-parts.bin");
 const STRINGS: &[u8] = include_bytes!("openvi-strings.bin");
 const WARDROBE: &[u8] = include_bytes!("openvi-wardrobe.bin");
 const LOOKS: &[u8] = include_bytes!("openvi-looks.bin");
@@ -156,14 +158,17 @@ impl ModelAssets {
 
     /// An exact item and state match within this model's wardrobe.
     pub fn part(self, item: Item) -> Option<Part> {
-        let (rows, _) = PARTS.as_chunks::<PART_BYTES>();
-        let rows = &rows[self.first..self.first + self.count];
-        let index = rows
-            .binary_search_by_key(&(item.hash, item.variant), |r| {
-                (u32::from_le_bytes(number(r, 0)), u32::from_le_bytes(number(r, 4)))
+        let (parts, _) = PARTS.as_chunks::<PART_BYTES>();
+        let (mine, _) = MODEL_PARTS.as_chunks::<2>();
+        let row = |place: &[u8; 2]| &parts[usize::from(u16::from_le_bytes(*place))];
+        let mine = &mine[self.first..self.first + self.count];
+        let index = mine
+            .binary_search_by_key(&(item.hash, item.variant), |place| {
+                let part = read_item(row(place));
+                (part.hash, part.variant)
             })
             .ok()?;
-        let row = &rows[index];
+        let row = row(&mine[index]);
         Some(Part {
             slot: u32::from_le_bytes(number(row, 8)),
             material: u32::from_le_bytes(number(row, 12)),

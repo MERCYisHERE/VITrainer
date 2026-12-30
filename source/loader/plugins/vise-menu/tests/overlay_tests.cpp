@@ -1,6 +1,9 @@
 // OverlayD3D11 worker lifecycle, including recovery from a closed overlay HWND.
 
 #include "../src/external_hud_render.hpp"
+#include "../src/external_hud_images_dx11.hpp"
+#include <vise/external_hud_images.hpp>
+#include <fstream>
 #include "../src/menu_ui.hpp"
 #include "../src/overlay_d3d11.hpp"
 
@@ -25,6 +28,38 @@ int g_failures = 0;
             ++g_failures;                                                 \
         }                                                                 \
     } while (0)
+
+int VISE_CALL read_test_image(vise_external_hud_image_v1_t* req) {
+    return vise::core::external_hud_read_image(req);
+}
+void test_external_image_gpu_cache() {
+    using Microsoft::WRL::ComPtr;
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    CHECK(SUCCEEDED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0,
+        nullptr, 0, D3D11_SDK_VERSION, &device, nullptr, &context)));
+    if (!device) return;
+    const uint8_t rgba[8] = {255,0,0,255, 0,255,0,255};
+    CHECK(vise::core::external_hud_store_atlas(rgba, 2, 1));
+    const auto id = vise::core::external_hud_atlas_id();
+    vise_menu::ExternalHudImagesD3D11 cache;
+    cache.set_reader(&read_test_image);
+    const auto texture = cache.resolve(device.Get(), id);
+    CHECK(texture != 0);
+    for (int frame = 0; frame < 10000; ++frame) {
+        cache.begin_frame();
+        CHECK(cache.resolve(device.Get(), id) == texture);
+        CHECK(cache.resource_count() == 1 && cache.resource_bytes() == 8);
+    }
+    CHECK(vise::core::external_hud_store_atlas(rgba, 2, 1));
+    CHECK(cache.resolve(device.Get(), id) == texture); // same frame keeps its SRV
+    cache.begin_frame();
+    CHECK(cache.resolve(device.Get(), id) != 0);
+    CHECK(cache.resource_count() == 1 && cache.resource_bytes() == 8);
+    cache.reset();
+    CHECK(cache.resource_count() == 0 && cache.resource_bytes() == 0);
+    CHECK(cache.resolve(device.Get(), id) != 0);
+}
 
 void test_worker_exit_callback_runs_once_per_worker() {
     vise_menu::MenuUi ui;
@@ -153,6 +188,17 @@ void test_external_hud_client_and_imgui_render() {
 
     // 2. When DX12 Present is skipped (frame_gen_compat = safe), external HUD activates.
     buf.set_mode(ExternalHudMode::external_active);
+    const auto asset_dir = std::filesystem::temp_directory_path() / "vise-external-image-test";
+    std::filesystem::create_directories(asset_dir);
+    // 1x1 24-bit BMP (red).
+    const uint8_t bmp[58] = {0x42,0x4d,58,0,0,0,0,0,0,0,54,0,0,0,
+        40,0,0,0,1,0,0,0,1,0,0,0,1,0,24,0,0,0,0,0,4,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,255,0};
+    { std::ofstream out(asset_dir / "test.bmp", std::ios::binary);
+      out.write(reinterpret_cast<const char*>(bmp), sizeof(bmp)); }
+    external_hud_set_asset_roots({asset_dir});
+    const uint8_t atlas_pixel[4] = {255,255,255,255};
+    CHECK(store_installed_game_atlas(atlas_pixel, 1, 1));
     ExternalHudCaptureContext cap;
     cap.reset(1920.0f, 1080.0f);
     cap.record_push_clip_rect(10.0f, 10.0f, 600.0f, 400.0f);
@@ -238,6 +284,17 @@ void test_dx12_bridge_and_public_api_external_hud_routing() {
     bridge.get_viewport_size(bridge.ctx, &vp_w, &vp_h);
     CHECK(vp_w == 1920.0f && vp_h == 1080.0f);
 
+    const auto asset_dir = std::filesystem::temp_directory_path() / "vise-external-image-test";
+    std::filesystem::create_directories(asset_dir);
+    // 1x1 24-bit BMP (red).
+    const uint8_t bmp[58] = {0x42,0x4d,58,0,0,0,0,0,0,0,54,0,0,0,
+        40,0,0,0,1,0,0,0,1,0,0,0,1,0,24,0,0,0,0,0,4,0,0,0,
+        0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,255,0};
+    { std::ofstream out(asset_dir / "test.bmp", std::ios::binary);
+      out.write(reinterpret_cast<const char*>(bmp), sizeof(bmp)); }
+    external_hud_set_asset_roots({asset_dir});
+    const uint8_t atlas_pixel[4] = {255,255,255,255};
+    CHECK(store_installed_game_atlas(atlas_pixel, 1, 1));
     ExternalHudCaptureContext cap;
     cap.reset(1920.0f, 1080.0f);
     {
@@ -247,6 +304,10 @@ void test_dx12_bridge_and_public_api_external_hud_routing() {
         float cap_h = 0.0f;
         bridge.get_viewport_size(bridge.ctx, &cap_w, &cap_h);
         CHECK(cap_w == 1920.0f && cap_h == 1080.0f);
+
+        CHECK(bridge.draw_image(bridge.ctx, "test.bmp", 10,20,30,40, 1,1,1,1) == 1);
+        CHECK(bridge.draw_image(bridge.ctx, "../test.bmp", 10,20,30,40, 1,1,1,1) == 0);
+        CHECK(bridge.draw_game_atlas(bridge.ctx, 10,20,30,40, .1f,.2f,.8f,.9f, 1,1,1,1) == 1);
 
         // Emulate vi_emotes.luau calling vise.ui.* bridge methods.
         bridge.push_clip_rect(bridge.ctx, 0.0f, 0.0f, 800.0f, 600.0f);
@@ -317,10 +378,21 @@ void test_dx12_bridge_and_public_api_external_hud_routing() {
     // 7 visible bridge primitives + 3 visible native API primitives = 10 drawn primitives
     // (PUSH_CLIP / POP_CLIP are applied and balanced, not counted as drawn primitives).
     const std::size_t rendered = client.render(dl, 1920.0f, 1080.0f, font, font);
-    CHECK(rendered == 10u);
+    CHECK(rendered == 10u); // no image resolver: skip images safely
+    const int image_vertex_start = dl->VtxBuffer.Size;
+    const auto with_images = client.render(dl, 1920,1080, font,font,
+        +[](void*, uint32_t id) -> ImTextureID { return static_cast<ImTextureID>(id); });
+    CHECK(with_images == 12u);
+    CHECK(dl->VtxBuffer.Size >= image_vertex_start + 8);
+    CHECK(dl->VtxBuffer[image_vertex_start].pos.x == 10.0f);
+    CHECK(dl->VtxBuffer[image_vertex_start].pos.y == 20.0f);
+    CHECK(dl->VtxBuffer[image_vertex_start + 4].uv.x == .1f);
+    CHECK(dl->VtxBuffer[image_vertex_start + 4].uv.y == .2f);
     ImGui::EndFrame();
 
     ImGui::DestroyContext(ctx);
+    std::filesystem::remove(asset_dir / "test.bmp");
+    std::filesystem::remove(asset_dir);
     global_buf.clear_published();
     global_buf.set_mode(ExternalHudMode::disabled);
     g_test_ext_hud_buf = nullptr;
@@ -329,6 +401,7 @@ void test_dx12_bridge_and_public_api_external_hud_routing() {
 } // namespace
 
 int main() {
+    test_external_image_gpu_cache();
     test_worker_exit_callback_runs_once_per_worker();
     test_no_exit_callback_is_fine();
     test_worker_recovers_window_close();

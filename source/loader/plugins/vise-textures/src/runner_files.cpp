@@ -11,6 +11,12 @@
 #include <unordered_map>
 
 namespace vise_textures::runner_files {
+
+// Set only by the runner-files tests. Runs after the caller's overlapped event is
+// reset and before the stock read, so a waiter can prove it stays blocked until the
+// patched bytes are in the buffer.
+void (*after_event_reset_for_tests)(void* event, void* buffer) noexcept = nullptr;
+
 namespace {
 
 using CreateFn = decltype(&CreateFileW);
@@ -38,6 +44,7 @@ std::atomic<Log> g_log{nullptr};
 // the one order that all threads agree on.
 std::atomic<int> g_inside{0};
 std::atomic<bool> g_installed{false};
+std::atomic<bool> g_uses_ports{false};  // the runner can wait for its reads at a completion port
 
 struct Inside {
     Inside() noexcept { g_inside.fetch_add(1); }
@@ -48,13 +55,17 @@ struct Inside {
 
 // Handles of files that have a view. A runner may open a file as often as it reads
 // from it at once.
+struct OpenPool {
+    const PoolFileView* view = nullptr;
+    bool overlapped = false;
+};
 std::shared_mutex g_handles_mx;
-std::unordered_map<HANDLE, const PoolFileView*> g_handles;
+std::unordered_map<HANDLE, OpenPool> g_handles;
 
-const PoolFileView* view_of_handle(HANDLE file) noexcept {
+OpenPool pool_of_handle(HANDLE file) noexcept {
     const std::shared_lock lock(g_handles_mx);
     const auto it = g_handles.find(file);
-    return it == g_handles.end() ? nullptr : it->second;
+    return it == g_handles.end() ? OpenPool{} : it->second;
 }
 
 bool is_pool_path(const wchar_t* path) noexcept {
@@ -81,15 +92,16 @@ HANDLE WINAPI create_file(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_AT
     const ViewOf view_of = g_view_of.load();
     if (file != INVALID_HANDLE_VALUE && path != nullptr && reads && view_of != nullptr && is_pool_path(path)) {
         if (const PoolFileView* const view = view_of(path)) {
-            if ((flags & FILE_FLAG_OVERLAPPED) != 0u) {
-                // Such a read can end on any thread, before the changed bytes are in it.
+            const bool overlapped = (flags & FILE_FLAG_OVERLAPPED) != 0u;
+            if (overlapped && g_uses_ports.load(std::memory_order_acquire)) {
+                // Whether a read that ends at once must be told to a port can't be seen from here.
                 static std::atomic<bool> said{false};
-                log_once(said, "the runner reads texture pools asynchronously, which is not supported; "
-                                "texture files in mods/textures were not applied");
+                log_once(said, "the runner may read texture pools through a completion port, which is not "
+                               "supported; texture files in mods/textures were not applied");
             } else {
                 try {
                     const std::unique_lock lock(g_handles_mx);
-                    g_handles.insert_or_assign(file, view);
+                    g_handles.insert_or_assign(file, OpenPool{view, overlapped});
                 } catch (...) {
                     // Out of memory: this handle shows the stock file.
                 }
@@ -102,7 +114,7 @@ HANDLE WINAPI create_file(LPCWSTR path, DWORD access, DWORD share, LPSECURITY_AT
 
 BOOL WINAPI close_handle(HANDLE object) noexcept {
     const Inside inside;
-    if (view_of_handle(object) != nullptr) {
+    if (pool_of_handle(object).view != nullptr) {
         // Before the handle is closed: another thread may get the same value at once.
         const std::unique_lock lock(g_handles_mx);
         g_handles.erase(object);
@@ -110,10 +122,44 @@ BOOL WINAPI close_handle(HANDLE object) noexcept {
     return g_close.load(std::memory_order_acquire)(object);
 }
 
+// A read from the stock file that has ended when this returns, on either kind of handle.
+BOOL read_stock(ReadFn original, const OpenPool& pool, HANDLE file, LPVOID out, DWORD bytes, DWORD& got,
+                LPOVERLAPPED place) noexcept {
+    if (!pool.overlapped) {
+        return original(file, out, bytes, &got, place);
+    }
+    // With an event of its own: the caller's must not be set before the changed bytes are in.
+    OVERLAPPED mine{};
+    mine.Offset = place->Offset;
+    mine.OffsetHigh = place->OffsetHigh;
+    mine.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (mine.hEvent == nullptr) {
+        return FALSE;
+    }
+    BOOL ok = original(file, out, bytes, nullptr, &mine);
+    if (ok || GetLastError() == ERROR_IO_PENDING) {
+        ok = GetOverlappedResult(file, &mine, &got, TRUE);
+    }
+    const DWORD error = GetLastError();
+    g_close.load(std::memory_order_acquire)(mine.hEvent);
+    SetLastError(error);
+    return ok;
+}
+
+// Tells the caller's structure and event that the read has ended.
+void finish(LPOVERLAPPED place, DWORD got) noexcept {
+    place->Internal = 0u;  // STATUS_SUCCESS
+    place->InternalHigh = got;
+    if (place->hEvent != nullptr) {
+        SetEvent(place->hEvent);
+    }
+}
+
 BOOL WINAPI read_file(HANDLE file, LPVOID out, DWORD bytes, LPDWORD done, LPOVERLAPPED place) noexcept {
     const Inside inside;
     const ReadFn original = g_read.load(std::memory_order_acquire);
-    const PoolFileView* const view = view_of_handle(file);
+    const OpenPool pool = pool_of_handle(file);
+    const PoolFileView* const view = pool.view;
     if (view == nullptr) {
         return original(file, out, bytes, done, place);
     }
@@ -136,14 +182,26 @@ BOOL WINAPI read_file(HANDLE file, LPVOID out, DWORD bytes, LPDWORD done, LPOVER
     if (stock > bytes) {
         stock = bytes;
     }
+    if (pool.overlapped && place->hEvent != nullptr) {
+        // A reused manual-reset event can already be signaled. Clear it before the stock
+        // read so a waiter cannot run before the patched bytes are stored.
+        ResetEvent(place->hEvent);
+        if (after_event_reset_for_tests != nullptr) {
+            after_event_reset_for_tests(place->hEvent, out);
+        }
+    }
     if (stock != 0u) {
+        // All of it is asked for: a file opened without buffering takes whole sectors only.
         DWORD got = 0u;
-        if (!original(file, out, static_cast<DWORD>(stock), &got, place)) {
+        if (!read_stock(original, pool, file, out, bytes, got, place)) {
             return FALSE;
         }
         if (got != stock) {
             if (done != nullptr) {
                 *done = got;
+            }
+            if (pool.overlapped) {
+                finish(place, got);  // read_stock() had a structure of its own
             }
             return TRUE;
         }
@@ -161,16 +219,14 @@ BOOL WINAPI read_file(HANDLE file, LPVOID out, DWORD bytes, LPDWORD done, LPOVER
         static std::atomic<bool> said{false};
         log_once(said, "the runner read new texture data");
     }
-    // As Windows leaves it after such a read. The stock part, if any, has moved the file's
-    // position only to the stock end.
-    LARGE_INTEGER position{};
-    position.QuadPart = static_cast<LONGLONG>(at + got);
-    (void)SetFilePointerEx(file, position, nullptr, FILE_BEGIN);
-    place->Internal = 0u;  // STATUS_SUCCESS
-    place->InternalHigh = got;
-    if (place->hEvent != nullptr) {
-        SetEvent(place->hEvent);
+    if (!pool.overlapped) {
+        // As Windows leaves it after such a read. The stock part, if any, has moved the
+        // file's position only to the stock end.
+        LARGE_INTEGER position{};
+        position.QuadPart = static_cast<LONGLONG>(at + got);
+        (void)SetFilePointerEx(file, position, nullptr, FILE_BEGIN);
     }
+    finish(place, got);
     return TRUE;
 }
 
@@ -282,7 +338,14 @@ bool take(Import& import, const Import& found, std::atomic<Fn>& target, void* fu
 }  // namespace
 
 HMODULE find_runner() noexcept {
-    return GetModuleHandleW(L"hustler_game.dll");
+    for (const wchar_t* const name : {L"hustler_game.dll", L"tequila_native.dll",
+                                     L"darner_native.dll", L"suspect_native.dll",
+                                     L"clancy_native.dll"}) {
+        if (const HMODULE module = GetModuleHandleW(name)) {
+            return module;
+        }
+    }
+    return nullptr;
 }
 
 std::string install(HMODULE runner, ViewOf view_of, Log log) {
@@ -290,6 +353,7 @@ std::string install(HMODULE runner, ViewOf view_of, Log log) {
         return "no runner module";
     }
     if (g_installed.load(std::memory_order_acquire)) {
+        g_log.store(log, std::memory_order_release);
         return {};
     }
     Import create;
@@ -299,6 +363,8 @@ std::string install(HMODULE runner, ViewOf view_of, Log log) {
         !find_import(runner, "CloseHandle", close)) {
         return "the runner does not import CreateFileW, ReadFile and CloseHandle";
     }
+    Import port;
+    g_uses_ports.store(find_import(runner, "CreateIoCompletionPort", port), std::memory_order_release);
     g_log.store(log, std::memory_order_release);
     g_view_of.store(view_of);
     // CreateFileW last: until it is in, the other two know no handle and only pass on.

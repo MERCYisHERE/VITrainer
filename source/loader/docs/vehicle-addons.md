@@ -116,6 +116,10 @@ end)
 
 `vise.vehicle_addons.has("forge_kestrel")` (or `"0xb9b296cd940e3afe"`) checks whether an add-on is present in the catalog by id, display name, hex hash, or exact integer hash up to `2^53`. `vise.mm3_64(id)` also computes the same 64-bit hash as an uppercase `0x` string. Spawning a model that passed both checks is the same queue as any other vehicle: load it, then `VISE::_CREATE_VEHICLE`. The steps and the busy-queue return values are in [luau-cookbook.md](luau-cookbook.md#putting-a-vehicle-in-the-world). Release the model once the vehicle is in the world. Track only entities your own script created, get out, and empty the seats before deleting.
 
+## Shared tables
+
+A vehicle that needs rows in the tables every vehicle shares (the vehicle register, the content list, the models, walk, rig, rims and handling lists) can ship them in `packages/<id>/tables/` instead of a whole copy of each table. `vise-vfs` merges every active package's rows at startup and on live Rescan, so two such packages do not clash. It reads the stock tables from the game folder's own archives. The format and its limits are in [shared tables](../plugins/vise-vfs/README.md#shared-tables-packagesidtables).
+
 ## Credits
 
 Native add-on startup VFS, discovery, and spawning were upstreamed from **zexrox** ([vise-forge](https://github.com/zexrox/vise-forge), MIT). The GLB/glTF compiler and package install are [Vehicle Forge](https://github.com/zexrox/vehicle-forge).

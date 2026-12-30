@@ -424,6 +424,7 @@ private:
         uint32_t icon_kind = VISE_PAUSE_ICON_DEFAULT;
         uint32_t icon_index = 5u;
         bool direct = false; // default entry placed outside VISE Plugins
+        bool top_level = false; // explicit or legacy top-level pause entry
         bool page_active = false;
         std::array<char, max_pause_label> label{};
         std::size_t label_len = 0;

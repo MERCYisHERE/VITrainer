@@ -2444,9 +2444,11 @@ bool abi_15_pause_menu()
         vise_pause_entry_desc_v1 bad{};
         CHECK(api.register_pause_entry(&bad, &h) == VISE_ERR_INVALID_ARG);
         bad.size = sizeof(bad);
-        bad.flags = 1u << 1u;
+        bad.flags = 1u << 2u; // unknown flag bit
         bad.label = vise::view("Radio");
         bad.on_select = pause_test_select;
+        CHECK(api.register_pause_entry(&bad, &h) == VISE_ERR_INVALID_ARG);
+        bad.flags = VISE_PAUSE_ENTRY_FLAG_TOP_LEVEL | VISE_PAUSE_ENTRY_FLAG_BUNDLED;
         CHECK(api.register_pause_entry(&bad, &h) == VISE_ERR_INVALID_ARG);
         bad.flags = 0u;
         bad.label = vise::view("");

@@ -6,6 +6,10 @@
 | --- | --- |
 | Menu does not open | Confirm you installed into the actual runner directory, closed the previous runner before updating, loaded story mode and used F4 or RB + D-pad Left. Check `vise.log` for build matching and plugin load messages. |
 | Game refuses to launch | Compare the runner's supported title build and the original game executable. Inspect the runner's own startup/crash log. Remove conflicting standalone versions of a plugin via their documented procedure. |
+| Native renderer does not start, or starts without the Mods page | The same installation serves both renderers. Include the runner's own native log and `logs/vitrainer-bbc-native.log`; its first lines say which renderer was found and when the mods were set up. |
+| Game crashes in the middle of a fight with PerfectAim 1.1.0 installed | Its movement fix sends the game to an address with no code. VITrainer repairs that jump while it runs (`logs/vitrainer-bbc-native.log` or `logs/vitrainer-bbc.log` says so). For any other crash, attach `logs/vitrainer-crash.log`. |
+| The Manual Transmission gauge is gone after changing a TEQUILA graphics setting | The runner makes its picture anew then, and the overlay follows it within a second or so. If it stays away, attach `vise.log` and the runner's `tequila-native.log`. |
+| LB and RB do nothing in the wardrobe or a shop menu | Free Combat kept the fighting buttons on there; it now steps aside while such a menu is up. If it still happens, turn Free Combat off (Mods > Classic Mode) and attach `logs/vitrainer-bbc-native.log` or `logs/vitrainer-bbc.log`. |
 | Keyboard works but controller does not | Check the runner/build, active input provider, pad mode and whether external remapping software is intercepting the buttons. Include the input provider and exact runner version in the report. |
 | Input reaches game while the menu is open | Report the triggering button, runner, context (on foot/in car), menu state and behavior. Use the current build and capture the relevant input log. |
 | Showroom or weapon picture missing | Rerun the installer with `VITRAINER_GAME_ROOT` set to the directory containing `data.rpf`. Some models/variants do not have a matching picture. |
@@ -22,6 +26,8 @@ VITrainer and the VISE runtime write the main log beside the runner's executable
 - `VITrainer-Diagnostics.log` and the rotated `.previous` file — action and native traces, timing captures, errors and diagnostics.
 - `VITrainer-VehicleSnapshot.log` — recorded in-game mod-shop part and context data.
 - `VITrainer-PartNames.log` — vehicle part-name/catalog investigation.
+- `logs/vitrainer-crash.log` — written when the game crashes: the code that led to it, by module and offset. Attach it to every crash report.
+- `logs/vitrainer-bbc.log` — the Mods page with a classic renderer; `logs/vitrainer-bbc-native.log` — the same with a native renderer.
 - Runner-specific launch and crash logs — crashes, translation-layer errors and native fault addresses.
 - Component-specific logs where applicable, and `build-log.txt` for source compilation.
 

@@ -1,3 +1,5 @@
+#include "composition_commit.hpp"
+#include "external_hud_images_dx11.hpp"
 #include "overlay_d3d11.hpp"
 
 #include "hid_gamepad.hpp"
@@ -1743,10 +1745,15 @@ struct D3D11State {
                 destination.Get(), subresource, static_cast<UINT>(offset.x),
                 static_cast<UINT>(offset.y), 0u, render_texture.Get(), 0u, &frame);
         }
+        // Submit the copy before handing the surface to DWM. Drop borrowed
+        // texture/surface references before waiting for transaction retirement.
+        composition_context->Flush();
+        destination.Reset();
+        surface.Reset();
         const HRESULT end_hr = dcomp_surface->EndDraw();
         if (FAILED(hr))
             return hr;
-        return FAILED(end_hr) ? end_hr : dcomp_device->Commit();
+        return FAILED(end_hr) ? end_hr : commit_composition_frame(dcomp_device);
     }
 
     HRESULT present() {
@@ -1960,6 +1967,7 @@ void OverlayD3D11::thread_main() {
     HWND hwnd = nullptr;
     D3D11State d3d{};
     art::PreviewD3D11 pictures;
+    ExternalHudImagesD3D11 hud_images;
     ImGuiContext* ctx = nullptr;
     ImFont* body_font = nullptr;
     ImFont* bold_font = nullptr;
@@ -2003,6 +2011,7 @@ void OverlayD3D11::thread_main() {
             imgui_win32_inited = false;
         }
         pictures.reset();
+        hud_images.reset();
         d3d.release();
     };
 
@@ -2553,12 +2562,18 @@ void OverlayD3D11::thread_main() {
             in_imgui_frame = true;
 
             ImDrawList* dl = ImGui::GetBackgroundDrawList();
+            hud_images.begin_frame();
+            std::pair<ExternalHudImagesD3D11*, ID3D11Device*> hud_image_ctx{&hud_images, d3d.render_device()};
             if (d3d.mode != RenderMode::HwndFallback && external_hud.has_commands()) {
                 (void)external_hud.render(dl,
                                           static_cast<float>(target_w),
                                           static_cast<float>(target_h),
                                           body_font,
-                                          bold_font);
+                                          bold_font,
+                                          +[](void* raw, uint32_t id) -> ImTextureID {
+                                              auto* pair = static_cast<std::pair<ExternalHudImagesD3D11*, ID3D11Device*>*>(raw);
+                                              return pair->first->resolve(pair->second, id);
+                                          }, &hud_image_ctx);
             }
             ui_->render(
                 dl,

@@ -50,8 +50,8 @@ fn mods_ini() -> std::io::Result<PathBuf> {
     if let Some(path) = std::env::var_os("BBC_MODS_INI").filter(|p| !p.is_empty()) {
         return Ok(path.into());
     }
-    let exe = std::env::current_exe()?;
-    let dir = exe.parent().ok_or(std::io::ErrorKind::NotFound)?;
+    let dir = rva::runner_dir().ok_or(std::io::ErrorKind::NotFound)?;
+    let dir = dir.as_path();
     let root = if dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("bin")) {
         dir.parent().unwrap_or(dir)
     } else {
@@ -201,6 +201,17 @@ unsafe extern "win64" fn hook_unlock(lock_ptr: usize) {
 /// BBC Mods universal plugin entry point (compatible with both VODKA and LARP).
 #[unsafe(no_mangle)]
 pub extern "C" fn bbc_mod_init(game_base: usize, tls_index: u32) -> i32 {
+    // A native runner checks the game's code before it starts the game and gives up if it was
+    // changed: there vitrainer-bbc.asi calls `vi_car_wardrobe_start` when the game starts.
+    if rva::native_runner() {
+        return 0;
+    }
+    vi_car_wardrobe_start(game_base, tls_index)
+}
+
+/// Starts the mod now.
+#[unsafe(no_mangle)]
+pub extern "C" fn vi_car_wardrobe_start(game_base: usize, tls_index: u32) -> i32 {
     if game_base == 0 {
         return -1;
     }

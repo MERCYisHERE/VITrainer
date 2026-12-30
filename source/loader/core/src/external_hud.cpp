@@ -1,4 +1,5 @@
 #include <vise/external_hud.hpp>
+#include <vise/overlay_asset_validation.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -94,6 +95,24 @@ void ExternalHudCaptureContext::push_cmd(const vise_external_hud_cmd_v1_t& cmd, 
             ++drawable_count_;
     } catch (...) {
     }
+}
+
+bool ExternalHudCaptureContext::record_image(uint32_t image_id,
+    float x, float y, float w, float h, float u0, float v0, float u1, float v1,
+    float r, float g, float b, float a) noexcept
+{
+    if (!image_id || cmds_.size() >= kMaxCommands ||
+        !are_finite_floats({x,y,w,h,u0,v0,u1,v1,r,g,b,a}) ||
+        w <= 0 || h <= 0 || a <= 0) return false;
+    vise_external_hud_cmd_v1_t cmd{};
+    cmd.kind = VISE_EXT_HUD_CMD_IMAGE;
+    cmd.reserved = image_id;
+    cmd.x = x; cmd.y = y; cmd.w = w; cmd.h = h;
+    cmd.r = clamp01(r); cmd.g = clamp01(g); cmd.b = clamp01(b); cmd.a = clamp01(a);
+    cmd.r1 = u0; cmd.g1 = v0; cmd.b1 = u1; cmd.a1 = v1;
+    const auto before = cmds_.size();
+    push_cmd(cmd, true);
+    return cmds_.size() != before;
 }
 
 void ExternalHudCaptureContext::record_rect(float x, float y, float w, float h,

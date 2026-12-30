@@ -76,4 +76,5 @@ tools/vise-manager/
 - **No telemetry:** GitHub and `vise.website` are contacted only for release checks, Hub browsing, and user-initiated downloads.
 - **Native Windows TLS:** Uses Windows Schannel (`reqwest` `native-tls`) so system root CAs stay up to date automatically — no stale bundled OpenSSL CA stores and no `.NET`/Python Mark-of-the-Web crashes.
 - **Non-destructive updates:** Staged writes with rollback, SHA-256 verification of every listed bundle file, pre-update backup directory, and strict preservation of user config, mods, scripts, packages, custom plugins, and runner files.
+- **Antivirus blocks:** If an antivirus blocks an update that matches the release checksum, the Manager explains which locations to exclude. It never changes antivirus settings itself, and it doesn't suggest exclusions for Hub mods or unverified downloads.
 - **Sanitized reports:** Exported bundles redact user-profile paths, bearer tokens, and `token = ...` values; raw `vise.ini`, binaries, and saves are never included.

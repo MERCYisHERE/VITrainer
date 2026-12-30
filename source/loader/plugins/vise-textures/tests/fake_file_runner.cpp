@@ -99,6 +99,56 @@ extern "C" __declspec(dllexport) BOOL runner_read(HANDLE file, std::uint64_t at,
     return ReadFile(file, out, bytes, got, &place);
 }
 
+// For a file opened with FILE_FLAG_OVERLAPPED: waits at an event, as Tequila's native version does.
+extern "C" __declspec(dllexport) BOOL runner_read_overlapped(HANDLE file, std::uint64_t at, void* out, DWORD bytes,
+                                                             DWORD* got) {
+    OVERLAPPED place{};
+    place.Offset = static_cast<DWORD>(at);
+    place.OffsetHigh = static_cast<DWORD>(at >> 32u);
+    place.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    BOOL ok = ReadFile(file, out, bytes, nullptr, &place);
+    if (ok || GetLastError() == ERROR_IO_PENDING) {
+        const bool in_time = WaitForSingleObject(place.hEvent, 5000u) == WAIT_OBJECT_0;
+        if (!in_time) {
+            CancelIoEx(file, &place);  // Windows writes to `place` and `out` until the read has ended
+        }
+        ok = GetOverlappedResult(file, &place, got, in_time ? FALSE : TRUE);
+        if (!in_time) {
+            ok = FALSE;
+            SetLastError(WAIT_TIMEOUT);
+        }
+    }
+    const DWORD error = GetLastError();
+    CloseHandle(place.hEvent);
+    SetLastError(error);
+    return ok;
+}
+
+// Manual-reset event, already signaled, as a reused OVERLAPPED is.
+extern "C" __declspec(dllexport) BOOL runner_read_overlapped_signaled(HANDLE file, std::uint64_t at, void* out,
+                                                                       DWORD bytes, DWORD* got) {
+    OVERLAPPED place{};
+    place.Offset = static_cast<DWORD>(at);
+    place.OffsetHigh = static_cast<DWORD>(at >> 32u);
+    place.hEvent = CreateEventW(nullptr, TRUE, TRUE, nullptr);
+    BOOL ok = ReadFile(file, out, bytes, nullptr, &place);
+    if (ok || GetLastError() == ERROR_IO_PENDING) {
+        const bool in_time = WaitForSingleObject(place.hEvent, 5000u) == WAIT_OBJECT_0;
+        if (!in_time) {
+            CancelIoEx(file, &place);
+        }
+        ok = GetOverlappedResult(file, &place, got, in_time ? FALSE : TRUE);
+        if (!in_time) {
+            ok = FALSE;
+            SetLastError(WAIT_TIMEOUT);
+        }
+    }
+    const DWORD error = GetLastError();
+    CloseHandle(place.hEvent);
+    SetLastError(error);
+    return ok;
+}
+
 // The handle's own position, which a read with a place moves too.
 extern "C" __declspec(dllexport) std::uint64_t runner_position(HANDLE file) {
     LARGE_INTEGER none{};
@@ -108,4 +158,10 @@ extern "C" __declspec(dllexport) std::uint64_t runner_position(HANDLE file) {
 
 extern "C" __declspec(dllexport) BOOL runner_close(HANDLE file) {
     return CloseHandle(file);
+}
+
+// For a copy that stands in for VISE's proxy.
+extern "C" __declspec(dllexport) const void* vise_native_file_bridge() noexcept {
+    static const int bridge = 0;
+    return &bridge;
 }

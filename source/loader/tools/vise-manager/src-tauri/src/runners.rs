@@ -61,6 +61,7 @@ const RUNNER_EXE_PATTERNS: &[&str] = &[
     "minixs*.exe",
     "minivi*.exe",
     "darner*.exe",
+    "suspect-native.exe",
     "anachronic.exe",
     "victory*.exe",
     "oceandrive*.exe",
@@ -246,7 +247,7 @@ const LMB_NATIVE_DLLS: &[&str] = &[
     "lmb_game.dll",
     "larp_game.dll",
 ];
-const NATIVE_MODE_DLLS: &[&str] = &["hustler_game.dll", "darner_native.dll", "render.pack"];
+const NATIVE_MODE_DLLS: &[&str] = &["hustler_game.dll", "darner_native.dll", "suspect_native.dll", "render.pack"];
 const NATIVE_MODE_LAUNCHERS: &[&str] = &["PLAY.cmd", "START.cmd", "MAKE.cmd"];
 const KELVAROQ_HOOK_NAME: &str = "vise_kelvaroq_hook.dll";
 const COROQ_MARKER_DLLS: &[&str] = &["coroq_simd.dll"];
@@ -298,6 +299,7 @@ const KNOWN_LAUNCHERS: &[(&str, &str)] = &[
     ("larplauncher", "LarpLauncher"),
     ("larp-launcher", "LarpLauncher"),
     ("darner", "Darner"),
+    ("suspect", "Suspect"),
     ("larpsandwich", "LarpSandwich"),
     ("larpslop", "LARPSLOP"),
     ("larp-lite", "Larp-Lite"),
@@ -1107,7 +1109,18 @@ fn lmb_setup(dir: &Path) -> bool {
 
 fn orphaned_darner(dir: &Path) -> bool {
     path_name_lower(dir) == "native" && safe_file(&dir.join("darner-native.exe"))
+        && suspect_native_root(dir).is_none()
         && !dir.parent().is_some_and(|p| safe_file(&p.join("darner.exe")))
+}
+
+// Suspect 3 ships a renamed outer bootstrap and a nested native runtime. The
+// proxy belongs beside the service DLL, while Play must use the outer bootstrap.
+fn suspect_native_root(dir: &Path) -> Option<&Path> {
+    [dir.parent(), Some(dir)].into_iter().flatten().find(|root| {
+        safe_file(&root.join("suspect-native.exe")) && safe_dir(&root.join("native"))
+            && ["darner_native.dll", "suspect_native.dll"].iter()
+                .any(|name| safe_file(&root.join("native").join(name)))
+    })
 }
 
 fn darner_root(dir: &Path) -> Option<&Path> {
@@ -1156,6 +1169,7 @@ pub fn layout_warning(dir: &Path) -> Option<String> {
 /// Re-evaluate saved paths after an upgrade, even if the old bin was removed.
 pub(crate) fn current_runner_path(path: &Path) -> PathBuf {
     let dir = if path.is_file() { path.parent().unwrap_or(path) } else { path };
+    if let Some(root) = suspect_native_root(dir) { return root.join("native"); }
     if let Some(root) = darner_root(dir) { return darner_bundle(root); }
     if path_name_lower(dir) == "bin" {
         if let Some(parent) = dir.parent() {
@@ -2173,6 +2187,8 @@ fn runner_family(root: &Path, dir: &Path, exe: Option<&Path>) -> Option<String> 
     let family = if root.join("Anachronic.exe").is_file()
         || (name.starts_with("vodka") && (root_family == Some("Anachronic") || root.join("Update my Vodka.cmd").is_file())) {
         "Anachronic"
+    } else if suspect_native_root(dir).is_some() || name == "suspect-native.exe" {
+        "Suspect"
     } else if name.starts_with("darner") || dir.join("darner_native.dll").is_file() {
         "Darner"
     } else if path_name_lower(root).starts_with("cointosser") {
@@ -2348,13 +2364,18 @@ fn detect_other_runners(env: Option<&EnvMap>) -> Vec<RunnerInstall> {
         let root_resolved = resolve_path(&root);
         let mut native_packages = HashSet::new();
         for directory in iter_scan_dirs(&root, 3, 120) {
+            if native_packages.iter().any(|package: &PathBuf|
+                suspect_native_root(package).is_some() && directory != *package && directory.starts_with(package)) {
+                continue;
+            }
             if directory.ancestors().take_while(|p| *p != root).any(|d| {
                 let name = path_name_lower(d);
                 name == "tools" || (name == "native" && (orphaned_darner(d)
                     || d.parent().is_some_and(|p| safe_file(&p.join("darner.exe")))))
                     || (name == "bin" && d.parent().and_then(macko_runtime).is_some())
             }) { continue; }
-            if safe_file(&directory.join("darner.exe")) || lmb_setup(&directory)
+            if suspect_native_root(&directory).is_some()
+                || safe_file(&directory.join("darner.exe")) || lmb_setup(&directory)
                 || macko_runtime(&directory).is_some() {
                 if let Ok(mut item) = add_custom_runner(&directory) {
                     item.is_custom = false;
@@ -2546,6 +2567,7 @@ fn resolve_runner_dir(root: &Path) -> Option<PathBuf> {
     if !safe_dir(root) {
         return None;
     }
+    if let Some(outer) = suspect_native_root(root) { return Some(outer.join("native")); }
     if let Some(outer) = darner_root(root) { return Some(darner_bundle(outer)); }
     if orphaned_darner(root) { return None; }
     if let Some(amd) = macko_runtime(root) { return Some(amd); }
@@ -2684,7 +2706,8 @@ pub fn add_custom_runner(folder: &Path) -> ViseResult<RunnerInstall> {
     };
     let launcher_dir = resolve_path(launcher_dir);
     let source_path = resolve_path(folder);
-    let runner_exe = darner_root(&runner_dir).map(|r| r.join("darner.exe"))
+    let runner_exe = suspect_native_root(&runner_dir).map(|r| r.join("suspect-native.exe"))
+        .or_else(|| darner_root(&runner_dir).map(|r| r.join("darner.exe")))
         .or_else(|| find_runner_exe(&runner_dir));
     let family = runner_family(&launcher_dir, &runner_dir, runner_exe.as_deref());
     let mut launcher = family.unwrap_or_else(|| "Custom".to_string());
@@ -3136,6 +3159,9 @@ pub fn find_launch_target(
         return launcher_dir.and_then(find_script_hook_exe)
             .or_else(|| find_script_hook_exe(runner_dir)).map(|p| gui_target(&p));
     }
+    if let Some(outer) = suspect_native_root(runner_dir) {
+        return Some(gui_target(&outer.join("suspect-native.exe")));
+    }
     if let Some(outer) = darner_root(runner_dir) {
         if let Some(script) = named_file(outer,"Start-Darner.cmd") {
             if script_game(&script).is_none_or(|p| valid_game_dir(&p).is_some()) {
@@ -3563,6 +3589,38 @@ mod tests {
             assert!(same_path(&target.path,&root.join("larp-launcher.exe")));
             assert!(same_path(&target.cwd,&root));
         }
+    }
+
+    #[test]
+    fn suspect_native_nested_runtime_keeps_outer_bootstrap() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = resolve_path(tmp.path()).join("Suspect/native");
+        let inner = root.join("native");
+        for dll in ["darner_native.dll", "suspect_native.dll"] {
+            touch_exe(&root.join("suspect-native.exe"));
+            touch_exe(&inner.join("suspect-native.exe"));
+            touch_exe(&inner.join("darner-native.exe"));
+            touch_exe(&inner.join(dll));
+            for selected in [&root, &inner, &inner.join("suspect-native.exe")] {
+                let item = add_custom_runner(selected).unwrap();
+                assert_eq!(item.runner_dir, inner);
+                assert_eq!(item.launcher, "Suspect Native");
+                assert_eq!(item.runner_exe, Some(root.join("suspect-native.exe")));
+                assert_eq!(current_runner_path(selected), inner);
+                let target = find_launch_target(&item.runner_dir, item.runner_exe.as_deref(),
+                    item.launcher_dir.as_deref(), None).unwrap();
+                assert_eq!(target.path, root.join("suspect-native.exe"));
+                assert_eq!(target.cwd, root);
+            }
+            let env = EnvMap::from([("LOCALAPPDATA".into(), tmp.path().to_string_lossy().into_owned())]);
+            let detected = detect_other_runners(Some(&env));
+            assert_eq!(detected.len(), 1);
+            assert_eq!(detected[0].runner_dir, inner);
+            assert_eq!(detected[0].launcher, "Suspect Native");
+            fs::remove_file(inner.join(dll)).unwrap();
+        }
+        fs::remove_file(root.join("suspect-native.exe")).unwrap();
+        assert!(add_custom_runner(&inner).is_err());
     }
 
     #[test]

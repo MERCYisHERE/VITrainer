@@ -135,7 +135,8 @@ bool verify_pe_hygiene(const char* path, std::string& out_reason) {
         return false;
     };
 
-    // Inspect import table: KERNEL32.dll only, and ReadProcessMemory must NOT be imported.
+    // Inspect import table: KERNEL32.dll (and Windows 8+ core synch API-set emitted by newer
+    // MSVC static STL for WaitOnAddress/WakeByAddressAll) only, and no ReadProcessMemory.
     const auto& imp_dir = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
     if (imp_dir.VirtualAddress != 0u && imp_dir.Size != 0u) {
         size_t imp_off = 0u;
@@ -156,7 +157,8 @@ bool verify_pe_hygiene(const char* path, std::string& out_reason) {
                 return false;
             }
             std::string dll_name(reinterpret_cast<const char*>(buf.data() + dll_off));
-            if (_stricmp(dll_name.c_str(), "KERNEL32.dll") != 0) {
+            if (_stricmp(dll_name.c_str(), "KERNEL32.dll") != 0 &&
+                _stricmp(dll_name.c_str(), "api-ms-win-core-synch-l1-2-0.dll") != 0) {
                 out_reason = "unexpected non-KERNEL32 static import: " + dll_name;
                 return false;
             }

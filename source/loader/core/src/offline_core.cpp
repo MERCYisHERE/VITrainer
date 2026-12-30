@@ -918,16 +918,26 @@ vise_status_t Core::add_pause_entry(Plugin& owner, const vise_pause_entry_desc_v
         }
         return true;
     };
+    const bool force_bundled = (desc.flags & VISE_PAUSE_ENTRY_FLAG_BUNDLED) != 0u;
+    if (force_bundled && !pause_backend_.plugins_ready)
+        return VISE_ERR_NOT_SUPPORTED;
+    const bool owner_has_top_level = std::any_of(
+        pause_slots_.begin(), pause_slots_.end(),
+        [&owner](const PauseSlot& slot) noexcept {
+            return slot.owner == &owner && slot.top_level;
+        });
+    const bool legacy_top_level =
+        !force_bundled && !owner_has_top_level && is_legacy_top_level_plugin(owner);
     const bool bundled = pause_backend_.plugins_ready &&
                          (desc.flags & VISE_PAUSE_ENTRY_FLAG_TOP_LEVEL) == 0u &&
-                         !is_legacy_top_level_plugin(owner);
+                         !legacy_top_level;
     uint32_t row_id = 0u;
     bool direct = false;
     if (bundled) {
         const auto direct_count = static_cast<std::size_t>(
             std::count_if(pause_slots_.begin(), pause_slots_.end(),
                           [](const PauseSlot& slot) { return slot.owner && slot.direct; }));
-        if (direct_count < pause_backend_.direct_rows && pause_backend_.add_row_ex) {
+        if (!force_bundled && direct_count < pause_backend_.direct_rows && pause_backend_.add_row_ex) {
             // No free native row is not an error here: the entry goes to the list.
             direct = pause_backend_.add_row_ex(pause_backend_.user, label, icon_kind, icon_index,
                          has_icon ? desc.icon_key : 0u, &row_id) == VISE_OK && row_id != 0u;
@@ -970,6 +980,7 @@ vise_status_t Core::add_pause_entry(Plugin& owner, const vise_pause_entry_desc_v
     available->icon_kind = icon_kind;
     available->icon_index = icon_index;
     available->direct = direct;
+    available->top_level = !bundled;
     available->page_active = false;
     std::memcpy(available->label.data(), label.data(), label.size());
     available->label_len = label.size();
@@ -1027,8 +1038,13 @@ vise_status_t Core::add_hook(Plugin& owner, const vise_hook_desc_v1& desc,
         HookSlot* available = nullptr;
         for (auto& slot : hook_slots_) {
             if (slot.hook.installed() && slot.rva == desc.target_rva) {
+                // The same plugin already owns this RVA. A different plugin may
+                // chain: its trampoline continues at this hook's jump target.
+                if (slot.owner == &owner)
+                    return VISE_ERR_ALREADY_REGISTERED;
                 // A hook left behind by a stopped plugin gets one more try at removal.
-                if (slot.owner || !slot.hook.uninstall())
+                // If it will not come out, the RVA stays taken.
+                if (slot.owner == nullptr && !slot.hook.uninstall())
                     return VISE_ERR_ALREADY_REGISTERED;
             }
             if (!available && !slot.hook.installed() &&
@@ -2768,8 +2784,12 @@ vise_status_t VISE_CALL Core::Plugin::register_pause_entry(
         *out = {};
     if (!ctx || !desc || !out)
         return VISE_ERR_INVALID_ARG;
+    constexpr uint32_t allowed_flags =
+        static_cast<uint32_t>(VISE_PAUSE_ENTRY_FLAG_TOP_LEVEL) |
+        static_cast<uint32_t>(VISE_PAUSE_ENTRY_FLAG_BUNDLED);
     if (desc->size < VISE_PAUSE_ENTRY_DESC_V15_SIZE ||
-        (desc->flags & ~static_cast<uint32_t>(VISE_PAUSE_ENTRY_FLAG_TOP_LEVEL)) != 0u ||
+        (desc->flags & ~allowed_flags) != 0u ||
+        (desc->flags & allowed_flags) == allowed_flags ||
         !desc->on_select || !valid_pause_label(desc->label))
         return VISE_ERR_INVALID_ARG;
     if (desc->size >= VISE_PAUSE_ENTRY_DESC_ICON_SIZE) {

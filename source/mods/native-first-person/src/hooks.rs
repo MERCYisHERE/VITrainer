@@ -77,8 +77,18 @@ pub(crate) fn ptr_ok(addr: u64) -> bool {
     (0x10000..0x0000_7FFF_FFFF_0000).contains(&addr)
 }
 
+/// Whether the title image at `base` is the build these hooks are for. A runner with a first-person
+/// view of its own (TEQUILA's and XIAOHU's native renderers) has the view-state call already.
 pub fn title_base_matches_public(base: usize) -> bool {
     title_base_matches(base)
+        || (is_taken(base, base + HOOKS.view_state_pre_toggle_call) && unsafe { crate::fov::build_matches(base) })
+}
+
+/// Whether the call at `site` goes to someone else's hook: a call that leaves the title.
+pub(crate) fn is_taken(base: usize, site: usize) -> bool {
+    const TITLE_SIZE: usize = 0x0B07_3000;
+    let code = unsafe { std::slice::from_raw_parts(site as *const u8, 5) };
+    rel32_call_target(code, site).is_some_and(|to| !(base..base + TITLE_SIZE).contains(&to))
 }
 
 fn title_base_matches(base: usize) -> bool {

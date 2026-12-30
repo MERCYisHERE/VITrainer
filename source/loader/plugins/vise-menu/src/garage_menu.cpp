@@ -497,8 +497,6 @@ MenuPage Trainer::build_garage_page(const std::string& menu_id) {
             add(it->captured.preset, "Captured " + format_hash32(it->captured.preset));
         add(0, "No factory preset");
         if (!model) return page;
-        if (std::string_view(model->model) == "gauntlet4" && it->captured.preset != factory::devils_rope.preset)
-            add(factory::devils_rope.preset, factory::devils_rope.display);
         for (size_t i = model->first; i < model->first + model->count; ++i)
             if (factory::versions[i].preset != it->captured.preset)
                 add(factory::versions[i].preset, factory::versions[i].display);

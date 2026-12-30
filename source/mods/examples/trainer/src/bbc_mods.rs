@@ -543,6 +543,18 @@ fn submenu_row(label: &str, active_detail: String, desc: &str) -> Row {
 
 const ROOT_OPT_INDEX: [usize; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12];
 
+/// Whether the mod on this row of Mods was chosen in Setup.
+fn root_row_chosen(row: usize) -> bool {
+    use crate::integrated_mods::{chosen, LEGAL_OPEN_CARRY, RADIO_VOLUME};
+    match row {
+        // Volumetric Tire Smoke goes by its plugin.
+        12 => true,
+        13 => chosen(LEGAL_OPEN_CARRY),
+        14 => chosen(RADIO_VOLUME),
+        _ => ROOT_OPT_INDEX.get(row).is_none_or(|&opt| bridge::optional_enabled(opt)),
+    }
+}
+
 pub fn native_fp_row() -> Row {
     if !bridge::optional_enabled(8) {
         Row::action("Native First Person")
@@ -640,14 +652,13 @@ fn root_page(g: &Game<'_>) -> Page {
             crate::integrated_mods::tire_smoke_row(),
             Row::toggle("Legal Open Carry", crate::open_carry::enabled())
                 .description("Hold a gun or wear it on your back and nobody minds, police included. Aiming at people, shooting and killing still get the usual reaction, and so does the gun while you are wanted."),
+            crate::radio_volume::row(),
         ],
     );
     for (row_idx, row) in page.rows.iter_mut().enumerate() {
-        if let Some(&opt) = ROOT_OPT_INDEX.get(row_idx) {
-            if !bridge::optional_enabled(opt) {
-                *row = Row::action(row.label.clone()).detail("Not Installed")
-                    .description("Run VITrainer-Setup.exe and select this mod under Optional Mods.");
-            }
+        if !root_row_chosen(row_idx) {
+            *row = Row::action(row.label.clone()).detail("Not Installed")
+                .description("Run VITrainer-Setup.exe and select this mod under Optional Mods.");
         }
     }
     page
@@ -1089,11 +1100,9 @@ pub fn event(
         _ => return Ok(false),
     };
     if let Event::Selected { page: PAGE_ROOT, row } | Event::Toggled { page: PAGE_ROOT, row, .. } = *event {
-        if let Some(&opt) = ROOT_OPT_INDEX.get(row) {
-            if !bridge::optional_enabled(opt) {
-                crate::say(g, "This mod was not selected during installation. Run VITrainer-Setup.exe and select it under Optional Mods.");
-                return Ok(true);
-            }
+        if !root_row_chosen(row) {
+            crate::say(g, "This mod was not selected during installation. Run VITrainer-Setup.exe and select it under Optional Mods.");
+            return Ok(true);
         }
     }
     if crate::integrated_mods::event(g, menu, event)? {
@@ -1101,6 +1110,10 @@ pub fn event(
         if page == crate::integrated_mods::TIRE_SMOKE {
             if let Some(p) = menu.open_page_mut(PAGE_ROOT) { crate::refill(p, root_page(g)); }
         }
+        return Ok(true);
+    }
+    if crate::radio_volume::event(g, menu, event)? {
+        if let Some(p) = menu.open_page_mut(PAGE_ROOT) { crate::refill(p, root_page(g)); }
         return Ok(true);
     }
     if visf_event(g, menu, event)? { return Ok(true); }
@@ -1124,6 +1137,7 @@ pub fn event(
             10 => menu.push(lucia_page(g)),
             11 => menu.push(visf_page(g, PAGE_VISF)),
             12 => crate::integrated_mods::open_tire_smoke(g, menu),
+            14 => crate::radio_volume::open(menu),
             _ => {}
         },
         Event::Toggled { page: PAGE_ROOT, row, on } => match row {

@@ -341,6 +341,19 @@ pub fn ready() -> bool {
     INSTALLED.load(Ordering::Acquire)
 }
 
+/// The native runner's module that serves the game's storage calls; a classic runner is the program.
+static RUNNER: OnceLock<usize> = OnceLock::new();
+
+/// Finds the native runner's module from its storage function.
+fn find_native_runner(address: usize) {
+    use windows_sys::Win32::System::Memory::{MEMORY_BASIC_INFORMATION, VirtualQuery};
+    let mut info = MEMORY_BASIC_INFORMATION::default();
+    unsafe { VirtualQuery(address as _, &mut info, size_of::<MEMORY_BASIC_INFORMATION>()) };
+    if bbc_mods::start::native_modules().contains(&(info.AllocationBase as usize)) {
+        let _ = RUNNER.set(info.AllocationBase as usize);
+    }
+}
+
 fn in_runner(address: usize) -> bool {
     use windows_sys::Win32::System::{
         LibraryLoader::GetModuleHandleW,
@@ -350,7 +363,10 @@ fn in_runner(address: usize) -> bool {
     unsafe {
         VirtualQuery(address as _, &mut info, size_of::<MEMORY_BASIC_INFORMATION>()) != 0
             && info.State == MEM_COMMIT
-            && info.AllocationBase == GetModuleHandleW(std::ptr::null())
+            && info.AllocationBase as usize == match RUNNER.get() {
+                Some(&module) => module,
+                None => GetModuleHandleW(std::ptr::null()) as usize,
+            }
     }
 }
 
@@ -412,7 +428,7 @@ fn try_install(base: usize) -> Result<(), String> {
             let dir = std::env::var_os("LARP_GAME_DIR").filter(|p| !p.is_empty())?;
             ui_archive(Path::new(&dir))
         })
-        .or_else(|| launcher_ui(std::env::current_exe().ok()?.parent()?))
+        .or_else(|| launcher_ui(bbc_mods::start::current_exe().ok()?.parent()?))
         .ok_or("phone UI archive unavailable via run, LARP_GAME_DIR or launcher configuration")?;
     tracing::info!(path = %path.display(), "intimacy/strangers: located phone UI archive");
     let table = index(&path).ok_or("unrecognized UI texture layout")?;
@@ -425,6 +441,7 @@ fn try_install(base: usize) -> Result<(), String> {
             return Err("unrecognized title import".into());
         }
         let address = crate::rva::rd::<usize>(base + FACTORY_IMPORT).ok_or("missing title import")?;
+        find_native_runner(address);
         if !in_runner(address) {
             return Err("unsupported storage provider".into());
         }

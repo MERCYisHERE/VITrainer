@@ -105,6 +105,7 @@ The existing `vise_pause_entry_desc_v1.flags` field controls placement without c
 | --- | --- |
 | `VISE_PAUSE_ENTRY_FLAG_NONE` (0) | The full-page **VISE Plugins** list. Existing zero-initialized descriptors, including the 48-byte ABI 1.5 prefix, work unchanged. |
 | `VISE_PAUSE_ENTRY_FLAG_TOP_LEVEL` (bit 0) | A dedicated native row with its own icon, such as Quit Game. |
+| `VISE_PAUSE_ENTRY_FLAG_BUNDLED` (bit 1) | Forces listing inside **VISE Plugins** even for legacy top-level plugins. Returns `VISE_ERR_NOT_SUPPORTED` when no list renderer is available, and cannot be combined with `VISE_PAUSE_ENTRY_FLAG_TOP_LEVEL`. |
 
 Players can set `pause_plugins_submenu = false` in `vise.ini` to give the first two default entries a native row too. The rest stay in **VISE Plugins**.
 

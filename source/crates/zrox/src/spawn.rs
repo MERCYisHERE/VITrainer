@@ -107,6 +107,12 @@ impl Game<'_> {
         engine::request_population_outfit(info.id)
     }
 
+    /// Keeps the clothes of one outfit of a person loaded: `person` is the hash the game files their
+    /// outfits under, `outfit` the outfit's own. `None` when the game has no such outfit.
+    pub fn hold_wardrobe_outfit(&self, person: u32, outfit: u32) -> Option<engine::PedOutfitRequest> {
+        engine::request_wardrobe_outfit(person, outfit)
+    }
+
     fn queue_dressed_ped(
         &self,
         model: Model,

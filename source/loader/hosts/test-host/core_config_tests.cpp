@@ -669,6 +669,24 @@ bool test_pause_plugins_submenu_switch()
     return true;
 }
 
+bool test_settings_tab()
+{
+    const auto def = parse_core_config("");
+    CHECK(def.ok);
+    CHECK(def.config.settings_tab == 0x8CB118F1u);
+
+    const auto gameplay = parse_core_config("[vise]\nsettings_tab = Gameplay\n");
+    CHECK(gameplay.ok);
+    CHECK(gameplay.config.settings_tab == 0xBD09C566u);
+
+    const auto bad = parse_core_config("settings_tab = phone\ngame_ui_phone = false\n");
+    CHECK(!bad.ok);
+    CHECK(bad.config.settings_tab == 0x8CB118F1u);
+    CHECK(!bad.config.game_ui_phone);
+    CHECK(bad.error.find("settings_tab") != std::string::npos);
+    return true;
+}
+
 int main()
 {
     if (!test_pause_plugins_submenu_switch())
@@ -706,6 +724,8 @@ int main()
     if (!test_game_input_fallback_config())
         return 1;
     if (!test_game_ui_hook_group_switches())
+        return 1;
+    if (!test_settings_tab())
         return 1;
 
     std::puts("VISE core config tests passed");

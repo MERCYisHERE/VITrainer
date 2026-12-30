@@ -210,13 +210,24 @@ bool hooks_on_windows()
         wrong[1] ^= 0x01u;
         CHECK(api.register_hook(sum_rva, &hook_detour, &g_hook_original, &h, wrong) ==
               VISE_ERR_NOT_FOUND);
-        // Functions whose start cannot be moved.
-        CHECK(api.register_hook(HookTestImage::thunk_rva, &hook_detour, &g_hook_original, &h) ==
-              VISE_ERR_NOT_SUPPORTED);
+        // The thunk is a canonical E9, but its tail is padding, not this prologue.
+        // A start whose jump crosses an 8-byte boundary still cannot be moved.
+        CHECK(api.register_hook(HookTestImage::thunk_rva, &hook_detour, &g_hook_original, &h,
+                                HookTestImage::sum_code) == VISE_ERR_NOT_FOUND);
         CHECK(api.register_hook(HookTestImage::crooked_rva, &hook_detour, &g_hook_original, &h) ==
               VISE_ERR_NOT_SUPPORTED);
         CHECK(!vise_handle_valid(h) && g_hook_original == nullptr);
         CHECK(core.hook_count() == 0u && !plugin.used_hooks() && image.untouched());
+
+        // The same thunk chains onto sum when no stock tail is required.
+        g_hook_calls = 0;
+        CHECK(api.register_hook(HookTestImage::thunk_rva, &hook_detour, &g_hook_original, &h) ==
+              VISE_OK);
+        CHECK(image.fn(HookTestImage::thunk_rva)(1, 2, 3) == 106 && g_hook_calls == 1);
+        CHECK(api.unregister_hook(h) == VISE_OK);
+        CHECK(image.fn(HookTestImage::thunk_rva)(1, 2, 3) == 6 && image.untouched());
+        g_hook_original = nullptr;
+        h = {};
 
         // Install, with the expected bytes this time.
         g_hook_calls = 0;
@@ -227,13 +238,30 @@ bool hooks_on_windows()
         CHECK(sum(1, 2, 3) == 106 && g_hook_calls == 1);
         CHECK(g_hook_original != nullptr && g_hook_original(1, 2, 3) == 6 && g_hook_calls == 1);
 
-        // One hook per function, whoever asks; the loser's output is left alone.
+        // The same plugin cannot take one RVA twice. Another plugin chains, and
+        // its stock bytes are checked past the live E9.
+        g_hook_original_second = nullptr;
         vise_handle_t dup{};
         CHECK(api.register_hook(sum_rva, &hook_detour_second, &g_hook_original_second, &dup) ==
               VISE_ERR_ALREADY_REGISTERED);
-        CHECK(api2.register_hook(sum_rva, &hook_detour_second, &g_hook_original_second, &dup) ==
-              VISE_ERR_ALREADY_REGISTERED);
         CHECK(!vise_handle_valid(dup) && g_hook_original_second == nullptr);
+        std::array<uint8_t, sizeof(HookTestImage::sum_code)> wrong_tail{};
+        std::memcpy(wrong_tail.data(), HookTestImage::sum_code, wrong_tail.size());
+        wrong_tail.back() ^= 0x01u;
+        CHECK(api2.register_hook(sum_rva, &hook_detour_second, &g_hook_original_second, &dup,
+                                 wrong_tail) == VISE_ERR_NOT_FOUND);
+        CHECK(api2.register_hook(sum_rva, &hook_detour_second, &g_hook_original_second, &dup,
+                                 HookTestImage::sum_code) == VISE_OK);
+        CHECK(vise_handle_valid(dup) && core.hook_count() == 2u);
+        g_hook_calls = 0;
+        CHECK(sum(1, 2, 3) == 1106 && g_hook_calls == 1);
+        // The inner jump is no longer at the site. Removing it would leave the
+        // outer trampoline aimed at a stub that uninstall had just retired.
+        CHECK(api.unregister_hook(h) == VISE_ERR_UNAVAILABLE);
+        CHECK(sum(1, 2, 3) == 1106 && core.hook_count() == 2u);
+        CHECK(api2.unregister_hook(dup) == VISE_OK);
+        CHECK(sum(1, 2, 3) == 106 && core.hook_count() == 1u);
+        g_hook_original_second = nullptr;
         // A hook belongs to the plugin that made it.
         CHECK(api2.unregister_hook(h) == VISE_ERR_NOT_FOUND && sum(1, 2, 3) == 106);
 

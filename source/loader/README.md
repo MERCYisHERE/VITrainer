@@ -14,7 +14,7 @@
 
 <br/>
 
-**English** | [Русский](README.ru.md) | [Türkçe](README.tr.md) | [한국어](README.ko.md)
+**English** | [Русский](README.ru.md) | [Türkçe](README.tr.md) | [한국어](README.ko.md) | [العربية](README.ar.md)
 
 <br/>
 
@@ -101,7 +101,7 @@ On [VODKA 0.7.0](https://github.com/skuza-oss/vodka/blob/v0.7.0/README.md#mods),
 | Action | Keyboard | Controller (Xbox / PlayStation DualSense) |
 | :--- | :--- | :--- |
 | **Open / Close VISE Menu** | `Insert` *(fresh installs)* or `F4` *(upgrades)* | `LB / L1 + D-Pad Right` or `RB + D-Pad Left` *(customizable)* |
-| **Shared Mods Hub (UI Kit)** | [`F7` (default)](docs/ui/kit.md#one-mods-menu-for-every-mod) | `LB + RB` / `L1 + R1` |
+| **Shared Mods Hub (UI Kit)** | [`F7` (default)](docs/ui/kit.md#one-mods-menu-for-every-mod) | `RB + D-Pad Down` / `R1 + D-Pad Down` |
 | **In-Game Native Console** | `~` *(enable `vise-console.asi`)* | — |
 | **Navigate** | `Arrow Keys` or `Numpad 8 / 2 / 4 / 6` | `D-Pad` / `Left Stick` |
 | **Select / Toggle** | `Enter` or `Numpad 5` | `A` / `Cross` |
@@ -130,7 +130,7 @@ Full keybinds, ADS sensitivity tuning, and `plugins/vise-mnk.ini` reference: **[
 
 ## VISE Menu Preview
 
-Built-in trainer (`plugins/vise-menu.asi`, strictly `KERNEL32.dll`-only static imports) written using VISE's own public SDK. It includes **402 vehicles** across 25 classes (**329** base models + **73** Police, Service & Military variants, Spawn by Name/`0xHash`, persistent **My Garage**, Handling/Drift/Stance, mod shop, paints, plates, infinite nitrous/fuel), **Story Flow (`220` named missions / `266` nodes + `105` Script Stage Catalog)**, **Animation Player (48+ presets + custom dict/clip)**, **Human-Scale Object Spawner & Saved Prop Sets**, **Crash-Free NPC Model Changer, Wardrobe & Save Protection** (**2,319** peds + **6,311** Wardrobe items with Randomizer & slot locks), **742 verified Scenarios**, **117 weapons** + **Fun Guns**, **Training & Fitness** levels, **17 Sandbox Toys**, **2,757 verified Leonida World POIs**, **Protagonist Core Stats / Infinite Focus / Criminal Profile / Wanted Heat / Jason & Lucia Relationship**, **Wallet/Bank/Stash Money & Transfers**, **Free-Cam / Photo Mode** (roll, FOV, freeze world, hide HUD), **Plugin Performance Profiler**, **Native DualSense/DualShock prompts**, **11 languages** (`en`, `zh-CN`, `zh-TW`, `es`, `pt-BR`, `de`, `fr`, `ru`, `tr`, `ko-KR`, `vi` + `plugins/locales/`), **5 themes**, and an **in-game Luau script manager**:
+Built-in trainer (`plugins/vise-menu.asi`, strictly `KERNEL32.dll`-only static imports) written using VISE's own public SDK. It includes **402 vehicles** across 25 classes (**329** base models + **73** Police, Service & Military variants, Spawn by Name/`0xHash`, persistent **My Garage**, Handling/Drift/Stance, mod shop, paints, plates, infinite nitrous/fuel), **Story Flow (`220` named missions / `266` nodes + `105` Script Stage Catalog)**, **Animation Player (48+ presets + custom dict/clip)**, **Human-Scale Object Spawner & Saved Prop Sets**, **Crash-Free NPC Model Changer, Wardrobe & Save Protection** (**2,319** peds + **6,311** Wardrobe items with Randomizer & slot locks), **742 verified Scenarios**, **117 weapons** + **Fun Guns**, **Training & Fitness** levels, **17 Sandbox Toys**, **2,757 verified Leonida World POIs**, **Protagonist Core Stats / Infinite Focus / Criminal Profile / Wanted Heat / Jason & Lucia Relationship**, **Wallet/Bank/Stash Money & Transfers**, **Free-Cam / Photo Mode** (roll, FOV, freeze world, hide HUD), **Plugin Performance Profiler**, **Native DualSense/DualShock prompts**, **12 languages** (`en`, `ar`, `zh-CN`, `zh-TW`, `es`, `pt-BR`, `de`, `fr`, `ru`, `tr`, `ko-KR`, `vi` + `plugins/locales/`), **5 themes**, and an **in-game Luau script manager**:
 
 <table>
   <tr>
@@ -223,9 +223,9 @@ For design details, lifetime rules, and GTA VI engine internals, see [docs/archi
 
 ## Quick Install & Diagnostics (`vise-manage`)
 
-**Rolling back to a version without Korean or Vietnamese support**
+**Rolling back to a version without Arabic, Korean or Vietnamese support**
 
-Before running the older installer, use this version of `vise-manage.py uninstall --target "<runner>" --dry-run` to review the changes. Run it again without `--dry-run` and check that any previous `plugins/locales/ko-KR.json` or `plugins/locales/vi.json` was restored before installing the older version. Older tools can drop these files from the install record.
+For `vise-manage` installs, run the matching tool from the current checkout before downgrading. Preview with `python scripts/vise-manage.py uninstall --target "<runner>" --dry-run`, then run `python scripts/vise-manage.py uninstall --target "<runner>"` to uninstall. Check that any custom `ar.json`, `ko-KR.json` or `vi.json` in `plugins/locales/` remains in place or has been restored. Older uninstallers can discard records for unknown packs. If that already happened, keep a copy of the current file and recover your translation manually from your backup or the corresponding `.pre-vise.bak` file if present.
 
 Use the zero-dependency Python 3 CLI (`scripts/vise-manage.py` via `vise-manage.ps1` / `vise-manage.sh`) to install VISE safely, diagnose runner health and `vise.log`, toggle plugins/scripts, scaffold a new mod, search the `1.0.2.1` native/asset catalogs offline (`lookup`), or strict-validate Luau scripts (`validate`) — see [docs/installer-cli.md](docs/installer-cli.md) and [docs/getting-started.md](docs/getting-started.md):
 
@@ -526,7 +526,7 @@ cmake --install build/sdk --prefix "C:/path/to/VISE-SDK"
 | [`core/`](core/) | Static `vise::offline_core` (scanners, inline hook, 128B AVX2 return buffer, `vise.ini`, native registry, Live Native Call Tracer, Win32 fibers, cross-platform Windows SEH & Linux POSIX fault guard with crash telemetry), DX12 `Present1`/`ResizeBuffers1` ImGui overlay, and `vise_core.dll` |
 | [`compat/`](compat/) | Clean-room MIT ViceHook (`ViceHook.dll`, external loader coexistence) and ScriptHook-VI (`ABI 1.0–1.14`) runtime compatibility layer and stress tests |
 | [`adapters/`](adapters/) | Windows `xinput1_4.dll` proxy adapter (`adapters/xinput1_4/`), Kelvaroq / Coroq script-hook adapter `vise_kelvaroq_hook.dll` (`adapters/kelvaroq/`), and native Linux `LD_PRELOAD` runtime `libvise_core.so` (`adapters/linux_preload/`) |
-| [`plugins/vise-menu/`](plugins/vise-menu/) | Clean-room first-party MIT trainer (`vise-menu.asi`, `KERNEL32.dll`-only): 402 vehicles (incl. 73 Police, Service & Military presets) + My Garage, 117 weapons, Training & Fitness, 17 Sandbox Toys, Saved Prop Sets, Story Flow (`220` named / `266` nodes + `105` Stage Catalog), Save Protection, Animation Player, Handling/Drift/Stance, Free-Cam/Photo Mode, Plugin Perf Profiler, 11 languages + `plugins/locales/`, Native DualSense SDL3 prompts, Wardrobe Randomizer, Wallet/Bank/Stash cash, Live Telemetry HUD, Luau Script Manager |
+| [`plugins/vise-menu/`](plugins/vise-menu/) | Clean-room first-party MIT trainer (`vise-menu.asi`, `KERNEL32.dll`-only): 402 vehicles (incl. 73 Police, Service & Military presets) + My Garage, 117 weapons, Training & Fitness, 17 Sandbox Toys, Saved Prop Sets, Story Flow (`220` named / `266` nodes + `105` Stage Catalog), Save Protection, Animation Player, Handling/Drift/Stance, Free-Cam/Photo Mode, Plugin Perf Profiler, 12 languages + `plugins/locales/`, Native DualSense SDL3 prompts, Wardrobe Randomizer, Wallet/Bank/Stash cash, Live Telemetry HUD, Luau Script Manager |
 | [`plugins/vise-console/`](plugins/vise-console/) | In-Game Native Console (`vise-console.asi`, `~`): Tab-autocomplete across all 6,829 natives, dynamic `me`/`veh`/`pos`/`$last` variables, typed arg marshaling, `find`, `hash`, fault-guarded memory `peek` |
 | [`plugins/luau/`](plugins/luau/) | First-party bounded Luau `0.748` plugin (`vise-luau.asi` `KERNEL32.dll`-only on Windows, `libvise-luau.so` on Linux: `vise.hot`, `vise.exports`, `vise.time`, `vise.spawn`, `vise.audio.play_at`, `vise.gameui`, `vise.events`, `vise.storage`, `vise.input`, `vise.native`, `vise.ui`, debounced hot reload) |
 | [`plugins/vise-vfs/`](plugins/vise-vfs/) | Early-attached two-layer runtime loose-file VFS & streaming override loader (`vise-vfs.asi`): Layer 1 `mods/<mount>/<path>` virtual mount redirection (`fiDevice`) + Layer 2 `mods/stream/` single-file RAGE9 streaming overrides & startup `addon/` model registration with zero `.rpf` copying |

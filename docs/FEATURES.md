@@ -32,7 +32,9 @@ This catalog follows the v1.0.0 menu, which carries forward the v2.4.44 gameplay
 
 **Character Customization**
 
-- Your whole look stays: taking off a hat, glasses, mask, parachute or armor in the game changes only that piece, for Jason, Lucia and swapped characters. In the shower the clothes come off; Exit and Dress puts back what you wore, Exit leaves you undressed.
+- Jason and Lucia each keep their own look: what you put on one never changes the other, and it stays on when you switch characters, leave or enter a house, load a game or start it again. Only the menu, the game's wardrobe and shops, and the loadout wheel change it, and only on the character you play.
+- Your whole look stays: taking off a hat, glasses, mask, parachute or armor in the game changes only that piece, for Jason, Lucia and swapped characters. In the shower the clothes come off; Exit and Dress puts back what you wore, Exit leaves you undressed. A style picked with the loadout wheel's Change Style stays on. On the wheel's ITEMS tab, Take Off takes a hat, mask, glasses, headphones or vest off at once, and Put On gives the same piece back in the same style.
+- Independent Hats, Masks & Vests (Character Swap page): on, putting on or taking off a hat, glasses, mask, vest or bag only changes the character you are playing. Off, the other lead takes their own off and puts it back on when you do, as in the game. Default off.
 - Worn Now shows currently equipped items. Saved Outfits supports saving, applying, overwriting, renaming and deleting outfits.
 - Search All Items, All Clothes and Model Default Clothes provide access to the model-specific and broader searchable catalogs. Items with related names are organized into garment families. Texture and style levels are browsable where available.
 - Clothes categories include T-shirts and tops, shirts, sweatshirts, hoodies, jackets and coats, vests, bras and swimwear, dresses, jumpsuits, coveralls, pants, shorts, skirts, leggings, shoes, socks, hats, helmets, masks, glasses, headphones, necklaces, watches, bracelets, rings, gloves, bags, armor, outfits and uniforms.
@@ -152,7 +154,7 @@ The current customization layout is organized into Pro Builds, Cosmetics, Bodywo
 
 The Mods page hosts native and scripted companion features. Integrated settings use the active plugin's configuration and runtime API. Where a plugin supports safe live reload, changes can take effect without restarting; the interface reports unsupported or refused operations.
 
-- Classic Mode: Free Combat, Steal Any Car, essential character/mission ally permissions, Free Karma and relationship/karma restoration.
+- Classic Mode: Free Combat (it steps aside by itself while a wardrobe or shop menu is up, so LB and RB turn the pages), Steal Any Car, essential character/mission ally permissions, Free Karma and relationship/karma restoration.
 - Body Studio and Wardrobe: compatible face, hair and body choices; presets, independent body/appearance regions, sculpt controls, skin details, body shape and fit, muscle/fat, body oil/sweat, cosmetic detail, NPC body distribution, outfit combinations and held-target controls. Mature-content controls are limited to eligible adult models.
 - Undress Wheel and Mandy & Vicky Wardrobe Tab with their own switches, supported character/body integrations and configuration.
 - Chainsaw Weapon: auto-grant, wheel placement, effects, rumble and sound volume controls.
@@ -161,11 +163,12 @@ The Mods page hosts native and scripted companion features. Integrated settings 
 - Lucia Emotes: independent native wheel, custom poses, expression/mood controls, pose-related physics, cancel-on-move, stop and reload custom poses, keyboard/controller binding settings.
 - VISF (VI Sex Framework): optional adult-oriented companion module, enabled and configured through its own submenu, with eligible adult characters only.
 - Car Trunk Wardrobe: accessible wardrobe interaction at supported vehicles, configured wardrobe settings and activation through its own integrated plugin.
-- Native First Person: native camera plugin on/off, configured FOV and input controls. Default enabled in the packaged settings.
+- Native First Person: native camera plugin on/off, configured FOV and input controls. Default enabled in the packaged settings. With a renderer that has a first-person view of its own (the native renderers of TEQUILA and XIAOHU), that one switches the view and this adds the camera menu prompt and the field of view.
 - Discord RPC: optional Rich Presence with enable/disable and configurable information display; connection status is surfaced through the integrated settings. Requires a running compatible Discord client.
 - Manual Transmission: automatic/manual mode, editable keyboard/gamepad mapping, gear indicator and drivetrain/shift settings. Packaged gamepad default is **B upshift, X downshift, LB clutch**. The gear decides the direction: Right Trigger drives (backwards in R), Left Trigger is only ever the brake. Below 1st is R once nearly stopped; standing still, one downshift from any gear is 1st. With the clutch held a shift is instant, without it slower (not with the Level 3 transmission upgrade); a clutch let go at low revs bogs the engine down. Native First Person and Manual Transmission share the loader's lifecycle interfaces.
 - Volumetric Tire Smoke: rolling tire smoke that follows RPM and wheel speed, on hard surfaces only, with drift trails that hang in the air. Turn it on or off and change every setting while you play; off restores the game's own tire smoke.
 - Legal Open Carry: hold a gun or wear it on your back, shoulder or hip and nobody minds; patrols no longer stop to have it put away. Aiming, shooting and killing still get the game's own reaction, and so does the gun while you are wanted. Turn it on or off while you play.
+- Radio Volume: turn the car radio up or down from the game's own radio menu. Hold the radio button (D-Pad Left, or Q) and press Y / B, or Up / Down; a slider under the song and artist shows the volume and comes and goes with the menu. Three styles, an on/off switch, and the volume is saved. Manual Transmission leaves the buttons alone while the radio menu is up.
 - Mods phone folder: detects registered mod apps and foreign native home tiles, including compatible BBC apps such as Fappages and Pester. Launch events are preserved. Four tiles per row, vertically expanding to three rows (12 per page), with additional pages for more apps. Native apps are moved after the folder is present.
 
 ## 10. Menu Settings
@@ -195,7 +198,7 @@ The Mods page hosts native and scripted companion features. Integrated settings 
 - Prop Browser searchable game objects, place/spawn and entity controls for creating scenes.
 - HUD Readout and Entity Overlay show supported game state, speed/peak speed, location, entity and telemetry information. Use Clean Recording Mode to hide VITrainer overlays during capture.
 - Scripts & Mods: Luau Scripts (enable/disable, reload individual or all, create starter script, install examples), Plugin Menus (custom menus provided by plugins/scripts), Plugins (list native ASIs, enable/disable and reload where the plugin supports lifecycle operations), script/Discord connection and hook status.
-- Built-in VISE 1.2.0 runtime, profile validation, package support, native and Luau interfaces, layered XML/PSIN two-layer VFS, image/texture resources, native-mode runner support, and compatible ViceHook 0.34.0/Scripthook interfaces. See [Script Extender](SCRIPT-EXTENDER.md).
+- Built-in VISE 1.2.2 runtime, profile validation, package support, native and Luau interfaces, layered XML/PSIN two-layer VFS, image/texture resources, native-mode runner support, and compatible ViceHook 0.34.0/Scripthook interfaces. See [Script Extender](SCRIPT-EXTENDER.md).
 
 ## Notes on feature availability
 

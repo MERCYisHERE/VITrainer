@@ -28,6 +28,46 @@ inline bool is_find_entry(const std::uint8_t* code) {
            std::memcmp(code + 14, stock + 14, 9) == 0;
 }
 
+// GTA VI 1.0.2.1 texture sets: entry points and pools (RVAs), and the first eight bytes
+// each entry point holds. vise-vfs makes the same calls for `.needs` lists.
+namespace texture_sets_1021 {
+inline constexpr std::uintptr_t kFind = 0x4F66960;
+inline constexpr std::uintptr_t kRequest = 0x2EAEB0;
+inline constexpr std::uint64_t kRequestFirst = 0x8348535557565641ull;
+inline constexpr std::uintptr_t kLoaded = 0x4E3EE00;
+inline constexpr std::uint64_t kLoadedFirst = 0x4804A8D4C1058B48ull;
+inline constexpr std::uintptr_t kRelease = 0x4E3AF50;
+inline constexpr std::uint64_t kReleaseFirst = 0x4C118B20EC834856ull;
+inline constexpr std::uintptr_t kSetPool = 0x98CC208;
+inline constexpr std::uintptr_t kNodePool = 0x98CC210;
+inline constexpr std::uintptr_t kEntryPool = 0x98D26A0;
+inline constexpr std::uintptr_t kSetQueue = 0x98CC258;
+inline constexpr std::uintptr_t kSetStorage = 0x98CC2C8;
+inline constexpr std::uintptr_t kNodeStorage = 0x98CC2D8;
+
+// The set and key-node pools are initialized separately from the texture
+// directory (0x5B13A00). The allocator traps on exhaustion. Leave room for
+// the whole batch before handing it to the game. `word(address)` reads a
+// 64-bit word, 0 when it cannot.
+template <typename Word>
+bool has_room(std::uintptr_t game, std::size_t count, Word&& word) {
+    const auto available = [&](std::uintptr_t rva, std::size_t needed) {
+        const auto pool = word(game + rva);
+        if (pool == 0) {
+            return false;
+        }
+        const auto capacity = word(pool + 8) >> 32;
+        const auto used = static_cast<std::uint32_t>(word(pool + 16));
+        return capacity >= used + needed;
+    };
+    // Bits 32..47 of the queue's free-list head hold the next slot.
+    return word(game + kSetStorage) && word(game + kNodeStorage) &&
+           word(game + kSetQueue + 8) && word(game + kSetQueue + 0x20) &&
+           ((word(game + kSetQueue) >> 32) & 0xFFFFu) != 0xFFFFu &&
+           available(kSetPool, 1) && available(kNodePool, count) && available(kEntryPool, count);
+}
+}  // namespace texture_sets_1021
+
 struct TextureSetApi {
     const void* (*find)(std::uint64_t);
     void (*request)(std::uint32_t*, const TextureKeys*, std::uint8_t, std::uint8_t, std::uint8_t);

@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -112,6 +113,11 @@ private:
     void close_change_handle() noexcept;
     bool try_skip_unchanged_scan() noexcept;
     void ensure_change_handle_before_scan() noexcept;
+    struct FallbackScan;
+    void stop_fallback() noexcept;
+    void ensure_fallback();
+    void fallback_loop();
+    [[nodiscard]] bool notification_live() const noexcept;
 
     std::filesystem::path directory_;
     std::size_t max_scripts_ = default_max_scripts;
@@ -126,6 +132,7 @@ private:
     bool has_grace_files_ = true;
     std::uint64_t scan_gen_ = 0;
     void* change_handle_ = nullptr; // Win32 FindFirstChangeNotificationW handle (nullptr when unused)
+    std::unique_ptr<FallbackScan> fallback_;
     Unavailable unavailable_ = Unavailable::no;
     std::size_t scripts_found_ = 0;
     std::size_t last_content_reads_ = 0;

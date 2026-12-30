@@ -260,8 +260,16 @@ pub(crate) fn controller_buttons(open: bool) -> Option<u32> {
     (unsafe { query(open as i32, &mut buttons) } == 1).then_some(buttons)
 }
 
+/// Buttons are lent to one of the game's own menus: plug-ins that take buttons (Manual Transmission's shift and clutch)
+/// leave them alone, as they do while the trainer's menu is open.
+pub fn lend_buttons(lent: bool) {
+    LENT.store(lent, Ordering::Relaxed);
+}
+static LENT: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 /// Tells the core whether the trainer's menu is open (only when that changes).
 pub fn menu_open_changed(open: bool) {
+    let open = open || LENT.load(Ordering::Relaxed);
     if !active() || LAST_MENU_OPEN.swap(open as u8, Ordering::AcqRel) == open as u8 {
         return;
     }

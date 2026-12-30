@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use serde_json::Value;
-use tauri::State;
+use tauri::{Emitter, State, WindowEvent};
 use vise_manager_lib::bridge::ManagerBridge;
 use vise_manager_lib::protocol;
 
@@ -19,6 +19,11 @@ async fn bridge_call(
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--apply-self-update") {
+        let code = vise_manager_lib::self_update::run_apply_self_update(&args);
+        std::process::exit(code);
+    }
+    vise_manager_lib::self_update::cleanup_updater_from_args(&args);
     if args.iter().any(|a| a == "--version" || a == "-V") {
         println!(
             "{} {}",
@@ -57,6 +62,11 @@ fn main() {
         }))
         .manage(bridge)
         .invoke_handler(tauri::generate_handler![bridge_call])
+        .on_window_event(|window, event| {
+            if let WindowEvent::Focused(focused) = event {
+                let _ = window.emit("vise-window-focus", *focused);
+            }
+        })
         .setup(move |app| {
             bridge_for_setup.attach_app(app.handle().clone());
             bridge_for_setup.auto_check_on_startup();

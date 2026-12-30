@@ -49,6 +49,7 @@ use core::cell::{Cell, RefCell};
 use zrox::menu::{Event, Menu, MenuHandler, Page, Row};
 
 mod city;
+mod clothing_owners;
 mod entity_overlay;
 mod jiggle;
 mod jiggle_pose;
@@ -92,6 +93,7 @@ mod stance;
 mod carry;
 mod character_swap;
 mod body_keeper;
+mod lead_looks;
 mod emergency_watch;
 mod showcase;
 mod dressing;
@@ -125,6 +127,7 @@ mod gameplay;
 mod combat_music;
 mod movement;
 mod open_carry;
+mod radio_volume;
 mod outfit_plan;
 mod motorcycle;
 mod hud_visibility;
@@ -264,6 +267,7 @@ fn register(m: &mut Mod) {
         wardrobe_piece::clear_applied_overlays();
         stash_bags::Browser::unload();
         hud.stop(g);
+        radio_volume::unload(g);
         overlay.stop(g);
         showroom.borrow_mut().stop(g);
         header_brand.borrow_mut().stop(g);
@@ -279,6 +283,7 @@ fn register(m: &mut Mod) {
         extras::unload(g);
         // Save any active Character Swap NPC and its exact clothes before cleanup/shutdown.
         character_swap::on_unload(g);
+        lead_looks::end(g);
         cleanup_model_changer(g);
         let cam = DRIFT_CAM_ID.swap(-1, core::sync::atomic::Ordering::Relaxed);
         if cam >= 0 {
@@ -344,6 +349,11 @@ fn register(m: &mut Mod) {
         if let Err(error) = zrox::__private::rt::outfit_requests::install() {
             zrox::log!("outfit keeper: can't tell who changes your clothes ({error})");
         }
+        // Both leads' looks, held ready for the game, and the other lead put right where they show another.
+        g.every(100, |g| {
+            g.time("outfit.looks", || lead_looks::tick(g));
+            Ok(Flow::Continue)
+        });
         let mut keeper = body_keeper::BodyKeeper::default();
         g.every(50, move |g| {
             if !zrox::menu::is_open() && body_dressing.borrow().try_on.is_none() {
@@ -422,6 +432,7 @@ fn register(m: &mut Mod) {
         load_vehicle_switches(g);
         combat_music::load(g);
         open_carry::load(g);
+        radio_volume::load(g);
         watch_cosmetic_damage(g, cosmetic_damage.clone());
         watch_vehicle_switches(g);
         DRIFT_MODE.store(g.store().get_bool("veh_drift").unwrap_or(false), core::sync::atomic::Ordering::Relaxed);
@@ -3149,6 +3160,8 @@ struct TrainerMenu {
     tattoos: tattoos::Studio,
     /// The person models on the "People seen" / "Every person model" page, in row order.
     people_listed: Vec<Model>,
+    /// The character row under the highlight, since when, and whether it was asked for.
+    swap_ahead: (Option<(u32, String, usize, usize)>, u64, bool),
     inspected_appearance: Option<(Model, Vec<zrox::appearance::Item>)>,
     /// Whether "No NPCs" is on.
     no_npcs: bool,
@@ -3205,7 +3218,7 @@ struct TrainerMenu {
     turn_held: bool,
     /// Other models' wardrobes kept loaded so their clothes can go on the character you play
     /// (All Clothes): `(model, asked at, hold)`, most recently used last.
-    wardrobe_holds: Vec<(u64, u64, zrox::__private::rt::engine::PedOutfitRequest)>,
+    wardrobe_holds: Vec<(looks::Donor, u64, zrox::__private::rt::engine::PedOutfitRequest)>,
     /// The page, row and row count the streamed-in pieces were picked for.
     prefetch_at: Option<(u32, String, usize, usize)>,
     /// Teleport, Peds & bodyguards, Weapon tools and the extra rows on the other pages.
@@ -3552,7 +3565,7 @@ fn person_label(model: Model) -> String {
 /// Removes saved character `n`, moving the later ones down.
 fn delete_saved_person(g: &Game<'_>, n: usize) -> Result<()> {
     let count = g.store().get("people").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
-    const SUFFIXES: [&str; 3] = ["", ".name", ".mine"];
+    const SUFFIXES: [&str; 4] = ["", ".name", ".mine", ".bag"];
     for k in n..count {
         for suffix in SUFFIXES {
             match g.store().get(&alloc::format!("person.{}{suffix}", k + 1)) {
@@ -3586,9 +3599,24 @@ fn save_my_look(g: &Game<'_>) -> Result<(String, usize)> {
     g.store().set(&alloc::format!("person.{n}"), alloc::format!("{:016x}|{}", model.hash(), item_list(&items)))?;
     g.store().set(&alloc::format!("person.{n}.name"), &name)?;
     g.store().set(&alloc::format!("person.{n}.mine"), 1)?;
+    save_person_bag(g, n);
     g.store().set("people", n)?;
+    let _ = g.store().save();
     zrox::log!("person {n}: saved the player's look, model {:016x} with {} items", model.hash(), items.len());
     Ok((name, items.len()))
+}
+
+/// Keeps the bag chosen for the character you play with saved character `n`.
+fn save_person_bag(g: &Game<'_>, n: usize) {
+    let key = alloc::format!("person.{n}.bag");
+    match stash_bags::saved_hash(g) {
+        0 => {
+            let _ = g.store().remove(&key);
+        }
+        bag => {
+            let _ = g.store().set(&key, alloc::format!("{bag:08x}"));
+        }
+    }
 }
 
 /// Saves over saved character `n`, the way it was saved: your current look over one of yours,
@@ -3631,6 +3659,10 @@ fn overwrite_saved_person(g: &Game<'_>, n: usize) -> Result<(String, usize)> {
     };
     g.store().set(&alloc::format!("person.{n}"), alloc::format!("{:016x}|{}", model.hash(), item_list(&items)))?;
     g.store().set(&alloc::format!("person.{n}.name"), &name)?;
+    if mine {
+        save_person_bag(g, n);
+    }
+    let _ = g.store().save();
     zrox::log!("person {n}: overwritten with model {:016x} and {} items", model.hash(), items.len());
     Ok((name, items.len()))
 }
@@ -3647,7 +3679,7 @@ fn save_nearest_person(g: &Game<'_>) -> Result<(String, usize)> {
     if !ped.ready_to_render()? {
         return Err(Error::Refused("that person's appearance is still loading"));
     }
-    let items = ped.worn_items(g)?;
+    let items = wardrobe_piece::worn(g, ped)?;
     let n = g.store().get("people").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) + 1;
     g.store().set(&alloc::format!("person.{n}"), alloc::format!("{:016x}|{}", model.hash(), item_list(&items)))?;
     let name = person_name(model).unwrap_or_else(|| alloc::format!("Person {n}"));
@@ -4128,6 +4160,38 @@ impl TrainerMenu {
             Row::action("NPC Details").detail(alloc::format!("Health {health}"))
                 .description(alloc::format!("Model {:016X}", model.hash())),
         ]))
+    }
+
+    /// Loads the character under the highlight, once it has rested on it, so that playing as it
+    /// doesn't start with a wait.
+    fn load_character_ahead(&mut self, g: &Game<'_>, menu: &Menu) {
+        const REST_MS: u64 = 200;
+        let at = menu.page().filter(|page| matches!(page.id, character_swap::LIST | model_changer::OUTFITS | SAVED_CHARS | SAVED_CHAR_PICK))
+            .map(|page| (page.id, page.title.clone(), page.selected(), page.rows.len()));
+        let now = g.now_ms();
+        if self.swap_ahead.0 != at {
+            self.swap_ahead = (at, now, false);
+            return;
+        }
+        if self.swap_ahead.2 || now.saturating_sub(self.swap_ahead.1) < REST_MS {
+            return;
+        }
+        self.swap_ahead.2 = true;
+        let saved = |n: usize| {
+            let (model, _) = saved_person(g, n)?;
+            let lead = character_swap::lead_for(g, model, self.model_changer.asset_of(model)).ok()?;
+            Some((lead, model, 0))
+        };
+        let choice = match &self.swap_ahead.0 {
+            Some((character_swap::LIST, _, row, _)) => self.model_changer.swap_selection(*row).and_then(|(lead, model)| Some((lead, model?, 0))),
+            Some((model_changer::OUTFITS, _, row, _)) => self.model_changer.swap_outfit_at(*row),
+            Some((SAVED_CHARS, _, row, _)) => row.checked_sub(1).filter(|&n| n > 0).and_then(saved),
+            Some((SAVED_CHAR_PICK, ..)) => saved(self.char_selected),
+            _ => None,
+        };
+        g.character_swap_ahead(choice
+            .filter(|&(lead, model, _)| g.character_swap_on() && character_swap::lead_model(lead) != model)
+            .map(|(lead, model, look)| (lead, model.hash(), look)));
     }
 
     /// With "Model Changer Uses Character Swap" on, Jason (a man) or Lucia (a woman) plays as
@@ -5879,7 +5943,6 @@ impl TrainerMenu {
         }
         let Ok(me) = g.player() else { return };
         let Ok(handle) = me.handle() else { return };
-        let model = me.model().map(|m| m.hash()).unwrap_or(0);
         let now = g.now_ms();
         let current = self.dressing.borrow().try_on.clone();
         let Some(mut t) = current else {
@@ -5994,7 +6057,7 @@ impl TrainerMenu {
                         }
                     }
                     Keep::Wear(entry, _) => {
-                        if entry.uses_native_piece() || self.wardrobe_ready(g, entry.source, model) {
+                        if self.wardrobe_ready(g, Some(entry.item.hash)) {
                             let key = ward_item_key(entry.item);
                             self.run_try_on(g, &mut t, Shows::Wear(key.0, key.1, None), dressing::Action::Wear(entry, None), true);
                         }
@@ -6036,13 +6099,13 @@ impl TrainerMenu {
                 }
             } else if t.shown.as_ref() != Some(&wanted) && !t.failed.contains(&wanted)
                 && now.saturating_sub(t.since) >= if page_id == Some(tattoos::AREA) { 350 } else { dressing::SETTLE_MS } {
-                let source = match &action {
-                    dressing::Action::Wear(entry, _) if !entry.uses_native_piece() => entry.source,
+                let item = match &action {
+                    dressing::Action::Wear(entry, _) => Some(entry.item.hash),
                     _ => None,
                 };
                 if wanted == Shows::Kept && wardrobe_piece::worn(g, &me).is_ok_and(|worn| dressing::same_look(&worn, &t.committed)) {
                     t.shown = Some(Shows::Kept);
-                } else if self.wardrobe_ready(g, source, model) {
+                } else if self.wardrobe_ready(g, item) {
                     self.run_try_on(g, &mut t, wanted, action, false);
                 }
             }
@@ -6052,7 +6115,7 @@ impl TrainerMenu {
                 let key = (page.id, page.title.clone(), selected, page.rows.len());
                 if self.prefetch_at.as_ref() != Some(&key) {
                     self.prefetch_at = Some(key);
-                    g.time("wardrobe.prefetch", || self.prefetch_rows(g, page.id, selected, page.rows.len(), &t.committed, model));
+                    g.time("wardrobe.prefetch", || self.prefetch_rows(g, page.id, selected, page.rows.len(), &t.committed));
                 }
             }
         }
@@ -6061,29 +6124,34 @@ impl TrainerMenu {
         }
     }
 
-    /// Whether the wardrobe an item comes from is loaded, so the item can go on the character you
-    /// play (`model`); starts loading it if not. Gives up waiting after a few seconds (the game
-    /// then says whether the item fits).
-    fn wardrobe_ready(&mut self, g: &Game<'_>, source: Option<Model>, model: u64) -> bool {
+    /// Whether the clothes an item comes from are loaded, so the item can go on; starts loading them
+    /// if not. Gives up waiting after a few seconds (the game then says whether the item fits).
+    fn wardrobe_ready(&mut self, g: &Game<'_>, item: Option<u32>) -> bool {
         const MAX_HOLDS: usize = 8;
         const WAIT_MS: u64 = 6_000;
-        let Some(source) = source.filter(|s| s.hash() != model) else { return true };
+        let Some(item) = item else { return true };
         let now = g.now_ms();
-        if let Some(at) = self.wardrobe_holds.iter().position(|(m, _, _)| *m == source.hash()) {
+        if let Some(at) = self.wardrobe_holds.iter().position(|(donor, _, _)| donor.has(item)) {
             let held = self.wardrobe_holds.remove(at);
-            let ready = held.2.ready() || now.saturating_sub(held.1) >= WAIT_MS;
+            let ready = g.item_wardrobe_info(item).exists || held.2.ready() || now.saturating_sub(held.1) >= WAIT_MS;
             self.wardrobe_holds.push(held);
             return ready;
         }
-        let Some(hold) = g.hold_population_outfit(source) else { return true };
+        if g.item_wardrobe_info(item).exists {
+            return true;
+        }
+        let mut hold = None;
+        let donors = looks::ask_for(&[item], |donor| {
+            hold = donor.ask(g);
+            hold.is_some()
+        });
+        let (Some(&donor), Some(hold)) = (donors.first(), hold) else { return true };
         let ready = hold.ready();
-        self.wardrobe_holds.push((source.hash(), now, hold));
+        self.wardrobe_holds.push((donor, now, hold));
         if self.wardrobe_holds.len() > MAX_HOLDS {
             // Let go of the oldest whose clothes the character isn't wearing.
-            let worn: Vec<u64> = g.player().ok().and_then(|p| p.worn_items(g).ok()).unwrap_or_default().into_iter()
-                .filter_map(|item| openvi_assets::wardrobe_item(item).and_then(|garment| garment.source).map(|m| m.hash()))
-                .collect();
-            if let Some(at) = self.wardrobe_holds.iter().position(|(m, _, _)| !worn.contains(m)) {
+            let worn = g.player().ok().and_then(|p| p.worn_items(g).ok()).unwrap_or_default();
+            if let Some(at) = self.wardrobe_holds.iter().position(|(donor, _, _)| !worn.iter().any(|w| donor.has(w.hash))) {
                 self.wardrobe_holds.remove(at);
             }
         }
@@ -6092,7 +6160,7 @@ impl TrainerMenu {
 
     /// Streams in the pieces of the rows around the highlight, so they go on as soon as you reach
     /// them; lets go of the ones out of reach.
-    fn prefetch_rows(&mut self, g: &Game<'_>, page: u32, selected: usize, rows: usize, committed: &[zrox::appearance::Item], model: u64) {
+    fn prefetch_rows(&mut self, g: &Game<'_>, page: u32, selected: usize, rows: usize, committed: &[zrox::appearance::Item]) {
         use zrox::appearance::Outfit;
         let mut wanted: Vec<zrox::appearance::Item> = Vec::new();
         // Avoid starting several outfit stream operations during a single gameplay update.
@@ -6104,7 +6172,7 @@ impl TrainerMenu {
                         continue;
                     }
                     // Start loading the wardrobe it comes from (All Clothes).
-                    if self.wardrobe_ready(g, entry.source, model) && g.item_wardrobe_info(entry.item.hash).exists {
+                    if self.wardrobe_ready(g, Some(entry.item.hash)) && g.item_wardrobe_info(entry.item.hash).exists {
                         wanted.push(entry.item);
                         break;
                     }
@@ -6607,6 +6675,7 @@ impl MenuHandler for TrainerMenu {
                 page.rows[0].detail = detail.into();
             }
         }
+        self.load_character_ahead(g, menu);
         let showing_vehicle = menu.page().is_some_and(|p| matches!(p.id, SPAWN | SPAWN_VARIANTS | CARS | CAR_PICK));
         // Clothing has no picture card (it shows on the character instead).
         let showing_item = menu.page().is_some_and(|p| matches!(p.id, WEAPON_LIST | CUSTOM_SLOT)
@@ -6806,6 +6875,7 @@ impl TrainerMenu {
                     load_vehicle_switches(g);
                     combat_music::load(g);
                     open_carry::load(g);
+                    radio_volume::load(g);
                     DRIFT_MODE.store(g.store().get_bool("veh_drift").unwrap_or(false), Relaxed);
                     load_drift_settings(g);
                     restore_player_preferences(g, true);
@@ -8056,6 +8126,11 @@ impl TrainerMenu {
                 character_swap::refresh(g, menu);
                 result?;
             }
+            Event::Toggled { page: character_swap::PAGE, row: character_swap::ROW_OWN_GEAR, on } => {
+                let result = character_swap::set_own_gear(g, on);
+                character_swap::refresh(g, menu);
+                result?;
+            }
             Event::Toggled { page: character_swap::PAGE, row: character_swap::ROW_MODEL_CHANGER, on } => {
                 g.store().set(character_swap::MODEL_CHANGER_KEY, on)?;
                 say(g, &alloc::format!("Model Changer uses Character Swap: {}", on_off(on)));
@@ -8357,6 +8432,9 @@ impl TrainerMenu {
                 let Some((model, list)) = saved_person(g, n) else { return Ok(()) };
                 let name = g.store().get(&alloc::format!("person.{n}.name")).unwrap_or_else(|| alloc::format!("Person {n}"));
                 if row == 0 && self.play_saved_as_lead(g, model, &name, parse_item_list(&list))? {
+                    if let Some(bag) = g.store().get(&alloc::format!("person.{n}.bag")).and_then(|v| u32::from_str_radix(&v, 16).ok()) {
+                        stash_bags::apply_from_outfit(g, bag);
+                    }
                     character_swap::refresh(g, menu);
                     return Ok(());
                 }

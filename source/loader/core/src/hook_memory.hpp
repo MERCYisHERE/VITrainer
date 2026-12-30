@@ -57,12 +57,17 @@ std::uintptr_t rel32_target(std::uintptr_t end, const uint8_t* operand) noexcept
 class ExecutableBlock {
 public:
     explicit ExecutableBlock(std::uintptr_t address, std::size_t size = block_size) noexcept
-        : data_(address != 0u ? alloc_near(address, size) : nullptr) {}
+        : data_(address != 0u ? alloc_near(address, size) : nullptr),
+          size_(data_ != nullptr ? size : 0u) {}
     ~ExecutableBlock() noexcept;
     ExecutableBlock(const ExecutableBlock&) = delete;
     ExecutableBlock& operator=(const ExecutableBlock&) = delete;
 
     uint8_t* data() const noexcept { return static_cast<uint8_t*>(data_); }
+    // Copies `length` bytes at `offset` while the page is writable, then
+    // returns that page to execute-read. A lock covers the flip so another
+    // trampoline on the same page cannot write at the same time.
+    bool write(std::size_t offset, const void* src, std::size_t length) noexcept;
     // Makes the first `length` bytes executable; the rest stays writable.
     bool make_executable(std::size_t length = block_size) const noexcept;
     // Keep the block mapped for any threads still on their way through it.
@@ -70,6 +75,7 @@ public:
 
 private:
     void* data_;
+    std::size_t size_;
 };
 
 // Checks all expected bytes while suspended, then writes the replacement at

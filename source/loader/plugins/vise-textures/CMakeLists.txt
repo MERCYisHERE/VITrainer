@@ -98,6 +98,12 @@ if(BUILD_TESTING)
             target_compile_options(vise_textures_fake_runner PRIVATE -Wall -Wextra -Wpedantic -Werror)
         endif()
 
+        # The same module under the name that Tequila's native version has.
+        add_custom_command(TARGET vise_textures_fake_runner POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/fake-tequila"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different $<TARGET_FILE:vise_textures_fake_runner>
+                "${CMAKE_CURRENT_BINARY_DIR}/fake-tequila/tequila_native.dll")
+
         add_executable(vise_textures_runner_files_tests
             tests/runner_files_tests.cpp src/runtime.cpp src/runner_files.cpp src/dgtex.cpp src/planner.cpp src/pool_io.cpp)
         target_include_directories(vise_textures_runner_files_tests PRIVATE
@@ -115,6 +121,34 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_BINARY_DIR}/runner-files-fixture"
             $<TARGET_FILE:vise_textures_fake_runner>)
         set_tests_properties(vise.offline.textures_runner_files PROPERTIES TIMEOUT 15)
+        add_test(NAME vise.offline.textures_runner_files_tequila COMMAND vise_textures_runner_files_tests
+            "${CMAKE_CURRENT_BINARY_DIR}/runner-files-fixture"
+            "${CMAKE_CURRENT_BINARY_DIR}/fake-tequila/tequila_native.dll")
+        set_tests_properties(vise.offline.textures_runner_files_tequila PROPERTIES TIMEOUT 15)
+        foreach(native_name IN ITEMS darner suspect)
+            add_custom_command(TARGET vise_textures_fake_runner POST_BUILD
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/fake-${native_name}"
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different $<TARGET_FILE:vise_textures_fake_runner>
+                    "${CMAKE_CURRENT_BINARY_DIR}/fake-${native_name}/${native_name}_native.dll")
+            add_test(NAME vise.offline.textures_runner_files_${native_name} COMMAND vise_textures_runner_files_tests
+                "${CMAKE_CURRENT_BINARY_DIR}/runner-files-fixture"
+                "${CMAKE_CURRENT_BINARY_DIR}/fake-${native_name}/${native_name}_native.dll")
+            set_tests_properties(vise.offline.textures_runner_files_${native_name} PROPERTIES TIMEOUT 15)
+        endforeach()
+
+        add_executable(vise_textures_native_bridge_tests tests/native_bridge_tests.cpp
+            src/native_file_bridge.cpp src/runner_files.cpp)
+        target_include_directories(vise_textures_native_bridge_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+        target_compile_features(vise_textures_native_bridge_tests PRIVATE cxx_std_20)
+        if(MSVC)
+            target_compile_options(vise_textures_native_bridge_tests PRIVATE /W4 /WX /permissive- /utf-8)
+        else()
+            target_compile_options(vise_textures_native_bridge_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+        endif()
+        add_dependencies(vise_textures_native_bridge_tests vise_textures_fake_runner)
+        add_test(NAME vise.offline.textures_native_bridge COMMAND vise_textures_native_bridge_tests
+            $<TARGET_FILE:vise_textures_fake_runner> "${CMAKE_CURRENT_BINARY_DIR}/native-bridge-fixture")
+        set_tests_properties(vise.offline.textures_native_bridge PROPERTIES TIMEOUT 15)
     endif()
     add_executable(vise_textures_tests
         tests/texture_tests.cpp

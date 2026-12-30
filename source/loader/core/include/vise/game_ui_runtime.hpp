@@ -137,6 +137,14 @@ struct GameUiGame {
     void (*settings_value_change)(void* page, void* address) = nullptr;
     void (*settings_row_refresh)(void* row) = nullptr;
     bool (*settings_row_visibility)(void* row) = nullptr;
+    // Selector (enum) rows, verified apart from the switches.
+    void (*settings_choice_refresh)(void* row) = nullptr;
+    void (*settings_choice_update)(void* row, void* path) = nullptr;
+    void (*settings_switch_update)(void* row, void* path) = nullptr;
+    void (*settings_field_notify)(void* field, uint32_t value, void* path, uint32_t property) = nullptr;
+    void (*settings_rows_update)(void* page) = nullptr; // runs update on the selected row only
+    void (*settings_page_refresh)(void* page) = nullptr; // marks the page: its next tick lays out every row again
+    void (*settings_details)(void* page) = nullptr; // copies the selected row's description to the page
 
     // Native Settings Pages (tabs, sections, switches, sliders, lists, actions).
     void (*settings_fill_tabs)(void* screen) = nullptr;
@@ -444,6 +452,9 @@ struct GameUiRuntime {
     std::atomic<bool> pause_close_disabled{false};
     bool settings_symbols_ok = false;
     std::atomic<bool> settings_ready{false}; // symbols + the two Settings detours
+    std::atomic<uint32_t> settings_tab{0x8CB118F1u}; // vise.ini settings_tab (Display by default)
+    std::atomic<uint32_t> settings_last_outcome{0u};  // last logged build result
+    std::array<std::atomic<uint32_t>, 10> settings_tabs_seen{};
     bool settings_pages_symbols_ok = false;
     std::atomic<bool> settings_pages_ready{false}; // symbols + the eight Settings Page detours
     std::atomic<bool> settings_pages_disabled{false};
@@ -495,6 +506,12 @@ struct GameUiRuntime {
         std::string text;
         uint8_t value = 0u;    // last committed switch value
         bool changed = false;  // set by the value-change detour
+        uint8_t choices = 0u;  // 0 for a switch, else the number of options
+        bool on_off = false;   // options "Off" and "On": drawn as the title's own switch
+        std::array<uint32_t, 4> option_label{}; // text-hook hashes per option: "Label: Option"
+        std::array<uint32_t, 4> option_help{};
+        struct Need { uint32_t row = 0u; uint32_t choices = 0u; bool hide = false; };
+        std::array<Need, 2> needs{}; // greyed out or hidden unless each row is on one of these choices
     };
     std::mutex pause_mutex; // guards pause rows, source visits, focus and callbacks
     std::array<PauseRowEntry, 4> pause_rows{};
@@ -523,6 +540,9 @@ struct GameUiRuntime {
     std::mutex settings_mutex; // guards the section and rows
     std::array<SettingsRowEntry, 8> settings_rows{};
     std::array<uint8_t, 8> settings_values{}; // stable bytes the rows reference
+    // Selector values. The title writes the enum's own width, so each gets eight zeroed bytes.
+    alignas(8) std::array<uint64_t, 8> settings_choice_values{};
+    bool settings_choice_ok = false; // selector row symbols verified
     uint32_t settings_section_id = 0u;
     bool settings_section_active = false;
     std::string settings_section_name;
@@ -575,6 +595,11 @@ struct GameUiRuntime {
         float float_default = 0.0f;
         int32_t list_base = 0;
         std::vector<uint32_t> option_hashes;
+        // Shown only while the row at visible_when_slot is within the range.
+        uint32_t visible_when_id = 0u; // controller row id, 0 = always shown
+        uint32_t visible_when_slot = 0u;
+        int32_t visible_min = 0;
+        int32_t visible_max = 0;
         bool changed = false;
         int32_t action_count = 0;
         // Cached widget pointer from the active tab for in-place shadow invalidation
@@ -598,6 +623,7 @@ struct GameUiRuntime {
     uint64_t settings_page_active_last_ms = 0u;
     bool settings_page_rendered = false;
     std::atomic<bool> settings_page_redraw{false};
+    uint64_t settings_page_hidden_rows = 0u; // which built rows rules hid at the last layout
     std::atomic<bool> settings_page_refresh_widgets{false};
     std::atomic<bool> settings_page_route_passthrough{false};
     uint32_t settings_page_pending_tab_page_id = 0u;
@@ -724,6 +750,9 @@ struct GameUiRuntime {
     bool phone_symbols_ok = false;
     bool phone_event_symbols_ok = false;
     bool phone_flow_symbols_ok = false;
+    using HandsetFrame = int32_t (VISE_CALL *)(uintptr_t);
+    std::atomic<HandsetFrame> handset_frame{nullptr};
+    std::atomic<uint32_t> handset_reports{0u};
     std::atomic<bool> phone_ready{false};
     std::atomic<bool> phone_events_ready{false};
     std::atomic<bool> phone_disabled{false};
@@ -734,11 +763,24 @@ struct GameUiRuntime {
     std::atomic<uint64_t> phone_home_session{0u};
     std::atomic<bool> phone_home_bound_seen{false};
     // Offset from the registered object's fields (+8), selected by a validated clear.
+    // Locked once live grid items (0x5E564F80) are observed at that offset so nearby
+    // wrapper lists (such as _homeScreenReminderList at +0x30) never hijack it.
     // The script class layout survives home recreation; reset when hooks/runtime reset.
     std::atomic<uint64_t> phone_grid_offset{0x28u};
+    std::atomic<bool> phone_grid_offset_locked{false};
+    std::atomic<uint64_t> phone_save_epoch{0u};
     std::atomic<uint64_t> phone_contacts_obj{0u};
     std::atomic<uint64_t> phone_messenger_obj{0u};
     std::atomic<uint32_t> phone_messenger_focused_conv{0u};
+    // The last of the game's own conversations its script was told is focused.
+    // Only touched where the script peeks its events.
+    uint32_t phone_messenger_stock_index = 0u;
+    uint32_t phone_messenger_stock_conv = 0u;
+    // A redraw of the Messages list that could not go on: the rows the list has,
+    // then its count and changes when it stopped. No rows: nothing is pending.
+    uint32_t phone_messenger_redraw_rows = 0u;
+    uint32_t phone_messenger_redraw_count = 0u;
+    uint32_t phone_messenger_redraw_changes = 0u;
     std::atomic<uint32_t> phone_messenger_active_conv{0u};
     std::atomic<uint32_t> phone_messenger_focused_reply{0u};
     std::atomic<uint64_t> phone_social_obj{0u};
@@ -888,6 +930,21 @@ struct GameUiRuntime {
     // nothing claimed (an app that shows no screen of its own); a release under
     // another token, with nothing claimed, leaves it.
     std::atomic<uint32_t> phone_nav_paused_app{0u};
+    // Steady-clock timestamp (ms) when the current launch hold was set, so an
+    // unaccepted/dropped launch whose app never polls or claims an overlay
+    // auto-expires and never freezes home-screen paging permanently.
+    std::atomic<uint64_t> phone_nav_paused_since_ms{0u};
+    // True once the launched app has accepted its launch (via phone_app_poll,
+    // or for stock/clone launches handled directly by the game); accepted holds
+    // stay active until focus changes or overlay_set(id, false).
+    std::atomic<bool> phone_nav_paused_accepted{false};
+    // True only when phone_nav_paused was cleared by the unaccepted-launch
+    // timeout (rather than focus change, explicit release, or a new home), so
+    // a late phone_app_poll on the same home can restore the hold.
+    std::atomic<bool> phone_nav_paused_timed_out{false};
+    // Set by flush_phone_apps when a grid fill finishes with no focused tile,
+    // consumed by phone_nav_tick on the game thread to arm focus_wait.
+    std::atomic<bool> phone_nav_arm_focus{false};
     // A key turn keeps the column through the view's focus reset after the
     // refill (the focus pick detour, on a UI thread). phone_column_turn: the
     // slot the turn came from (bits 0-7), Down (bit 8), the new page's tile
@@ -965,10 +1022,13 @@ struct GameUiRuntime {
         uint32_t chat_generation = 0u;
         uint32_t rendered_chat_generation = 0u;
         int32_t pending_reply = -1;
+        uint64_t text_order = 0u;        // rank of the last text among all conversations
+        uint64_t listed_order = 0u;      // text_order its row was last placed for
     };
     static constexpr uint32_t first_phone_messenger_id = 0x564D0001u;
     static constexpr std::size_t phone_messenger_max_threads = 16u;
     std::array<PhoneMessengerThread, phone_messenger_max_threads> phone_messenger_threads{};
+    uint64_t phone_messenger_text_count = 0u; // phone_mutex
     std::bitset<phone_messenger_max_threads> published_phone_messenger;
     // A launcher and its streamed Messenger child can start on different ticks,
     // and Home can register (retiring HUD notices) right before launcher start.
@@ -1274,8 +1334,21 @@ struct GameUiRuntime {
     std::mutex picture_mutex; // guards `pictures` and `aliases`
     std::mutex picture_write_mutex; // serializes store changes across script and map calls
     // picture_load and picture_rgba share these, for all scripts and plugins.
-    static constexpr std::size_t max_pictures = 64u;
+    static constexpr std::size_t max_pictures = 256u;
     std::array<PictureEntry, max_pictures> pictures{};
+    // Ownership transfers are serialized with the game-thread drain.
+    std::mutex picture_retirement_mutex;
+    struct RetiredPicture {
+        void* texture = nullptr;
+        void* dictionary = nullptr;
+        uint32_t frames_remaining = 30u;
+    };
+    static constexpr uint32_t picture_retirement_frames = 30u;
+    std::vector<RetiredPicture> retired_pictures;
+    uint32_t picture_retirement_frame = 0u;
+    bool picture_retirement_frame_seen = false;
+    std::chrono::steady_clock::time_point picture_retirement_tick{};
+
     std::array<PictureAlias, 16> aliases{};
     std::mutex track_mutex;
     std::array<NoticeEntry, 32> notices{};
@@ -1572,6 +1645,13 @@ void game_ui_set_map_sprites_ready(
 bool game_ui_map_stop() noexcept;
 bool game_ui_map_sprites_stop() noexcept;
 void game_ui_page_events_reset() noexcept;
+
+// Gives a built settings page row the visibility override that applies its rule.
+void game_ui_settings_install_row_rule(void* widget, uint32_t kind) noexcept;
+
+// Call before the page redraws. When rules changed which rows show, marks the rows list so the
+// game places every row again, and returns true.
+bool game_ui_settings_prepare_relayout(void* rows) noexcept;
 
 // Detours for the pause list and the Settings rows. Installed by the core only
 // after the address table and the data vtables byte-match for the build.

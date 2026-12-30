@@ -423,6 +423,7 @@ class ViseManageTests(unittest.TestCase):
         spec.loader.exec_module(mod)
 
         official = (
+            "plugins/locales/ar.json",
             "plugins/locales/de.json",
             "plugins/locales/es.json",
             "plugins/locales/fr.json",
@@ -4131,7 +4132,7 @@ local api = require( --[[ shared API ]] "api")
             )
 
     def test_former_community_locale_install_preserves_active_overrides(self) -> None:
-        for rel in ("plugins/locales/ko-KR.json", "plugins/locales/vi.json", "plugins/locales/zh-CN.json"):
+        for rel in ("plugins/locales/ar.json", "plugins/locales/ko-KR.json", "plugins/locales/vi.json", "plugins/locales/zh-CN.json"):
             with self.subTest(rel=rel):
                 self._check_locale_install_preserves_active_overrides(rel)
 
@@ -4164,9 +4165,14 @@ local api = require( --[[ shared API ]] "api")
                     self.assertEqual(pack.read_bytes(), data)
 
     def test_korean_locale_rollback_restores_previous_pack(self) -> None:
+        self._check_locale_rollback("plugins/locales/ko-KR.json")
+
+    def test_arabic_locale_rollback_restores_previous_pack(self) -> None:
+        self._check_locale_rollback("plugins/locales/ar.json")
+
+    def _check_locale_rollback(self, rel: str) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp)
-            rel = "plugins/locales/ko-KR.json"
             pack = target / rel
             pack.parent.mkdir(parents=True)
             pack.write_bytes(b"bundled")

@@ -102,6 +102,18 @@ are integrated without its ABI 1.11 extensions or visibility-bypassing focus fal
 
 ## Settings rows
 
+`vise.ini` accepts `settings_tab = display` (default) or `settings_tab = gameplay` to choose
+the native tab for plugin sections. Existing switch rows continue to work on either tab.
+
+The game UI C API also provides `settings_choice_add` for two to four named choices with
+optional descriptions per choice. Use `settings_row_poll` and `settings_row_set` to read
+or synchronize the value. Check the API table size and function pointers before use.
+If the title's selector symbols cannot be verified, use switch rows as a fallback.
+
+`settings_row_needs` enables a row when another choice row's value matches a bit in
+the supplied mask. Add `VISE_SETTINGS_NEED_HIDE` to hide it instead of greying it out.
+Rules apply while the menu is open; hidden rows retain their values.
+
 `settings.section_add(name)` adds one section at the end of the Display tab, and
 `settings.row_add(section, label)` adds a row to it (up to eight). The native side detours the
 section count (`0x239E0A0`) and the value-change path (`0x23A7A20`); a new row is lent from the tab's
@@ -159,6 +171,13 @@ the full extended surface on x64):
   an open settings page (or `0`), enabling live HUD previews and contextual overlays.
 - `settings_page_select_tab(ctx, page_id, tab_id)` switches the active tab of an open settings page
   on the next UI tick.
+- `settings_page_row_set_visible_when(ctx, row_id, controller_row_id, min_value, max_value)` shows
+  a row only while the controller, a switch, int or list row on the same page, is within the range
+  (a list row's value is its option index). Pass `controller_row_id = 0` to remove the rule. VISE
+  applies rules inside the menu, so rows appear and disappear as the player changes the controller,
+  while plugin ticks are stopped. A hidden controller hides its dependents, empty sections lose
+  their header, and hidden rows keep their values. Set rules before opening the page. Check the API
+  table size through this member before calling it.
 
 ### Defaults, Restore Default, & Restore All
 

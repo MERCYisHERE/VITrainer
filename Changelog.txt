@@ -1,3 +1,33 @@
+VITrainer v1.0.5 — Radio Volume, Clothes That Stay Per Character, Native & Classic Renderers From One Install, VISE 1.2.2 & Wardrobe Fixes
+New
+- Radio Volume (Mods > Radio Volume): turn the car radio up or down right from the game's own radio menu. Hold the radio button (D-pad Left or Q) and press Y / B, or Up / Down. A slider under the song name appears and disappears with the menu. Pick from three styles; your volume is saved.
+- Optional mods: Setup now offers all 16, including Radio Volume and Legal Open Carry.
+- Independent Hats, Masks & Vests (Character Swap page): on, putting on or taking off a hat, glasses, mask, vest or bag only changes the character you are playing. Off by default, as in the game.
+
+Clothing & characters
+- Jason and Lucia each keep their own look. Applying an outfit to one no longer changes the other, and it stays on when you switch characters, leave or enter a house, load a game or restart.
+- Saved outfits hold everything: every clothing piece and prop is saved, and comes back after a restart.
+- Every character's clothes load from the menu, tactical helmets and other pieces that did nothing before included.
+- Character swaps are much faster.
+- Loadout wheel, ITEMS tab: hats, masks, glasses, headphones and vests come off at once, and Put On gives the same piece back in the same style. Change Style sticks.
+
+Fixes
+- Wardrobe and shop menus with Free Combat on: LB and RB change tabs again. Free Combat steps aside while one of these menus is open and comes back when you close it.
+- Manual Transmission gauge on TEQUILA's native renderer: the gauge and other on-screen extras follow the picture after you change a graphics setting, instead of staying gone for the rest of the session.
+- Volumetric Tire Smoke fades out at the end of its life instead of popping out.
+- PerfectAim 1.1.0: its movement fix could crash the game in the middle of a fight. VITrainer repairs it while the game runs.
+- Crash log: a crash now writes logs/vitrainer-crash.log, so problems are far easier to track down. Attach it to bug reports.
+
+Runners
+- Native and classic renderers work from the same installation. VITrainer sees which one you launch and sets itself up for it, so TEQUILA's native renderer starts with the full Mods page.
+- Native First Person works next to a runner's own first-person view (TEQUILA and XIAOHU native).
+
+VISE 1.2.2 (from 1.2.0)
+- Removes the periodic frame time spikes, including those from controller scripts.
+- Fixes growing video memory use with frame generation overlays, and custom phone apps after loading a save.
+- Better support for TEQUILA, Darner, Suspect and Clancy native runners.
+- All VITrainer loader changes were carried over, so existing scripts and plugins keep working.
+
 VITrainer v1.0.4 — VISE 1.2.0, Volumetric Tire Smoke, Legal Open Carry, New Manual Transmission, Weather That Stays & Stutter Fixes
 New mods
 - Volumetric Tire Smoke (Mods > Volumetric Tire Smoke): real rolling smoke that follows your RPM and wheel speed. Tires have to heat up first, drift trails hang in the air, and it only appears on hard surfaces such as asphalt and concrete. Turn it on or off and change every setting while you play; off brings back the game's own smoke.

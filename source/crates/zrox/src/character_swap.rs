@@ -11,6 +11,8 @@
 
 pub use zrox_rt::character_swap::{ReadyMadePoll, State, JASON, JASON_KEY, LEADS, LUCIA, LUCIA_BODY, LUCIA_KEY, MANDY_VICKI_BODY};
 
+pub use zrox_rt::lead_look::Wears;
+
 use alloc::vec::Vec;
 
 use crate::Game;
@@ -85,6 +87,52 @@ impl Game<'_> {
         zrox_rt::character_swap::pending_revert()
     }
 
+    /// What `lead` wears as themselves (item hashes): the game's outfits made from it are theirs.
+    pub fn set_swap_own_look(&self, lead: usize, pieces: Vec<u32>) {
+        zrox_rt::character_swap::set_own_look(lead, pieces);
+    }
+
+    /// Has the game dress `lead`, playing as `who` (0: as themselves), in this look wherever it would
+    /// put another outfit on them itself. `id`: [`crate::appearance::Outfit::id`] of an outfit that
+    /// stays streamed in until another look is kept or this one is forgotten.
+    pub fn keep_lead_look(&self, lead: usize, who: u64, id: [u32; 3], items: &[crate::appearance::Item]) {
+        zrox_rt::character_swap::keep_look(lead, who, id, items.iter().map(|i| (i.hash, i.variant)).collect());
+    }
+
+    pub fn forget_lead_look(&self, lead: usize, who: u64) {
+        zrox_rt::character_swap::forget_look(lead, who);
+    }
+
+    /// What `ped`, one of the leads, was last dressed in.
+    pub fn lead_wears(&self, lead: usize, ped: &crate::Ped<'_>) -> Wears {
+        zrox_rt::character_swap::lead_wears(lead, ped.entity().address())
+    }
+
+    /// `ped`, one of the leads, shows their own look.
+    pub fn lead_wears_own_look(&self, lead: usize, ped: &crate::Ped<'_>) {
+        zrox_rt::character_swap::wears_own_look(lead, ped.entity().address());
+    }
+
+    /// The game's own outfit for `lead`, as it asked for it while the other lead was played.
+    pub fn game_outfit_of(&self, lead: usize) -> Vec<crate::appearance::Item> {
+        zrox_rt::character_swap::game_outfit_of(lead).into_iter().map(|(hash, variant)| crate::appearance::Item { hash, variant }).collect()
+    }
+
+    /// Whether the loadout wheel was up in the last few seconds.
+    pub fn wheel_lately(&self) -> bool {
+        zrox_rt::character_swap::wheel_lately()
+    }
+
+    /// Whether the lead who isn't played keeps their hat, glasses, mask and vest as they are when
+    /// the player's change (the game has them copy it).
+    pub fn set_own_gear(&self, on: bool) {
+        zrox_rt::character_swap::set_own_gear(on);
+    }
+
+    pub fn own_gear(&self) -> bool {
+        zrox_rt::character_swap::own_gear()
+    }
+
     /// Temporarily bypasses the way-back hook for `lead` while restoring their own saved outfit.
     pub fn set_swap_bypass_way_back(&self, lead: usize, on: bool) {
         zrox_rt::character_swap::set_bypass_way_back(lead, on);
@@ -110,6 +158,18 @@ impl Game<'_> {
     /// `CHARACTER_FRAME_CALL`.
     pub fn character_swap_pending_apply(&self, lead: usize) -> bool {
         zrox_rt::character_swap::pending_apply(lead)
+    }
+
+    /// Loads the files of a look the player is about to choose, `(lead, character, look)`, so that
+    /// it shows at once; `None` lets go of them.
+    pub fn character_swap_ahead(&self, choice: Option<(usize, u64, usize)>) {
+        zrox_rt::character_swap::load_ahead(choice);
+    }
+
+    /// Acts on a new choice of character, look or on/off now, not at the game's next removal of
+    /// peds. Call it at each update.
+    pub fn character_swap_sync(&self) {
+        zrox_rt::character_swap::sync_from_script();
     }
 
     /// Monotonic sequence of the latest intercepted in-game wardrobe/store outfit for `lead`.

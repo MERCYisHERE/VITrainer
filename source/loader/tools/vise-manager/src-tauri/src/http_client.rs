@@ -97,9 +97,10 @@ pub fn download_to_file_verified(
             ));
         }
     }
-    if let Err(e) = fs::rename(&tmp, dest) {
+    if let Err(e) = fs::rename(&tmp, dest).and_then(|_| File::open(dest)) {
         let _ = fs::remove_file(&tmp);
-        return Err(e.into());
+        let name = dest.file_name().and_then(|s| s.to_str()).unwrap_or("The download");
+        return Err(ViseError::blocked_file(name, e));
     }
     Ok((total, actual_hex))
 }

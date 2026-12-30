@@ -1,6 +1,7 @@
 #include <vise/dx12_imgui_overlay.hpp>
 #include <vise/dev_bridge.hpp>
 #include <vise/external_hud.hpp>
+#include <vise/external_hud_images.hpp>
 #include <vise/overlay_asset_validation.hpp>
 #include <vise/overlay_hdr.hpp>
 #include "pause_button_icons.hpp"
@@ -821,6 +822,8 @@ int VISE_CALL bridge_draw_image(void*, const char* path,
                                 float x, float y, float w, float h,
                                 float r, float g, float b, float a)
 {
+    if (auto* ext = current_external_hud_capture())
+        return ext->record_image(external_hud_load_image(path), x,y,w,h, 0,0,1,1, r,g,b,a) ? 1 : 0;
     if (path == nullptr || g_active_overlay == nullptr)
         return 0;
     return g_active_overlay->draw_image_texture(path, x, y, w, h, r, g, b, a) ? 1 : 0;
@@ -981,6 +984,8 @@ int VISE_CALL bridge_draw_game_atlas(void*, float x, float y, float w, float h,
                                      float u0, float v0, float u1, float v1,
                                      float r, float g, float b, float a)
 {
+    if (auto* ext = current_external_hud_capture())
+        return ext->record_image(external_hud_atlas_id(), x,y,w,h, u0,v0,u1,v1, r,g,b,a) ? 1 : 0;
     if (g_active_overlay == nullptr)
         return 0;
     try {
@@ -1411,6 +1416,8 @@ ViseUiDrawBridge make_imgui_ui_draw_bridge() noexcept
 
 bool store_installed_game_atlas(const uint8_t* rgba, uint32_t width, uint32_t height) noexcept
 {
+    if (!external_hud_store_atlas(rgba, width, height))
+        return false;
     if (g_active_overlay == nullptr)
         return true;
     try {
@@ -1999,6 +2006,7 @@ void Dx12ImGuiOverlay::set_asset_roots(const std::vector<std::filesystem::path>&
 {
     std::lock_guard<std::mutex> lock(config_mutex_);
     asset_roots_ = roots;
+    external_hud_set_asset_roots(roots);
 }
 
 HRESULT Dx12ImGuiOverlay::install_auto_hook(const Config& config) noexcept
@@ -4128,6 +4136,25 @@ HRESULT Dx12ImGuiOverlay::create_render_targets(uint32_t new_buffer_count) noexc
     return S_OK;
 }
 
+// The window a swapchain shows in. One made for DirectComposition names none:
+// TEQUILA's native renderer falls back to that when it makes its output anew (a
+// graphics setting changed) while the overlay still holds the one before. It
+// shows in the game's window all the same.
+static HRESULT describe_swapchain(IDXGISwapChain* swap_chain, DXGI_SWAP_CHAIN_DESC* desc) noexcept
+{
+    static std::atomic<HWND> game_window{nullptr};
+    const HRESULT hr = swap_chain->GetDesc(desc);
+    if (FAILED(hr))
+        return hr;
+    if (desc->OutputWindow != nullptr) {
+        game_window.store(desc->OutputWindow, std::memory_order_relaxed);
+    } else if (const HWND known = game_window.load(std::memory_order_relaxed);
+               known != nullptr && IsWindow(known)) {
+        desc->OutputWindow = known;
+    }
+    return hr;
+}
+
 void Dx12ImGuiOverlay::retarget_output_window(HWND hwnd) noexcept
 {
     const bool have_current = hwnd_ != nullptr;
@@ -4254,7 +4281,7 @@ HRESULT Dx12ImGuiOverlay::initialize_renderer(IDXGISwapChain3* swap_chain,
         return E_INVALIDARG;
 
     DXGI_SWAP_CHAIN_DESC sc_desc{};
-    hr = swap_chain->GetDesc(&sc_desc);
+    hr = describe_swapchain(swap_chain, &sc_desc);
     if (FAILED(hr))
         return hr;
 
@@ -5665,7 +5692,7 @@ void Dx12ImGuiOverlay::on_present(IDXGISwapChain* swap_chain) noexcept
         if (target_swap_chain_ == nullptr && renderer_ready_.load(std::memory_order_acquire) &&
             hwnd_ != nullptr && swap_chain != nullptr) {
             DXGI_SWAP_CHAIN_DESC sc_desc{};
-            if (SUCCEEDED(swap_chain->GetDesc(&sc_desc)) && sc_desc.OutputWindow == hwnd_) {
+            if (SUCCEEDED(describe_swapchain(swap_chain, &sc_desc)) && sc_desc.OutputWindow == hwnd_) {
                 if (rebind_candidate_ == swap_chain) {
                     if (rebind_candidate_hits_ < (std::numeric_limits<uint32_t>::max)())
                         ++rebind_candidate_hits_;
@@ -5690,6 +5717,14 @@ void Dx12ImGuiOverlay::on_present(IDXGISwapChain* swap_chain) noexcept
                 rebind_candidate_hits_ = 0u;
                 unhook_wndproc();
                 shutdown_renderer();
+                // The new output may come with a queue of its own: look for it again
+                // instead of drawing on the one the old output was presented on.
+                observed_queue_.Reset();
+                g_tls_direct_queue = nullptr;
+                present_queue_authoritative_ = false;
+                queue_rebind_pending_.store(false, std::memory_order_release);
+                queue_latched_.store(false, std::memory_order_release);
+                g_execute_lists_latched.store(false, std::memory_order_release);
             } else {
                 return;
             }
@@ -5704,7 +5739,7 @@ void Dx12ImGuiOverlay::on_present(IDXGISwapChain* swap_chain) noexcept
 
     if (swap_chain != nullptr && renderer_ready_.load(std::memory_order_acquire)) {
         DXGI_SWAP_CHAIN_DESC sc_desc{};
-        if (SUCCEEDED(swap_chain->GetDesc(&sc_desc)))
+        if (SUCCEEDED(describe_swapchain(swap_chain, &sc_desc)))
             retarget_output_window(sc_desc.OutputWindow);
         else if (hwnd_ != nullptr && !IsWindow(hwnd_))
             retarget_output_window(nullptr);

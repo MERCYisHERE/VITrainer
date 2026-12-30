@@ -13,7 +13,7 @@
 
 <br/>
 
-[English](README.md) | [Русский](README.ru.md) | **Türkçe**
+[English](README.md) | [Русский](README.ru.md) | **Türkçe** | [العربية](README.ar.md)
 
 <br/>
 

@@ -7,6 +7,7 @@ add_library(vise_offline_core STATIC
     src/door_natives.cpp
     src/entity_pools.cpp
     src/external_hud.cpp
+    src/external_hud_images.cpp
     src/law_natives.cpp
     src/modshop_tables.cpp
     src/shop_catalog.cpp
@@ -196,6 +197,10 @@ if(WIN32 AND (VISE_BUILD_ADAPTERS OR (VISE_BUILD_HOSTS AND VISE_BUILD_PLUGINS)))
         vise::luau_host_api
         winhttp
     )
+    if(MSVC)
+        target_link_options(vise_core_dll PRIVATE "/DELAYLOAD:winhttp.dll")
+        target_link_libraries(vise_core_dll PRIVATE delayimp)
+    endif()
     if(VISE_ENABLE_IMGUI_OVERLAY)
         target_sources(vise_core_dll PRIVATE src/pause_input.cpp)
         target_link_libraries(vise_core_dll PRIVATE vise::dx12_overlay xinput9_1_0)

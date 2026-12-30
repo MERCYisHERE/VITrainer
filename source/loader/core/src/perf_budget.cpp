@@ -132,9 +132,13 @@ void PerfBudgetTracker::end_frame()
 {
     std::lock_guard<std::mutex> guard(mutex_);
 
+    struct Contributor {
+        std::uint64_t cost = 0;
+        const char* name = "";
+    };
+    Contributor tops[top_contributor_count]{};
+
     std::uint64_t total = 0;
-    std::uint64_t top = 0;
-    const char* top_name = "";
     for (std::uint32_t i = 0; i < slot_count_; ++i) {
         Slot& slot = slots_[i];
         const std::uint64_t cost = slot.frame_us;
@@ -142,28 +146,43 @@ void PerfBudgetTracker::end_frame()
         if (cost == 0)
             continue;
         total += cost;
-        if (cost > top) {
-            top = cost;
-            top_name = slot.name;
+        for (std::uint32_t t = 0; t < top_contributor_count; ++t) {
+            if (cost > tops[t].cost) {
+                for (std::uint32_t s = top_contributor_count - 1; s > t; --s)
+                    tops[s] = tops[s - 1];
+                tops[t] = {cost, slot.name};
+                break;
+            }
         }
     }
 
     ++frames_;
     last_frame_us_ = total;
-    if (total > hitch_us && top_name[0] != '\0') {
+    if (total > hitch_us && tops[0].name[0] != '\0') {
         ++frame_hitch_count_;
         const bool severe = total > severe_hitch_us;
         if (severe)
             ++frame_severe_count_;
         const char* kind = severe ? "severe" : "hitch";
-        std::snprintf(
-            last_hitch_,
-            diag_capacity,
-            "%s %lluus top %s %lluus",
-            kind,
-            static_cast<unsigned long long>(total),
-            top_name,
-            static_cast<unsigned long long>(top));
+        int pos = std::snprintf(last_hitch_, diag_capacity, "%s %lluus top",
+                                kind, static_cast<unsigned long long>(total));
+        if (pos < 0)
+            pos = 0;
+        for (std::uint32_t t = 0;
+             t < top_contributor_count && static_cast<std::size_t>(pos) < diag_capacity - 1;
+             ++t) {
+            if (tops[t].cost == 0 || tops[t].name[0] == '\0')
+                break;
+            const char* sep = (t == 0) ? " " : ", ";
+            const int wrote = std::snprintf(
+                last_hitch_ + pos,
+                diag_capacity - static_cast<std::size_t>(pos),
+                "%s%s %lluus",
+                sep, tops[t].name,
+                static_cast<unsigned long long>(tops[t].cost));
+            if (wrote > 0)
+                pos += wrote;
+        }
         last_hitch_[diag_capacity - 1] = '\0';
     }
 }

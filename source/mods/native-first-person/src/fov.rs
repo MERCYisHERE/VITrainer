@@ -177,17 +177,40 @@ unsafe extern "C" fn before_publish(regs: *mut Regs) {
     apply(lens, native, horizontal, in_vehicle, class);
 }
 
+const CHECKS: &[(usize, &[u8])] = &[
+    (PUBLISH_CALL - 8, &[0x48, 0x8d, 0x8c, 0x24, 0xd0, 1, 0, 0]),
+    (0x00f5_202a, &[0xe8, 0x81, 0xd8, 0x45, 0x04]),
+    (0x053a_fac5, &[0xc5, 0xfa, 0x11, 0x41, 0x50]),
+    (VIEW_STATE, &[0x48, 0x83, 0xec, 0x28, 0xe8, 0xa7, 0, 0, 0]),
+];
+
+/// Whether the title at `base` has the code this module was written for.
+///
+/// # Safety
+/// Mapped title image at `base`.
+pub unsafe fn build_matches(base: usize) -> bool {
+    CHECKS.iter().all(|&(rva, expected)| unsafe {
+        std::slice::from_raw_parts((base + rva) as *const u8, expected.len()) == expected
+    })
+}
+
+/// Whether the player's camera is in first person, whoever put it there.
+///
+/// # Safety
+/// The running title at `base`, on one of its threads.
+pub unsafe fn view_is_first_person(base: usize) -> bool {
+    let view_state =
+        unsafe { std::mem::transmute::<usize, extern "C" fn() -> usize>(base + VIEW_STATE) };
+    let view = view_state();
+    ptr_ok(view as u64)
+        && unsafe { ((view + HOOKS.view_state_layout.mode_at) as *const u32).read() } == 2
+}
+
 /// Validates FOV hook byte expectations and resolves the publish call target.
 ///
 /// # Safety
 /// Mapped title image at `base`.
 pub unsafe fn precheck(base: usize) -> Option<usize> {
-    const CHECKS: &[(usize, &[u8])] = &[
-        (PUBLISH_CALL - 8, &[0x48, 0x8d, 0x8c, 0x24, 0xd0, 1, 0, 0]),
-        (0x00f5_202a, &[0xe8, 0x81, 0xd8, 0x45, 0x04]),
-        (0x053a_fac5, &[0xc5, 0xfa, 0x11, 0x41, 0x50]),
-        (VIEW_STATE, &[0x48, 0x83, 0xec, 0x28, 0xe8, 0xa7, 0, 0, 0]),
-    ];
     for &(rva, expected) in CHECKS {
         let got = unsafe { std::slice::from_raw_parts((base + rva) as *const u8, expected.len()) };
         if got != expected {

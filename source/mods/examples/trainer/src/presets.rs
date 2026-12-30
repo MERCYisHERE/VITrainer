@@ -89,6 +89,8 @@ impl Kind {
         g.store().remove(&self.name_key(id));
         records.push(id);
         self.set_records(g, &records)?;
+        // On disk at once, not a second later.
+        let _ = g.store().save();
         say(g, &format!("Saved {}", self.name(g, id)));
         Ok(())
     }
@@ -171,6 +173,10 @@ fn is_character_identity(g: &Game<'_>, model: Model, own_body: &[u32], item: zro
         return true;
     }
     let (slot, drawable) = item_part_resolved(g, model, item);
+    is_identity_part(slot, drawable)
+}
+
+fn is_identity_part(slot: u32, drawable: &str) -> bool {
     if crate::wardrobe::core_slot(slot, drawable) || crate::wardrobe::is_body_setting(slot) {
         return true;
     }
@@ -187,6 +193,15 @@ fn is_outfit_garment(g: &Game<'_>, model: Model, own_body: &[u32], item: zrox::a
         return false;
     }
     let (slot, drawable) = item_part_resolved(g, model, item);
+    is_garment_part(item.hash, slot, drawable) || (!is_hair_part(slot, drawable) && crate::wardrobe::is_quick_accessory(g, model, item))
+}
+
+fn is_hair_part(slot: u32, drawable: &str) -> bool {
+    slot == crate::wardrobe::HAIR_STYLE_SLOT || slot == crate::wardrobe::HAIR_COLOR_SLOT || drawable.starts_with("hair")
+}
+
+/// Whether a piece that isn't part of the character's body is something to wear.
+fn is_garment_part(hash: u32, slot: u32, drawable: &str) -> bool {
     if slot == crate::wardrobe::HAIR_STYLE_SLOT
         || slot == crate::wardrobe::HAIR_COLOR_SLOT
         || drawable.starts_with("hair")
@@ -194,16 +209,14 @@ fn is_outfit_garment(g: &Game<'_>, model: Model, own_body: &[u32], item: zrox::a
         return false;
     }
     let (group, _) = crate::wardrobe::classify(slot, drawable);
-    matches!(group, 2 | 3 | 4 | 5 | 6)
+    matches!(group, 2..=6)
         || crate::wardrobe::is_clothing(slot, drawable)
-        || crate::wardrobe::is_quick_accessory(g, model, item)
-        || crate::modmee_catalog::find(item.hash)
-            .is_some_and(|e| matches!(e.cat, 0..=30 | 39 | 40 | 42))
-        || crate::reference_data::appearance(item.hash)
-            .is_some_and(|r| matches!(r.category, 0..=30 | 39 | 40 | 42))
+        || drawable.starts_with("piercing")
+        || crate::modmee_catalog::cat_for_item(hash, slot).is_some_and(crate::modmee_catalog::is_clothing_cat)
+        || crate::reference_data::appearance(hash).is_some_and(|r| crate::modmee_catalog::is_clothing_cat(r.category))
         || crate::catalog_data::WARDROBE
             .iter()
-            .any(|&(h, _, slot_idx, _, _)| h == item.hash && slot_idx >= 5)
+            .any(|&(h, _, slot_idx, _, _)| h == hash && slot_idx >= 5)
 }
 
 /// Keeps the active character's identity (head, face, eyes, skin, hair, brows, lashes, makeup,
@@ -617,5 +630,30 @@ impl Browser {
             _ => return Ok(false),
         }
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_garment_is_saved_as_one() {
+        // Helmets, armour, headphones, glasses, holsters and the rest go along with an outfit put on
+        // another character; the body underneath never does.
+        const WORN: [&str; 20] = ["helmet", "armor", "mask", "goggles", "specs", "holster", "headphones", "hat", "glove", "badge",
+            "backpack", "vest", "pins", "belt", "schorns", "bandana", "piercing", "patch", "schelmet", "fitted"];
+        let mut seen = [0usize; WORN.len()];
+        for garment in crate::openvi_assets::wardrobe() {
+            let (hash, slot, mesh) = (garment.item.hash, garment.slot, garment.drawable);
+            if let Some(kind) = WORN.iter().position(|kind| mesh.starts_with(kind)) {
+                seen[kind] += 1;
+                assert!(is_garment_part(hash, slot, mesh) && !is_identity_part(slot, mesh), "{hash:08x} {mesh}");
+            }
+            if mesh.starts_with("head_") || mesh.starts_with("hand_") {
+                assert!(is_identity_part(slot, mesh), "{hash:08x} {mesh}");
+            }
+        }
+        assert!(seen.iter().all(|&n| n > 0), "{seen:?}");
     }
 }

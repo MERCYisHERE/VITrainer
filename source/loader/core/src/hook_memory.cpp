@@ -12,6 +12,20 @@ namespace {
 // A little under 2 GB either way, so every byte of the block is in rel32 range.
 constexpr std::uintptr_t near_range = 0x7FF00000u;
 
+// Serializes W^X flips when more than one trampoline is published into the
+// same page. The page is writable only for the copy, then execute-read again.
+SRWLOCK trampoline_wx_lock = SRWLOCK_INIT;
+
+bool protect_and_flush(void* address, std::size_t bytes, DWORD protect) noexcept
+{
+    DWORD previous = 0;
+    if (address == nullptr || bytes == 0u)
+        return false;
+    if (!VirtualProtect(address, bytes, protect, &previous))
+        return false;
+    return FlushInstructionCache(GetCurrentProcess(), address, bytes) != 0;
+}
+
 std::uintptr_t align_down(std::uintptr_t v, std::uintptr_t a) noexcept
 {
     return v - (v % a);
@@ -270,11 +284,44 @@ ExecutableBlock::~ExecutableBlock() noexcept
         (void)VirtualFree(data_, 0, MEM_RELEASE);
 }
 
+bool ExecutableBlock::write(std::size_t offset, const void* src, std::size_t length) noexcept
+{
+    if (data_ == nullptr || src == nullptr || length == 0u || offset > size_ ||
+        length > size_ - offset)
+        return false;
+    auto* const dst = static_cast<uint8_t*>(data_) + offset;
+    // Cover every page the new bytes touch, including a stub that shares a
+    // page with a trampoline that is already executable.
+    const auto page = reinterpret_cast<std::uintptr_t>(dst) & ~(block_size - 1u);
+    const auto last = reinterpret_cast<std::uintptr_t>(dst + length - 1u) & ~(block_size - 1u);
+    const auto span = static_cast<std::size_t>(last - page) + block_size;
+    auto* const page_ptr = reinterpret_cast<void*>(page);
+
+    AcquireSRWLockExclusive(&trampoline_wx_lock);
+    DWORD old_prot = 0;
+    const bool opened = VirtualProtect(page_ptr, span, PAGE_READWRITE, &old_prot) != 0;
+    if (opened)
+        std::memcpy(dst, src, length);
+    DWORD sealed_prot = 0;
+    const bool sealed = opened &&
+        VirtualProtect(page_ptr, span, PAGE_EXECUTE_READ, &sealed_prot) != 0 &&
+        FlushInstructionCache(GetCurrentProcess(), page_ptr, span) != 0;
+    if (opened && !sealed) {
+        DWORD rollback = 0;
+        (void)VirtualProtect(page_ptr, span, old_prot, &rollback);
+    }
+    ReleaseSRWLockExclusive(&trampoline_wx_lock);
+    return sealed;
+}
+
 bool ExecutableBlock::make_executable(std::size_t length) const noexcept
 {
-    DWORD old_prot = 0;
-    return VirtualProtect(data_, length, PAGE_EXECUTE_READ, &old_prot) != 0 &&
-           FlushInstructionCache(GetCurrentProcess(), data_, length) != 0;
+    if (data_ == nullptr || length == 0u || length > size_)
+        return false;
+    AcquireSRWLockExclusive(&trampoline_wx_lock);
+    const bool ok = protect_and_flush(data_, length, PAGE_EXECUTE_READ);
+    ReleaseSRWLockExclusive(&trampoline_wx_lock);
+    return ok;
 }
 
 PatchResult patch_code(uint8_t* site, std::span<const uint8_t> expected, std::size_t offset,

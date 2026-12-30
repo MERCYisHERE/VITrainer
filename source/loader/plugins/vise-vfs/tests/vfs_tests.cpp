@@ -1,4 +1,5 @@
 #include "attach_retry.hpp"
+#include "stream_prologue.hpp"
 #include "phase2_probe.hpp"
 #include "provider_session.hpp"
 #include "readable_regions.hpp"
@@ -152,6 +153,7 @@ void test_config_parser() {
     check(defaults.mods_dir == "mods", "default cfg.mods_dir == mods");
     check(defaults.stream_dir == "mods/stream", "default cfg.stream_dir == mods/stream");
     check(defaults.enable_package_assets, "default cfg.enable_package_assets == true");
+    check(defaults.enable_table_merge, "default cfg.enable_table_merge == true");
     check(defaults.packages_dir == "packages", "default cfg.packages_dir == packages");
 
     const char* sample = R"(
@@ -182,11 +184,12 @@ max_files = 1024
 
     const auto toggled = vise_vfs::parse_config_text(
         "[vfs]\nenable_xml_patches = off\nlog_patch_conflicts = 0\nlog_meta_paths = true\n"
-        "enable_package_assets = false\npackages_dir = \"custom/packages\"\n");
+        "enable_package_assets = false\npackages_dir = \"custom/packages\"\nenable_table_merge = no\n");
     check(!toggled.enable_xml_patches, "enable_xml_patches parses off");
     check(!toggled.log_patch_conflicts, "log_patch_conflicts parses 0");
     check(toggled.log_meta_paths, "log_meta_paths parses true");
     check(!toggled.enable_package_assets, "enable_package_assets parses false");
+    check(!toggled.enable_table_merge, "enable_table_merge parses no");
     check(toggled.packages_dir == "custom/packages", "packages_dir parses with quotes stripped");
 
     const auto meta_off = vise_vfs::parse_config_text("[other]\nlog_meta_paths = true\n[vfs]\nlog_meta_paths = false\n");
@@ -623,8 +626,24 @@ public:
     vise_vfs::MapTypesRequestResult map_types_result = vise_vfs::MapTypesRequestResult::Requested;
     std::vector<uint64_t> slot_lookups{};
     std::vector<ReplaceCall> replace_calls{};
+    struct PreservedTextureList {
+        uint32_t str_index = 0u;
+        uint32_t stock_handle = 0u;
+        void* collection = nullptr;
+    };
+    std::unordered_map<uint32_t, void*> texture_lists{};
+    std::unordered_map<uint32_t, uint32_t> handles_by_slot{};
+    std::vector<PreservedTextureList> preserved_texture_lists{};
     uint32_t next_str_index = 5000u;
     bool fail_next_register = false;
+    // Numbered add-ons: what the modules answer for UsesHash64 (a missing type is not
+    // ready), the keys RawStreamer answers for raw handles, and whether
+    // RegisterStreamingFile names the new slot with that answer as the game is expected to.
+    std::unordered_map<uint32_t, bool> uses_hash64{};
+    std::unordered_map<uint32_t, uint64_t> raw_keys{};
+    std::vector<std::pair<uint32_t, uint64_t>> raw_key_calls{};
+    bool register_names_slot_by_raw_key = true;
+    bool fail_set_raw_key = false;
 
     static uint64_t slot_key(uint32_t type_id, uint32_t hash32) noexcept {
         return (static_cast<uint64_t>(type_id) << 32u) | static_cast<uint64_t>(hash32);
@@ -661,6 +680,29 @@ public:
             return false;
         }
         out_str_index = next_str_index++;
+        if (const auto key = raw_keys.find(handle);
+            register_names_slot_by_raw_key && key != raw_keys.end() && key->second != 0u) {
+            for (const auto& [type, wide] : uses_hash64) {
+                if (wide) {
+                    existing_slots_64[{type, key->second}] = {true, out_str_index & 0xFFFFu, out_str_index, false};
+                }
+            }
+        }
+        return true;
+    }
+
+    bool module_uses_hash64(uint32_t file_type_id, bool& out_uses_hash64) override {
+        const auto it = uses_hash64.find(file_type_id);
+        out_uses_hash64 = it != uses_hash64.end() && it->second;
+        return it != uses_hash64.end();
+    }
+
+    bool set_raw_key(uint32_t raw_handle, uint64_t key) override {
+        raw_key_calls.emplace_back(raw_handle, key);
+        if (fail_set_raw_key) {
+            return false;
+        }
+        raw_keys[raw_handle] = key;
         return true;
     }
 
@@ -733,6 +775,22 @@ public:
                                uint32_t raw_handle,
                                bool is_resource) override {
         replace_calls.push_back(ReplaceCall{str_index, raw_handle, is_resource});
+    }
+
+    uint32_t object_handle(uint32_t str_index) override {
+        const auto it = handles_by_slot.find(str_index);
+        return it == handles_by_slot.end() ? 0u : it->second;
+    }
+
+    void* stock_texture_collection(uint32_t handle) override {
+        const auto it = texture_lists.find(handle);
+        return it == texture_lists.end() ? nullptr : it->second;
+    }
+
+    void preserve_stock_texture_list(uint32_t str_index,
+                                     uint32_t stock_handle,
+                                     void* collection) override {
+        preserved_texture_lists.push_back(PreservedTextureList{str_index, stock_handle, collection});
     }
 };
 
@@ -855,6 +913,100 @@ void test_raw_meta_bind() {
     gone.ext = "zmt";
     gone.local_utf8_path = path;
     check(resource_bind_error(gone, {}) != nullptr, "a .zmt that cannot be read is not taken for a raw one");
+}
+
+void test_stock_texture_list_preserved() {
+    using namespace vise_vfs;
+    check(has_stock_texture_list(kDrawableType) &&
+              has_stock_texture_list(kFragmentType) &&
+              has_stock_texture_list(kDrawableDictionaryType),
+          "zdr, zft, and zdd carry an external texture list");
+    check(!has_stock_texture_list(kMapDataFileTypeId) &&
+              !has_stock_texture_list(8u) &&
+              !has_stock_texture_list(kInvalidFileTypeId),
+          "maps and other types do not");
+
+    int collection_token = 0;
+    struct Case {
+        const char* ext;
+        uint32_t type;
+        bool late;
+    };
+    const Case cases[] = {
+        {"zdd", kDrawableDictionaryType, false},
+        {"zft", kFragmentType, false},
+        {"zdr", kDrawableType, false},
+        {"zdd", kDrawableDictionaryType, true},
+        {"zft", kFragmentType, true},
+        {"zdr", kDrawableType, true},
+        {"ztd", 8u, false},
+    };
+    for (const Case& item : cases) {
+        ++collection_token;
+        StreamIndex index;
+        MockStreamBackend backend;
+        const std::string path = std::string("F:/mods/stream/lod.") + item.ext;
+        check(index.add_entry(path, "lod", item.ext), "index texture-list asset");
+        constexpr uint16_t raw = 77u;
+        constexpr uint32_t stock = 0x0004002Au;
+        const StreamAssetMeta meta{item.type, 0x11u, 0x22ULL, true, 0x2Fu};
+        backend.raw_files[path] = {raw, meta};
+        backend.rpf_assets[stock] = meta;
+        backend.rpf_assets[raw] = meta;
+        void* const collection = reinterpret_cast<void*>(static_cast<uintptr_t>(collection_token));
+        backend.texture_lists[stock] = collection;
+        StreamRouter router(&index, &backend);
+        check(router.bind_pending() == 1u, "texture-list asset binds");
+        if (item.late) {
+            backend.existing_slots[MockStreamBackend::slot_key(item.type, 0x11u)] = {true, 9u, 640u, false};
+            backend.handles_by_slot[640u] = stock;
+            const auto sync = router.sync_pending();
+            check(sync.late_replacements == 1u && backend.replace_calls.size() == 1u &&
+                      backend.replace_calls.front().raw_handle == raw,
+                  "late rebind still swaps the object handle");
+            check(backend.preserved_texture_lists.size() == 1u &&
+                      backend.preserved_texture_lists.front().str_index == 640u &&
+                      backend.preserved_texture_lists.front().stock_handle == stock &&
+                      backend.preserved_texture_lists.front().collection == collection,
+                  "late rebind keeps the stock external texture list");
+        } else if (has_stock_texture_list(item.type)) {
+            uint32_t slot = kInvalidStrIndex;
+            check(router.on_register_streaming_file(stock, slot) &&
+                      backend.registered_handles.back() == raw && slot == 5000u,
+                  "mount intercept swaps the packfile handle");
+            check(backend.preserved_texture_lists.size() == 1u &&
+                      backend.preserved_texture_lists.front().str_index == slot &&
+                      backend.preserved_texture_lists.front().stock_handle == stock &&
+                      backend.preserved_texture_lists.front().collection == collection,
+                  "mount intercept keeps the stock external texture list");
+        } else {
+            uint32_t slot = kInvalidStrIndex;
+            check(router.on_register_streaming_file(stock, slot) &&
+                      backend.registered_handles.back() == raw,
+                  "texture dictionary still intercepts");
+            check(backend.preserved_texture_lists.empty(),
+                  "types without an external texture list leave it alone");
+        }
+    }
+
+    // A drawable whose archive entry has no list must not invent one.
+    {
+        StreamIndex index;
+        MockStreamBackend backend;
+        constexpr auto path = "F:/mods/stream/plain.zdr";
+        constexpr uint32_t stock = 0x00050001u;
+        check(index.add_entry(path, "plain", "zdr"), "index plain drawable");
+        const StreamAssetMeta meta{kDrawableType, 1u, 2u, true, 0x2Fu};
+        backend.raw_files[path] = {12u, meta};
+        backend.rpf_assets[stock] = meta;
+        backend.rpf_assets[12u] = meta;
+        StreamRouter router(&index, &backend);
+        uint32_t slot = kInvalidStrIndex;
+        check(router.bind_pending() == 1u && router.on_register_streaming_file(stock, slot) &&
+                  backend.registered_handles.back() == 12u &&
+                  backend.preserved_texture_lists.empty(),
+              "missing archive texture list is not fabricated");
+    }
 }
 
 void test_stream_router_scenarios() {
@@ -1091,16 +1243,111 @@ void test_missing_entry_number() {
     StreamIndex index;
     MockStreamBackend backend;
     StreamRouter router(&index, &backend);
-    constexpr auto path = "F:/mods/stream/addon/0x0000000000000001.zmt";
+    constexpr auto path = "F:/mods/stream/0x0000000000000001.zmt";
     check(index.add_entry(path, "0x0000000000000001", "zmt"), "index missing number");
     index.set_enabled(true);
     backend.raw_files[path] = {42u, {0x50u, 456u, 789u, true, 0x2Fu}};
+    backend.uses_hash64[0x50u] = true;
     check(router.sync_pending(true).failures == 0u &&
               index.snapshot_entries().front().state == StreamEntryState::BoundToRaw,
           "early miss leaves numbered file bound for mount");
     check(router.sync_pending().failures == 1u && backend.registered_handles.empty() &&
+              backend.raw_key_calls.empty() &&
               index.snapshot_entries().front().state == StreamEntryState::Failed,
-          "missing archive number never registers an addon");
+          "missing archive number outside addon/ never registers an addon");
+}
+
+void test_numbered_addons() {
+    using namespace vise_vfs;
+    constexpr uint64_t number = 0x0123456789abcdefULL;
+    constexpr uint32_t type = 0x50u;
+    constexpr uint16_t raw = 42u;
+    constexpr auto path = "F:/mods/stream/pack/addon/0x0123456789abcdef.zmt";
+    struct Case {
+        const char* what;
+        bool known_module;
+        bool wide;
+        bool names_slot_by_key;
+        bool set_key_fails;
+        bool register_fails;
+    };
+    for (const Case c : {Case{"registered under its number", true, true, true, false, false},
+                         Case{"module not ready", false, true, true, false, false},
+                         Case{"32-bit module", true, false, true, false, false},
+                         Case{"key not settable", true, true, true, true, false},
+                         Case{"register fails", true, true, true, false, true},
+                         Case{"slot named otherwise", true, true, false, false, false}}) {
+        StreamIndex index;
+        MockStreamBackend backend;
+        std::vector<std::string> details;
+        StreamRouter router(&index, &backend, [](StreamEventKind, const char*, const char* detail, void* ctx) {
+            static_cast<std::vector<std::string>*>(ctx)->push_back(detail != nullptr ? detail : "");
+        }, &details);
+        check(is_numbered_addon(StreamEntry{path, "0x0123456789abcdef", "zmt"}) &&
+                  !is_numbered_addon(StreamEntry{"F:/mods/stream/0x0123456789abcdef.zmt", "0x0123456789abcdef", "zmt"}) &&
+                  !is_numbered_addon(StreamEntry{"F:/mods/stream/addon/tile.zmt", "tile", "zmt"}),
+              "only addon/0x<16 hex> files are numbered add-ons");
+        check(index.add_entry(path, "0x0123456789abcdef", "zmt"), "index numbered add-on");
+        index.set_enabled(true);
+        backend.raw_files[path] = {raw, {type, 456u, 789u, true, 0x2Fu}};
+        if (c.known_module) {
+            backend.uses_hash64[type] = c.wide;
+        }
+        backend.register_names_slot_by_raw_key = c.names_slot_by_key;
+        backend.fail_set_raw_key = c.set_key_fails;
+        backend.fail_next_register = c.register_fails;
+
+        const auto early = router.sync_pending(true);
+        check(early.addons_registered == 0u && backend.registered_handles.empty() &&
+                  index.snapshot_entries().front().state == StreamEntryState::BoundToRaw &&
+                  !index.lookup_override(type, 0u, number),
+              "numbered add-on waits for the tick sync and stays out of mount lookup");
+
+        const auto sync = router.sync_pending();
+        const auto entry = index.snapshot_entries().front();
+        const std::string why = std::string("numbered add-on: ") + c.what;
+        if (!c.known_module) {
+            check(sync.not_ready == 1u && sync.failures == 0u && backend.registered_handles.empty() &&
+                      entry.state == StreamEntryState::BoundToRaw,
+                  why.c_str());
+            backend.uses_hash64[type] = true;
+            check(router.sync_pending().addons_registered == 1u &&
+                      index.snapshot_entries().front().state == StreamEntryState::RegisteredAddon,
+                  "numbered add-on registers once its module is ready");
+        } else if (!c.wide || c.set_key_fails) {
+            check(sync.failures == 1u && backend.registered_handles.empty() &&
+                      entry.state == StreamEntryState::Failed && !details.empty(),
+                  why.c_str());
+        } else if (c.register_fails || !c.names_slot_by_key) {
+            check(sync.failures == 1u && backend.registered_handles.size() == 1u &&
+                      entry.state == StreamEntryState::Failed &&
+                      backend.raw_keys[raw] == 0u && backend.raw_key_calls.size() == 2u &&
+                      backend.raw_key_calls.back().second == 0u,
+                  why.c_str());
+        } else {
+            check(sync.addons_registered == 1u && sync.failures == 0u &&
+                      backend.registered_handles == std::vector<uint32_t>{raw} &&
+                      backend.raw_keys[raw] == number &&
+                      entry.state == StreamEntryState::RegisteredAddon &&
+                      entry.str_index == backend.existing_slots_64.at({type, number}).str_index,
+                  why.c_str());
+            check(router.sync_pending().addons_registered == 0u && backend.registered_handles.size() == 1u,
+                  "numbered add-on registers once");
+        }
+    }
+
+    // A stock asset with the number is replaced, as outside addon/.
+    StreamIndex index;
+    MockStreamBackend backend;
+    StreamRouter router(&index, &backend);
+    check(index.add_entry(path, "0x0123456789abcdef", "zmt"), "index numbered file in addon/");
+    index.set_enabled(true);
+    backend.raw_files[path] = {raw, {type, 456u, 789u, true, 0x2Fu}};
+    backend.uses_hash64[type] = true;
+    backend.existing_slots_64[{type, number}] = {true, 17u, 900u, false};
+    check(router.sync_pending().late_replacements == 1u && backend.registered_handles.empty() &&
+              backend.raw_key_calls.empty(),
+          "numbered file in addon/ with a stock asset replaces it");
 }
 
 void test_map_and_static_bounds_overrides() {
@@ -4614,6 +4861,54 @@ void test_issue_500_addon_map_types_and_g_drive_routing() {
     }
 }
 
+void test_tequila_register_e9() {
+    constexpr std::array<std::uint8_t, 16> expected{
+        0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54,
+        0x56, 0x57, 0x55, 0x53, 0x48, 0x83, 0xEC, 0x48};
+    std::array<std::uint8_t, 16> observed{};
+    observed[0] = 0xE9;
+    const std::array<std::uint8_t, 4> rel32{0xDB, 0x1D, 0x3B, 0xFD};
+    std::memcpy(observed.data() + 1, rel32.data(), rel32.size());
+    observed[5] = 0xCC;
+    std::memcpy(observed.data() + 6, expected.data() + 6, 10u);
+
+    std::int32_t displacement = 0;
+    check(vise_vfs::tequila_register_e9(observed, expected, displacement),
+          "E9 CC plus the stock tail is a Tequila register detour");
+    std::int32_t raw = 0;
+    std::memcpy(&raw, observed.data() + 1, sizeof(raw));
+    check(displacement == raw && displacement < 0,
+          "logged E9 DB 1D 3B FD decodes as a negative rel32");
+
+    constexpr std::uintptr_t site = 0x140000000ull;
+    const auto dest = vise_vfs::tequila_register_e9_target(site, displacement);
+    const auto expect_dest = static_cast<std::uintptr_t>(
+        static_cast<std::int64_t>(site + 5u) + static_cast<std::int64_t>(displacement));
+    check(dest == expect_dest && (dest < site || dest >= site + 6u),
+          "decoded target is site+5+rel32 and outside the stolen 6 bytes");
+    check(vise_vfs::tequila_register_e9_target(site, -5) == 0u,
+          "a rel32 into the jump itself is rejected");
+    check(vise_vfs::tequila_register_e9_target(site, 0) == 0u,
+          "a rel32 onto the sixth stolen byte is rejected");
+    check(vise_vfs::tequila_register_e9_target(site, 1) == site + 6u,
+          "a rel32 just past the stolen window is kept");
+
+    auto flipped = observed;
+    flipped[6] ^= 0xFFu;
+    std::int32_t ignored = 0;
+    check(!vise_vfs::tequila_register_e9(flipped, expected, ignored),
+          "a flipped tail byte is not a Tequila detour");
+    auto bad_pad = observed;
+    bad_pad[5] = 0x90;
+    check(!vise_vfs::tequila_register_e9(bad_pad, expected, ignored),
+          "byte 5 must be CC or the stock sixth byte");
+    auto stock_pad = observed;
+    stock_pad[5] = expected[5];
+    check(expected[5] == 0x55u, "stock sixth byte of the register prologue is push rbp's opcode");
+    check(vise_vfs::tequila_register_e9(stock_pad, expected, ignored) && ignored == displacement,
+          "the original sixth byte is accepted in place of CC");
+}
+
 #if defined(_WIN32)
 void test_current_process_module_enum() {
     constexpr std::size_t kStackModules = 1024u;
@@ -4642,6 +4937,14 @@ void test_current_process_module_enum() {
 } // namespace
 
 int main() {
+    {
+        const std::array<std::uint8_t, 4> bytes{0x00, 0x48, 0xAF, 0xFF};
+        check(vise_vfs::stream_prologue_mismatch(bytes).ends_with("observed=00 48 AF FF"),
+              "mismatch diagnostics preserve exact bytes");
+        check(vise_vfs::stream_prologue_mismatch({}).ends_with("observed=unreadable"),
+              "unreadable code is not reported as zero bytes");
+    }
+    test_tequila_register_e9();
     test_phase2_probe();
     test_provider_session();
     test_path_normalization();
@@ -4658,9 +4961,11 @@ int main() {
     test_stream_index_scan_and_lookup();
     test_unreadable_resource_bind();
     test_raw_meta_bind();
+    test_stock_texture_list_preserved();
     test_stream_router_scenarios();
     test_numbered_stream_overrides();
     test_missing_entry_number();
+    test_numbered_addons();
     test_map_and_static_bounds_overrides();
     test_addon_map_types_requests();
     test_issue_500_addon_map_types_and_g_drive_routing();

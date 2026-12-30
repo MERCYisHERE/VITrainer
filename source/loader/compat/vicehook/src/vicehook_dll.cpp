@@ -641,9 +641,42 @@ void format_module_basename(HMODULE module, char* out, int cap) noexcept
         std::snprintf(out, static_cast<std::size_t>(cap), "unknown");
 }
 
+void publish_client_viewport(ViceHookRuntime& rt) noexcept
+{
+    // Stamps viewport + raster HUD time from the game client rect so an idle Present
+    // does not have to run ImGui just to keep the <1s desktop-fallback clock fresh.
+    static uint64_t last_ms = 0u;
+    static uint32_t last_w = 0u;
+    static uint32_t last_h = 0u;
+    const uint64_t now_ms = GetTickCount64();
+    HWND hwnd = GetForegroundWindow();
+    DWORD pid = 0u;
+    if (hwnd == nullptr || !GetWindowThreadProcessId(hwnd, &pid) || pid != GetCurrentProcessId())
+        return;
+    RECT client{};
+    if (!GetClientRect(hwnd, &client))
+        return;
+    const LONG width = client.right - client.left;
+    const LONG height = client.bottom - client.top;
+    if (width < 1 || height < 1 || width > 8192 || height > 8192)
+        return;
+    const auto w = static_cast<uint32_t>(width);
+    const auto h = static_cast<uint32_t>(height);
+    if (w == last_w && h == last_h && last_ms != 0u && now_ms - last_ms < 800u)
+        return;
+    last_w = w;
+    last_h = h;
+    last_ms = now_ms;
+    rt.viewport_w.store(static_cast<float>(w), std::memory_order_release);
+    rt.viewport_h.store(static_cast<float>(h), std::memory_order_release);
+    if (rt.raster.running())
+        rt.raster.set_viewport(w, h);
+}
+
 void VISE_CALL bridge_tick(void* /*user*/, double dt_seconds) noexcept
 {
     auto& rt = runtime();
+    publish_client_viewport(rt);
     rt.script_thread_id.store(GetCurrentThreadId(), std::memory_order_release);
     rt.last_tick_ms.store(GetTickCount64(), std::memory_order_release);
     const auto started = std::chrono::steady_clock::now();

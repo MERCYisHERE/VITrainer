@@ -49,7 +49,7 @@ fn configure(dir:&Path, snapshot:&Path)->Result<(),String>{
     cfg["prefer_ingame_menu_toggles"]=true.into();
     cfg["display"]["enabled"]=true.into();
     // The actual host executable can have a different name on every translation layer.
-    if let Ok(exe) = std::env::current_exe() {
+    if let Ok(exe) = bbc_mods::start::current_exe() {
         if let Some(name) = exe.file_name().and_then(|name| name.to_str()) {
             if let Some(names) = cfg["process_names"].as_array_mut() {
                 if !names.iter().any(|v| v.as_str().is_some_and(|s| s.eq_ignore_ascii_case(name))) {

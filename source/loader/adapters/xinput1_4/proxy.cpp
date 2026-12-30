@@ -16,6 +16,7 @@
 
 #include "orig_chain.hpp"
 #include "pad_merge.hpp"
+#include "../../plugins/vise-textures/src/native_file_bridge.hpp"
 
 namespace {
 
@@ -1297,6 +1298,7 @@ BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID lpv_reserved)
         g_self_module = hinst;
         DisableThreadLibraryCalls(hinst);
         if (!should_skip_core_bootstrap_env() && !should_skip_core_bootstrap(GetCommandLineW())) {
+            vise_textures::prepare_native_file_bridge_for_proxy(hinst);
             HMODULE thread_ref = nullptr;
             if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
                                    reinterpret_cast<LPCWSTR>(&bootstrap_thread_proc), &thread_ref)) {

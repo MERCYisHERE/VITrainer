@@ -22,6 +22,7 @@ struct StockPool {
     std::array<std::uint8_t, 16> header{};  // ETPF header as stored
     std::vector<std::uint8_t> records;      // textures * 16 bytes
     std::vector<std::uint64_t> keys;        // textures, ascending
+    std::vector<std::uint8_t> after_keys;   // the record_bytes bytes behind the keys
     std::vector<std::uint64_t> chunks;      // chunk_count words; the last is the end/sentinel word
     std::uint64_t size_word{};              // virtual_size with the byte above it, as stored
     std::array<std::uint8_t, 16> after_chunks{};  // the 16 bytes behind the chunk table
@@ -49,6 +50,7 @@ struct PoolPlan {
     std::array<std::uint8_t, 16> header{};
     std::vector<std::uint8_t> records;
     std::vector<std::uint64_t> keys;
+    std::vector<std::uint8_t> after_keys;     // as in the stock directory
     std::vector<std::uint64_t> stock_chunks;  // the stock chunk table (used to confirm the game's pool record)
     std::vector<std::uint64_t> new_chunks;  // stock table without its end word + new entries + new end word
     std::vector<std::uint8_t> region;       // bytes served for file offsets [file_size, file_size + region.size())
@@ -63,6 +65,24 @@ struct PoolPlan {
         return std::span<const std::uint64_t>(keys).last(added);
     }
 };
+
+// True when every byte of a .dgtex image payload is zero. BC-compressed and
+// uncompressed pixels both live in that payload; a placeholder slot is all zeros.
+[[nodiscard]] bool image_payload_is_blank(std::span<const std::uint8_t> payload) noexcept;
+
+// True when `key` was added and every byte of its served image is zero (or it has none).
+[[nodiscard]] bool added_key_payload_is_blank(const PoolPlan& plan, std::uint64_t key) noexcept;
+
+// Byte count of an added key's image spans. 0 when `key` was not added.
+[[nodiscard]] std::uint64_t added_payload_bytes(const PoolPlan& plan, std::uint64_t key) noexcept;
+
+// Added keys that should be pinned, in pool order. Blank placeholders are omitted
+// until a later plan or payload write carries non-zero image bytes for that key.
+[[nodiscard]] std::vector<std::uint64_t> pinnable_added_keys(const PoolPlan& plan);
+
+// Copies `bytes` over an added key's image spans. The size must match those spans.
+[[nodiscard]] bool write_added_payload(PoolPlan& plan, std::uint64_t key,
+                                      std::span<const std::uint8_t> bytes) noexcept;
 
 // Reads a stock pool's directory from disk. Returns an empty string on success.
 using StockPoolReader = std::function<std::string(const std::string& rel, StockPool& out)>;

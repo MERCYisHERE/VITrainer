@@ -6,6 +6,7 @@
 //! helper so Undress and Mandy & Vicki Wardrobe work seamlessly alongside VITrainer.
 
 pub mod swap;
+mod gear_back;
 pub mod undress;
 pub mod undress_log;
 pub mod wardrobe;

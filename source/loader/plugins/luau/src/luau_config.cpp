@@ -460,7 +460,8 @@ std::optional<std::filesystem::path> resolve_module_path(
         if (scripts_dir.empty() || !scripts_dir.is_absolute())
             return std::nullopt;
         const std::filesystem::path normalized_dir = normalize_dir_path(scripts_dir);
-        if (!is_plain_directory(normalized_dir))
+        std::error_code ec;
+        if (!std::filesystem::is_directory(normalized_dir, ec) || ec)
             return std::nullopt;
         return resolve_module_in_lib(normalized_dir / "lib", module_name);
     } catch (...) {

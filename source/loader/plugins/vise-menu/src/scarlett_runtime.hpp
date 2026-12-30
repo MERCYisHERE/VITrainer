@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -465,6 +466,70 @@ struct PaintModItem {
     uint8_t b = 0u;
 };
 
+// Managed script arrays store count, capacity, and element stride at +0x08.
+// Inline elements begin at +0x28. Paint and preset slots are packed u32 (stride 4)
+// or wide u64 (stride 8, hash in the low 32 bits). Emergency and service vehicles
+// use the wide layout.
+enum class ManagedHashStride : uint8_t {
+    Reject = 0,
+    PackedU32,
+    WideU64,
+};
+
+[[nodiscard]] inline ManagedHashStride classify_managed_hash_stride(uint32_t count,
+                                                                    uint32_t capacity,
+                                                                    uint32_t stride) noexcept {
+    if (count == 0u || count > capacity || count > 4096u) {
+        return ManagedHashStride::Reject;
+    }
+    if (stride == sizeof(uint32_t)) {
+        return ManagedHashStride::PackedU32;
+    }
+    if (stride == sizeof(uint64_t)) {
+        return ManagedHashStride::WideU64;
+    }
+    return ManagedHashStride::Reject;
+}
+
+// `image` is a local copy of the managed array (header at +0x08, elements at +0x28).
+// Returns false when the header is unusable or the buffer is shorter than the payload.
+[[nodiscard]] inline bool collect_managed_slot_hashes(const uint8_t* image,
+                                                      std::size_t image_bytes,
+                                                      std::vector<uint32_t>& out) {
+    out.clear();
+    if (image == nullptr || image_bytes < 0x28u) {
+        return false;
+    }
+    uint32_t count = 0u;
+    uint32_t capacity = 0u;
+    uint32_t stride = 0u;
+    std::memcpy(&count, image + 0x08u, sizeof(count));
+    std::memcpy(&capacity, image + 0x0Cu, sizeof(capacity));
+    std::memcpy(&stride, image + 0x10u, sizeof(stride));
+    const ManagedHashStride kind = classify_managed_hash_stride(count, capacity, stride);
+    if (kind == ManagedHashStride::Reject) {
+        return false;
+    }
+    const std::size_t elem = kind == ManagedHashStride::WideU64 ? sizeof(uint64_t) : sizeof(uint32_t);
+    const std::size_t payload_bytes = static_cast<std::size_t>(count) * elem;
+    if (image_bytes < 0x28u + payload_bytes) {
+        return false;
+    }
+    const uint8_t* payload = image + 0x28u;
+    if (kind == ManagedHashStride::PackedU32) {
+        out.resize(count);
+        std::memcpy(out.data(), payload, payload_bytes);
+        return true;
+    }
+    out.reserve(count);
+    for (uint32_t i = 0u; i < count; ++i) {
+        uint64_t wide = 0u;
+        std::memcpy(&wide, payload + static_cast<std::size_t>(i) * sizeof(uint64_t), sizeof(wide));
+        out.push_back(static_cast<uint32_t>(wide));
+    }
+    return true;
+}
+
 // Pure helper: selects the PaintModItem closest to (r, g, b) in Euclidean RGB space,
 // preferring items matching preferred_slot_hash when non-zero.
 [[nodiscard]] bool find_closest_paint_mod_item(const std::vector<PaintModItem>& items,
@@ -680,7 +745,8 @@ struct AsyncEntityTask {
 [[nodiscard]] inline vise::NativeCall make_vehicle_create_task_call(uint64_t model,
                                                                      vise::Vec3 pos,
                                                                      float heading_rad,
-                                                                     uint32_t token) noexcept {
+                                                                     uint32_t token,
+                                                                     bool preset_hash_mode = false) noexcept {
     vise::NativeCall call{};
     call.push_u64(model);
     call.push_u64(0u);
@@ -689,7 +755,7 @@ struct AsyncEntityTask {
     call.push_vec3(pos);
     call.push_f32(heading_rad);
     call.push_u64(0x10100u);
-    call.push_u64(0u);
+    call.push_u64(preset_hash_mode ? 0x0001000000000000ull : 0u);
     call.push_u64(0u);
     call.push_u64(0xBF80000000000000ull);
     call.push_u64(0u);
@@ -703,7 +769,8 @@ struct AsyncEntityTask {
                                               vise::Vec3 pos,
                                               float heading_rad,
                                               AsyncEntityTask& out_task,
-                                              std::string* out_reason = nullptr) noexcept;
+                                              std::string* out_reason = nullptr,
+                                              bool preset_hash_mode = false) noexcept;
 
 // WEAPON::_CREATE_WEAPON_OBJECT_ASYNC copies a 0x90-byte setup block, then
 // reads the cancellation token and script result type from cells 18 and 19.

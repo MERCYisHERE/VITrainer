@@ -15,7 +15,7 @@ fn resolve_optional_mask_env(target: &Path, removing: bool) -> Result<u32, Strin
     if let Ok(val) = std::env::var("VITRAINER_OPTIONAL_MODS") {
         if !val.trim().is_empty() {
             let selected = engine::parse_optional_mod_mask(&val)
-                .ok_or_else(|| "VITRAINER_OPTIONAL_MODS must be all, none, or comma-separated 1-14.".to_string())?;
+                .ok_or_else(|| "VITRAINER_OPTIONAL_MODS must be all, none, or comma-separated 1-16.".to_string())?;
             return Ok(selected);
         }
     }

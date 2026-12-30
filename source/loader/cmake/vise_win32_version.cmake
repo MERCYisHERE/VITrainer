@@ -105,26 +105,50 @@ function(vise_attach_win32_version TARGET)
         @ONLY
     )
 
-    # Compiled on its own so the DLL's C++ flags (/utf-8, /W4, /permissive-)
-    # are not handed to rc.exe. The .res is only an input to the link.
-    set(_rc_target "vise_win32_ver_${TARGET}")
-    add_library("${_rc_target}" OBJECT "${_rc_out}")
-    set_target_properties("${_rc_target}" PROPERTIES LINKER_LANGUAGE CXX)
-    target_link_libraries("${TARGET}" PRIVATE "${_rc_target}")
+    # Compile the .rc directly to a .res and pass it to the linker so Visual Studio
+    # MSBuild never silently drops a .res-only OBJECT library from the link line, and
+    # C++ flags (/utf-8, /W4, /permissive-) are never handed to rc.exe.
+    if(MSVC)
+        set(_res_out "${CMAKE_CURRENT_BINARY_DIR}/${TARGET}_version.res")
+        add_custom_command(
+            OUTPUT "${_res_out}"
+            COMMAND "${CMAKE_RC_COMPILER}" /nologo /fo "${_res_out}" "${_rc_out}"
+            DEPENDS "${_rc_out}"
+            COMMENT "Compiling Win32 version resource for ${TARGET}"
+            VERBATIM
+        )
+        add_custom_target("vise_win32_ver_${TARGET}" DEPENDS "${_res_out}")
+        add_dependencies("${TARGET}" "vise_win32_ver_${TARGET}")
+        target_link_options("${TARGET}" PRIVATE "${_res_out}")
+    else()
+        set(_rc_target "vise_win32_ver_${TARGET}")
+        add_library("${_rc_target}" OBJECT "${_rc_out}")
+        set_target_properties("${_rc_target}" PROPERTIES LINKER_LANGUAGE CXX)
+        target_link_libraries("${TARGET}" PRIVATE "${_rc_target}")
+    endif()
 
     # Shipping PE hygiene for all Windows DLLs / .asi plugins (#480, #426):
     # - /RELEASE computes a valid non-zero PE OptionalHeader CheckSum
     # - /DYNAMICBASE /HIGHENTROPYVA /NXCOMPAT make ASLR + DEP flags explicit
-    # - /PDBALTPATH:%_PDB% strips local build host paths from CodeView debug info
+    # - /DEBUG writes an RSDS CodeView record; /PDBALTPATH:%_PDB% keeps only
+    #   the PDB file name (no build-machine path)
+    # - /OPT:REF /OPT:ICF stay on, because /DEBUG used to turn /OPT:REF off
     # Intentionally omit /guard:cf and /CETCOMPAT because plugins invoke
     # dynamically resolved game RVAs and runtime hook trampolines.
     if(MSVC)
+        # Literal file name, not %_PDB%. CMake turns each '%' into '%%' in a
+        # vcxproj, and link.exe then stores the percent signs in the CodeView
+        # record. OUTPUT_NAME.pdb is the same string %_PDB% would expand to.
         target_link_options("${TARGET}" PRIVATE
             /DYNAMICBASE
             /HIGHENTROPYVA
             /NXCOMPAT
             /RELEASE
-            /PDBALTPATH:%_PDB%
+            $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:/DEBUG>
+            $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:/OPT:REF>
+            $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:/OPT:ICF>
+            $<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:/INCREMENTAL:NO>
+            "/PDBALTPATH:${_out_name}.pdb"
         )
     endif()
 endfunction()

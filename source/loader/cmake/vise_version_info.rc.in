@@ -2,7 +2,10 @@
 // FILEVERSION / PRODUCTVERSION are four 16-bit integers. The string fields
 // keep the release token, including a pre-release suffix when there is one.
 
-VS_VERSION_INFO VERSIONINFO
+// Resource ID 1 is VS_VERSION_INFO (winver.h); using the numeric ID directly
+// avoids rc.exe compiling an unexpanded "VS_VERSION_INFO" string name that
+// Windows GetFileVersionInfo / Explorer / AV scanners ignore.
+1 VERSIONINFO
 FILEVERSION @VISE_FILEVERSION_CSV@
 PRODUCTVERSION @VISE_FILEVERSION_CSV@
 FILEFLAGSMASK 0x3fL

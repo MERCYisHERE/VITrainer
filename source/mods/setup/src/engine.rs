@@ -25,7 +25,7 @@ use windows_sys::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, SHGetKn
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const DRIVE_FIXED: u32 = 3;
 
-pub const APP_VERSION: &str = "1.0.4";
+pub const APP_VERSION: &str = "1.0.5";
 pub const MANIFEST_NAME: &str = ".vitrainer-install-manifest.json";
 pub const CLI_MANIFEST_NAME: &str = ".vise-manage-manifest.json";
 pub const OPTIONAL_SELECTION_REL: &str = "plugins/VITrainer-OptionalMods.ini";
@@ -35,7 +35,8 @@ pub const OPTIONAL_ALL: u32 = (1 << OPTIONAL_MODS.len()) - 1;
 const OPTIONAL_FIRST: u32 = 13;
 const OPTIONAL_FIRST_ALL: u32 = (1 << OPTIONAL_FIRST) - 1; // 8191
 
-pub const OPTIONAL_MODS: [&str; 14] = [
+/// Every mod in the trainer's Mods menu is listed here, so everyone can choose it.
+pub const OPTIONAL_MODS: [&str; 16] = [
     "Classic Mode",
     "Undress Wheel",
     "Mandy & Vicky Wardrobe Tab",
@@ -50,7 +51,13 @@ pub const OPTIONAL_MODS: [&str; 14] = [
     "Lucia Emotes",
     "VISF",
     "Volumetric Tire Smoke",
+    "Legal Open Carry",
+    "Radio Volume",
 ];
+/// How many mods could be chosen before the selection said so itself (`known`).
+const OPTIONAL_UNSAID: u32 = 14;
+/// Legal Open Carry and Radio Volume came with every VITrainer before they could be chosen.
+const OPTIONAL_ONCE_BUILT_IN: u32 = 0b11 << 14;
 
 /// Every build of the tire smoke plugin that was handed out on its own before it came with
 /// VITrainer. Setup may replace these, and remove extra copies of them, without keeping a backup.
@@ -458,11 +465,26 @@ fn parse_optional_selection(text: &str) -> u32 {
         None if first == OPTIONAL_FIRST_ALL => OPTIONAL_ALL & !OPTIONAL_FIRST_ALL,
         None => 0,
     };
-    first | later
+    let known = number("known").unwrap_or(OPTIONAL_UNSAID);
+    let mut mask = first | later;
+    if known <= OPTIONAL_UNSAID {
+        mask |= OPTIONAL_ONCE_BUILT_IN;
+    }
+    // Mods added since then: whoever had everything gets them too.
+    let known_all = 1u32.checked_shl(known).map_or(u32::MAX, |bit| bit - 1);
+    if mask & known_all & OPTIONAL_ALL == known_all & OPTIONAL_ALL {
+        mask |= OPTIONAL_ALL & !known_all;
+    }
+    mask
 }
 
 fn optional_selection_text(mask: u32) -> String {
-    format!("[VITrainer]\r\nmask={}\r\nmask2={}\r\n", mask & OPTIONAL_FIRST_ALL, mask >> OPTIONAL_FIRST)
+    format!(
+        "[VITrainer]\r\nmask={}\r\nmask2={}\r\nknown={}\r\n",
+        mask & OPTIONAL_FIRST_ALL,
+        mask >> OPTIONAL_FIRST,
+        OPTIONAL_MODS.len()
+    )
 }
 
 pub fn parse_optional_mod_mask(text: &str) -> Option<u32> {
@@ -1447,6 +1469,27 @@ fn retire_old_tire_smoke(target_dir: &Path, journal: &mut InstallJournal) -> io:
     Ok(())
 }
 
+/// Radio Volume was handed out as a plugin of its own (RadioVolume.asi) before it was built into the
+/// trainer. Both together would count every press twice, so the plugin goes. Only files that are it:
+/// the name and the text it writes to the log.
+fn retire_radio_volume_plugin(target_dir: &Path, journal: &mut InstallJournal) -> io::Result<()> {
+    const MARK: &[u8] = b"[Radio Volume] ";
+    for folder in ["mods", "plugins"] {
+        let Ok(dir) = fs::read_dir(target_dir.join(folder)) else { continue };
+        for entry in dir.flatten() {
+            let name = entry.file_name().to_string_lossy().to_lowercase();
+            let small = entry.metadata().is_ok_and(|m| m.is_file() && m.len() < 256 * 1024);
+            if !small || !name.starts_with("radiovolume") || !name.ends_with(".asi") {
+                continue;
+            }
+            if fs::read(entry.path()).is_ok_and(|data| data.windows(MARK.len()).any(|w| w == MARK)) {
+                journal.retire_file(&entry.path())?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn remove_deselected_optional_files(
     target_dir: &Path,
     record: &InstallRecord,
@@ -1910,6 +1953,9 @@ pub fn install_core(
             retire_old_tire_smoke(&target_dir, &mut journal)
                 .map_err(|e| (1, format!("Replacing the old tire smoke plugin failed: {e}")))?;
         }
+
+        retire_radio_volume_plugin(&target_dir, &mut journal)
+            .map_err(|e| (1, format!("Removing the separate Radio Volume plugin failed: {e}")))?;
 
         progress(0.35, "Installing core runtime & compatibility layer...");
         let bridge_rel = "mods/vitrainer-bootstrap.dll";
@@ -3514,20 +3560,44 @@ mod tests {
 
     #[test]
     fn optional_selection() {
-        assert_eq!(OPTIONAL_ALL, 16383);
+        assert_eq!(OPTIONAL_ALL, 65535);
+        let had = OPTIONAL_ONCE_BUILT_IN;
         // Saved by an older Setup.
         assert_eq!(parse_optional_selection("[VITrainer]\r\nmask=8191\r\n"), OPTIONAL_ALL);
-        assert_eq!(parse_optional_selection("[VITrainer]\r\nmask=2433\r\n"), 2433);
-        assert_eq!(parse_optional_selection("mask=0"), 0);
+        assert_eq!(parse_optional_selection("[VITrainer]\r\nmask=2433\r\n"), 2433 | had);
+        assert_eq!(parse_optional_selection("mask=0"), had);
+        assert_eq!(parse_optional_selection("mask=8191\nmask2=1"), OPTIONAL_ALL);
         assert_eq!(parse_optional_selection("mask=9000"), 0);
         assert_eq!(parse_optional_selection("mask=bad"), 0);
         // Everything but the tire smoke stays that way.
-        assert_eq!(parse_optional_selection("mask=8191\nmask2=0"), 8191);
-        for mask in [0, 1, 8191, 8192, 8193, OPTIONAL_ALL] {
+        assert_eq!(parse_optional_selection("mask=8191\nmask2=0"), 8191 | had);
+        for mask in [0, 1, 8191, 8192, 8193, 16383, 1 << 14, 1 << 15, OPTIONAL_ALL] {
             assert_eq!(parse_optional_selection(&optional_selection_text(mask)), mask);
         }
         assert_eq!(parse_optional_mod_mask("14"), Some(8192));
-        assert_eq!(parse_optional_mod_mask("15"), None);
+        assert_eq!(parse_optional_mod_mask("15,16"), Some(had));
+        assert_eq!(parse_optional_mod_mask("17"), None);
+    }
+
+    #[test]
+    fn separate_radio_volume_plugin_goes() {
+        let root = std::env::temp_dir().join(format!("vitrainer-radio-{}", unique_suffix()));
+        let mods = root.join("mods");
+        fs::create_dir_all(&mods).unwrap();
+        let ours = b"MZ...[Radio Volume] ready...";
+        for name in ["RadioVolume.asi", "RadioVolume (1).asi"] {
+            fs::write(mods.join(name), ours).unwrap();
+        }
+        // Someone else's plugin of the same name, and other files, stay.
+        fs::write(mods.join("RadioVolumeControl.asi"), b"MZ another one").unwrap();
+        fs::write(mods.join("ViceLua.asi"), ours).unwrap();
+        let mut journal = InstallJournal::new();
+        retire_radio_volume_plugin(&root, &mut journal).unwrap();
+        journal.commit();
+        let mut left: Vec<String> = fs::read_dir(&mods).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        left.sort();
+        assert_eq!(left, ["RadioVolumeControl.asi", "ViceLua.asi"]);
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

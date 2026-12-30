@@ -16,10 +16,12 @@
 //!   Also allows shooting `REL_PLAYER_ALLY` NPCs (still keeps player, both protagonists,
 //!   and active squad/group companions protected).
 
+mod menu_pause;
+
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 // ============================================================================
 // Verified RVAs (the executable, preferred base 0x140000000)
@@ -704,11 +706,29 @@ static BASE: AtomicUsize = AtomicUsize::new(0);
 // game's own function untouched while its switch is off.
 pub static KILL_ALLIES: AtomicBool = AtomicBool::new(false);
 pub static KILL_ESSENTIAL: AtomicBool = AtomicBool::new(false);
+/// Free combat as chosen; [`FREE_COMBAT_ON`] is whether it works right now (not while a wardrobe or shop
+/// menu is up, see `menu_pause`).
+static FREE_COMBAT_CHOSEN: AtomicBool = AtomicBool::new(false);
 pub static FREE_COMBAT_ON: AtomicBool = AtomicBool::new(false);
 pub static STEAL_ANY_CAR_ON: AtomicBool = AtomicBool::new(false);
 pub static FREE_KARMA_ON: AtomicBool = AtomicBool::new(false);
 pub static RESET_KARMA_POSITIVE_ON: AtomicBool = AtomicBool::new(false);
 static KARMA_RESET_APPLIED: AtomicBool = AtomicBool::new(false);
+
+/// Free combat works when it is chosen and no menu needs the buttons.
+fn settle_free_combat() {
+    let chosen = FREE_COMBAT_CHOSEN.load(Ordering::Acquire);
+    let on = chosen && !menu_pause::is_up();
+    if FREE_COMBAT_ON.swap(on, Ordering::AcqRel) != on {
+        if chosen {
+            static TOLD: AtomicU32 = AtomicU32::new(0);
+            if TOLD.fetch_add(1, Ordering::Relaxed) < 40 {
+                tracing::info!("mod: freeroam: free combat {}", if on { "is back" } else { "steps aside for a wardrobe or shop menu" });
+            }
+        }
+        apply_patches();
+    }
+}
 
 #[inline]
 fn steal_any_car_active() -> bool {
@@ -952,6 +972,7 @@ pub fn install(base: usize) {
     FREE_KARMA_ON.store(env_on("BBC_MOD_FREE_KARMA"), Ordering::Release);
     RESET_KARMA_POSITIVE_ON.store(env_on("BBC_MOD_RESET_KARMA_POSITIVE"), Ordering::Release);
     FREE_COMBAT_ON.store(env_on("BBC_MOD_FREE_COMBAT"), Ordering::Release);
+    FREE_COMBAT_CHOSEN.store(FREE_COMBAT_ON.load(Ordering::Acquire), Ordering::Release);
     STEAL_ANY_CAR_ON.store(env_on("BBC_MOD_STEAL_ANY_CAR"), Ordering::Release);
     KILL_ALLIES.store(env_on("BBC_MOD_KILL_ALLIES"), Ordering::Release);
     KILL_ESSENTIAL.store(env_on("BBC_MOD_KILL_ESSENTIAL"), Ordering::Release);
@@ -1241,6 +1262,7 @@ pub fn install(base: usize) {
             hook_input_disable as *const () as usize,
             &ORIG_INPUT_DISABLE,
         ));
+        ok += menu_pause::install(base);
         ok += u32::from(place(
             base,
             "InputDisableRelated",
@@ -1512,7 +1534,7 @@ pub fn install(base: usize) {
         PATCHES_READY.store(true, Ordering::Release);
         apply_patches();
         tracing::info!(
-            "mod: freeroam: FREE_COMBAT hooks placed ({ok}/70) + 1 live patch, on={free_combat}, steal_any_car={steal_any_car}, kill_allies={kill_allies}, kill_essential={kill_essential}"
+            "mod: freeroam: FREE_COMBAT hooks placed ({ok}/72) + 1 live patch, on={free_combat}, steal_any_car={steal_any_car}, kill_allies={kill_allies}, kill_essential={kill_essential}"
         );
     }
 }
@@ -2319,6 +2341,7 @@ extern "C" fn hook_disable_player_firing(player_idx: u8, disable: u8) {
 }
 
 extern "C" fn hook_disable_control_action(pad_idx: i32, input_hash: u32, disable_related: u8) {
+    menu_pause::look();
     let combat_on = FREE_COMBAT_ON.load(Ordering::Relaxed);
     let stage_on = bbc_mods::club_stage_unlock_active();
     // Live switch (Mod Settings): off = the game's own function, untouched.
@@ -2348,6 +2371,7 @@ extern "C" fn hook_disable_control_action(pad_idx: i32, input_hash: u32, disable
 }
 
 extern "C" fn hook_disable_related_controls(pad_idx: i32, input_hash: u32) {
+    menu_pause::look();
     let combat_on = FREE_COMBAT_ON.load(Ordering::Relaxed);
     let stage_on = bbc_mods::club_stage_unlock_active();
     // Live switch (Mod Settings): off = the game's own function, untouched.
@@ -3841,6 +3865,7 @@ fn is_club_stage_input_id(map: usize, id_ptr: *const u8) -> bool {
 }
 
 extern "C" fn hook_input_disable(map: usize, id_ptr: *const u8, flag: u32) {
+    menu_pause::look();
     let combat_on = FREE_COMBAT_ON.load(Ordering::Relaxed);
     let stage_on = bbc_mods::club_stage_unlock_active();
     // Live switch (Mod Settings): off = the game's own function, untouched.
@@ -3864,6 +3889,7 @@ extern "C" fn hook_input_disable(map: usize, id_ptr: *const u8, flag: u32) {
 }
 
 extern "C" fn hook_input_disable_related(map: usize, id_ptr: *const u8, flag: u32) {
+    menu_pause::look();
     let combat_on = FREE_COMBAT_ON.load(Ordering::Relaxed);
     let stage_on = bbc_mods::club_stage_unlock_active();
     // Live switch (Mod Settings): off = the game's own function, untouched.
@@ -5283,10 +5309,10 @@ fn register_switches() {
         key: "classic_mode.free_combat",
         label: "Free combat",
         help: "Guns work everywhere: no-weapon areas, calm zones and protected targets no longer stop you.",
-        get: || FREE_COMBAT_ON.load(Ordering::Acquire),
+        get: || FREE_COMBAT_CHOSEN.load(Ordering::Acquire),
         set: |on| {
-            FREE_COMBAT_ON.store(on, Ordering::Release);
-            apply_patches();
+            FREE_COMBAT_CHOSEN.store(on, Ordering::Release);
+            settle_free_combat();
         },
     });
     register(Switch {

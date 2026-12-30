@@ -14,7 +14,8 @@ public:
     static constexpr std::size_t max_slots = 64;
     static constexpr std::size_t window_size = 120;
     static constexpr std::size_t name_capacity = 64; // includes NUL
-    static constexpr std::size_t diag_capacity = 192;
+    static constexpr std::size_t diag_capacity = 384;
+    static constexpr std::uint32_t top_contributor_count = 3;
     static constexpr std::uint64_t hitch_us = 4000;         // strictly above 4 ms
     static constexpr std::uint64_t severe_hitch_us = 16667; // strictly above one 60 Hz frame
 

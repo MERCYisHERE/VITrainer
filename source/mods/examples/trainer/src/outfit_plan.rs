@@ -122,6 +122,14 @@ pub fn toggled(desired: &[Piece], seen: &[Piece], clothes: Change) -> Vec<Item> 
         });
         now.push(piece);
     }
+    // The wheel's "Change Style": the same piece in another variant.
+    for piece in &mut now {
+        if piece.kind == Kind::Accessory || (piece.garment() && clothes == Change::Wardrobe) {
+            if let Some(shown) = seen.iter().find(|p| p.item.hash == piece.item.hash && p.item.variant != 0) {
+                piece.item.variant = shown.item.variant;
+            }
+        }
+    }
     now.into_iter().map(|p| p.item).collect()
 }
 
@@ -209,6 +217,27 @@ mod tests {
         wanted.push(MASK);
         wanted.sort_unstable();
         assert_eq!(hashes(&toggled(&mine(), &seen, Change::Kept)), wanted);
+    }
+
+    #[test]
+    fn another_style_of_a_mask_stays_on() {
+        let mut worn = mine();
+        worn.push(p(MASK, Accessory, 133));
+        // The game's copy: the mask in its next style, a top in another variant, the hair lost.
+        let mut seen = without(&worn, &[HAIR]);
+        for piece in &mut seen {
+            if [MASK, TOP].contains(&piece.item.hash) { piece.item.variant = 7; }
+        }
+        assert_eq!(meaning(&worn, &game(), &seen, false), Meaning::Toggled);
+        let variant = |items: &[Item], hash: u32| items.iter().find(|i| i.hash == hash).map(|i| i.variant);
+        let now = toggled(&worn, &seen, Change::Kept);
+        assert_eq!((variant(&now, MASK), variant(&now, CAP), variant(&now, TOP)), (Some(7), Some(1), Some(1)));
+        assert_eq!(now.len(), worn.len());
+        // In a wardrobe the clothes' styles count too.
+        assert_eq!(variant(&toggled(&worn, &seen, Change::Wardrobe), TOP), Some(7));
+        // A copy that doesn't say keeps the player's own.
+        for piece in &mut seen { piece.item.variant = 0; }
+        assert_eq!(variant(&toggled(&worn, &seen, Change::Kept), MASK), Some(1));
     }
 
     #[test]

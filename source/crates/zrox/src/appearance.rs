@@ -107,6 +107,19 @@ pub struct Outfit {
     handle: u32,
 }
 
+/// What `ped` is drawn with beyond `listed`, the pieces the game says it wears.
+fn unlisted(ped: &Ped<'_>, listed: &[Item]) -> Vec<Item> {
+    if !ped.is_alive() {
+        return Vec::new();
+    }
+    let listed: Vec<[u32; 2]> = listed.iter().map(|item| [item.hash, item.variant]).collect();
+    // SAFETY: a live ped, inside the hook (a `Ped` exists only there).
+    unsafe { zrox_rt::engine::unlisted_pieces(ped.address(), &listed) }
+        .into_iter()
+        .map(|[hash, variant]| Item { hash, variant })
+        .collect()
+}
+
 fn ped_handle(p: &Ped<'_>) -> Result<ScriptHandle> {
     p.entity().handle()
 }
@@ -130,6 +143,12 @@ impl Outfit {
     pub fn of(g: &Game<'_>, ped: &Ped<'_>) -> Result<Outfit> {
         let o = Outfit::new(g)?;
         o.capture(ped, &cmd::OUTFIT_CAPTURE_PED).inspect_err(|_| o.release(g))?;
+        // The game's copy leaves some pieces out (see `worn_items`): without them, putting the
+        // copy back on would take them off.
+        for item in unlisted(ped, &o.items(g)) {
+            let _ = g.prepare_item(item);
+            let _ = o.add(g, item);
+        }
         Ok(o)
     }
 
@@ -198,6 +217,30 @@ impl Outfit {
     pub fn stream(self, _: &Game<'_>) -> bool {
         // SAFETY: inside the hook (a `Game` exists only there), with this live outfit.
         unsafe { zrox_rt::engine::outfit_request(self.handle) }
+    }
+
+    /// What the game files the outfit under, once streamed.
+    pub fn id(self, _: &Game<'_>) -> [u32; 3] {
+        let [lo, hi] = self.request_id();
+        [lo as u32, (lo >> 32) as u32, hi as u32]
+    }
+
+    /// Asks `ped` to wear the outfit, streamed in with [`Outfit::stream`], and keeps it (nobody is
+    /// told how it went).
+    pub fn put_on(self, g: &Game<'_>, ped: &Ped<'_>, tags: &[u64]) -> Result<()> {
+        if !self.is_loaded() {
+            return Err(Error::Refused("the outfit is still loading"));
+        }
+        let id = self.request_id();
+        zrox_rt::character_swap::mark_trainer_request(id[0]);
+        let mut a = Args::new();
+        a.handle(ped_handle(ped)?).u64(id[0]).u64(id[1]).bool(false);
+        // SAFETY: (Handle ped, 12-byte request id in two slots, bool) -> bool.
+        if with_outfit_tags(g, tags, || unsafe { raw::call(&cmd::PED_APPLY_OUTFIT_REQUEST, &a, 1) }.bool()) {
+            Ok(())
+        } else {
+            Err(Error::Refused("the ped didn't accept the appearance request"))
+        }
     }
 
     /// Whether the items asked for with [`Outfit::stream`] are in.
@@ -417,9 +460,12 @@ fn item_key(item: &Item) -> (u32, u32) {
 }
 
 impl Ped<'_> {
-    /// Captures the current item IDs and variants and returns the temporary outfit to the game.
+    /// Everything the ped wears: the items the game lists, and those it draws but leaves out of its
+    /// own list (scuba gear, and pieces of a wardrobe that isn't loaded any more).
     pub fn worn_items(&self, g: &Game<'_>) -> Result<Vec<Item>> {
-        self.capture_items(g, &cmd::OUTFIT_CAPTURE_PED)
+        let mut items = self.capture_items(g, &cmd::OUTFIT_CAPTURE_PED)?;
+        items.extend(unlisted(self, &items));
+        Ok(items)
     }
 
     /// Captures the game's appearance collection, including model components.

@@ -20,6 +20,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 INSTALLER = Path(__file__).resolve().parent / "Install-VISE.cmd"
+INSTALLER_PS1 = INSTALLER.with_name("Install-VISE.ps1")
 MANAGE = INSTALLER.with_name("vise-manage.py")
 
 _spec = importlib.util.spec_from_file_location("test_vise_manage", MANAGE.with_name("test-vise-manage.py"))
@@ -57,6 +58,7 @@ class InstallViseCmdTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(text.encode())
         shutil.copy(INSTALLER, self.bundle / INSTALLER.name)
+        shutil.copy(INSTALLER_PS1, self.bundle / INSTALLER_PS1.name)
 
     def run_installer(self, verb: str, expected: int = 0, *options: str) -> str:
         res = subprocess.run(
@@ -191,6 +193,24 @@ class InstallViseCmdTests(unittest.TestCase):
             record = json.loads((root / "native" / ".vise-install-manifest.json").read_text())
             self.assertFalse((root / "xinput1_4.dll").exists())
             self.assertEqual(record["runner_exes"], ["darner.exe"])
+
+    def test_suspect_native_nested_runtime(self) -> None:
+        self.make_bundle("1")
+        outer = self.root / "local" / "Suspect" / "native"
+        inner = outer / "native"
+        inner.mkdir(parents=True)
+        for name in ("suspect-native.exe", "native/suspect-native.exe", "native/darner-native.exe"):
+            (outer / name).touch()
+        for dll in ("darner_native.dll", "suspect_native.dll"):
+            (inner / dll).touch()
+            for selected in (outer, inner, inner / "suspect-native.exe"):
+                self.runner = selected
+                self.run_installer("/install")
+                self.assertTrue((inner / "xinput1_4.dll").is_file())
+                self.assertFalse((outer / "xinput1_4.dll").exists())
+                record = json.loads((inner / ".vise-install-manifest.json").read_text())
+                self.assertIn("suspect-native.exe", record["runner_exes"])
+            (inner / dll).unlink()
 
     def test_split_package_runtime_and_setup_tools(self) -> None:
         self.make_bundle("1")
@@ -753,6 +773,7 @@ class InstallViseCmdTests(unittest.TestCase):
                 for rel, text in bundle_files.items():
                     self.write(rel, text)
                 shutil.copy(INSTALLER, runner / INSTALLER.name)
+                shutil.copy(INSTALLER_PS1, runner / INSTALLER_PS1.name)
 
                 personal = (
                     "plugins/local.asi",
@@ -1112,6 +1133,9 @@ class InstallViseCmdTests(unittest.TestCase):
         self.run_installer("/install")
         self.assertTrue(self.exists("plugins/hello.asi"))
 
+    def test_arabic_locale_preserves_community_override(self) -> None:
+        self.check_locale_preserves_community_override("plugins/locales/ar.json")
+
     def test_korean_locale_preserves_community_override(self) -> None:
         self.check_locale_preserves_community_override("plugins/locales/ko-KR.json")
 
@@ -1132,6 +1156,9 @@ class InstallViseCmdTests(unittest.TestCase):
         self.assertNotIn(rel, json.loads(self.read(".vise-install-manifest.json"))["installed_files"])
         self.run_installer("/uninstall")
         self.assertEqual(self.read(rel), '{"Settings":"custom"}')
+
+    def test_arabic_locale_upgrade_and_local_edits(self) -> None:
+        self.check_locale_upgrade_and_local_edits("plugins/locales/ar.json")
 
     def test_korean_locale_upgrade_and_local_edits(self) -> None:
         self.check_locale_upgrade_and_local_edits("plugins/locales/ko-KR.json")
@@ -1156,6 +1183,9 @@ class InstallViseCmdTests(unittest.TestCase):
         self.assertEqual(self.read(rel), "edited")
         self.run_installer("/uninstall")
         self.assertEqual(self.read(rel), "edited")
+
+    def test_arabic_locale_in_place_without_inventory(self) -> None:
+        self.check_locale_in_place_without_inventory("plugins/locales/ar.json")
 
     def test_korean_locale_in_place_without_inventory(self) -> None:
         self.check_locale_in_place_without_inventory("plugins/locales/ko-KR.json")
@@ -1970,7 +2000,7 @@ class InstallViseCmdTests(unittest.TestCase):
         self.assertEqual(self.read("mods/ViceHook.dll"), "stale mods hook")
         self.assertEqual(self.read("bin/ViceHook.dll"), "stale bin hook")
         self.assertIn(
-            r"Stale mods\Kerosene.asi sits beside VISE's ViceHook.dll and can bypass plugins\Kerosene.asi.",
+            r"Stale mods\Kerosene.asi sits beside VISE's ViceHook.dll and can skip plugins\Kerosene.asi.",
             output,
         )
         self.assertIn(

@@ -28,6 +28,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <string>
@@ -138,15 +139,26 @@ public:
     }
 
     // Merges dynamic SDL3 (DualSense/DualShock/Switch) with XInput (Xbox).
-    [[nodiscard]] bool poll_snapshot(std::int64_t now_ms, GamepadSnapshot& out) noexcept {
+    // `menu_open` gates Sony HID enumeration: a closed menu with no HID pad does not scan.
+    [[nodiscard]] bool poll_snapshot(std::int64_t now_ms, GamepadSnapshot& out,
+                                    bool menu_open = true) noexcept {
         out = GamepadSnapshot{};
+        sdl3_.set_hid_discovery(menu_open);
         GamepadSnapshot xi_snap{};
         if (get_state_ != nullptr) {
-            for (DWORD slot = 0; slot < 4u; ++slot) {
+            // Disconnected slots stay dark for 2s (same cooldown as pause_input). The last
+            // live slot is polled every frame so held buttons stay responsive.
+            const DWORD first = has_slot_ ? active_slot_ : 0u;
+            for (DWORD step = 0; step < 4u; ++step) {
+                const DWORD slot = (first + step) & 3u;
+                if (next_slot_probe_ms_[slot] != 0 && now_ms < next_slot_probe_ms_[slot]) {
+                    continue;
+                }
                 XInputStateRaw state{};
                 if (get_state_(slot, &state) == ERROR_SUCCESS) {
                     active_slot_ = slot;
                     has_slot_ = true;
+                    next_slot_probe_ms_[slot] = 0;
                     xi_snap = make_xinput_gamepad_snapshot(
                         state.Gamepad.wButtons,
                         state.Gamepad.bLeftTrigger,
@@ -157,6 +169,8 @@ public:
                         state.Gamepad.sThumbRY);
                     break;
                 }
+                has_slot_ = has_slot_ && slot != active_slot_;
+                next_slot_probe_ms_[slot] = now_ms + 2000;
             }
         }
 
@@ -187,6 +201,7 @@ private:
     XInputSetStateFn set_state_ = nullptr;
     mutable DWORD active_slot_ = 0;
     mutable bool has_slot_ = false;
+    std::array<std::int64_t, 4> next_slot_probe_ms_{};
     bool raw_available_ = false;
     NativeGamepadPoller sdl3_{};
     GamepadBackend active_backend_ = GamepadBackend::None;
@@ -623,8 +638,8 @@ struct OverlayDx12::CjkGlyphAtlas {
             return false;
         }
 
-        // Prefer Segoe UI / Arial for Latin-Extended & Cyrillic (< 0x2E80) and YaHei for CJK.
-        const bool prefer_latin = (cp < 0x2E80u) && (latin_font != nullptr);
+        // Segoe UI/Arial also cover the contextual glyphs produced by Arabic shaping.
+        const bool prefer_latin = (cp < 0x2E80u || (cp >= 0xFE70u && cp <= 0xFEFCu)) && latin_font;
         HFONT primary = prefer_latin ? latin_font : (font ? font : latin_font);
         const TEXTMETRICW* active_tm = prefer_latin ? &latin_tm : (font ? &tm : &latin_tm);
         if (cp >= 0xAC00u && cp <= 0xD7A3u && korean_font) {
@@ -1046,7 +1061,7 @@ void OverlayDx12::render() {
     g_pad = &pad;
 
     GamepadSnapshot pad_snap{};
-    const bool pad_connected = pad.poll_snapshot(now_ms, pad_snap);
+    const bool pad_connected = pad.poll_snapshot(now_ms, pad_snap, ui_->is_open());
     ui_->set_active_gamepad(pad_snap.kind, pad_snap.backend, pad_snap.device_name);
 
     if (fg && cfg.gamepad_enabled && pad_connected) {
@@ -1130,7 +1145,7 @@ void OverlayDx12::render() {
             cjk_atlas_ = std::make_unique<CjkGlyphAtlas>();
             // Pre-warm built-in and community locale names (CJK, Latin-Extended, Cyrillic)
             // so the Language picker renders every option crisply on the first frame.
-            const std::string_view warm = "简体中文 한국어 Español Português Deutsch Français Русский";
+            const std::string warm = "简体中文 한국어 Español Português Deutsch Français Русский " + arabic_visual_line("العربية");
             std::size_t wpos = 0u;
             std::uint32_t wcp = 0u;
             FallbackGlyphMetrics wm{};

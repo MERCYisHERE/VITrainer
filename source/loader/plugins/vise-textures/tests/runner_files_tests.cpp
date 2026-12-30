@@ -11,6 +11,7 @@
 #endif
 #include <Windows.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -21,12 +22,34 @@
 #include <thread>
 #include <vector>
 
+namespace vise_textures::runner_files {
+extern void (*after_event_reset_for_tests)(void* event, void* buffer) noexcept;
+}
+
 namespace {
 
 namespace fs = std::filesystem;
 using Bytes = std::vector<std::uint8_t>;
 
 int g_failures = 0;
+std::atomic<int> g_wake_phase{0};
+std::uint8_t g_wake_seen = 0u;
+std::thread g_wake_waiter;
+
+void on_event_reset(void* event, void* buffer) noexcept {
+    if (WaitForSingleObject(static_cast<HANDLE>(event), 0u) != WAIT_TIMEOUT) {
+        g_wake_seen = 0xFEu;
+        return;
+    }
+    g_wake_waiter = std::thread([event, buffer] {
+        g_wake_phase.store(1, std::memory_order_release);
+        const DWORD result = WaitForSingleObject(static_cast<HANDLE>(event), 5000u);
+        g_wake_seen = result == WAIT_OBJECT_0 ? static_cast<std::uint8_t*>(buffer)[0x1000u] : 0xFFu;
+        g_wake_phase.store(2, std::memory_order_release);
+    });
+    while (g_wake_phase.load(std::memory_order_acquire) == 0) {
+    }
+}
 
 void check(bool ok, const char* what) {
     if (!ok) {
@@ -63,6 +86,9 @@ constexpr std::uint64_t kSizeWord = 0x0100000000000000ull | kVirtualSize;
 // 16 + 28 * 8 is 240, and three more words and the 16 bytes end at 280.
 constexpr std::uint32_t kChunks = 28u;
 constexpr std::uint64_t kDirectory = 0x100u;
+constexpr std::uint32_t kAfterKeys = 0x100u;
+constexpr std::uint64_t kNewBytes = 3u * 8192u;  // two textures replaced, one added
+constexpr std::uint64_t kAddedKey = 0x9000u;
 
 Bytes stock_pool() {
     Bytes b(static_cast<std::size_t>(kFileSize));
@@ -80,7 +106,7 @@ Bytes stock_pool() {
     std::memcpy(b.data() + kDirectory, "ETPF", 4u);
     put<std::uint32_t>(b, kDirectory + 4u, 634u);
     put<std::uint32_t>(b, kDirectory + 8u, kTextures);
-    put<std::uint32_t>(b, kDirectory + 12u, 0x100u);
+    put<std::uint32_t>(b, kDirectory + 12u, kAfterKeys);
     for (std::uint32_t i = 0u; i < kTextures; ++i) {
         const std::size_t record = kDirectory + 16u + i * 16u;
         std::memset(b.data() + record, 0x22, 16u);
@@ -118,6 +144,8 @@ Bytes dgtex(std::uint32_t action, std::uint64_t key, std::uint8_t first, std::ui
 struct Runner {
     HANDLE (*open)(const wchar_t*, DWORD) = nullptr;
     BOOL (*read)(HANDLE, std::uint64_t, void*, DWORD, DWORD*) = nullptr;
+    BOOL (*read_overlapped)(HANDLE, std::uint64_t, void*, DWORD, DWORD*) = nullptr;
+    BOOL (*read_overlapped_signaled)(HANDLE, std::uint64_t, void*, DWORD, DWORD*) = nullptr;
     BOOL (*close)(HANDLE) = nullptr;
     std::uint64_t (*position)(HANDLE) = nullptr;
     void (*other_mod)(BOOL) = nullptr;
@@ -133,7 +161,9 @@ struct Runner {
             std::memcpy(&function, &proc, sizeof(function));
             return function != nullptr;
         };
-        return bind(open, "runner_open") && bind(read, "runner_read") && bind(close, "runner_close") &&
+        return bind(open, "runner_open") && bind(read, "runner_read") &&
+               bind(read_overlapped, "runner_read_overlapped") &&
+               bind(read_overlapped_signaled, "runner_read_overlapped_signaled") && bind(close, "runner_close") &&
                bind(position, "runner_position") && bind(other_mod, "runner_other_mod") &&
                bind(set_import, "runner_set_import");
     }
@@ -164,6 +194,67 @@ std::uint64_t place_of(const std::vector<std::uint64_t>& table, std::uint64_t vi
     return 0u;
 }
 
+// The same reads from a file opened for overlapped ones, without buffering too: that takes
+// whole sectors only.
+void test_overlapped(const Runner& runner, const fs::path& pool, const Bytes& stock) {
+    for (const DWORD flags : {DWORD{FILE_FLAG_OVERLAPPED}, DWORD{FILE_FLAG_OVERLAPPED | FILE_FLAG_NO_BUFFERING}}) {
+        const HANDLE plain = runner.open(pool.c_str(), 0u);
+        const HANDLE file = runner.open(pool.c_str(), flags);
+        check(plain != INVALID_HANDLE_VALUE && file != INVALID_HANDLE_VALUE, "the pool opens for overlapped reads");
+        auto* const page = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, 0x4000u, MEM_COMMIT, PAGE_READWRITE));
+        for (const std::uint64_t at : {std::uint64_t{0u}, std::uint64_t{0x3000u}, kFileSize - 0x1000u, kFileSize,
+                                       kFileSize + kNewBytes - 0x1000u}) {
+            DWORD got = 0u;
+            const bool ok = runner.read_overlapped(file, at, page, 0x4000u, &got) != FALSE;
+            check(ok && Bytes(page, page + got) == runner.bytes(plain, at, 0x4000u),
+                  "an overlapped read has what a plain one has");
+        }
+        DWORD got = 77u;
+        check(!runner.read_overlapped(file, kFileSize + kNewBytes, page, 0x1000u, &got) &&
+                  GetLastError() == ERROR_HANDLE_EOF,
+              "an overlapped read behind the new end fails");
+        check(runner.read_overlapped(file, 0x3000u, page, 0x1000u, &got) && got == 0x1000u &&
+                  Bytes(page, page + got) == part(stock, 0x3000u, 0x1000u),
+              "and stock data goes on");
+        VirtualFree(page, 0u, MEM_RELEASE);
+        runner.close(file);
+        runner.close(plain);
+    }
+
+    // The caller's event is already signaled. A waiter started after the reset must not
+    // wake until the bytes past the stock end have been patched.
+    const HANDLE file = runner.open(pool.c_str(), FILE_FLAG_OVERLAPPED);
+    auto* const page = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, 0x2000u, MEM_COMMIT, PAGE_READWRITE));
+    std::memset(page, 0xEE, 0x2000u);
+    g_wake_phase.store(0, std::memory_order_release);
+    g_wake_seen = 0u;
+    vise_textures::runner_files::after_event_reset_for_tests = &on_event_reset;
+    DWORD got = 0u;
+    const BOOL ok = runner.read_overlapped_signaled(file, kFileSize - 0x1000u, page, 0x2000u, &got);
+    vise_textures::runner_files::after_event_reset_for_tests = nullptr;
+    if (g_wake_waiter.joinable()) {
+        g_wake_waiter.join();
+    }
+    check(ok && got == 0x2000u && g_wake_seen == 0xA1u && page[0x1000u] == 0xA1u,
+          "a signaled overlapped event waits until the new bytes are in the buffer");
+    VirtualFree(page, 0u, MEM_RELEASE);
+    runner.close(file);
+}
+
+// A pool that has become shorter than it was when the plugin looked: the read ends with
+// what there is, and the waiting reader is told.
+void test_short_read(const Runner& runner, const fs::path& pool, const Bytes& stock) {
+    fs::resize_file(pool, kFileSize - 0x800u);
+    const HANDLE file = runner.open(pool.c_str(), FILE_FLAG_OVERLAPPED);
+    Bytes out(0x2000u, 0xEEu);
+    DWORD got = 0u;
+    check(runner.read_overlapped(file, kFileSize - 0x1000u, out.data(), 0x2000u, &got) && got == 0x800u &&
+              part(out, 0u, 0x800u) == part(stock, kFileSize - 0x1000u, 0x800u),
+          "a short read ends");
+    runner.close(file);
+    write(pool, stock);
+}
+
 std::string logged() {
     std::string all;
     std::vector<std::string> lines;
@@ -189,8 +280,8 @@ void test_pool(const Runner& runner, const fs::path& pool, const Bytes& stock) {
     check(runner.bytes(file, 0u, 4096u).size() == 4096u, "the first page is whole");
     const Bytes head = runner.bytes(file, 0u, 16u);
     const auto words = get<std::uint32_t>(head, 4u);
-    check(std::memcmp(head.data(), "RDS5", 4u) == 0 && words == kChunks + 4u, "the table is longer");
-    check(get<std::uint64_t>(head, 8u) == ((kSizeWord & 0xFF00000000000000ull) | (kVirtualSize + 2u * 8192u)),
+    check(std::memcmp(head.data(), "RDS5", 4u) == 0 && words == kChunks + 6u, "the table is longer");
+    check(get<std::uint64_t>(head, 8u) == ((kSizeWord & 0xFF00000000000000ull) | (kVirtualSize + kNewBytes)),
           "the size grows and the byte above it stays");
     const Bytes start = runner.bytes(file, 0u, 16u + words * 8u + 16u);
     check(part(start, start.size() - 16u, 16u) == part(stock, 16u + kChunks * 8u, 16u),
@@ -200,19 +291,27 @@ void test_pool(const Runner& runner, const fs::path& pool, const Bytes& stock) {
     check(place_of(table, 0u) == kDirectory, "the directory has not moved");
 
     // The directory, whose place the longer table reaches into.
-    check(runner.bytes(file, kDirectory, 16u) == part(stock, kDirectory, 16u), "the directory's head is the stock one");
-    const Bytes records = runner.bytes(file, kDirectory + 16u, kTextures * 16u);
-    check(runner.bytes(file, kDirectory + 16u + kTextures * 16u, kTextures * 8u) ==
-              part(stock, kDirectory + 16u + kTextures * 16u, kTextures * 8u),
-          "the keys are the stock ones");
+    const Bytes list = runner.bytes(file, kDirectory, 16u);
+    check(get<std::uint32_t>(list, 8u) == kTextures + 1u && get<std::uint32_t>(list, 12u) == kAfterKeys &&
+              part(list, 0u, 8u) == part(stock, kDirectory, 8u),
+          "the directory counts the added texture");
+    const Bytes records = runner.bytes(file, kDirectory + 16u, (kTextures + 1u) * 16u);
+    const std::uint64_t keys_at = kDirectory + 16u + (kTextures + 1u) * 16u;
+    const Bytes keys = runner.bytes(file, keys_at, (kTextures + 1u) * 8u);
+    check(part(keys, 0u, kTextures * 8u) == part(stock, kDirectory + 16u + kTextures * 16u, kTextures * 8u) &&
+              get<std::uint64_t>(keys, kTextures * 8u) == kAddedKey,
+          "the added key follows the stock ones");
+    check(runner.bytes(file, keys_at + (kTextures + 1u) * 8u, kAfterKeys) ==
+              part(stock, kDirectory + 16u + kTextures * 24u, kAfterKeys),
+          "what stood behind the keys has moved back");
     check(part(records, 16u, 16u) == part(stock, kDirectory + 32u, 16u), "an unchanged texture keeps its record");
 
     // The new data, found through the record and the table.
-    const std::uint8_t fill[2][2] = {{0xA1u, 0xA2u}, {0xC1u, 0xC2u}};
-    const std::uint32_t replaced[2] = {0u, 2u};
-    for (std::size_t i = 0; i < 2u; ++i) {
-        const std::uint64_t va = (get<std::uint32_t>(records, replaced[i] * 16u + 8u) & 0x1FFFFFu) * 4096ull;
-        check(va >= kVirtualSize, "a replaced texture stands behind the stock ones");
+    const std::uint8_t fill[3][2] = {{0xA1u, 0xA2u}, {0xC1u, 0xC2u}, {0xB1u, 0xB2u}};
+    const std::uint32_t changed[3] = {0u, 2u, kTextures};
+    for (std::size_t i = 0; i < 3u; ++i) {
+        const std::uint64_t va = (get<std::uint32_t>(records, changed[i] * 16u + 8u) & 0x1FFFFFu) * 4096ull;
+        check(va >= kVirtualSize, "a new texture stands behind the stock ones");
         const std::uint64_t at = place_of(table, va);
         check(runner.bytes(file, at, 4096u) == Bytes(4096u, fill[i][0]), "its first piece");
         check(runner.bytes(file, at + 4096u, 4096u) == Bytes(4096u, fill[i][1]), "its second piece");
@@ -226,11 +325,11 @@ void test_pool(const Runner& runner, const fs::path& pool, const Bytes& stock) {
     check(end.size() == 200u && part(end, 0u, 100u) == part(stock, kFileSize - 100u, 100u) &&
               part(end, 100u, 100u) == Bytes(100u, 0xA1u),
           "a read across the stock end has both");
-    check(runner.bytes(file, kFileSize + 2u * 8192u - 10u, 100u).size() == 10u, "a read is cut at the new end");
-    check(runner.bytes(file, kFileSize + 2u * 8192u, 16u).empty(), "nothing is behind the new end");
+    check(runner.bytes(file, kFileSize + kNewBytes - 10u, 100u).size() == 10u, "a read is cut at the new end");
+    check(runner.bytes(file, kFileSize + kNewBytes, 16u).empty(), "nothing is behind the new end");
     std::uint8_t byte = 0u;
     DWORD got = 77u;
-    check(!runner.read(file, kFileSize + 2u * 8192u, &byte, 1u, &got) && GetLastError() == ERROR_HANDLE_EOF &&
+    check(!runner.read(file, kFileSize + kNewBytes, &byte, 1u, &got) && GetLastError() == ERROR_HANDLE_EOF &&
               got == 0u,
           "a read behind the new end fails with no bytes");
 
@@ -271,7 +370,7 @@ int main(int argc, char** argv) {
     const Bytes stock = stock_pool();
     write(pool, stock);
     write(base / "mods" / "textures" / "a.dgtex", dgtex(1u, 0x1000u, 0xA1u, 0xA2u));
-    write(base / "mods" / "textures" / "b.dgtex", dgtex(2u, 0x9000u, 0xB1u, 0xB2u));  // adds one
+    write(base / "mods" / "textures" / "b.dgtex", dgtex(2u, kAddedKey, 0xB1u, 0xB2u));  // adds one
     write(base / "mods" / "textures" / "c.dgtex", dgtex(1u, 0x3000u, 0xC1u, 0xC2u));
     SetEnvironmentVariableW(L"VISE_GAME_DIR", game.c_str());
 
@@ -297,13 +396,16 @@ int main(int argc, char** argv) {
         }
         test_pool(runner, pool, stock);
         test_pool(runner, pool, stock);  // most likely with the same handle
+        test_overlapped(runner, pool, stock);
+        test_short_read(runner, pool, stock);
         test_other_files(runner, game, stock);
         vise_textures::tick();
         vise_textures::stop();
         const std::string log = logged();
         check(log.find("this runner reads the texture pools itself") != std::string::npos, "the log says which way");
-        check(log.find("1 file(s) add a texture") != std::string::npos, "the log says that adding does not work");
-        check(log.find("it sees 2 replaced texture(s)") != std::string::npos, "the log names the pool");
+        check(log.find("it sees 2 replaced and 1 added texture(s)") != std::string::npos, "the log names the pool");
+        check(log.find(std::string("served the keys of ") + kPool) != std::string::npos,
+              "the log says that the added keys were read");
         check(log.find("DirectStorage hook not active") == std::string::npos, "DirectStorage is left alone");
 
         const HANDLE file = runner.open(pool.c_str(), 0u);

@@ -32,16 +32,43 @@ pub fn now_ms() -> u64 {
     START_TIME.get_or_init(Instant::now).elapsed().as_millis() as u64
 }
 
+/// Whether the game itself is the running program, as with native runners (it keeps its link time).
+pub fn native_runner() -> bool {
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    // SAFETY: the running program's own headers.
+    unsafe {
+        let exe = GetModuleHandleW(core::ptr::null()) as usize;
+        let pe = ((exe + 0x3C) as *const u32).read_unaligned() as usize;
+        ((exe + pe + 8) as *const u32).read_unaligned() == 0x6AF7_83D4
+    }
+}
+
+/// The folder of the classic runner's program. A native runner's program sits in a folder of its
+/// own, so there it is the folder that holds this file's `mods` folder.
+pub fn runner_dir() -> Option<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW};
+    if !native_runner() {
+        return std::env::current_exe().ok()?.parent().map(std::path::Path::to_path_buf);
+    }
+    let name: Vec<u16> = "car_wardrobe.dll\0".encode_utf16().collect();
+    let mut path = [0u16; 1024];
+    // SAFETY: a terminated name and a buffer of the length given.
+    let length = unsafe { GetModuleFileNameW(GetModuleHandleW(name.as_ptr()), path.as_mut_ptr(), path.len() as u32) } as usize;
+    let file = std::path::PathBuf::from(std::ffi::OsString::from_wide(path.get(..length)?));
+    file.parent()?.parent().map(std::path::Path::to_path_buf)
+}
+
 pub fn init_log() {
     let _ = START_TIME.get_or_init(Instant::now);
-    let root = std::env::current_exe().ok()
-        .and_then(|exe| exe.parent().map(|dir| {
+    let root = runner_dir()
+        .map(|dir| {
             if dir.file_name().is_some_and(|name| name.eq_ignore_ascii_case("bin")) {
-                dir.parent().unwrap_or(dir).to_path_buf()
+                dir.parent().map(std::path::Path::to_path_buf).unwrap_or(dir)
             } else {
-                dir.to_path_buf()
+                dir
             }
-        })).unwrap_or_else(|| std::path::PathBuf::from("."));
+        }).unwrap_or_else(|| std::path::PathBuf::from("."));
     let logs = root.join("logs");
     let _ = create_dir_all(&logs);
     if let Ok(f) = OpenOptions::new()

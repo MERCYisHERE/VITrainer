@@ -10,10 +10,12 @@ inline constexpr std::uint16_t kOverlayPrimaryRanges[] = {
     0x0020, 0x00FF, // Basic Latin + Latin-1 Supplement (es, pt-BR, de, fr accents)
     0x0100, 0x024F, // Latin Extended-A & B (œ, Œ, Ÿ, Central/Eastern European)
     0x0400, 0x052F, // Cyrillic + Cyrillic Supplement (ru)
+    0x0600, 0x06FF, // Arabic letters, digits and punctuation
     0x1E00, 0x1EFF, // Latin Extended Additional (vi)
     0x2010, 0x2027, // General Punctuation (en-dash, em-dash, quotes, bullet, ellipsis)
     0x20AC, 0x20AC, // Euro sign
     0x2190, 0x2199, // Arrows
+    0xFE70, 0xFEFC, // Arabic Presentation Forms-B (joined glyphs)
     0,
 };
 

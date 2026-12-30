@@ -19,6 +19,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -507,6 +508,137 @@ struct RowKeyBindingSet {
         }
         b.label = sanitize_row_binding_label(b.label);
         out.items.push_back(std::move(b));
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// Startup toggles: toggle rows the player pinned (F7, X / Square) to switch ON once
+// per game launch. Only the pin is stored, never a live on/off value.
+// ---------------------------------------------------------------------------
+
+inline constexpr std::size_t kMaxStartupToggles = 64u;
+inline constexpr double kStartupToggleDelaySec = 5.0;  // let the player ped settle
+inline constexpr double kStartupToggleRetrySec = 1.0;
+inline constexpr double kStartupToggleGiveUpSec = 60.0; // extension rows may register late
+// Longer than the 2 s after which hud_snapshot() reports a stalled script, so the
+// previous extension row has always run before the next one is queued.
+inline constexpr double kStartupToggleExtensionGapSec = 2.5;
+
+struct StartupToggle {
+    std::string row_id; // Stable untranslated id, e.g. "self/super_jump".
+    std::string label;  // English label when pinned.
+};
+
+inline constexpr std::string_view kStartupBlockedRows[] = {
+    // Sent once to the vehicle of that moment.
+    "vehicle/engine_on_off", "vehicle/lock_doors", "vehicle/hazard_lights",
+    "vehicle/interior_light", "vehicle/handbrake",
+    // Grab a nearby entity or take over the controls.
+    "world_carry/carry_gravity_hold", "self/noclip", "camera/freecam",
+    "camera_freecam/free_cam_photo_mode", "misc/pause_game",
+};
+
+// False for toggles that must not be replayed at launch: the rows above, settings the
+// menu already saves itself, and pages for the current vehicle, the story or script files.
+[[nodiscard]] inline bool is_startup_row_allowed(std::string_view row_id) noexcept {
+    static constexpr std::string_view kPagePrefixes[] = {
+        "settings", "luau_", "self_criminal_profile", "self_training",
+        "world_missions", "veh_mods", "veh_extras",
+    };
+    if (!is_valid_row_id(row_id)) {
+        return false;
+    }
+    const std::string_view page = row_id_page(row_id);
+    return std::none_of(std::begin(kPagePrefixes), std::end(kPagePrefixes),
+                        [&](std::string_view p) { return page.starts_with(p); }) &&
+           std::find(std::begin(kStartupBlockedRows), std::end(kStartupBlockedRows), row_id) ==
+               std::end(kStartupBlockedRows);
+}
+
+// Drops bad ids, blocked rows and duplicates, and caps the list. Never fails.
+[[nodiscard]] inline std::vector<StartupToggle> sanitize_startup_toggles(std::vector<StartupToggle> items) {
+    std::vector<StartupToggle> out;
+    std::unordered_set<std::string> rows;
+    for (auto& t : items) {
+        if (out.size() >= kMaxStartupToggles) {
+            break;
+        }
+        if (!is_startup_row_allowed(t.row_id) || !rows.insert(t.row_id).second) {
+            continue;
+        }
+        t.label = sanitize_row_binding_label(t.label);
+        out.push_back(std::move(t));
+    }
+    return out;
+}
+
+// Applies the pinned rows once. `apply(row_id)` returns false while the row
+// does not exist (yet); such rows are retried until kStartupToggleGiveUpSec.
+// Luau rows share custom_menu_cmd.json, which holds one command, so extension rows are
+// applied kStartupToggleExtensionGapSec apart. A row waiting for its turn is never given up on.
+class StartupToggleRunner {
+public:
+    explicit StartupToggleRunner(std::vector<StartupToggle> items = {}) : pending_(std::move(items)) {}
+
+    [[nodiscard]] bool done() const noexcept { return pending_.empty(); }
+
+    // Returns the rows given up on this call. `now_sec` is a monotonic clock.
+    template <class ApplyFn>
+    std::vector<StartupToggle> poll(bool ready, double now_sec, ApplyFn apply) {
+        if (done()) {
+            return {};
+        }
+        if (!ready) {
+            ready_since_.reset(); // loading screen or stalled script: start over
+            return {};
+        }
+        if (!ready_since_) {
+            ready_since_ = now_sec;
+            next_try_ = now_sec + kStartupToggleDelaySec;
+        }
+        if (now_sec < next_try_) {
+            return {};
+        }
+        next_try_ = now_sec + kStartupToggleRetrySec;
+        const bool give_up = now_sec - *ready_since_ >= kStartupToggleGiveUpSec;
+        std::vector<StartupToggle> left;
+        std::vector<StartupToggle> missing;
+        for (auto& t : pending_) {
+            const bool extension = t.row_id.starts_with("ext_") || t.row_id.starts_with("extensions/");
+            if (extension && now_sec < next_extension_) {
+                left.push_back(std::move(t)); // a later poll
+            } else if (apply(t.row_id)) {
+                if (extension) {
+                    next_extension_ = now_sec + kStartupToggleExtensionGapSec;
+                }
+            } else {
+                (give_up ? missing : left).push_back(std::move(t));
+            }
+        }
+        pending_ = std::move(left);
+        return missing;
+    }
+
+private:
+    std::vector<StartupToggle> pending_;
+    std::optional<double> ready_since_;
+    double next_try_ = 0.0;
+    double next_extension_ = 0.0;
+};
+
+// One line for all rows given up on: the first name and how many more, as a toast
+// replaces the previous one. `translate(label)` returns the name to show.
+template <class TranslateFn>
+[[nodiscard]] std::string describe_missing_startup_toggles(const std::vector<StartupToggle>& missing,
+                                                           TranslateFn translate) {
+    if (missing.empty()) {
+        return {};
+    }
+    const StartupToggle& first = missing.front();
+    std::string out = translate(first.label.empty() ? first.row_id : first.label);
+    if (missing.size() > 1u) {
+        out += " (+" + std::to_string(missing.size() - 1u) + ")";
     }
     return out;
 }

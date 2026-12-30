@@ -1,6 +1,7 @@
 #pragma once
 
 #include "stream_index.hpp"
+#include "stream_needs.hpp"
 #include "streaming_pools.hpp"
 
 #include <cstdint>
@@ -166,6 +167,19 @@ public:
     // add-on assets, safely rebinds unloaded existing slots, and skips already-loaded
     // assets without risking the 0x0258E3B2 int3 assertion.
     StreamSyncSummary sync_pending_on_main_thread() noexcept;
+
+    // Title thread only. Holds or lets go of the textures in `.needs` lists for the
+    // stream files whose slots are loaded (stream_needs.hpp). Lines for vise.log are
+    // appended to `log`. Does nothing on another build, or after a texture-set call faulted.
+    void update_needed_textures(NeedsResidency& needs, std::vector<std::string>& log) noexcept;
+
+    // Title thread. Takes the `.needs` lists of a scan: a list as before keeps its sets,
+    // the others are let go (NeedsResidency::replace).
+    void replace_needed_textures(NeedsResidency& needs, std::vector<NeedsList> lists,
+                                 std::vector<std::string>& log) noexcept;
+
+    // Title thread or shutdown. Lets go of every texture set `needs` holds.
+    void release_needed_textures(NeedsResidency& needs, std::vector<std::string>& log) noexcept;
 
     // Called during startup, before publishing the runtime to other threads.
     void register_addons_at_next_mount() noexcept { early_addons_requested_ = true; }

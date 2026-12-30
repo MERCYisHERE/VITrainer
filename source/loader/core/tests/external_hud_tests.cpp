@@ -1,4 +1,5 @@
 #include <vise/external_hud.hpp>
+#include <vise/external_hud_images.hpp>
 
 #include <atomic>
 #include <cmath>
@@ -24,6 +25,47 @@ void check(bool cond, const char* expr, int line)
 }
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
+
+void test_image_transfer_and_capture()
+{
+    static_assert(sizeof(vise_external_hud_cmd_v1_t) == 80u);
+    using namespace vise::core;
+    const uint8_t pixels[8] = {255,0,0,255, 0,255,0,128};
+    CHECK(!external_hud_store_atlas(nullptr, 2, 1));
+    CHECK(external_hud_store_atlas(pixels, 2, 1));
+    const auto id = external_hud_atlas_id();
+    CHECK(id != 0);
+    vise_external_hud_image_v1_t req{};
+    req.size = sizeof(req); req.image_id = id;
+    CHECK(external_hud_read_image(&req) == 1);
+    CHECK(req.width == 2 && req.height == 1 && req.required_bytes == 8);
+    uint8_t copy[8]{};
+    req.pixels = copy; req.capacity = 7;
+    CHECK(external_hud_read_image(&req) == 1 && copy[0] == 0);
+    req.capacity = 8;
+    CHECK(external_hud_read_image(&req) == 1 && std::memcmp(copy, pixels, 8) == 0);
+    req.known_revision = req.revision;
+    std::memset(copy, 0, 8);
+    CHECK(external_hud_read_image(&req) == 1 && copy[0] == 0);
+    CHECK(external_hud_store_atlas(pixels, 2, 1));
+    CHECK(external_hud_atlas_id() == id);
+    CHECK(external_hud_read_image(&req) == 1 && req.revision != req.known_revision && copy[0] == 255);
+    req.image_id = 0;
+    CHECK(external_hud_read_image(&req) == 0);
+
+    ExternalHudCaptureContext cap;
+    cap.reset(800,600);
+    CHECK(!cap.record_image(0, 0,0,20,30, 0,0,1,1, 1,1,1,1));
+    CHECK(!cap.record_image(id, 0,0,0,30, 0,0,1,1, 1,1,1,1));
+    CHECK(!cap.record_image(id, 0,0,20,30, 0,0,1,1, 1,1,1,0));
+    CHECK(cap.record_image(id, 10,20,30,40, .1f,.2f,.8f,.9f, .5f,1,1,.7f));
+    cap.finish_frame();
+    CHECK(cap.has_drawable_commands() && cap.commands().size() == 1);
+    const auto& cmd = cap.commands()[0];
+    CHECK(cmd.kind == VISE_EXT_HUD_CMD_IMAGE && cmd.reserved == id);
+    CHECK(cmd.r1 == .1f && cmd.g1 == .2f && cmd.b1 == .8f && cmd.a1 == .9f);
+    CHECK(cmd.x == 10 && cmd.y == 20 && cmd.a == .7f);
+}
 
 void test_mode_routing_and_dx12_decisions()
 {
@@ -384,6 +426,7 @@ void test_multithreaded_double_buffering()
 
 int main()
 {
+    test_image_transfer_and_capture();
     test_mode_routing_and_dx12_decisions();
     test_primitives_and_sanitization();
     test_zero_stale_frames_and_dx12_suppression();

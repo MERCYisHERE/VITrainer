@@ -8,6 +8,7 @@
 #include "xml_preset_registry.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -718,7 +719,14 @@ public:
 
         const xml_patch::ApplyResult applied = xml_patch::apply_patches(xml_bytes, docs);
         result.report = applied.report;
-        if (!applied.ok) {
+        // A managed vehicle catalogue cannot use a partial set of declarations.
+        // Leave the upstream best-effort policy intact for unrelated documents.
+        const bool required = std::any_of(docs.begin(), docs.end(),
+            [](const auto& doc) { return doc.mod == "vehicle-forge"; });
+        const auto& report = applied.report;
+        const bool incomplete = report.applied_ops == 0 || !report.errors.empty() ||
+            !report.missing_targets.empty() || !report.conflicts.empty() || report.skipped_ops != 0;
+        if (!applied.ok || (required && incomplete)) {
             result.diagnostic = "[vise-vfs] xml patch failed " + key + " base=" + effective_label + " " +
                                 format_patch_conflict_summary(applied.report);
             remember(key, gen, true);
@@ -758,7 +766,20 @@ public:
         bool reused = false;
         if (std::filesystem::is_regular_file(final_path, ec) && !ec) {
             const auto existing = std::filesystem::file_size(final_path, ec);
-            reused = !ec && existing == applied.xml.size();
+            // The key identifies a target and edits, not the current stock bytes.
+            if (!ec && existing == applied.xml.size()) {
+                std::ifstream cached(final_path, std::ios::binary);
+                std::array<char, 8192> chunk{};
+                std::string_view remaining(applied.xml);
+                while (cached && !remaining.empty()) {
+                    const auto n = (std::min)(remaining.size(), chunk.size());
+                    if (!cached.read(chunk.data(), static_cast<std::streamsize>(n)) ||
+                        remaining.substr(0, n) != std::string_view(chunk.data(), n)) break;
+                    remaining.remove_prefix(n);
+                }
+                reused = remaining.empty() && cached.peek() == std::char_traits<char>::eof() &&
+                         cached.eof() && !cached.bad();
+            }
         }
         ec.clear();
         if (!reused) {

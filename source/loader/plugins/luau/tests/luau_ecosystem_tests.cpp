@@ -979,7 +979,7 @@ bool unit_storage_and_input()
             return gp == &s_mock && s_mock.connected;
         };
 
-        // Host-initialized SDL3 (LarpCity / Vodka pattern): never calls Init/Quit/Update.
+        // Host-initialized SDL3: poll state without taking subsystem ownership.
         set_sdl3_test_api(&mock_api);
         request_pad_polling();
         CHECK(current_pad_state().connected);
@@ -995,7 +995,25 @@ bool unit_storage_and_input()
         CHECK(current_pad_state().axes[pad_axis_ly] == 1.0f);
         CHECK(current_pad_state().axes[pad_axis_ry] == -1.0f);
         CHECK(s_mock.init_calls == 0);
-        CHECK(s_mock.update_calls == 0);
+        CHECK(s_mock.update_calls >= 1);
+
+        // A host can initialize SDL without pumping its gamepad events (#589).
+        // Publish a pending Steam Controller sample only when SDL is updated.
+        s_mock.name = "Steam Controller";
+        s_mock.axes = {};
+        mock_api.update_gamepads = []() {
+            ++s_mock.update_calls;
+            s_mock.axes = {0, 0, 32767, -32768, 0, 0};
+        };
+        shutdown_pad_backend();
+        set_sdl3_test_api(&mock_api);
+        request_pad_polling();
+        CHECK(current_pad_name() == "Steam Controller");
+        CHECK(current_pad_state().axes[resolve_pad_axis("RX")] == 1.0f);
+        CHECK(current_pad_state().axes[resolve_pad_axis("RY")] == 1.0f);
+        CHECK(current_pad_state().axes[resolve_pad_axis("RIGHT_X")] == 1.0f);
+        CHECK(current_pad_state().axes[resolve_pad_axis("RIGHT_Y")] == 1.0f);
+        CHECK(s_mock.init_calls == 0);
 
         shutdown_pad_backend();
         CHECK(s_mock.quit_calls == 0);
@@ -2218,14 +2236,14 @@ bool input_offline_and_invalid_keys()
         CHECK(pad_host.logs.reload_failures == 0 && pad_host.logs.tick_failures == 0);
         CHECK(last_two("p1 false false false false false 0.00 0.00 0.00",
                        "p2 false false false false false 0.00 0.00 0.00"));
-        CHECK(fake_polls() == 4u); // one look at each slot, then no rescan for 500 ms
+        CHECK(fake_polls() == 4u); // one look at each slot, then no rescan for 2s
         CHECK(tick());
         CHECK(fake_polls() == 4u);
 
         // A pad on slot 1 with A held and the left stick pushed right is found on the next
         // rescan. "Just pressed" fires once, in both scripts.
         fake_set(1u, 1, 0x1000u, 0u, 0u, 32767, 0, 0, 0);
-        std::this_thread::sleep_for(std::chrono::milliseconds(600));
+        std::this_thread::sleep_for(std::chrono::milliseconds(2100));
         CHECK(tick());
         CHECK(last_two("p1 true true true false false 1.00 0.00 0.00",
                        "p2 true true true false false 1.00 0.00 0.00"));
@@ -2350,7 +2368,7 @@ bool input_offline_and_invalid_keys()
         // The plugin just borrowed the runner's SDL_Gamepad handle.
         CHECK(sdl_inits() == 0u);
         CHECK(sdl_quits() == 0u);
-        CHECK(sdl_updates() == 0u);
+        CHECK(sdl_updates() >= 1u);
         CHECK(sdl_opens() == 0 && sdl_open_calls() == 0u);
     }
 #endif
@@ -6113,12 +6131,12 @@ bool require_and_config_limits()
         CHECK(from_dot.max_source_bytes == 8192u);
         CHECK(from_dot.max_storage_bytes == 12288u);
 
-        // Symlinked scripts_dir must be rejected even with a trailing separator.
+        // A linked scripts_dir resolves modules like the folder it points to.
         const auto sym_scripts = dir.path.parent_path() / (dir.path.filename().string() + "-sym");
         std::filesystem::create_directory_symlink(dir.path, sym_scripts, ec);
         if (!ec) {
-            CHECK(!vise::luau::resolve_module_path(sym_scripts, "math_helpers").has_value());
-            CHECK(!vise::luau::resolve_module_path(sym_scripts / "", "math_helpers").has_value());
+            CHECK(vise::luau::resolve_module_path(sym_scripts, "math_helpers").has_value() ==
+                  vise::luau::resolve_module_path(dir.path, "math_helpers").has_value());
             std::error_code rm_ec;
             std::filesystem::remove(sym_scripts, rm_ec);
         }
@@ -9246,7 +9264,7 @@ bool directory_watch_unit_tests()
         CHECK(watch.oversized().empty());
     }
 
-    // 3. Symlinked watch directory must be rejected even with a trailing separator.
+    // 3. A linked watch directory loads the scripts of the folder it points to.
     {
         TempDir dir("unit-dw-symlink");
         CHECK(!dir.path.empty());
@@ -9258,11 +9276,39 @@ bool directory_watch_unit_tests()
         if (!ec) {
             vise::luau::DirectoryWatch watch(sym_dir / "");
             CHECK(watch.poll(0.25) == nullptr);
-            CHECK(watch.unavailable());
+            const auto* linked_snapshot = watch.poll(0.25);
+            CHECK(!watch.unavailable());
+            CHECK(linked_snapshot != nullptr && linked_snapshot->contains(u8"hello.luau"));
             std::error_code rm_ec;
             std::filesystem::remove(sym_dir, rm_ec);
         }
     }
+
+#ifdef _WIN32
+    // 3a. A junction, which needs no special rights, works for scripts, modules and storage.
+    {
+        TempDir root("unit-dw-junction");
+        CHECK(!root.path.empty());
+        const auto shared = root.path / "shared";
+        const auto linked = root.path / "scripts";
+        std::error_code ec;
+        CHECK(std::filesystem::create_directories(shared / "lib", ec) && !ec);
+        std::ofstream(shared / "hello.luau") << "return true\n";
+        std::ofstream(shared / "lib" / "helper.luau") << "return 1\n";
+        const std::string command = "cmd /c mklink /J \"" + linked.string() + "\" \"" +
+                                    shared.string() + "\" >nul";
+        CHECK(std::system(command.c_str()) == 0);
+
+        vise::luau::DirectoryWatch watch(linked);
+        CHECK(watch.poll(0.25) == nullptr);
+        const auto* snapshot = watch.poll(0.25);
+        CHECK(!watch.unavailable());
+        CHECK(snapshot != nullptr && snapshot->contains(u8"hello.luau"));
+        CHECK(vise::luau::resolve_module_path(linked, "helper").has_value());
+        CHECK(vise::luau::resolve_storage_path(linked, "demo").has_value());
+        std::filesystem::remove(linked, ec);
+    }
+#endif
 
     // 3b. Package-shadowed flat names are neither read nor counted, so they do
     //     not fill a max_scripts slot.
@@ -9301,13 +9347,19 @@ bool directory_watch_unit_tests()
         CHECK(cmd_text.has_value());
         CHECK(*cmd_text == "{\"action\":\"ping\"}");
 
-        // Symlinked directories with trailing slashes must be rejected by storage & menu bridge.
+        // A linked scripts folder stores data; a linked menu bridge directory stays rejected.
         const auto sym_dir = dir.path.parent_path() / (dir.path.filename().string() + "-sym");
         std::error_code ec;
         std::filesystem::create_directory_symlink(dir.path, sym_dir, ec);
         if (!ec) {
-            CHECK(!vise::luau::resolve_storage_path(sym_dir, "demo").has_value());
-            CHECK(!vise::luau::resolve_storage_path(sym_dir / "", "demo").has_value());
+            const auto linked_data = vise::luau::resolve_storage_path(sym_dir / "", "demo");
+            CHECK(linked_data.has_value());
+            if (linked_data) {
+                vise::luau::ScriptStorage store(*linked_data);
+                CHECK(store.set("greeting", vise::luau::DataValue(std::string("hello"))));
+                CHECK(store.flush());
+                CHECK(std::filesystem::is_regular_file(dir.path / ".data" / "demo.json"));
+            }
             CHECK(!vise::luau::write_menu_bridge_json("{\"x\":1}", sym_dir / ""));
             CHECK(!vise::luau::read_menu_bridge_cmd_json(sym_dir / "").has_value());
             std::error_code rm_ec;
@@ -11108,10 +11160,10 @@ bool ui_kit_tests()
         CHECK(keys.core.dispatch(0.016) == VISE_OK);
         CHECK(std::count(keys.logs.infos.begin(), keys.logs.infos.end(), "HUB_OPEN") == 1);
         CHECK(set_key(vise::view("F9"), 0) == VISE_OK);
-        CHECK(set_pad(vise::view("LB"), 1) == VISE_OK);
+        CHECK(set_pad(vise::view("RB"), 1) == VISE_OK);
         CHECK(keys.core.dispatch(0.016) == VISE_OK);
         CHECK(!has_info(keys.logs, "HUB_CLOSED"));
-        CHECK(set_pad(vise::view("RB"), 1) == VISE_OK);
+        CHECK(set_pad(vise::view("DPAD_DOWN"), 1) == VISE_OK);
         CHECK(keys.core.dispatch(0.016) == VISE_OK);
         CHECK(has_info(keys.logs, "HUB_CLOSED"));
         CHECK(set_pad(vise::view(std::string_view{}), 0) == VISE_OK);
@@ -11142,7 +11194,7 @@ bool ui_kit_tests()
     // itself is two adjacent literals for the same reason.
     static const char* const ui_kit_script = R"(
         local UI = require("ui_kit")
-        assert(UI.mods_key == "F7" and UI.mods_pad[1] == "LB" and UI.mods_pad[2] == "RB")
+        assert(UI.mods_key == "F7" and UI.mods_pad[1] == "RB" and UI.mods_pad[2] == "DPAD_DOWN")
         local Draw, Input = UI.draw, UI.input
         Draw.use("record")
         Draw.set_screen(1920, 1080)
@@ -19979,6 +20031,36 @@ bool dev_bridge_tests()
             const auto& probe = std::get<vise::luau::DataObject>(obj["result"].value);
             CHECK(std::get<bool>(probe.at("ok").value) == false);
             CHECK(!std::get<std::string>(probe.at("error").value).empty());
+        }
+
+        // Verify resident dev_eval session persists across calls (so pose overrides and pending
+        // anim streams survive past /v1/eval) and resets cleanly on dev_reload.
+        {
+            std::string json;
+            vise_status_t st = VISE_ERR_INTERNAL;
+            CHECK(eval_with_ticks(host, "dev_persist_probe = 77; return dev_persist_probe",
+                                  2000u, json, st));
+            CHECK(st == VISE_OK);
+            vise::luau::DataObject obj;
+            CHECK(parse_obj(json, obj));
+            CHECK(std::get<bool>(obj["ok"].value));
+            CHECK(std::get<double>(obj["result"].value) == 77.0);
+
+            CHECK(eval_with_ticks(host, "return dev_persist_probe", 2000u, json, st));
+            CHECK(st == VISE_OK);
+            CHECK(parse_obj(json, obj));
+            CHECK(std::get<bool>(obj["ok"].value));
+            CHECK(std::get<double>(obj["result"].value) == 77.0);
+
+            std::vector<char> reload_buf(4096u);
+            std::size_t reload_len = 0u;
+            CHECK(host.dev_reload(reload_buf.data(), reload_buf.size(), &reload_len) == VISE_OK);
+
+            CHECK(eval_with_ticks(host, "return dev_persist_probe == nil", 2000u, json, st));
+            CHECK(st == VISE_OK);
+            CHECK(parse_obj(json, obj));
+            CHECK(std::get<bool>(obj["ok"].value));
+            CHECK(std::get<bool>(obj["result"].value) == true);
         }
 
         host.plugin.stop();

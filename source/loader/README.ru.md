@@ -14,7 +14,7 @@
 
 <br/>
 
-[English](README.md) | **Русский** | [Türkçe](README.tr.md)
+[English](README.md) | **Русский** | [Türkçe](README.tr.md) | [العربية](README.ar.md)
 
 <br/>
 

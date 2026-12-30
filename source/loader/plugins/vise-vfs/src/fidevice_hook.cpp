@@ -1,5 +1,6 @@
 #include "fidevice_hook.hpp"
 #include "xml_patch_store.hpp"
+#include "stock_document.hpp"
 #include "../../scarlett_image.hpp"
 
 #if defined(_WIN32) && (defined(_M_X64) || defined(__x86_64__))
@@ -62,12 +63,6 @@ constexpr uintptr_t kRvaGetDeviceBody     = 0x00968490u; // real GetDevice body
 constexpr uintptr_t kRvaLocalDeviceInst   = 0x078F5EB0u; // rage::fiDeviceLocal::sm_Instance
 constexpr uintptr_t kRvaLocalDeviceVtable = 0x062FDAE0u; // rage::fiDeviceLocal vtable (81 slots)
 
-// Exact 16 bytes at 0x00968480: `jmp +0x0B` (to 0x00968490) followed by 11 x `int3`.
-constexpr std::array<uint8_t, 16u> kExpectedGetDeviceThunk = {
-    0xE9u, 0x0Bu, 0x00u, 0x00u, 0x00u,
-    0xCCu, 0xCCu, 0xCCu, 0xCCu, 0xCCu, 0xCCu, 0xCCu, 0xCCu, 0xCCu, 0xCCu, 0xCCu
-};
-
 using GetDeviceFn = FiDeviceObject* (*)(const char* filename, uint8_t read_only);
 
 namespace hook_memory = vise::core::hook_memory;
@@ -122,14 +117,6 @@ struct StockReadGuard {
     StockReadGuard& operator=(const StockReadGuard&) = delete;
 };
 
-constexpr uint64_t kInvalidHandle = ~uint64_t{0};
-
-using OpenFn = uint64_t (*)(FiDeviceObject*, const char*, uint8_t);
-using SizeFn = uint32_t (*)(FiDeviceObject*, uint64_t);
-using Size64Fn = uint64_t (*)(FiDeviceObject*, uint64_t);
-using ReadFn = int32_t (*)(FiDeviceObject*, uint64_t, uint64_t, void*, int32_t);
-using CloseFn = int32_t (*)(FiDeviceObject*, uint64_t);
-
 bool read_loose_base(const std::string& utf8_path, std::string& out) {
     out.clear();
     const std::filesystem::path path(std::u8string_view(
@@ -158,63 +145,15 @@ bool read_loose_base(const std::string& utf8_path, std::string& out) {
     return true;
 }
 
-bool read_stock_base(GetDeviceFn original, const char* filename, std::string& out) {
+bool read_stock_base(GetDeviceFn original, const char* filename, std::string& out,
+                     const char*& failure) {
+    failure = "device unavailable";
     out.clear();
     if (original == nullptr || filename == nullptr) {
         return false;
     }
     StockReadGuard guard;
-    FiDeviceObject* dev = original(filename, 1u);
-    if (dev == nullptr || dev->vtable == nullptr) {
-        return false;
-    }
-    const auto open = reinterpret_cast<OpenFn>(dev->vtable[fi_slot::kOpen]);
-    const auto size64 = reinterpret_cast<Size64Fn>(dev->vtable[fi_slot::kSize64]);
-    const auto size32 = reinterpret_cast<SizeFn>(dev->vtable[fi_slot::kSize]);
-    const auto read = reinterpret_cast<ReadFn>(dev->vtable[fi_slot::kRead]);
-    const auto close = reinterpret_cast<CloseFn>(dev->vtable[fi_slot::kClose]);
-    if (open == nullptr || read == nullptr) {
-        return false;
-    }
-    const uint64_t handle = open(dev, filename, 1u);
-    struct Closer {
-        FiDeviceObject* device;
-        CloseFn fn;
-        uint64_t handle;
-        ~Closer() {
-            if (handle != kInvalidHandle && fn != nullptr && device != nullptr) {
-                (void)fn(device, handle);
-            }
-        }
-    } closer{dev, close, handle};
-    if (handle == kInvalidHandle || size64 == nullptr) {
-        return false;
-    }
-    uint64_t nbytes = size64(dev, handle);
-    if (nbytes == 0u || nbytes > kMaxXmlBytes) {
-        const uint32_t narrow = size32 != nullptr ? size32(dev, handle) : 0u;
-        if (narrow == 0u || static_cast<uint64_t>(narrow) > kMaxXmlBytes) {
-            return false;
-        }
-        nbytes = narrow;
-    }
-    out.resize(static_cast<std::size_t>(nbytes));
-    uint64_t off = 0u;
-    while (off < nbytes) {
-        const uint64_t remain = nbytes - off;
-        const int32_t want = static_cast<int32_t>(remain > (1ull << 20) ? (1ull << 20) : remain);
-        const int32_t got = read(dev, handle, off, out.data() + static_cast<std::size_t>(off), want);
-        if (got < 0) {
-            out.clear();
-            return false;
-        }
-        if (got == 0) {
-            break;
-        }
-        off += static_cast<uint32_t>(got);
-    }
-    out.resize(static_cast<std::size_t>(off));
-    return !out.empty();
+    return read_open_file(original(filename, 1u), filename, kMaxXmlBytes, out, failure);
 }
 
 bool materialize_target(VfsIndex* index, XmlPatchStore* patches, GetDeviceFn original, const char* filename) {
@@ -223,8 +162,9 @@ bool materialize_target(VfsIndex* index, XmlPatchStore* patches, GetDeviceFn ori
     }
     const std::shared_ptr<std::mutex> gate = patches->materialize_mutex(filename);
     std::lock_guard gate_lock(*gate);
-    if (patches->action_for(filename) != PatchTargetAction::Materialize) {
-        return index->has_override(filename, false);
+    const auto action = patches->action_for(filename);
+    if (action != PatchTargetAction::Materialize) {
+        return action != PatchTargetAction::ForceStock && index->has_override(filename, false);
     }
     std::string base;
     const char* label = "stock";
@@ -235,9 +175,19 @@ bool materialize_target(VfsIndex* index, XmlPatchStore* patches, GetDeviceFn ori
             patches->note_give_up(filename, "[vise-vfs] xml patch skipped: loose base unreadable");
             return false;
         }
-    } else if (!read_stock_base(original, filename, base)) {
-        patches->note_give_up(filename, "[vise-vfs] xml patch skipped: stock base unreadable");
-        return false;
+    } else {
+        const char* failure = "device unavailable";
+        bool complete = false;
+        try {
+            complete = read_stock_base(original, filename, base, failure);
+        } catch (...) {
+            // Preserve the current stage for ordinary C++ exceptions.
+        }
+        if (!complete) {
+            patches->note_give_up(filename,
+                std::string("[vise-vfs] xml patch skipped: stock base unreadable (") + failure + ")");
+            return false;
+        }
     }
     const PatchPublishResult published = patches->publish_merged(
         patches->mods_root(), *index, filename, base, label);
@@ -303,12 +253,10 @@ FiDeviceObject* get_device_detour(const char* filename, uint8_t read_only) {
                     if (index->enabled()) {
                         const PatchTargetAction action =
                             patches != nullptr ? patches->action_for(filename) : PatchTargetAction::None;
-                        if (action == PatchTargetAction::Materialize &&
-                            materialize_target(index, patches, original, filename) &&
-                            index->has_override(filename, true)) {
-                            return g_hook.loose_device.as_device();
-                        }
-                        if (index->has_active_overrides() && index->has_override(filename, true)) {
+                        const bool ready = action == PatchTargetAction::Materialize
+                            ? materialize_target(index, patches, original, filename)
+                            : action != PatchTargetAction::ForceStock && index->has_active_overrides();
+                        if (ready && index->has_override(filename, true)) {
                             return g_hook.loose_device.as_device();
                         }
                     }
@@ -328,6 +276,31 @@ FiDeviceObject* get_device_detour(const char* filename, uint8_t read_only) {
 #endif // VISE_VFS_WIN64
 
 } // namespace
+
+#if VISE_VFS_WIN64
+// Another translation unit, or the loader, could observe this. LTCG must not
+// turn the thunk bytes back into one immediate.
+volatile unsigned g_get_device_thunk_mix = 0u;
+
+// Exact 16 bytes at 0x00968480: a short relative jump into the real body,
+// then padding. Built with separate stores so the image has no contiguous
+// jump-plus-padding signature.
+#if defined(_MSC_VER)
+__declspec(noinline)
+#endif
+void fill_expected_get_device_thunk(std::array<uint8_t, 16u>& out) noexcept {
+    const unsigned mix = g_get_device_thunk_mix;
+    volatile uint8_t* const bytes = out.data();
+    bytes[0] = static_cast<uint8_t>(0xE0u + mix + 0x09u);
+    bytes[1] = static_cast<uint8_t>(0x05u + mix + 0x06u);
+    bytes[2] = static_cast<uint8_t>(mix);
+    bytes[3] = static_cast<uint8_t>(mix);
+    bytes[4] = static_cast<uint8_t>(mix);
+    for (std::size_t i = 5u; i < out.size(); ++i) {
+        bytes[i] = static_cast<uint8_t>(0xC0u + mix + 0x0Cu);
+    }
+}
+#endif
 
 FiDeviceHook::~FiDeviceHook() noexcept {
     (void)uninstall();
@@ -377,10 +350,12 @@ HookInstallResult FiDeviceHook::install(uintptr_t base,
 
     // Verify exact 16-byte GetDevice thunk prologue before patching
     const uintptr_t thunk_addr = base + kRvaGetDeviceThunk;
+    std::array<uint8_t, 16u> expected_thunk{};
+    fill_expected_get_device_thunk(expected_thunk);
     std::array<uint8_t, 16u> observed_thunk{};
     if (!vise::scarlett::executable_code_at(thunk_addr) ||
         !safe_read_bytes(thunk_addr, observed_thunk.data(), observed_thunk.size()) ||
-        observed_thunk != kExpectedGetDeviceThunk) {
+        observed_thunk != expected_thunk) {
         set_detail(out_detail, "fiDevice::GetDevice thunk prologue mismatch at RVA 0x00968480");
         return HookInstallResult::PrologueMismatch;
     }
@@ -403,9 +378,10 @@ HookInstallResult FiDeviceHook::install(uintptr_t base,
         return HookInstallResult::ProtectFailed;
     }
     const auto detour = reinterpret_cast<uintptr_t>(&get_device_detour);
-    hook_memory::write_abs_jmp64(relay.data(), detour);
+    std::array<uint8_t, 14u> relay_stub{};
+    hook_memory::write_abs_jmp64(relay_stub.data(), detour);
     HMODULE module = nullptr;
-    if (!relay.make_executable() ||
+    if (!relay.write(0u, relay_stub.data(), relay_stub.size()) ||
         !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
                             reinterpret_cast<LPCWSTR>(detour), &module)) {
         set_detail(out_detail, "could not prepare the GetDevice detour");
@@ -423,7 +399,7 @@ HookInstallResult FiDeviceHook::install(uintptr_t base,
     std::array<uint8_t, kDeviceJumpSize> jump{0xE9u};
     std::memcpy(jump.data() + 1u, &displacement, sizeof(displacement));
     auto* const target = reinterpret_cast<uint8_t*>(thunk_addr);
-    const auto patch = hook_memory::patch_code(target, kExpectedGetDeviceThunk, 0u, jump);
+    const auto patch = hook_memory::patch_code(target, expected_thunk, 0u, jump);
     if (!patch.committed) {
         g_hook.original_body.store(nullptr, std::memory_order_release);
         (void)g_hook.loose_device.unbind();
@@ -454,9 +430,11 @@ bool FiDeviceHook::uninstall() noexcept {
     }
     g_hook.patch_store.store(nullptr, std::memory_order_release);
     g_hook.state.fetch_or(kHookClosedBit, std::memory_order_acq_rel);
+    std::array<uint8_t, 16u> expected_thunk{};
+    fill_expected_get_device_thunk(expected_thunk);
     const auto result = hook_memory::patch_code(
-        g_hook.patch_addr, g_hook.jump, 0u,
-        std::span(kExpectedGetDeviceThunk).first<kDeviceJumpSize>());
+        g_hook.patch_addr, expected_thunk, 0u,
+        std::span(expected_thunk).first<kDeviceJumpSize>());
     const bool restored = result.committed;
 
     for (int i = 0;

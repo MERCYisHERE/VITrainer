@@ -1,6 +1,6 @@
 # GTA VI Xbox Series `1.0.2.1` - Coordinate Blips, Blip Styles That Draw, Robbery Cash Props & Item-Count Credit (In-Game Observations)
 
-What was seen when map blips were created from a mod and when the game's own store and NPC robberies were recorded: build `1.0.2.1` (`game_scarlett_master.exe`, Xbox Series package), offline single player, observations from 2026-12-06 to 2026-12-11, the distance at a blip (section 2.1) from 2026-12-22. The blip work is calls made in the running game and what was visible on the map; the cash work is a native-call recording of live robberies plus reads of the object pool before and after a pick-up. RVAs are title-image RVAs (image base `0x140000000`). This is a short report: the blip styles tested are few, and one result changed between two test rounds (section 2). It complements the static map/blip entries in [natives-verified-1.0.2.1.md](../natives-verified-1.0.2.1.md).
+What was seen when map blips were created from a mod and when the game's own store and NPC robberies were recorded: build `1.0.2.1` (`game_scarlett_master.exe`, Xbox Series package), offline single player, observations from 2026-12-06 to 2026-12-11, the distance at a blip (section 2.1) from 2026-12-22, and additional player-marker style, modifier, waypoint, and blip-texture observations (section 2.2) from 2026-12-26 to 2026-12-27. The blip work is calls made in the running game and what was visible on the map; the cash work is a native-call recording of live robberies plus reads of the object pool before and after a pick-up. RVAs are title-image RVAs (image base `0x140000000`). This is a short report: the blip styles tested are few, and one result changed between two test rounds (section 2). It complements the static map/blip entries in [natives-verified-1.0.2.1.md](../natives-verified-1.0.2.1.md).
 
 ---
 
@@ -11,6 +11,8 @@ What was seen when map blips were created from a mod and when the game's own sto
 | A **coordinate blip** (`BLIP_ADD_FOR_COORDS(style, pos)`) needs no entity, follows a moving target when moved with `SET_BLIP_COORDS`, and is removed with `REMOVE_BLIP(&handle)`. | made, moved, removed in game, 2026-12-06..08 and 2026-12-11 |
 | **Style `1`** with a position drew on the map (seen on screen). An earlier test of other styles found only `blip_style_objective` (`0x1857A152`) drawing; six others returned a handle and drew nothing. | seen on screen, 2026-12-11; style test 2026-12-06..08 |
 | The game draws the **distance at a blip** when the blip is the target of the route in GPS slot 1 (section 2.1). | seen on screen, 2026-12-22 |
+| `BLIP_STYLE_PLAYER_MARKER` (`0x25ED0947`) draws natively on Pause Map and minimap (~300 m HUD culling), accepts `SET_BLIP_SPRITE` + `MAP::_BLIP_SET_TEXT_BY_HASH`, and `BLIP_MODIFIER_PAUSE_MAP_ONLY` (`0xB170E8AF`) hides a blip from minimap/HUD only (section 2.2). | called and seen on screen, 2026-12-26..27 |
+| `MAP::IS_WAYPOINT_ACTIVE`, `MAP::_GET_WAYPOINT_COORDS`, and `MAP::_IS_STORED_ROUTE_TO_BLIP` return live waypoint state, coordinates, and route-target matching (section 2.2). | called and read back, 2026-12-26..27 |
 | In a **store robbery** the cash bundles on the counter are ordinary **object-pool props**, made by engine code; no pickup-creation native is called. | native-call recording, 2026-12-10 |
 | Picking a bundle up comes with a `_SET_ITEM_COUNT_FOR_PED` call on the player and frees the prop's pool slot. That this call is what pays the money is not established (section 4). | same recording, pool read before/after |
 | In an **NPC robbery** (the NPC throws cash with an animation) the recording shows the same `_SET_ITEM_COUNT_FOR_PED` call and no object-creating native. Whether an object exists was not checked. | recording, 2026-12-10 |
@@ -25,7 +27,7 @@ What was seen when map blips were created from a mod and when the game's own sto
 | `MAP::SET_BLIP_COORDS` | `0x1DC2B631B0098B0A` | `0x044C28C0` | `i32,v3->b` | `(blip, pos)`. Used on a blip that tracked a moving target: it moved with it (seen on screen, 2026-12-11). Our calls were throttled to moves of 0.5 m or more, at most every 100 ms; that is a choice of ours, not a requirement, and no other rate was tested. |
 | `MAP::REMOVE_BLIP` | `0xB8555AB50D3C3625` | `0x044C2080` | `u64->` (pointer) | Takes a **pointer to the handle cell**, not the handle; the handler dereferences a 32-bit value and writes 0 back on removal. Called with a handle cell in game (2026-12-06..08). Calling it with no current game script is expected to fault: the code reads the script context without a null check (static reading; the add native faulted the same way in such a setting). |
 | `MAP::DOES_BLIP_EXIST` | `0xBF7F4C4E327D05E8` | `0x044BDB20` | `i` | Used as the existence check before re-creating a tracked blip. We did not log a case of the game dropping a blip, so the drop path is unexercised. |
-| `MAP::SET_BLIP_SPRITE` | `0xF812ADA38B08B2CD` | `0x044C29C0` | `i32,u32,b->` | **Not called by us.** Static: takes a third boolean (update the label from the sprite). |
+| `MAP::SET_BLIP_SPRITE` | `0xF812ADA38B08B2CD` | `0x044C29C0` | `i32,u32,b->` | Called in game with `BLIP_STYLE_PLAYER_MARKER` (`0x25ED0947`) blips and JOAAT32 `blip_*` sprite hashes (seen on screen, 2026-12-26..27). Static: third boolean updates the label from the sprite. |
 | `MAP::BLIP_ADD_FOR_ENTITY` | `0x2591839EDC08B3D0` | `0x044BC040` | `u32,h,u32,i32,v3,b->i32` | **Not called by us.** Static: 8 cells. Its behaviour on `1.0.2.1` is open (section 4). |
 
 How the calls were made: from a native hook on the game thread with a script thread current (the same condition the async create natives need; see [ped-spawning-population-1.0.2.1.md](ped-spawning-population-1.0.2.1.md) for the create ABI). Blip handles come back in the low 32 bits of the return cell.
@@ -42,8 +44,9 @@ How the calls were made: from a native hook on the game thread with a script thr
 | `0x9A7FB0BF` | debug pink | handle returned, nothing drew |
 | `0x48C76438` | (unnamed) | handle returned, nothing drew |
 | literal `1` | n/a | **Drew** on the map, no colour set, 2026-12-11 |
+| `0x25ED0947` | `BLIP_STYLE_PLAYER_MARKER` | **Drew** natively on Pause Map + minimap (~300 m HUD culling), 2026-12-26..27 |
 
-The first seven rows are from the early round (made, moved and removed in game, 2026-12-06..08). The last row is newer, seen by the person at the screen. **These two results are not reconciled**: a literal `1` may simply be another style value that works (a handle is returned for any style, so a returned handle proves nothing; judge by the map). A style-`1` blip drew with no colour set, so a specific style plus a colour is not required.
+The first seven rows are from the early round (made, moved and removed in game, 2026-12-06..08). The literal `1` row is from a later round (2026-12-11), seen by the person at the screen, and `BLIP_STYLE_PLAYER_MARKER` (`0x25ED0947`) is from 2026-12-26..27 (section 2.2). **These rounds are not reconciled**: literal `1` and `0x25ED0947` may simply be other valid style values alongside `0x1857A152` (a handle is returned for any style, so a returned handle proves nothing; judge by the map). A style-`1` blip drew with no colour set, so a specific style plus a colour is not required.
 
 Practical rule from these rounds: after creating a blip, **look at the map**; do not assume a returned handle means it is drawn.
 
@@ -59,6 +62,19 @@ Seen on screen on 2026-12-22, in a car, with the Compass HUD setting on: a coord
 | `MAP::BLIP_ADD_MODIFIER(blip, 0x11FE3AE6)` keeps the distance under the mark in the world. Without it the objective style shows none there. | seen on screen; without it on the same route started from structs built in Luau |
 | After `SET_BLIP_COORDS` (150 m away) the route and the distance follow the blip without a new start. | seen on screen |
 | The test compares the blip with the target of slot 1 only. | static, RVA `0x0224C980` |
+
+### 2.2 Player-marker style, pause-map-only modifier, waypoint queries, and blip textures
+
+Observed in game (offline single player, 2026-12-26 to 2026-12-27):
+
+| Item | Hash / RVA | Finding | Verified |
+| :--- | :--- | :--- | :--- |
+| `BLIP_STYLE_PLAYER_MARKER` | `0x25ED0947` | Creating coordinate blips with `0x25ED0947` gives native Pause Map hover behavior and built-in ~300 m HUD/minimap distance culling (unlike generic waypoint styles, which label as `"Destination"` and stay pinned to the HUD edge). Custom sprites via `MAP::SET_BLIP_SPRITE` draw on both Pause Map and minimap. | called, seen on screen, 2026-12-26..27 |
+| `BLIP_MODIFIER_PAUSE_MAP_ONLY` | `0xB170E8AF` | Passed to `MAP::BLIP_ADD_MODIFIER` / `MAP::BLIP_REMOVE_MODIFIER`: hides the blip from the minimap and HUD while keeping it visible on the Pause Map. Toggling it at runtime updates visibility cleanly without recreating the blip. | called, seen on screen, 2026-12-26..27 |
+| `MAP::_BLIP_SET_TEXT_BY_HASH` | `0xDDBB343E2839E45E`, RVA `0x044BC690` | `(i32 blip, u32 textKeyHash)`. Sets the Pause Map hover label from a dynamic text key (e.g. registered via VISE GameUI `text_key`). | called, seen on screen, 2026-12-26..27 |
+| `MAP::IS_WAYPOINT_ACTIVE` / `MAP::_GET_WAYPOINT_COORDS` | `0x3954A11BDFD4E440` / `0x3C0878C4D64CF2F8` | Return active waypoint flag and packed 16-byte `Vector3` matching the player waypoint placed on the Pause Map. | called and read back, 2026-12-26..27 |
+| `MAP::_IS_STORED_ROUTE_TO_BLIP` | `0x8F65275C99A73674`, RVA `0x045039E0` | `(i32 blip, i32 slot, bool, bool) -> bool`. Matches when the active Pause Map waypoint / route targets that blip. | called and read back, 2026-12-26..27 |
+| `map_sprite_table` -> `TxdStore["blips"]` | `image+0x0999A9C8` -> `image+0x0AB42E88` | Map sprites reference texture dictionary key `0x6D1CC0F2D54799BB` (`MurmurHash3_x64_128("blips")`, slot 90, 1,198 `grcTexture` entries of `0x70` bytes: `+0x30` ASCII `blip_*` name ptr, `+0x38/+0x3A` `u16` width/height `64x64`, `+0x3F` `u8` DXGI format `0x62` = `BC7_UNORM`, `+0x40` `u8` swizzle `0x05` = `SW_4KB_D`, `+0x68` GPU descriptor rather than CPU-readable pixels). | read from memory, 2026-12-27 |
 
 ---
 
@@ -92,9 +108,9 @@ Use of this section: to detect "the player was paid", **hook or record `_SET_ITE
 
 ## 5. Not confirmed
 
-- Which style values draw; whether `1` is a documented style or an accident; whether colour or sprite natives change what draws. Only the seven styles above plus `1` were tried.
+- Which additional style values draw beyond `0x1857A152`, `0x25ED0947`, and literal `1`; whether `1` is a documented style or an accident.
 - `BLIP_ADD_FOR_ENTITY`: not called, so its behaviour on this build is not known.
-- Waypoint natives (`IS_WAYPOINT_ACTIVE`, `GET_WAYPOINT_COORDS`, `SET_NEW_WAYPOINT_AT_COORD`, `SET_WAYPOINT_OFF`): not called.
+- Waypoint setter natives (`HUD::_SET_NEW_WAYPOINT_AT_COORD`, `MAP::SET_WAYPOINT_OFF`): not called (`IS_WAYPOINT_ACTIVE` and `_GET_WAYPOINT_COORDS` were verified in section 2.2).
 - Detection of cash bundles by a pool walk (new prop = bundle; vanished prop while the player stands within 3.5 m = pick-up) was designed and unit-tested, but never run against a robbery. Whether decor cash piles outside robberies trigger false hits is unknown.
 - Whether a prop made by `CREATE_OBJECT_NO_OFFSET` (the async object create) can stand in for a bundle: the call was never made, and its type hash was not checked.
 - Whether `_SET_ITEM_COUNT_FOR_PED` is what changes the player's cash (seen only alongside payment; the cash before/after comparison was not run), its argument meaning (item id versus count), and whether a credit is absolute or a delta.

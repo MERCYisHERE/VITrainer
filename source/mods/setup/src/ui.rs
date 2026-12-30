@@ -50,6 +50,8 @@ const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
 const DWMWCP_ROUND: u32 = 2;
 const WM_MOUSELEAVE: u32 = 0x02A3;
 const MAX_VISIBLE_CHIPS: usize = 4;
+/// Two columns of eight; more mods than that go on another page.
+const MODS_PER_PAGE: usize = 16;
 
 const EMBLEM_PNG: &[u8] = include_bytes!("../assets/vi_emblem.png");
 
@@ -97,6 +99,8 @@ enum HitId {
     ModRow(usize),
     ModsToggleAll,
     ModsDone,
+    ModsPagePrev,
+    ModsPageNext,
     UninstFull,
     UninstModsOnly,
     CtaUninstall,
@@ -189,6 +193,7 @@ struct AppState {
     scanning: bool,
     selected_idx: usize,
     chip_page: usize,
+    mods_page: usize,
     custom_target: Option<RunnerCandidate>,
 
     optional_mask: u32,
@@ -286,6 +291,7 @@ impl AppState {
             scanning: true,
             selected_idx: 0,
             chip_page: 0,
+            mods_page: 0,
             custom_target,
             optional_mask,
             auto_update,
@@ -1362,8 +1368,14 @@ impl AppState {
             1,
             false,
         );
+        let pages = OPTIONAL_MODS.len().div_ceil(MODS_PER_PAGE);
+        self.mods_page = self.mods_page.min(pages - 1);
+        let mut subtitle = "Choose which integrated mods to include alongside VITrainer and VISE.".to_string();
+        if pages > 1 {
+            subtitle += &format!("  Page {} of {pages}", self.mods_page + 1);
+        }
         c.draw_text(
-            "Choose which integrated mods to include alongside VITrainer and VISE.",
+            &subtitle,
             Rect::new(40.0, 96.0, LOGICAL_W - 80.0, 20.0),
             12.8,
             false,
@@ -1374,25 +1386,26 @@ impl AppState {
         );
 
         let col_w = 342.0;
-        let row_h = 34.0;
+        let row_h = 30.0;
         let gap_x = 16.0;
-        let gap_y = 7.0;
+        let gap_y = 6.0;
         let left_x = (LOGICAL_W - (col_w * 2.0 + gap_x)) * 0.5;
-        let top_y = 128.0;
+        let top_y = 126.0;
+        let first = self.mods_page * MODS_PER_PAGE;
 
-        for (i, name) in OPTIONAL_MODS.iter().enumerate() {
-            let col = i / 7;
-            let row = i % 7;
+        for (i, name) in OPTIONAL_MODS.iter().enumerate().skip(first).take(MODS_PER_PAGE) {
+            let col = (i - first) / (MODS_PER_PAGE / 2);
+            let row = (i - first) % (MODS_PER_PAGE / 2);
             let x = left_x + col as f32 * (col_w + gap_x);
             let y = top_y + row as f32 * (row_h + gap_y);
             let r = Rect::new(x, y, col_w, row_h);
             let checked = engine::test_optional_mod(self.optional_mask, i);
             let hid = HitId::ModRow(i);
             let h = self.h_amt(hid);
-            c.fill_rounded_rect(r, 17.0, argb((122.0 + h * 45.0) as u8, 16, 8, 28));
+            c.fill_rounded_rect(r, 15.0, argb((122.0 + h * 45.0) as u8, 16, 8, 28));
             c.stroke_rounded_rect(
                 r,
-                17.0,
+                15.0,
                 if checked {
                     argb((68.0 + h * 50.0) as u8, 245, 70, 170)
                 } else {
@@ -1400,7 +1413,7 @@ impl AppState {
                 },
                 1.0,
             );
-            c.draw_checkbox(r.x + 10.0, r.y + 7.5, 19.0, checked);
+            c.draw_checkbox(r.x + 10.0, r.y + 5.5, 19.0, checked);
             c.draw_text(
                 name,
                 Rect::new(r.x + 38.0, r.y, r.w - 48.0, r.h),
@@ -1427,6 +1440,21 @@ impl AppState {
 
         c.draw_cta_button(done_r, "Save & Back", self.h_amt(HitId::ModsDone), true);
         self.add_hit(HitId::ModsDone, done_r);
+
+        // More mods than fit: pages, with the arrows left and right of the buttons.
+        if pages > 1 {
+            for (hid, x, label, usable) in [
+                (HitId::ModsPagePrev, 108.0, "< Back", self.mods_page > 0),
+                (HitId::ModsPageNext, 570.0, "Next >", self.mods_page + 1 < pages),
+            ] {
+                let r = Rect::new(x, by + 4.0, 102.0, 38.0);
+                if usable {
+                    c.draw_glass_pill(r, self.h_amt(hid), false);
+                    self.add_hit(hid, r);
+                }
+                c.draw_text(label, r, 12.8, true, if usable { COLOR_WHITE } else { COLOR_MUTED }, 1, 1, false);
+            }
+        }
     }
 
     fn render_uninstall_tab(&mut self, c: &Canvas, time_s: f32) {
@@ -2147,7 +2175,14 @@ impl AppState {
                 };
             }
             HitId::ModsDone => {
+                self.mods_page = 0;
                 self.tab = Tab::Install;
+            }
+            HitId::ModsPagePrev => {
+                self.mods_page = self.mods_page.saturating_sub(1);
+            }
+            HitId::ModsPageNext => {
+                self.mods_page = (self.mods_page + 1).min(OPTIONAL_MODS.len().div_ceil(MODS_PER_PAGE) - 1);
             }
             HitId::UninstFull => {
                 self.uninstall_mods_only = false;
@@ -2322,12 +2357,12 @@ pub fn render_preview_screenshots(out_dir: &Path, bundle_dir: PathBuf) -> std::i
 
     // 3. Update Available prompt screen
     let sample_rel = ReleaseInfo {
-        version: "1.0.4".to_string(),
-        tag_name: "v1.0.4".to_string(),
-        title: "VITrainer v1.0.4".to_string(),
+        version: "1.0.5".to_string(),
+        tag_name: "v1.0.5".to_string(),
+        title: "VITrainer v1.0.5".to_string(),
         changelog: "## Highlights\n- Fixed Mute Combat & Wanted Music across all free-roam combat stems\n- Redesigned VITrainer-Setup.exe with native Vice City UI\n- Fast silent launch-time GitHub update checker with Changelog & Skip Update\n- Added More Features > GitHub status link in-game\n\n## Improvements\n- Auto-detects LMB, VODKA, Whiskey and custom translation layers\n- Standalone web-installer mode downloads directly from GitHub".to_string(),
         html_url: updater::GITHUB_PAGE_URL.to_string(),
-        zip_name: "VITrainer-v1.0.4-Windows-x64.zip".to_string(),
+        zip_name: "VITrainer-v1.0.5-Windows-x64.zip".to_string(),
         zip_url: String::new(),
         zip_size: 86 * 1024 * 1024,
         sha_url: String::new(),
@@ -2365,7 +2400,7 @@ pub fn render_preview_screenshots(out_dir: &Path, bundle_dir: PathBuf) -> std::i
         subtitle: format!("VITrainer v{APP_VERSION} installed cleanly into your runner."),
         details: vec![
             format!("Folder: {}", log_dir.display()),
-            "Plugins installed: 10  ·  Optional mods: 14/14".to_string(),
+            "Plugins installed: 10  ·  Optional mods: 16/16".to_string(),
             "Shortcuts created: \"VITrainer - VODKA\" on Desktop & Start Menu.".to_string(),
         ],
         target_dir: log_dir.clone(),

@@ -166,7 +166,15 @@ unsafe fn cstr_eq(mut ptr: *const u8, expected: &[u8]) -> bool {
 /// Lets VISF orbit camera read raw mouse deltas when `CAPTURE_ACTIVE` is true without ever calling
 /// `RegisterRawInputDevices` or disturbing VODKA's dedicated raw-input aiming thread.
 unsafe fn patch_host_iat_get_raw_input_data() -> bool {
-    let base = unsafe { GetModuleHandleW(std::ptr::null()) } as usize;
+    // A native runner's program is the game; the runner is a module of it.
+    if bbc_mods::start::native_base().is_some() {
+        return bbc_mods::start::native_modules().into_iter()
+            .fold(false, |done, module| unsafe { patch_iat_get_raw_input_data(module) } || done);
+    }
+    unsafe { patch_iat_get_raw_input_data(GetModuleHandleW(std::ptr::null()) as usize) }
+}
+
+unsafe fn patch_iat_get_raw_input_data(base: usize) -> bool {
     if base == 0 || unsafe { (base as *const u16).read_unaligned() } != 0x5A4D {
         return false;
     }
@@ -305,7 +313,8 @@ pub fn start() {
     if STARTED.swap(true, Ordering::AcqRel) {
         return;
     }
-    if host_owns_raw_mouse() && unsafe { patch_host_iat_get_raw_input_data() } {
+    // A native runner may take the mouse only later.
+    if (bbc_mods::start::native_base().is_some() || host_owns_raw_mouse()) && unsafe { patch_host_iat_get_raw_input_data() } {
         tracing::info!("intimacy: sharing host raw mouse input via GetRawInputData IAT tap");
         return;
     }

@@ -10,6 +10,7 @@ if(WIN32)
         ../scarlett_image.cpp
         src/fidevice_hook.cpp
         src/stream_hook.cpp
+        src/range_reads.cpp
         "${PROJECT_SOURCE_DIR}/core/src/call_hook.cpp"
         "${PROJECT_SOURCE_DIR}/core/src/hook_memory.cpp"
         "${PROJECT_SOURCE_DIR}/core/src/thread_suspend.cpp"
@@ -53,6 +54,11 @@ if(WIN32)
 endif()
 
 if(BUILD_TESTING)
+    add_executable(forge_document_tests tests/stock_document_tests.cpp)
+    target_include_directories(forge_document_tests PRIVATE src include)
+    target_compile_features(forge_document_tests PRIVATE cxx_std_20)
+    add_test(NAME forge.vfs.stock_document COMMAND forge_document_tests)
+
     add_executable(vise_vfs_tests
         tests/vfs_tests.cpp
     )
@@ -126,6 +132,78 @@ if(BUILD_TESTING)
     add_test(
         NAME vise.offline.vfs_xml_preset
         COMMAND vise_vfs_xml_preset_tests
+    )
+
+    add_executable(vise_vfs_byte_range_tests
+        tests/byte_range_tests.cpp
+    )
+    target_include_directories(vise_vfs_byte_range_tests PRIVATE
+        "${PROJECT_SOURCE_DIR}/core/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    )
+    target_compile_features(vise_vfs_byte_range_tests PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(vise_vfs_byte_range_tests PRIVATE /W4 /WX /permissive- /utf-8)
+    else()
+        target_compile_options(vise_vfs_byte_range_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endif()
+    add_test(
+        NAME vise.offline.vfs_byte_ranges
+        COMMAND vise_vfs_byte_range_tests
+    )
+
+    add_executable(vise_vfs_stream_needs_tests
+        tests/stream_needs_tests.cpp
+    )
+    target_include_directories(vise_vfs_stream_needs_tests PRIVATE
+        "${PROJECT_SOURCE_DIR}/core/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    )
+    target_compile_features(vise_vfs_stream_needs_tests PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(vise_vfs_stream_needs_tests PRIVATE /W4 /WX /permissive- /utf-8)
+    else()
+        target_compile_options(vise_vfs_stream_needs_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endif()
+    add_test(
+        NAME vise.offline.vfs_stream_needs
+        COMMAND vise_vfs_stream_needs_tests
+    )
+
+    add_executable(vise_vfs_table_merge_tests
+        tests/table_merge_tests.cpp
+    )
+    target_include_directories(vise_vfs_table_merge_tests PRIVATE
+        "${PROJECT_SOURCE_DIR}/core/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    )
+    target_compile_features(vise_vfs_table_merge_tests PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(vise_vfs_table_merge_tests PRIVATE /W4 /WX /permissive- /utf-8)
+    else()
+        target_compile_options(vise_vfs_table_merge_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endif()
+    add_test(
+        NAME vise.offline.vfs_table_merge
+        COMMAND vise_vfs_table_merge_tests
+    )
+
+    add_executable(vise_vfs_rpf9_tests
+        tests/rpf9_tests.cpp
+    )
+    target_include_directories(vise_vfs_rpf9_tests PRIVATE
+        "${PROJECT_SOURCE_DIR}/core/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    )
+    target_compile_features(vise_vfs_rpf9_tests PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(vise_vfs_rpf9_tests PRIVATE /W4 /WX /permissive- /utf-8)
+    else()
+        target_compile_options(vise_vfs_rpf9_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endif()
+    add_test(
+        NAME vise.offline.vfs_rpf9
+        COMMAND vise_vfs_rpf9_tests
     )
 
     if(WIN32 AND VISE_BUILD_HOSTS AND TARGET vise_offline_core)

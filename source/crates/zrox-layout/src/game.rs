@@ -1418,6 +1418,36 @@ site!(
     /// item's tags (following parents); 0 if none. The wardrobe's descriptive words are tags.
     ITEM_GET_TAG, 0x0087_4560, [0x41 0x57 0x41 0x56 0x56 0x57 0x55 0x53 0x48 0x83 0xec 0x28 0x48 0x89 0xce 0x44 0x89 0xc9 0x44 0x89 0xcf 0x44 0x89 0xc5]);
 site!(
+    /// `bool Item_HasTag(u32 ctx /* 0 */, u32 itemHash, u32 key)`: whether the item (or a parent)
+    /// carries the tag at all, whatever its value.
+    ITEM_HAS_TAG, 0x03E4_7B90, [0x56 0x57 0x53 0x48 0x83 0xec 0x20 0x89 0xcb 0x44 0x89 0xc1 0x44 0x89 0xc6 0x89 0xd7 0xe8 0x1a 0x2e 0x22 0xfc 0x83 0xf8]);
+/// Items with this tag are drawn on a ped but left out when its clothes are read
+/// ([`OUTFIT_CAPTURE_PED`]): the game doesn't count them as part of the outfit.
+pub const ITEM_TAG_UNLISTED: u32 = 0x1696_2B54;
+site!(
+    /// `bool WardrobeSlot_IsManaged(u32 category)`: slots the game looks after itself (the body and
+    /// the like). Their items are listed whatever their tags say.
+    WARDROBE_SLOT_MANAGED, 0x011D_6060, [0x56 0x0f 0xb7 0x15 0x98 0x07 0x98 0x09 0x48 0x85 0xd2 0x74 0x4f 0x4c 0x8b 0x05 0x84 0x07 0x98 0x09 0x49 0x89 0xd1 0x4c]);
+site!(
+    /// `PedAppearance* (u32 entityId)`: what the ped is drawn with, see [`ped_appearance`].
+    PED_APPEARANCE, 0x050A_16E0, [0x89 0xc8 0x25 0x00 0x00 0x3e 0x00 0x3d 0x00 0x00 0x06 0x00 0x75 0x34 0x81 0xe1 0xff 0xff 0x01 0x00 0x0f 0xaf 0x0d 0xd1]);
+/// The pieces a ped is drawn with, as [`OUTFIT_CAPTURE_PED`] walks them.
+pub mod ped_appearance {
+    /// `u32` pieces, then `*const Piece` blocks of [`PER_BLOCK`].
+    pub const COUNT: usize = 0x160;
+    pub const BLOCKS: usize = 0x168;
+    pub const PER_BLOCK: usize = 3;
+    /// A piece: its definition, then the record it was asked for with.
+    pub const PIECE_SIZE: usize = 0x28;
+    pub const PIECE_RECORD: usize = 8;
+    pub const DEF_ITEM: usize = 0x50;
+    pub const DEF_CATEGORY: usize = 0x54;
+    /// Record: `u32` item, `u32` variant, and at `+0x10` the set it came with (0: none).
+    pub const RECORD_VARIANT: usize = 4;
+    pub const RECORD_SET: usize = 0x10;
+    pub const MAX_PIECES: u32 = 512;
+}
+site!(
     /// `bool Item_HasVariant(u32 ctx /* 0 */, u32 itemHash, u32 variant)`: whether the item (or a
     /// parent) defines this variant (state). The outfit add command refuses items without it.
     ITEM_HAS_VARIANT, 0x03E4_7940, [0x56 0x53 0x48 0x83 0xec 0x28 0x44 0x89 0xc6 0x89 0xcb 0xe8 0x60 0xe6 0x21 0xfc 0x48 0x85 0xc0 0x74 0x38 0x48 0x63 0x50]);
@@ -4241,6 +4271,9 @@ pub const SUPPORTED: Build = Build {
         ITEMDEF_LOOKUP,
         ITEM_GET_CATEGORY,
         ITEM_GET_TAG,
+        ITEM_HAS_TAG,
+        WARDROBE_SLOT_MANAGED,
+        PED_APPEARANCE,
         ITEM_HAS_VARIANT,
         ITEM_VARIANT_ASSET,
         OUTFIT_ALLOW_ASSET,

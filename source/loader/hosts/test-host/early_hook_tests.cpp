@@ -46,14 +46,26 @@ bool test_portable_planner_and_expected()
     CHECK(plan.checked_len >= EntryPlan::patch_len);
     CHECK(plan.resumes);
 
-    // EntryHook must refuse jump-leading thunks (E9 / EB / FF 25).
+    // A canonical E9 chains. A short jump, an E9 into its own bytes, and a
+    // non-canonical FF 25 stay refused.
     std::array<uint8_t, 64> e9_chain = stock;
     e9_chain[0] = 0xE9u;
     e9_chain[1] = 0x10u;
     e9_chain[2] = 0x00u;
     e9_chain[3] = 0x00u;
     e9_chain[4] = 0x00u;
-    CHECK(plan_entry_hook(e9_chain, 0x140001000ull, 0x140002000ull, plan) != nullptr);
+    CHECK(plan_entry_hook(e9_chain, 0x140001000ull, 0x140002000ull, plan) == nullptr);
+    CHECK(plan.moved_len == 5u && plan.checked_len == 5u && !plan.resumes && plan.code_len == 14u);
+    uint64_t chained_to = 0u;
+    std::memcpy(&chained_to, plan.code.data() + 6u, sizeof(chained_to));
+    CHECK(plan.code[0] == 0xFFu && plan.code[1] == 0x25u && chained_to == 0x140001015ull);
+
+    std::array<uint8_t, 8> e9_into_self{};
+    e9_into_self.fill(0xCCu);
+    e9_into_self[0] = 0xE9u;
+    e9_into_self[1] = 0xFCu;
+    e9_into_self[2] = e9_into_self[3] = e9_into_self[4] = 0xFFu;
+    CHECK(plan_entry_hook(e9_into_self, 0x140001000ull, 0x140002000ull, plan) != nullptr);
 
     std::array<uint8_t, 16> eb_thunk{};
     eb_thunk.fill(0x90u);
@@ -66,6 +78,18 @@ bool test_portable_planner_and_expected()
     ff25_thunk[0] = 0xFFu;
     ff25_thunk[1] = 0x25u;
     CHECK(plan_entry_hook(ff25_thunk, 0x140001000ull, 0x140002000ull, plan) != nullptr);
+
+    std::array<uint8_t, 16> ff25_abs{};
+    ff25_abs.fill(0x90u);
+    ff25_abs[0] = 0xFFu;
+    ff25_abs[1] = 0x25u;
+    ff25_abs[2] = ff25_abs[3] = ff25_abs[4] = ff25_abs[5] = 0u;
+    const uint64_t abs_target = 0x140003000ull;
+    std::memcpy(ff25_abs.data() + 6u, &abs_target, sizeof(abs_target));
+    CHECK(plan_entry_hook(ff25_abs, 0x140001000ull, 0x140002000ull, plan) == nullptr);
+    CHECK(plan.checked_len == 14u && plan.code_len == 14u && !plan.resumes);
+    std::memcpy(&chained_to, plan.code.data() + 6u, sizeof(chained_to));
+    CHECK(chained_to == abs_target);
 
     // 64-byte full-span check and E9 tail match contract.
     auto bad40 = stock;
@@ -371,7 +395,8 @@ bool test_core_dll_early_hooks()
     CHECK(st.reg_b_status == VISE_OK && st.id_b > st.id_a);
     CHECK(st.dup_status == VISE_ERR_ALREADY_REGISTERED);
     CHECK(st.mismatch_status == VISE_ERR_NOT_FOUND);
-    CHECK(st.thunk_status == VISE_ERR_NOT_SUPPORTED);
+    // The thunk is a canonical E9, so it chains. Shutdown removes it with the rest.
+    CHECK(st.thunk_status == VISE_OK);
 
     // Early hooks are active immediately!
     CHECK(image.fn(kEarlyFnARva)(7) == 508);

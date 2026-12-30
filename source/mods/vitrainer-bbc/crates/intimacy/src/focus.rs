@@ -43,7 +43,7 @@ fn aim_keys(ini: &str) -> Vec<i32> {
     keys
 }
 fn runner_dir() -> std::io::Result<std::path::PathBuf> {
-    let mut root = std::env::current_exe()?;
+    let mut root = bbc_mods::start::current_exe()?;
     root.pop();
     if root
         .file_name()

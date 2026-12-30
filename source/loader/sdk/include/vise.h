@@ -335,8 +335,9 @@ typedef enum vise_pause_icon_kind {
 } vise_pause_icon_kind_t;
 
 typedef enum vise_pause_entry_flags {
-    VISE_PAUSE_ENTRY_FLAG_NONE = 0u,      /* Default: listed in VISE Plugins */
-    VISE_PAUSE_ENTRY_FLAG_TOP_LEVEL = 1u << 0u /* Place directly at top level of Pause Menu */
+    VISE_PAUSE_ENTRY_FLAG_NONE = 0u,            /* Default: listed in VISE Plugins */
+    VISE_PAUSE_ENTRY_FLAG_TOP_LEVEL = 1u << 0u, /* Place directly at top level of Pause Menu */
+    VISE_PAUSE_ENTRY_FLAG_BUNDLED = 1u << 1u    /* Force listing inside VISE Plugins */
 } vise_pause_entry_flags_t;
 
 typedef struct vise_pause_entry_desc_v1 {

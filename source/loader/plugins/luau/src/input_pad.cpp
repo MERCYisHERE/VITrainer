@@ -125,8 +125,9 @@ constexpr int stick_max = 32767;
 // Name used by vise-mnk's virtual SDL3 controller bridge.
 constexpr std::string_view kViseVirtualPadName = "VISE Virtual Controller";
 
-// Asking empty slots is throttled to avoid unnecessary per-frame scanning overhead.
-constexpr auto rescan_interval = std::chrono::milliseconds(500);
+// Asking empty slots is throttled so a keyboard/mouse session never walks the HID stack
+// on every script tick. One cooled-down slot is probed per tick.
+constexpr auto rescan_interval = std::chrono::milliseconds(2000);
 // Disconnected ticks with no script calling pad_* before disarming pad polling.
 constexpr std::uint32_t pad_idle_release_ticks = 2u;
 
@@ -302,6 +303,7 @@ struct PadBackend {
     GetStateFn get_state = nullptr;
     DWORD active_slot = 4u;
     std::chrono::steady_clock::time_point next_scan{};
+    std::array<std::chrono::steady_clock::time_point, 4> slot_retry{};
 #endif
 };
 
@@ -417,6 +419,7 @@ bool resolve_sdl3_exports(Sdl3Runtime& rt) noexcept
         resolve_win_proc(mod, "SDL_GetGamepadAxis", resolved.get_gamepad_axis) &&
         resolve_win_proc(mod, "SDL_free", resolved.sdl_free);
     (void)resolve_win_proc(mod, "SDL_GamepadConnected", resolved.gamepad_connected);
+    (void)resolve_win_proc(mod, "SDL_UpdateGamepads", resolved.update_gamepads);
     if (!ok)
         return false;
 
@@ -624,9 +627,9 @@ bool poll_sdl3(PadState& out_state, bool& out_is_virtual) noexcept
     if (!ensure_sdl3_gamepad_subsystem(rt))
         return false;
 
-    // Only pump SDL_UpdateGamepads when we initialized SDL_INIT_GAMEPAD ourselves.
-    // Host runners like LarpCity and Vodka pump SDL3 in-process and must not be disturbed.
-    if (rt.owned_sdl_init && rt.api.update_gamepads != nullptr) {
+    // Initialization ownership does not imply that the host pumps gamepad events.
+    // SDL_UpdateGamepads is thread-safe and leaves the host's event queue intact.
+    if (rt.api.update_gamepads != nullptr) {
         rt.api.update_gamepads();
     }
 
@@ -815,24 +818,26 @@ bool poll_xinput(PadState& out_state, DWORD& out_slot) noexcept
     }
     g_pad.active_slot = xinput_slot_count;
 
-    const auto now = std::chrono::steady_clock::now();
-    if (now < g_pad.next_scan)
-        return false;
-    g_pad.next_scan = now + rescan_interval;
-
     if (!g_pad.get_state)
         g_pad.get_state = find_loaded_xinput();
     if (!g_pad.get_state)
         return false;
+
+    const auto now = std::chrono::steady_clock::now();
     for (DWORD slot = 0u; slot < xinput_slot_count; ++slot) {
+        if (now < g_pad.slot_retry[slot])
+            continue;
         raw = XInputStateRaw{};
         if (g_pad.get_state(slot, &raw) == ERROR_SUCCESS) {
+            g_pad.slot_retry[slot] = {};
             g_pad.active_slot = slot;
             out_state = read_slot(raw);
             out_slot = slot;
             return true;
         }
+        g_pad.slot_retry[slot] = now + rescan_interval;
     }
+    g_pad.next_scan = now + rescan_interval;
     return false;
 }
 #endif
@@ -1172,8 +1177,9 @@ void poll_pad_backend() noexcept
 
 #ifdef _WIN32
     if (!sdl_connected && g_pad.last_used_sdl3) {
-        // SDL3 pad just disconnected: allow immediate XInput/GameInput fallback without rescan delay.
+        // SDL3 pad just disconnected: allow one immediate XInput pass, still one slot at a time.
         g_pad.next_scan = {};
+        g_pad.slot_retry = {};
     }
     PadState xinput_state{};
     DWORD xinput_slot = xinput_slot_count;
@@ -1197,6 +1203,8 @@ void poll_pad_backend() noexcept
         return;
     }
 
+    // Both readers return an atomic snapshot. SetupDi and GameInputCreate run on their
+    // own threads; this thread never enumerates devices.
     PadState game_input_state{};
     if (poll_game_input(game_input_state)) {
         g_pad.state = game_input_state;

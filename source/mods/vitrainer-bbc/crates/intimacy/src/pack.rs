@@ -482,7 +482,7 @@ pub fn packs_dir_candidates() -> Vec<PathBuf> {
             out.push(p);
         }
     }
-    if let Ok(exe) = std::env::current_exe() {
+    if let Ok(exe) = bbc_mods::start::current_exe() {
         if let Some(exe_dir) = exe.parent() {
             let p = exe_dir.join("plugins").join("intimacy").join("packs");
             if !out.contains(&p) {
@@ -512,7 +512,7 @@ pub fn packs_dir() -> Option<PathBuf> {
 /// Canonical expected packs path (`<larp_root>\mods\intimacy\packs`) for error messages.
 pub fn expected_packs_dir_hint() -> PathBuf {
     let base = self_module_dir()
-        .or_else(|| std::env::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)))
+        .or_else(|| bbc_mods::start::current_exe().ok().and_then(|p| p.parent().map(PathBuf::from)))
         .map(|d| {
             if d.file_name().is_some_and(|n| n.eq_ignore_ascii_case("bin")) {
                 d.parent().map(PathBuf::from).unwrap_or(d)

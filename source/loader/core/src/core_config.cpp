@@ -4,6 +4,7 @@
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -542,6 +543,18 @@ CoreConfigResult parse_core_config(std::string_view ini_text)
                 continue;
             }
             parsed.game_ui_phone = enabled;
+        } else if (key == "settings_tab") {
+            std::string tab(value);
+            for (auto& ch : tab)
+                ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            uint32_t hash = 0u;
+            if (tab == "display") hash = 0x8CB118F1u;
+            else if (tab == "gameplay") hash = 0xBD09C566u;
+            if (hash == 0u) {
+                note(line_number, "settings_tab must be display or gameplay");
+                continue;
+            }
+            parsed.settings_tab = hash;
         } else if (key == "game_ui_text") {
             bool enabled = true;
             if (!parse_bool(value, enabled)) {

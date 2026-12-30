@@ -1,4 +1,5 @@
 #include "../src/explosion_catalog.hpp"
+#include "../src/factory_versions.hpp"
 #include "../src/input_nav.hpp"
 #include "../src/leonida_landmarks.hpp"
 #include "../src/loadout_presets.hpp"
@@ -7063,38 +7064,64 @@ void test_wave4_freecam_favorites_reset_and_timescale() {
         const MenuPage spawner = trainer.build_page("veh_spawner");
         CHECK(spawner.subtitle == "VEHICLE SPAWNER (409)");
         const auto versions = trainer.build_page("veh_versions");
-        CHECK(versions.searchable && versions.rows.size() == 305u);
+        CHECK(versions.searchable && versions.show_preview_status &&
+              versions.rows.size() == std::size(vise_menu::factory::models) + 1u);
+        CHECK(std::size(vise_menu::factory::models) >= 327u);
         size_t presets_seen = 0, previews_seen = 0;
         for (const auto& model : versions.rows) {
             if (model.kind != RowKind::Submenu) continue;
+            CHECK(model.hover_preview.kind == HoverPreviewKind::Vehicle &&
+                  model.hover_preview.hash != 0u && model.hover_preview.variant == 0u);
             const auto list = trainer.build_page(model.target_menu);
-            CHECK(list.searchable && list.rows.size() >= 3u);
-            for (size_t i = 2; i < list.rows.size(); ++i) {
+            CHECK(list.searchable && list.show_preview_status && list.rows.size() >= 2u);
+            CHECK(list.rows[0].kind == RowKind::Action && list.rows[0].right_text == "STOCK" &&
+                  list.rows[0].hover_preview.variant == 0u && list.rows[0].on_activate);
+            for (size_t i = 1; i < list.rows.size(); ++i) {
                 const auto& row = list.rows[i];
-                CHECK(row.on_activate && !row.id.empty());
+                CHECK(row.on_activate && !row.id.empty() && row.hover_preview.variant != 0u);
                 ++presets_seen;
                 if (row.picture.key) ++previews_seen;
             }
         }
-        CHECK(presets_seen == 3345u && previews_seen == 3254u);
+        CHECK(presets_seen == std::size(vise_menu::factory::versions) &&
+              presets_seen >= 3879u && previews_seen >= 3254u);
         CHECK(trainer.build_page("veh_versions_nonexistent").rows.empty());
         const auto super_page = trainer.build_page("veh_cat_super");
+        CHECK(super_page.rows.size() == 8u);
         const auto* model_row = find_row(super_page, "Progen Emerus");
+        CHECK(model_row && model_row->kind == RowKind::Submenu &&
+              model_row->target_menu == "veh_versions_emerus" &&
+              model_row->bind_target_row_id == "veh_versions_emerus/stock");
         CHECK(model_row && model_row->picture.key == vise_menu::art::vehicle(vise_menu::natives::model_hash64("emerus")).key);
-        CHECK(model_row && model_row->picture.key != 0);
+        CHECK(model_row && model_row->picture.key != 0 &&
+              model_row->hover_preview.hash == vise_menu::natives::model_hash64("emerus") &&
+              model_row->hover_preview.variant == 0u);
         const auto boats_page = trainer.build_page("veh_cat_boats");
         const auto* flamingo_row = find_row(boats_page, "Inflatable Flamingo");
-        CHECK(flamingo_row && flamingo_row->picture.key != 0);
+        CHECK(flamingo_row && flamingo_row->kind == RowKind::Submenu &&
+              flamingo_row->target_menu == "veh_versions_inflatableflamingo" &&
+              flamingo_row->picture.key != 0);
+        const auto* jetmax_row = find_row(boats_page, "Jetmax");
+        CHECK(jetmax_row && jetmax_row->kind == RowKind::Action &&
+              jetmax_row->on_activate && jetmax_row->target_menu.empty());
+        const auto helis_page = trainer.build_page("veh_cat_helicopters");
+        const auto* annihilator_row = find_row(helis_page, "Annihilator");
+        CHECK(annihilator_row && annihilator_row->kind == RowKind::Action &&
+              annihilator_row->on_activate && annihilator_row->target_menu.empty());
         const auto mods_preview = trainer.build_page("veh_mods");
         const auto* paint_row = find_row(mods_preview, "Paint: Vice Sunset");
         CHECK(paint_row && paint_row->picture.style == vise_menu::art::Style::Paint);
-        const auto* police = find_row(spawner, "Police & Emergency (68)");
-        const auto* service = find_row(spawner, "Service & Buses (12)");
+        const auto* police = find_row(spawner, "Police & Emergency (42)");
+        const auto* service = find_row(spawner, "Service & Buses (11)");
         CHECK(police != nullptr && police->target_menu == "veh_cat_emergency");
         CHECK(service != nullptr && service->target_menu == "veh_cat_service");
 
         const MenuPage emergency_page = trainer.build_page("veh_cat_emergency");
-        CHECK(emergency_page.rows.size() == 68u);
+        CHECK(emergency_page.rows.size() == 42u);
+        const auto* amb_row = find_row(emergency_page, "Declasse Ambulance");
+        CHECK(amb_row != nullptr && amb_row->kind == RowKind::Submenu &&
+              amb_row->target_menu == "veh_versions_ambulance");
+        CHECK(find_row(emergency_page, "Declasse Ambulance 1") == nullptr);
         CHECK(find_row(emergency_page, "Police Montagne") != nullptr);
         CHECK(find_row(emergency_page, "Police Lowline 6") != nullptr);
 
@@ -7102,7 +7129,7 @@ void test_wave4_freecam_favorites_reset_and_timescale() {
         CHECK(find_row(spawner, "Standout & Named Variants (80)") != nullptr);
         CHECK(find_row(spawner, "Live Preset Catalog (Runtime)") != nullptr);
         const MenuPage standout = trainer.build_page("veh_standout_variants");
-        CHECK(standout.searchable && standout.rows.size() == 81u);
+        CHECK(standout.searchable && standout.show_preview_status && standout.rows.size() == 81u);
         const auto* wrapped_row = find_row(standout, "Invetero Coquette D10 (Wrapped 1)");
         CHECK(wrapped_row != nullptr && wrapped_row->description.find("coquette4:0x5D4BA9DE") != std::string::npos);
         const auto* stockade_row = find_row(standout, "Gruppe Sechs Stockade");
@@ -7110,6 +7137,8 @@ void test_wave4_freecam_favorites_reset_and_timescale() {
         const MenuPage caracara_versions = trainer.build_page("veh_versions_caracara4x4");
         const auto* caracara_v1 = find_row(caracara_versions, "Caracara 4x4 #1");
         CHECK(caracara_v1 != nullptr && caracara_v1->description.find("caracara4x4:0x1AF8E89A") != std::string::npos);
+        const auto* caracara_standout = find_row(caracara_versions, "Old Glory Caracara");
+        CHECK(caracara_standout != nullptr && caracara_standout->description.find("caracara4x4:0xE3517767") != std::string::npos);
         const MenuPage live_presets = trainer.build_page("veh_live_presets");
         CHECK(live_presets.searchable);
         CHECK(find_row(live_presets, "Apply Preset by 0xHash (Current Vehicle)") != nullptr);
@@ -7117,17 +7146,24 @@ void test_wave4_freecam_favorites_reset_and_timescale() {
         CHECK(find_row(live_presets, "Scan Live Vehicle Preset Catalog") != nullptr);
         CHECK(find_row(live_presets, "Unlisted / Standout Presets Only") != nullptr);
         const MenuPage service_page = trainer.build_page("veh_cat_service");
-        CHECK(service_page.rows.size() == 12u);
+        CHECK(service_page.rows.size() == 11u);
         CHECK(find_row(service_page, "Stanier G2 Taxi 3") != nullptr);
         const auto* variant_preview = find_row(service_page, "Stanier G2 Taxi 3");
-        CHECK(variant_preview && variant_preview->picture.key && variant_preview->picture.badge);
+        CHECK(variant_preview && variant_preview->picture.key == 0xD8C0E56EC5D2FD4CULL &&
+              variant_preview->picture.badge == nullptr);
         CHECK(variant_preview && variant_preview->description.find("stanierg2:0x6A501E37") != std::string::npos);
         const MenuPage military_page = trainer.build_page("veh_cat_military");
         CHECK(military_page.rows.size() == 10u);
-        CHECK(find_row(military_page, "Military Patriot 4") != nullptr);
+        const auto* mil_patriot = find_row(military_page, "Military Patriot 4");
+        CHECK(mil_patriot != nullptr && mil_patriot->picture.key && mil_patriot->picture.badge != nullptr);
         const MenuPage search_page = trainer.build_page("veh_search");
         CHECK(search_page.searchable);
         CHECK(find_row(search_page, "Filter Vehicles (/ or Ctrl+F)") != nullptr);
+        const auto* search_emerus = find_row(search_page, "Progen Emerus");
+        CHECK(search_emerus && search_emerus->kind == RowKind::Submenu &&
+              search_emerus->target_menu == "veh_versions_emerus");
+        const auto* search_jetmax = find_row(search_page, "Jetmax");
+        CHECK(search_jetmax && search_jetmax->kind == RowKind::Action && search_jetmax->on_activate);
         CHECK(find_row(search_page, "Police Montagne") != nullptr);
         for (const auto* name : {"Pegassi Tempesta (Black)", "Gruppe Sechs Stockade",
                                  "Del Perro Scorcher (Version 2)", "Invetero Coquette D10 (Wrapped 2)"}) {
@@ -9267,6 +9303,26 @@ struct TrainerTestAccess {
         pending.timing.next_poll = 0.0;
         pending.model_name = "tempesta";
         pending.display_name = "Tempesta";
+    }
+
+    static void clear_recent_vehicle_spawns(Trainer& trainer) {
+        std::lock_guard<std::mutex> lk(trainer.state_mutex_);
+        trainer.favorites_.clear_recent_spawns();
+    }
+
+    static void seed_spawn_result_with_preset(Trainer& trainer, vise::NativeHandle owner,
+                                              vise::NativeHandle vehicle, std::string model_name,
+                                              std::string display_name, uint32_t factory_preset) {
+        auto& pending = trainer.pending_spawn_;
+        pending = {};
+        pending.owner_ped = owner;
+        pending.result_vehicle = vehicle;
+        pending.phase = Trainer::SpawnPhase::WaitingTaskResult;
+        pending.timing.next_poll = 0.0;
+        pending.model_hash = natives::model_hash64(model_name);
+        pending.model_name = std::move(model_name);
+        pending.display_name = std::move(display_name);
+        pending.factory_preset = factory_preset;
     }
 
     static void seed_morphed_state(Trainer& trainer,
@@ -14280,6 +14336,136 @@ void test_handling_submenu_and_i18n_ui_rendering() {
 void test_row_key_bindings_menu_ui() {
     using namespace vise_menu;
 
+    // --- Secondary on a toggle pins it; the row's own secondary action wins ---
+    for (const bool own_action : {false, true}) {
+        int own_runs = 0;
+        int flips = 0;
+        std::vector<std::string> pins;
+        MenuUi ui{};
+        ui.set_page_builder([&](const std::string& id) {
+            MenuPage p{};
+            p.id = id;
+            MenuRow t{};
+            t.kind = RowKind::Toggle;
+            t.label = "Super Jump";
+            t.on_toggle = [&](bool) { ++flips; };
+            if (own_action) {
+                t.on_secondary = [&]() { ++own_runs; };
+            }
+            p.rows.push_back(t);
+            return p;
+        });
+        CHECK(ui.startup_pin_hint().empty()); // no handler installed
+        ui.set_startup_pin_handler([&](const StartupToggle& t) { pins.push_back(t.row_id); },
+                                   [&](std::string_view id) { return !pins.empty() && pins.back() == id; });
+        MenuSettings cfg = ui.settings();
+        cfg.gamepad_enabled = true;
+        ui.set_settings(cfg);
+        CHECK(ui.startup_pin_hint() == (own_action ? "" : "F7 / X: Default ON / OFF"));
+        ui.set_active_gamepad_kind(GamepadKind::DualSense);
+        CHECK(ui.startup_pin_hint() == (own_action ? "" : "F7 / Square: Default ON / OFF"));
+        cfg.gamepad_enabled = false;
+        ui.set_settings(cfg);
+        ui.nav_secondary();
+        CHECK(ui.startup_pin_hint() == (own_action ? "" : "F7: Default ON / OFF"));
+        CHECK(flips == 0);
+        CHECK(own_runs == (own_action ? 1 : 0));
+        CHECK(pins.size() == (own_action ? 0u : 1u));
+        CHECK(own_action || pins[0] == "main/super_jump");
+    }
+
+    // --- Blocked rows are real toggles (a renamed label is noticed) and cannot be pinned ---
+    {
+        Trainer trainer{};
+        for (const std::string_view id : kStartupBlockedRows) {
+            MenuPage page = trainer.build_page(std::string(row_id_page(id)));
+            assign_menu_row_ids(page, row_id_page(id));
+            CHECK(std::any_of(page.rows.begin(), page.rows.end(),
+                              [&](const MenuRow& r) { return r.id == id && r.kind == RowKind::Toggle; }));
+        }
+        int pins = 0;
+        MenuUi ui{};
+        ui.set_page_builder([&](const std::string& id) {
+            MenuPage p{};
+            p.id = id;
+            MenuRow t{};
+            t.kind = RowKind::Toggle;
+            t.id = id + "/lock_game_input";
+            t.label = "Lock Game Input";
+            p.rows.push_back(t);
+            p.rows.push_back(make_submenu("Settings", "settings"));
+            return p;
+        });
+        ui.set_startup_pin_handler([&](const StartupToggle&) { ++pins; });
+        CHECK(!ui.startup_pin_hint().empty());
+        ui.nav_down();
+        CHECK(ui.startup_pin_hint().empty()); // not a toggle
+        ui.nav_select();
+        CHECK(ui.current_menu_id() == "settings" && ui.startup_pin_hint().empty());
+        ui.nav_secondary();
+        CHECK(pins == 0);
+    }
+
+    // --- The ON by default dot is drawn only while the row is pinned -----------------
+    {
+        IMGUI_CHECKVERSION();
+        ImGuiContext* ctx = ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DisplaySize = ImVec2(1280.0f, 720.0f);
+        ImFont* font = io.Fonts->AddFontDefault();
+        unsigned char* pixels = nullptr;
+        int fw = 0;
+        int fh = 0;
+        io.Fonts->GetTexDataAsRGBA32(&pixels, &fw, &fh);
+        bool pinned = false;
+        MenuUi ui{};
+        ui.set_page_builder([](const std::string& id) {
+            MenuPage p{};
+            p.id = id;
+            MenuRow t{};
+            t.kind = RowKind::Toggle;
+            t.label = "Super Jump";
+            p.rows.push_back(t);
+            return p;
+        });
+        ui.set_startup_pin_handler([](const StartupToggle&) {}, [&](std::string_view) { return pinned; });
+        ui.set_open(true);
+        const auto vertices = [&] {
+            ImGui::NewFrame();
+            ImDrawList* dl = ImGui::GetBackgroundDrawList();
+            ui.render(dl, 1280.0f, 720.0f, font, font, font, HudState{}, 0.0f);
+            const int count = dl->VtxBuffer.Size;
+            ImGui::EndFrame();
+            return count;
+        };
+        const int plain = vertices();
+        CHECK(plain > 0 && vertices() == plain);
+        pinned = true;
+        CHECK(vertices() > plain);
+        pinned = false;
+        CHECK(vertices() == plain);
+        ImGui::DestroyContext(ctx);
+    }
+
+    // --- Settings: Save / Load / Reset stay under PERSISTENCE, the pins come last ---
+    {
+        Trainer trainer{};
+        trainer.toggle_startup_pin({"self/super_jump", "Super Jump"});
+        CHECK(trainer.is_startup_pinned("self/super_jump"));
+        const MenuPage page = trainer.build_page("settings");
+        std::string section;
+        std::string reset_section;
+        for (const auto& row : page.rows) {
+            if (row.kind == RowKind::SectionHeader) { section = row.label; }
+            if (row.label == "Reset Settings to Defaults") { reset_section = section; }
+        }
+        CHECK(reset_section == "PERSISTENCE" && section == "ON BY DEFAULT");
+        CHECK(page.rows.back().label == "Remove ON by default: Super Jump");
+        trainer.toggle_startup_pin({"self/super_jump", "Super Jump"});
+        CHECK(!trainer.is_startup_pinned("self/super_jump"));
+    }
+
     // --- MenuUi: ids, capture, run by id -----------------------------------
     {
         bool god = false;
@@ -14692,6 +14878,21 @@ void test_row_key_bindings_menu_ui() {
         reloaded.reset_settings_to_defaults();
         CHECK(!reloaded.row_key_bindings().enabled && reloaded.row_key_bindings().items.size() == 1u);
         MenuPage kb2 = reloaded.build_page("settings_key_bindings");
+        {
+            MenuI18n zh_kb;
+            zh_kb.set_language("zh-CN");
+            MenuPage kb2_zh = kb2;
+            localize_menu_page(kb2_zh, zh_kb);
+            bool saw_remove_all_zh = false;
+            for (const auto& r : kb2_zh.rows) {
+                if (r.label == "清除全部按键绑定") {
+                    saw_remove_all_zh = true;
+                    CHECK(std::any_of(r.description.begin(), r.description.end(),
+                                      [](unsigned char c) { return c >= 0xE0u; }));
+                }
+            }
+            CHECK(saw_remove_all_zh);
+        }
         const MenuRow* remove_all = nullptr;
         for (const auto& r : kb2.rows) {
             if (r.label == "Remove All Key Bindings") remove_all = &r;
@@ -17462,6 +17663,49 @@ void test_npc_spawner_lifecycle_and_safety() {
 
     const MenuPage npc0_page = trainer.build_page("npc_spawned_npc_0");
     CHECK(npc0_page.subtitle == "Alligator");
+    {
+        MenuI18n zh_npc;
+        zh_npc.set_language("zh-CN");
+        const auto check_page_zh = [&](const std::string& pid) {
+            MenuPage page = trainer.build_page(pid);
+            localize_menu_page(page, zh_npc);
+            if (!page.subtitle.empty() && page.subtitle != "Alligator") {
+                CHECK(std::any_of(page.subtitle.begin(), page.subtitle.end(),
+                                  [](unsigned char c) { return c >= 0xE0u; }));
+            }
+            for (const auto& r : page.rows) {
+                if (!r.description.empty()) {
+                    CHECK(std::any_of(r.description.begin(), r.description.end(),
+                                      [](unsigned char c) { return c >= 0xE0u; }));
+                }
+                if (!r.input_prompt.empty()) {
+                    CHECK(std::any_of(r.input_prompt.begin(), r.input_prompt.end(),
+                                      [](unsigned char c) { return c >= 0xE0u; }));
+                }
+            }
+            return page;
+        };
+        const MenuPage z_list = check_page_zh("npc_spawned");
+        CHECK(find_row(z_list, "删除所有已生成的 NPC") != nullptr);
+        CHECK(find_row(z_list, "删除所有已生成的 NPC")->right_text == "全删");
+        (void)check_page_zh("npc_spawned_npc_0");
+        const MenuPage z_outfit = check_page_zh("npc_spawned_outfit_0");
+        CHECK(!z_outfit.rows.empty());
+        for (const auto& r : z_outfit.rows) {
+            CHECK(r.label.find("卸载") == std::string::npos);
+        }
+        const MenuPage z_anim = check_page_zh("npc_spawned_anim_0");
+        CHECK(find_row(z_anim, "自定义动画字典与片段") != nullptr);
+        const MenuPage z_fav = check_page_zh("npc_spawned_anim_favorites_0");
+        CHECK(find_row(z_fav, "暂无收藏") != nullptr);
+        (void)check_page_zh("npc_spawned_anim_all_0");
+        (void)check_page_zh("npc_spawned_anim_custom_0");
+        const MenuPage z_zcd = check_page_zh("npc_spawned_anim_zcd_0_00000001");
+        CHECK(find_row(z_zcd, "该动作片段字典已取消注册") != nullptr);
+        const MenuPage z_inv = check_page_zh("npc_spawned_npc_99");
+        CHECK(find_row(z_inv, "该 NPC 已不在追踪列表中") != nullptr);
+        CHECK(find_row(z_inv, "该 NPC 已不在追踪列表中")->right_text == "无效");
+    }
     const MenuRow* del0 = find_row(npc0_page, "Delete NPC");
     CHECK(del0 != nullptr && del0->on_activate);
 
@@ -17644,6 +17888,7 @@ void test_vehicle_standout_and_live_presets_454() {
         uint64_t veh_model = natives::model_hash64("caracara4x4");
         MockManagedU32Array preset_array{};
         std::vector<std::pair<uint64_t, uint32_t>> applied_presets;
+        std::vector<vise::NativeHandle> deleted_entities;
         int get_possible_calls = 0;
 
         static void VISE_CALL log_fn(void*, vise_log_level_t, vise_str_view_t) noexcept {}
@@ -17695,6 +17940,11 @@ void test_vehicle_standout_and_live_presets_454() {
                 case natives::hash::APPLY_VEHICLE_PRESET_BY_HASH:
                     if (nc->arg_count >= 3u) {
                         st->applied_presets.emplace_back(nc->args[0], static_cast<uint32_t>(nc->args[2]));
+                    }
+                    break;
+                case natives::hash::DELETE_ENTITY_DEFERRED:
+                    if (nc->arg_count >= 2u) {
+                        st->deleted_entities.push_back(vise::NativeHandle{nc->args[0], nc->args[1]});
                     }
                     break;
                 default:
@@ -17766,6 +18016,10 @@ void test_vehicle_standout_and_live_presets_454() {
         zh_i18n.set_language("zh-CN");
         MenuPage localized = unlisted;
         localize_menu_page(localized, zh_i18n);
+        const auto* zh_runtime = find_row(localized, "运行时预设 0xCAFEBABE");
+        CHECK(zh_runtime != nullptr);
+        CHECK(zh_runtime && zh_runtime->description.find("Make item") == std::string::npos);
+        CHECK(zh_runtime && zh_runtime->description.find("部件项 0x13579BDF") != std::string::npos);
         for (const auto& row : localized.rows) {
             if (!row.description.empty()) {
                 const bool has_utf8 = std::any_of(row.description.begin(), row.description.end(),
@@ -17800,6 +18054,349 @@ void test_vehicle_standout_and_live_presets_454() {
         trainer.on_script_tick(0.016);
         CHECK(host.applied_presets.size() == 2u);
         CHECK(host.applied_presets[1].first == host.veh.lo && host.applied_presets[1].second == 0x1AF8E89Au);
+    }
+
+    // 3. Spawner hierarchy: Category -> Model Submenu -> Stock (Row 0) / Preset (Row 1+),
+    //    Left/Right starring on Submenu, bind_target_row_id forwarding, per-preset favorites,
+    //    and own-kit vs other-kit preset application in advance_vehicle_spawn.
+    {
+        std::error_code ec;
+        const auto tmp_favs = std::filesystem::temp_directory_path(ec) / L"vise_menu_preset_picker_favs.json";
+        std::filesystem::remove(tmp_favs, ec);
+        trainer.set_favorites_file_path(tmp_favs);
+        (void)trainer.load_favorites();
+
+        MenuUi ui;
+        ui.set_page_builder([&trainer](const std::string& id) { return trainer.build_page(id); });
+        ui.set_open(true);
+
+        // Plain submenu without bind_target_row_id remains NotBindable.
+        CHECK(!ui.begin_key_capture());
+        CHECK(ui.run_row_by_id("main/vehicle_menu").status == RowRunOutcome::Status::NotBindable);
+
+        // Navigate Main -> Vehicle Menu -> Vehicle Spawner -> Super -> Progen Emerus.
+        auto nav_to_label = [&](std::string_view label) {
+            for (int step = 0; step < 60; ++step) {
+                if (const MenuRow* sel = ui.selected_row(); sel && sel->label == label) {
+                    return true;
+                }
+                ui.nav_down();
+            }
+            return false;
+        };
+        CHECK(nav_to_label("Vehicle Menu"));
+        ui.nav_select();
+        CHECK(nav_to_label("Vehicle Spawner"));
+        ui.nav_select();
+        CHECK(nav_to_label("Super (8)"));
+        ui.nav_select();
+        CHECK(ui.current_menu_id() == "veh_cat_super");
+        CHECK(ui.selected_row() != nullptr && ui.selected_row()->label == "Progen Emerus");
+        CHECK(ui.selected_row()->kind == RowKind::Submenu);
+        CHECK(!ui.selected_row()->starred);
+
+        // Left/Right horizontal starring works directly on Model Submenu rows.
+        ui.nav_right();
+        CHECK(ui.selected_row() != nullptr && ui.selected_row()->starred);
+        ui.nav_left();
+        CHECK(ui.selected_row() != nullptr && !ui.selected_row()->starred);
+
+        // Legacy/model Submenu row_id forwards key capture & run_row_by_id to veh_versions_<model>/stock.
+        CHECK(ui.run_row_by_id("veh_cat_super/progen_emerus").status == RowRunOutcome::Status::Ran);
+        // Legacy version-page stock row_id resolves to veh_versions_<model>/stock.
+        const RowRunOutcome legacy_stock_run = ui.run_row_by_id("veh_versions_emerus/progen_emerus");
+        CHECK(legacy_stock_run.status == RowRunOutcome::Status::Ran &&
+              legacy_stock_run.label == "Progen Emerus");
+        // Legacy removed same-category variant row_id resolves to veh_versions_<model>/<0xhex>.
+        const RowRunOutcome legacy_variant_run = ui.run_row_by_id("veh_cat_super/pegassi_tempesta_wrapped_1");
+        CHECK(legacy_variant_run.status == RowRunOutcome::Status::Ran &&
+              legacy_variant_run.label == "Pegassi Tempesta (Wrapped 1)");
+        // Control-pipe status queries resolve legacy aliases too and preserve the requested legacy row_id.
+        {
+            HudState status_hud{};
+            ControlPipeRequest status_req{};
+            status_req.cmd = ControlPipeCmd::Status;
+            status_req.row_id = "veh_cat_super/pegassi_tempesta_wrapped_1";
+            const std::string variant_status = execute_control_pipe_request(
+                status_req, ui, trainer, status_hud, true, "\\\\.\\pipe\\VISE-Menu-Control");
+            CHECK(variant_status.find("\"ok\":true") != std::string::npos);
+            CHECK(variant_status.find("\"id\":\"veh_cat_super/pegassi_tempesta_wrapped_1\"") != std::string::npos);
+            CHECK(variant_status.find("\"page\":\"veh_cat_super\"") != std::string::npos);
+            CHECK(variant_status.find("\"kind\":\"action\"") != std::string::npos);
+            CHECK(variant_status.find("\"bindable\":true") != std::string::npos);
+
+            status_req.row_id = "veh_versions_emerus/progen_emerus";
+            const std::string stock_status = execute_control_pipe_request(
+                status_req, ui, trainer, status_hud, true, "\\\\.\\pipe\\VISE-Menu-Control");
+            CHECK(stock_status.find("\"ok\":true") != std::string::npos);
+            CHECK(stock_status.find("\"id\":\"veh_versions_emerus/progen_emerus\"") != std::string::npos);
+            CHECK(stock_status.find("\"page\":\"veh_versions_emerus\"") != std::string::npos);
+            CHECK(stock_status.find("\"kind\":\"action\"") != std::string::npos);
+            CHECK(stock_status.find("\"bindable\":true") != std::string::npos);
+
+            // Bindable model-submenu rows resolve bindable metadata, stock hotkey, and list_rows filter.
+            CHECK(trainer.bind_row_key(
+                      "veh_versions_emerus/stock", "Progen Emerus",
+                      *parse_key_chord("Ctrl+F12")).verdict == RowBindVerdict::Ok);
+            status_req.row_id = "veh_cat_super/progen_emerus";
+            const std::string submenu_status = execute_control_pipe_request(
+                status_req, ui, trainer, status_hud, true, "\\\\.\\pipe\\VISE-Menu-Control");
+            CHECK(submenu_status.find("\"ok\":true") != std::string::npos);
+            CHECK(submenu_status.find("\"id\":\"veh_cat_super/progen_emerus\"") != std::string::npos);
+            CHECK(submenu_status.find("\"bindable\":true") != std::string::npos);
+            CHECK(submenu_status.find("\"hotkey\":\"Ctrl+F12\"") != std::string::npos);
+
+            ControlPipeRequest list_req{};
+            list_req.cmd = ControlPipeCmd::ListRows;
+            list_req.page = "veh_cat_super";
+            list_req.bindable_only = true;
+            const std::string bindable_list = execute_control_pipe_request(
+                list_req, ui, trainer, status_hud, true, "\\\\.\\pipe\\VISE-Menu-Control");
+            CHECK(bindable_list.find("\"id\":\"veh_cat_super/progen_emerus\"") != std::string::npos);
+            CHECK(bindable_list.find("\"hotkey\":\"Ctrl+F12\"") != std::string::npos);
+            CHECK(trainer.clear_row_key_binding("veh_versions_emerus/stock"));
+        }
+        // Saved profile bindings migrate category-page variants, category base models, and version-page stock rows.
+        {
+            const auto tmp_cfg = std::filesystem::temp_directory_path(ec) / L"vise_menu_legacy_bind_migrate.json";
+            std::filesystem::remove(tmp_cfg, ec);
+            Trainer seed_trainer{};
+            seed_trainer.set_settings_file_path(tmp_cfg);
+            (void)seed_trainer.load_settings();
+            CHECK(seed_trainer.bind_row_key(
+                      "veh_versions_emerus/progen_emerus", "Progen Emerus",
+                      *parse_key_chord("Ctrl+F10")).verdict == RowBindVerdict::Ok);
+            CHECK(seed_trainer.bind_row_key(
+                      "veh_cat_super/pegassi_tempesta_wrapped_1", "Pegassi Tempesta (Wrapped 1)",
+                      *parse_key_chord("Ctrl+F11")).verdict == RowBindVerdict::Ok);
+            CHECK(seed_trainer.bind_row_key(
+                      "veh_cat_super/pegassi_tempesta", "Pegassi Tempesta",
+                      *parse_key_chord("Ctrl+F12")).verdict == RowBindVerdict::Ok);
+            CHECK(std::filesystem::exists(tmp_cfg));
+
+            Trainer migrate_trainer{};
+            migrate_trainer.set_settings_file_path(tmp_cfg);
+            (void)migrate_trainer.load_settings();
+            const RowKeyBindingSet migrated = migrate_trainer.row_key_bindings();
+            CHECK(migrated.items.size() == 3u);
+            bool saw_stock = false;
+            bool saw_var = false;
+            bool saw_cat_model = false;
+            for (const auto& item : migrated.items) {
+                if (item.row_id == "veh_versions_emerus/stock") saw_stock = true;
+                if (item.row_id.starts_with("veh_versions_tempesta/0x")) saw_var = true;
+                if (item.row_id == "veh_versions_tempesta/stock") saw_cat_model = true;
+            }
+            CHECK(saw_stock && saw_var && saw_cat_model);
+            std::filesystem::remove(tmp_cfg, ec);
+
+            // Collision guard: when both legacy category-model and canonical stock bindings exist
+            // (in either order), migration preserves both without dropping either binding.
+            for (int order = 0; order < 2; ++order) {
+                std::filesystem::remove(tmp_cfg, ec);
+                Trainer col_seed{};
+                col_seed.set_settings_file_path(tmp_cfg);
+                (void)col_seed.load_settings();
+                if (order == 0) {
+                    CHECK(col_seed.bind_row_key("veh_cat_super/progen_emerus", "Progen Emerus",
+                                                *parse_key_chord("Ctrl+F10")).verdict == RowBindVerdict::Ok);
+                    CHECK(col_seed.bind_row_key("veh_versions_emerus/stock", "Progen Emerus",
+                                                *parse_key_chord("Ctrl+F11")).verdict == RowBindVerdict::Ok);
+                } else {
+                    CHECK(col_seed.bind_row_key("veh_versions_emerus/stock", "Progen Emerus",
+                                                *parse_key_chord("Ctrl+F11")).verdict == RowBindVerdict::Ok);
+                    CHECK(col_seed.bind_row_key("veh_cat_super/progen_emerus", "Progen Emerus",
+                                                *parse_key_chord("Ctrl+F10")).verdict == RowBindVerdict::Ok);
+                }
+                Trainer col_loaded{};
+                col_loaded.set_settings_file_path(tmp_cfg);
+                (void)col_loaded.load_settings();
+                const RowKeyBindingSet kept = col_loaded.row_key_bindings();
+                CHECK(kept.items.size() == 2u);
+                bool has_cat = false;
+                bool has_stk = false;
+                for (const auto& item : kept.items) {
+                    if (item.row_id == "veh_cat_super/progen_emerus" &&
+                        item.chord == *parse_key_chord("Ctrl+F10")) has_cat = true;
+                    if (item.row_id == "veh_versions_emerus/stock" &&
+                        item.chord == *parse_key_chord("Ctrl+F11")) has_stk = true;
+                }
+                CHECK(has_cat && has_stk);
+                std::filesystem::remove(tmp_cfg, ec);
+            }
+        }
+        CHECK(ui.begin_key_capture());
+        CHECK(ui.is_key_capture_active());
+        ui.cancel_text_input();
+
+        // Enter on Progen Emerus opens veh_versions_emerus with Row 0 = Stock highlighted immediately.
+        ui.nav_select();
+        CHECK(ui.current_menu_id() == "veh_versions_emerus");
+        CHECK(ui.selected_index() == 0);
+        CHECK(ui.selected_row() != nullptr && ui.selected_row()->right_text == "STOCK" &&
+              ui.selected_row()->hover_preview.variant == 0u);
+        ui.nav_down();
+        CHECK(ui.selected_row() != nullptr && ui.selected_row()->hover_preview.variant != 0u &&
+              ui.selected_row()->picture.badge != nullptr);
+
+        // Headless zh-CN picture preview badge render:
+        // - When 3D live_hover_previews is ON, generic "BASE MODEL" fallback 2D photo is suppressed on preset rows.
+        // - When 3D live_hover_previews is OFF, "BASE MODEL" -> "基础车型预览" renders via FallbackGlyphProvider.
+        // - Dedicated role photos (e.g. Police Lowline) use exact TTPF texture with badge == nullptr.
+        {
+            const auto lowline_page = trainer.build_page("veh_versions_lowline");
+            const auto* pol_lowline = find_row(lowline_page, "Police Lowline 1");
+            CHECK(pol_lowline != nullptr && pol_lowline->picture.key == 0x78C31B5EE1F4DBC4ULL &&
+                  pol_lowline->picture.badge == nullptr);
+
+            const std::string prev_lang = global_menu_i18n().language();
+            MenuSettings s = ui.settings();
+            s.language = "zh-CN";
+            s.picture_previews = true;
+            s.live_hover_previews = true;
+            ui.set_settings(s);
+            ImGuiContext* ctx = ImGui::CreateContext();
+            ImGui::SetCurrentContext(ctx);
+            ImGuiIO& io = ImGui::GetIO();
+            io.DisplaySize = ImVec2(1920.0f, 1080.0f);
+            unsigned char* px = nullptr;
+            int w = 0, h = 0;
+            io.Fonts->GetTexDataAsRGBA32(&px, &w, &h);
+            io.Fonts->SetTexID(static_cast<ImTextureID>(1u));
+            int badge_cjk = 0;
+            FallbackGlyphProvider fb{};
+            fb.ctx = &badge_cjk;
+            fb.reference_size_px = 24.0f;
+            fb.texture_id = 0xBEEFu;
+            fb.lookup_glyph = [](void* c, std::uint32_t cp, FallbackGlyphMetrics& out) noexcept -> bool {
+                if (cp >= 0x4E00u) ++(*static_cast<int*>(c));
+                out.valid = true;
+                out.advance_x = 18.0f;
+                out.x1 = 18.0f;
+                out.y1 = 18.0f;
+                out.u1 = 1.0f;
+                out.v1 = 1.0f;
+                return true;
+            };
+            ui.set_fallback_glyph_provider(fb);
+            ImGui::NewFrame();
+            ImDrawList* dl = ImGui::GetBackgroundDrawList();
+            ImFont* font = io.Fonts->Fonts[0];
+            HudState hud{};
+            int draw_calls_3d_on = 0;
+            ui.render(dl, 1920.0f, 1080.0f, font, font, font, hud, 0.016f,
+                      [&](const art::Picture&, float, float, float, float) { ++draw_calls_3d_on; return true; });
+            CHECK(draw_calls_3d_on == 0);
+            ImGui::EndFrame();
+
+            badge_cjk = 0;
+            s.live_hover_previews = false;
+            ui.set_settings(s);
+            ImGui::NewFrame();
+            dl = ImGui::GetBackgroundDrawList();
+            int draw_calls_3d_off = 0;
+            float pic_x = 0.0f, pic_iy = 0.0f, pic_w = 0.0f, pic_h = 0.0f;
+            ui.render(dl, 1920.0f, 1080.0f, font, font, font, hud, 0.016f,
+                      [&](const art::Picture&, float px, float iy, float pw, float ph) {
+                          ++draw_calls_3d_off;
+                          pic_x = px;
+                          pic_iy = iy;
+                          pic_w = pw;
+                          pic_h = ph;
+                          return true;
+                      });
+            int badge_fallback_verts = 0;
+            const ImTextureID fb_tex = static_cast<ImTextureID>(fb.texture_id);
+            for (int ci = 0; ci < dl->CmdBuffer.Size; ++ci) {
+                const ImDrawCmd& cmd = dl->CmdBuffer[ci];
+                if (cmd.GetTexID() != fb_tex) continue;
+                for (unsigned int ei = 0u; ei < cmd.ElemCount; ++ei) {
+                    const ImDrawIdx idx = dl->IdxBuffer[static_cast<int>(cmd.IdxOffset + ei)];
+                    const ImDrawVert& v = dl->VtxBuffer[static_cast<int>(cmd.VtxOffset) + static_cast<int>(idx)];
+                    if (v.pos.x >= pic_x + pic_w * 0.5f && v.pos.x <= pic_x + pic_w &&
+                        v.pos.y < pic_iy) {
+                        ++badge_fallback_verts;
+                    }
+                }
+            }
+            CHECK(draw_calls_3d_off == 1 && pic_w > 0.0f && pic_h > 0.0f && badge_fallback_verts > 0);
+            ImGui::EndFrame();
+            ImGui::DestroyContext(ctx);
+            s.language = prev_lang;
+            s.live_hover_previews = true;
+            ui.set_settings(s);
+            (void)global_menu_i18n().set_language(prev_lang);
+        }
+
+        ui.nav_back();
+        CHECK(ui.current_menu_id() == "veh_cat_super");
+
+        // Per-preset favoriting (model:0xHEX): stars only that preset and exposes 1-click Action in Favorites.
+        const MenuPage gauntlet_page = trainer.build_page("veh_versions_gauntlet4");
+        const auto* devils_row = find_row(gauntlet_page, "Devil's Rope Gauntlet");
+        CHECK(devils_row != nullptr && !devils_row->starred && devils_row->on_secondary);
+        devils_row->on_secondary();
+
+        const MenuPage gauntlet_after = trainer.build_page("veh_versions_gauntlet4");
+        CHECK(!gauntlet_after.rows.empty() && !gauntlet_after.rows[0].starred);
+        const auto* devils_after = find_row(gauntlet_after, "Devil's Rope Gauntlet");
+        CHECK(devils_after != nullptr && devils_after->starred);
+
+        const MenuPage fav_page = trainer.build_page("veh_favorites");
+        const auto* fav_devils = find_row(fav_page, "Devil's Rope Gauntlet");
+        CHECK(fav_devils != nullptr && fav_devils->kind == RowKind::Action &&
+              fav_devils->hover_preview.variant == 0xD6B5257Bu && fav_devils->on_secondary);
+        const MenuPage veh_top = trainer.build_page("vehicle");
+        const auto* quick_top = find_row(veh_top, "Quick-Spawn Top Favorite");
+        CHECK(quick_top != nullptr && quick_top->right_text == "Devil's Rope Gauntlet");
+
+        fav_devils->on_secondary();
+        CHECK(find_row(trainer.build_page("veh_favorites"), "Devil's Rope Gauntlet") == nullptr);
+
+        // Own-kit vs other-kit preset handling in advance_vehicle_spawn:
+        // Own-kit (0x1AF8E89A) dispatches APPLY_VEHICLE_PRESET_BY_HASH; other-kit (0x2F56BEA2 Alpha Bison) skips it.
+        host.applied_presets.clear();
+        CHECK(!factory::is_other_kit_preset(0x1AF8E89Au));
+        TrainerTestAccess::seed_spawn_result_with_preset(
+            trainer, host.ped, host.veh, "caracara4x4", "Caracara 4x4 #1", 0x1AF8E89Au);
+        trainer.on_script_tick(0.016);
+        trainer.on_script_tick(0.15);
+        CHECK(host.applied_presets.size() == 1u && host.applied_presets[0].second == 0x1AF8E89Au);
+        CHECK(!trainer.recent_vehicle_spawns().empty() &&
+              trainer.recent_vehicle_spawns()[0].factory_preset == 0x1AF8E89Au);
+
+        host.applied_presets.clear();
+        CHECK(factory::is_other_kit_preset(0x2F56BEA2u));
+        CHECK(factory::is_other_kit_preset_for_model("bison1800", 0x2F56BEA2u));
+        CHECK(!factory::is_other_kit_preset_for_model("emerus", 0x2F56BEA2u));
+        const uint64_t saved_veh_model = host.veh_model;
+        host.veh_model = natives::model_hash64("bison1800");
+        TrainerTestAccess::seed_spawn_result_with_preset(
+            trainer, host.ped, host.veh, "bison1800", "Alpha Bison", 0x2F56BEA2u);
+        trainer.on_script_tick(0.016);
+        trainer.on_script_tick(0.15);
+        CHECK(host.applied_presets.empty());
+        CHECK(!trainer.recent_vehicle_spawns().empty() &&
+              trainer.recent_vehicle_spawns()[0].model == "bison1800" &&
+              trainer.recent_vehicle_spawns()[0].factory_preset == 0x2F56BEA2u);
+
+        // If a preset-created entity returns a mismatched model, Trainer must delete
+        // the mismatched entity and abort without recording it into recent spawns.
+        TrainerTestAccess::clear_recent_vehicle_spawns(trainer);
+        CHECK(trainer.recent_vehicle_spawns().empty());
+        host.deleted_entities.clear();
+        host.veh_model = natives::model_hash64("emerus");
+        TrainerTestAccess::seed_spawn_result_with_preset(
+            trainer, host.ped, host.veh, "bison1800", "Alpha Bison", 0x2F56BEA2u);
+        trainer.on_script_tick(0.016);
+        trainer.on_script_tick(0.15);
+        CHECK(trainer.recent_vehicle_spawns().empty());
+        CHECK(host.deleted_entities.size() == 1u &&
+              host.deleted_entities[0].lo == host.veh.lo &&
+              host.deleted_entities[0].hi == host.veh.hi);
+        host.veh_model = saved_veh_model;
+
+        std::filesystem::remove(tmp_favs, ec);
     }
 }
 

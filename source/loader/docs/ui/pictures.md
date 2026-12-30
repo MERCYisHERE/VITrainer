@@ -32,8 +32,11 @@ bytes. The call returns the same kind of 64-bit key as `picture_load`, or
 Uploading again under the same name replaces the texture in its existing
 dictionary and keeps the key and its aliases. An image that already holds the
 previous texture can continue displaying it until it resolves the key again.
+The previous texture is retired after 30 distinct game frames so queued script
+sprites can finish using it. Removing a picture also defers destruction of its
+dictionary for that grace window. Shutdown drains pending retirements.
 If texture creation fails, the previous picture remains usable. Both kinds of
-picture share the 64 slots.
+picture share the 256 slots.
 
 `picture_release(key)` returns true when it removes a picture. The first
 result is false for an unknown key, an internal picture, or a picture still
@@ -66,7 +69,7 @@ consumer and retry on a subsequent frame.
   Drop the dictionary holder (`lock dec +0x18`, vtable slot 0 at zero), then
   `0x1425EFAF0(&store, slot)`. If either count is still higher the call answers `UNAVAILABLE`; retry
   after a frame or two.
-- **Ownership/cache:** at most 64 pictures, cached by canonical path and key. A second load of the same
+- **Ownership/cache:** at most 256 pictures, cached by canonical path and key. A second load of the same
   path returns the same key without creating again; the same file under a different name, or a key
   already in the TxdStore, is refused. Only entries the bridge inserted can be released.
 - **Threading:** the call runs on the game script thread under the scripts' UI lock, under the fault
@@ -132,6 +135,15 @@ How the two files are reached (GTA VI 1.0.2.1):
   VISE does not unpack them): the Latin font library in the font archive,
   the button movie in the other. The log lists what each place held:
   `game ui atlas: read gfxfontlib_efigs.gfx by its place in scaleform_fontlib.rpf (0: 5377451 GFX, ...)`.
+- For a late-loaded core that missed the font archive opening, the reader first
+  tries `gfxfontlib_efigs.gfx` by its exact name in other open Scaleform/font packs.
+  It then checks the game/runner directory and `pack` subdirectories for
+  `scaleform_fontlib.rpf` or a loose `gfxfontlib_efigs.gfx`. Disk discovery is bounded
+  to 1,024 entries, depth 3, 16 candidate files and 64 MiB per file; only complete,
+  contiguous uncompressed GFX/FWS movies containing `gta_art_deco_regular` are accepted.
+  Compressed or nested archive entries still require the startup archive watch.
+  The log distinguishes a missing disk archive from one without a supported movie.
+  The skipped class `+0x631CDD0` is `RawStreamer`, not a font packfile; it stays excluded.
 - If a file could not be read, `game_atlas` answers `nil, reason` and the log has one
   `game ui atlas: not built: ...` line and one `game ui atlas: archives: ...` line with what the
   game had open. When the game refuses the finished picture, a `game ui picture: the game ... for

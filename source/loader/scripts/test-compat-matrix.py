@@ -2,7 +2,7 @@
 """Offline compatibility and packaging regression checks.
 
 Verifies the ViceHook export ordinal map, the bundled Kerosene manifest,
-the absence of live Kerosene downloads in Install-VISE.cmd, clip-dictionary
+the absence of live Kerosene downloads in Install-VISE.cmd and Install-VISE.ps1, clip-dictionary
 round-trips, and the runner bundle's Kerosene sanitizer. Stdlib only.
 
     py -3 -I scripts/test-compat-matrix.py
@@ -343,6 +343,47 @@ HISTORICAL_ORDINALS: dict[str, int] = {
     "savesBackup": 313,
     "savesRestore": 314,
     "savesCancel": 315,
+    "drawBlur": 316,
+    "catalogGet": 317,
+    "catalogGetError": 318,
+    "vehiclePartValue": 319,
+    "thumbGet": 320,
+    "thumbGetError": 321,
+    "vehicleSirenTraffic": 322,
+    "weaponStatGet": 323,
+    "weaponStatSet": 324,
+    "weaponStatClear": 325,
+    "pedAmmo": 326,
+    "pedAmmoSet": 327,
+    "awardAdd": 328,
+    "awardRemove": 329,
+    "awardHas": 330,
+    "vehicleWheels": 331,
+    "updatesState": 332,
+    "updatesAnswer": 333,
+    "updatesCheck": 334,
+    "updatesStatus": 335,
+    "updatesList": 336,
+    "hudTextCard": 337,
+    "hudTextCardStatus": 338,
+    "hudTextCardOpened": 339,
+    "hudTextCardClear": 340,
+    "textureSwapAdd": 341,
+    "textureSwapRemove": 342,
+    "textureReplace": 343,
+    "textureSwapReads": 344,
+    "pedsDressed": 345,
+    "pedWorn": 346,
+    "pedWornRemove": 347,
+    "pedWornRemoveCategories": 348,
+    "pedWornKeys": 349,
+    "pedWornEquip": 350,
+    "pedBody": 351,
+    "pedBodySet": 352,
+    "phoneContacts": 353,
+    "phoneSims": 354,
+    "phoneSimThreads": 355,
+    "phoneCall": 356,
 }
 
 _EXPORT_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s+@(\d+)\s*$")
@@ -578,8 +619,11 @@ class KeroseneManifestTests(unittest.TestCase):
 
 class InstallerOfflineTests(unittest.TestCase):
     def test_install_cmd_has_no_live_downloads(self):
-        text = (REPO_ROOT / "scripts" / "Install-VISE.cmd").read_text(encoding="utf-8")
-        self.assertEqual(live_download_hits(text), [])
+        parts = [
+            (REPO_ROOT / "scripts" / name).read_text(encoding="utf-8-sig")
+            for name in ("Install-VISE.cmd", "Install-VISE.ps1")
+        ]
+        self.assertEqual(live_download_hits("\n".join(parts)), [])
 
     def test_detector_catches_each_live_call(self):
         samples = (

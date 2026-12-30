@@ -43,6 +43,9 @@ use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::Relaxed};
 
 use zrox_layout::game as g;
 
+use crate::companion_gear;
+use crate::lead_look::{self, Kept, Turn, Wears};
+
 /// The leads: Lucia and Jason.
 pub const LEADS: usize = 2;
 pub const LUCIA: usize = 0;
@@ -163,6 +166,8 @@ static PLACES: AtomicBool = AtomicBool::new(false);
 static SWAPPED: [AtomicBool; LEADS] = [AtomicBool::new(false), AtomicBool::new(false)];
 /// The own body pieces of every character a lead has worn, for the way back.
 static WORN_BEFORE: [Spin<Vec<u32>>; LEADS] = [Spin::new(Vec::new()), Spin::new(Vec::new())];
+/// What each lead wears as themselves, in the player's own choice of face, body and clothes.
+static OWN_LOOK: [Spin<Vec<u32>>; LEADS] = [Spin::new(Vec::new()), Spin::new(Vec::new())];
 /// Temporarily bypasses `lucia_way_back` / `jason_way_back` while VITrainer restores the lead's
 /// own saved pre-swap outfit so the hook never rejects or overrides the restore.
 static BYPASS_WAY_BACK: [AtomicBool; LEADS] = [AtomicBool::new(false), AtomicBool::new(false)];
@@ -210,9 +215,9 @@ pub fn is_trainer_request_lo(lo: u64) -> bool {
     if id == 0 && filed == 0 {
         return false;
     }
-    let now = crate::sys::now_ms();
     let reqs = TRAINER_REQUESTS.lock();
-    reqs.iter().any(|&(rid, rfiled, exp)| rid == id && rfiled == filed && now <= exp)
+    // (The clock is only read for one of ours.)
+    reqs.iter().any(|&(rid, rfiled, exp)| rid == id && rfiled == filed && crate::sys::now_ms() <= exp)
 }
 
 /// Returns `true` when `hashes` (from a `kind == 3` composed `COutfitBuilder`) contains any core
@@ -292,6 +297,14 @@ pub fn peek_wardrobe_intercept(lead: usize, after_seq: u64) -> Option<(u64, u64,
     guard.as_ref().filter(|(s, _, _)| *s > after_seq).cloned()
 }
 
+/// Tells what `lead` wears as themselves: an outfit of the game's made from it is no other
+/// character's, however little of the lead's default look is left in it.
+pub fn set_own_look(lead: usize, pieces: Vec<u32>) {
+    if lead < LEADS {
+        *OWN_LOOK[lead].lock() = pieces;
+    }
+}
+
 pub fn set_bypass_way_back(lead: usize, on: bool) {
     if lead < LEADS {
         BYPASS_WAY_BACK[lead].store(on, Relaxed);
@@ -313,7 +326,10 @@ struct ReadyMadeHandle {
     flags: u32,
 }
 
-static READY_MADE_REQ: Spin<Option<(u32, u32, bool)>> = Spin::new(None);
+/// The outfit asked for, when that was, and whether its files were asked for.
+static READY_MADE_REQ: Spin<Option<(u32, u64, bool)>> = Spin::new(None);
+/// How long a ready-made outfit's files may take to come in.
+const READY_MADE_WAIT_MS: u64 = 8_000;
 static READY_MADE_CACHE: Spin<Vec<(u32, Option<Pieces>)>> = Spin::new(Vec::new());
 static READY_MADE_LOOK: Spin<[u8; 16]> = Spin::new([0u8; 16]);
 
@@ -329,7 +345,7 @@ pub fn request_ready_made_outfit(outfit_hash: u32) {
     }
     let mut req = READY_MADE_REQ.lock();
     if req.is_none_or(|(h, _, _)| h != outfit_hash) {
-        *req = Some((outfit_hash, 0, false));
+        *req = Some((outfit_hash, crate::sys::now_ms(), false));
     }
 }
 
@@ -355,7 +371,7 @@ pub fn poll_ready_made_outfit(outfit_hash: u32) -> core::result::Result<Vec<(u32
 /// Runs inside `tick()` on the game's main world-update thread to resolve any pending
 /// `READY_MADE_REQ` via `MY_LOOKUP_OUTFIT` + `look_pieces` (streaming files once if needed).
 fn resolve_ready_made() {
-    let Some((outfit_hash, tries, asked)) = *READY_MADE_REQ.lock() else {
+    let Some((outfit_hash, since, asked)) = *READY_MADE_REQ.lock() else {
         return;
     };
     if READY_MADE_CACHE.lock().iter().any(|(h, _)| *h == outfit_hash) {
@@ -431,15 +447,13 @@ fn resolve_ready_made() {
         let ptr = buf.as_ptr() as usize;
         drop(buf);
         ask_files(model_num, ptr);
-        *READY_MADE_REQ.lock() = Some((outfit_hash, tries + 1, true));
-    } else if tries >= 180 {
+        *READY_MADE_REQ.lock() = Some((outfit_hash, since, true));
+    } else if crate::sys::now_ms().saturating_sub(since) >= READY_MADE_WAIT_MS {
         let mut cache = READY_MADE_CACHE.lock();
         if cache.len() < 512 {
             cache.push((outfit_hash, None));
         }
         *READY_MADE_REQ.lock() = None;
-    } else {
-        *READY_MADE_REQ.lock() = Some((outfit_hash, tries + 1, true));
     }
 }
 
@@ -832,6 +846,8 @@ pub fn install() -> Result<(), String> {
         (&g::CHARACTER_DRESS_CALL, 0, dress_called, false),
         (&g::CHARACTER_FRAME_CALL, 0, tick, false),
     ];
+    // Where our routine can answer for the game's ("done", and nothing changes).
+    let skips = |site: &zrox_layout::Site| [g::CHARACTER_DRESS_CALL.name, g::CHARACTER_DRESS_PED.name].contains(&site.name);
     let mut words = Vec::new();
     for (site, replay, before, entry) in plan {
         let a = base + site.rva as usize;
@@ -840,8 +856,8 @@ pub fn install() -> Result<(), String> {
             let code = match foreign_entry(a, head) {
                 // Another mod's jump at the entry: ours runs, then theirs (which replays the
                 // game's first instructions itself).
-                Some(theirs) if !whole(site) => before_thunk(before as usize as u64, &[], theirs as u64, false),
-                _ => before_thunk(before as usize as u64, &site.bytes[..replay], (a + replay) as u64, false),
+                Some(theirs) if !whole(site) => before_thunk(before as usize as u64, &[], theirs as u64, skips(site)),
+                _ => before_thunk(before as usize as u64, &site.bytes[..replay], (a + replay) as u64, skips(site)),
             };
             // SAFETY: complete code: the thunk above.
             let thunk = unsafe { crate::hooks::place_code(&code) }?;
@@ -850,7 +866,7 @@ pub fn install() -> Result<(), String> {
             let around = read16(a & !15).ok_or_else(|| alloc::format!("{} can't be read", site.name))?;
             // Where the call goes now: the game's function, or another mod's hook before it.
             let onward = call_target(&around, a).ok_or_else(|| alloc::format!("{} can't be read", site.name))?;
-            let code = before_thunk(before as usize as u64, &[], onward as u64, site.name == g::CHARACTER_DRESS_CALL.name);
+            let code = before_thunk(before as usize as u64, &[], onward as u64, skips(site));
             // SAFETY: as above.
             let thunk = unsafe { crate::hooks::place_code(&code) }?;
             call_word(a, around, thunk)
@@ -874,6 +890,7 @@ pub fn install() -> Result<(), String> {
     for lead in &LEADS_STATE {
         *lead.seen.lock() = Some((0, 0, true));
     }
+    INSTALLED_AT.store(crate::sys::now_ms(), Relaxed);
     INSTALLED.store(true, Relaxed);
     crate::outfit_layering::ensure_installed();
     if shared > 0 {
@@ -965,9 +982,32 @@ fn look_of(number: u32, index: usize) -> ([u8; 16], u32) {
     (look, u32::from_le_bytes([look[4], look[5], look[6], look[7]]))
 }
 
-/// Has the game load a look's files for a model, as its make-the-player routine does.
+/// When the hooks went in, and how long the game's own thread gets for its first turn after that.
+static INSTALLED_AT: AtomicU64 = AtomicU64::new(0);
+const FIRST_TICK_MS: u64 = 3_000;
+/// Set while [`sync_from_script`] runs: files are then asked for without waiting for them.
+static FROM_SCRIPT: AtomicBool = AtomicBool::new(false);
+/// The looks asked for that way, kept loaded: the last few.
+static HELD: Spin<Vec<u16>> = Spin::new(Vec::new());
+const MOST_HELD: usize = 6;
+
+/// Has the game load a look's files for a model. From the game's own thread as its make-the-player
+/// routine does, which waits until they are in; from a script they are only asked for.
 fn ask_files(number: u32, look: usize) {
     if look == 0 {
+        return;
+    }
+    if FROM_SCRIPT.load(Relaxed) {
+        // SAFETY: the 16 bytes of a look of ours.
+        let Some(word) = (unsafe { crate::engine::request_look(number, look) }) else { return };
+        let old = {
+            let mut held = HELD.lock();
+            held.push(word);
+            (held.len() > MOST_HELD).then(|| held.remove(0))
+        };
+        if let Some(old) = old {
+            crate::engine::release_model_request(old);
+        }
         return;
     }
     let out: &'static mut [u8; 0x40] = Box::leak(Box::new([0u8; 0x40]));
@@ -1072,11 +1112,11 @@ fn has_body(pieces: &[(u32, u32)], body: &[u32]) -> bool {
 }
 
 /// The guard: an outfit of the game's that holds neither Lucia's own body (`hers`) nor the worn
-/// character's own body nor at least two thirds of the worn look's pieces has no body to show
-/// (drawn as floating clothes).
+/// character's own body has no body to show (drawn as floating clothes). Where the body isn't known,
+/// at least two thirds of the worn look's pieces will do.
 fn bodiless(pieces: &[(u32, u32)], worn: &[(u32, u32)], body: &[u32], hers: bool) -> bool {
     let held = worn.iter().filter(|p| pieces.contains(p)).count();
-    !worn.is_empty() && !hers && !has_body(pieces, body) && held * 3 < worn.len() * 2
+    !worn.is_empty() && !hers && !has_body(pieces, body) && (has_body(worn, body) || held * 3 < worn.len() * 2)
 }
 
 /// Lucia's way back: an outfit of the game's that holds none of her own body, is no part of an
@@ -1090,6 +1130,13 @@ fn lucia_way_back(pieces: &[(u32, u32)], seen_whole: &[Pieces], worn_before: &[u
         && !part_of_hers
         && (pieces.len() >= 10
             || pieces.iter().any(|(c, _)| worn_before.contains(c) || MANDY_VICKI_BODY.contains(c)))
+}
+
+/// Whether `pieces` were made from what the lead wears as themselves (`own`): two thirds of them
+/// are in it.
+fn made_from(pieces: &[(u32, u32)], own: &[u32]) -> bool {
+    let held = pieces.iter().filter(|p| own.contains(&p.0)).count();
+    !own.is_empty() && held * 3 >= pieces.len() * 2
 }
 
 /// Jason's way back: an outfit of the game's that holds under two thirds of his own default
@@ -1142,8 +1189,10 @@ struct Lead {
     loaded: AtomicBool,
     /// The pieces of the look the lead wears now, for the guard. Empty: not known.
     wearing_pieces: Spin<Pieces>,
-    /// What the every-frame hook last acted on: the character's key, the look, whether off.
+    /// What was last acted on: the character's key, the look, whether off.
     seen: Spin<Option<(u64, usize, bool)>>,
+    /// The change under way (its files asked for, the ped not dressed yet), and since when.
+    asked: Spin<Option<((u64, usize, bool), u64)>>,
 }
 
 impl Lead {
@@ -1167,6 +1216,7 @@ impl Lead {
             loaded: AtomicBool::new(true),
             wearing_pieces: Spin::new(Vec::new()),
             seen: Spin::new(None),
+            asked: Spin::new(None),
         }
     }
 }
@@ -1294,7 +1344,7 @@ impl Lead {
     /// Asks the game to dress the player (if a ped of this lead's model) in `look` at once.
     /// Returns `true` when the player is not this lead (nothing to dress right now) or the game
     /// accepted the dress request.
-    fn dress_player(&self, look: usize, what: &str) -> bool {
+    fn dress_player(&self, look: usize, what: &str, first: bool) -> bool {
         let player = local_player();
         if player == 0 || mem::u64(player as usize + 0x20) != Some(self.record.load(Relaxed) as u64) {
             say(format_args!("  the player is not {} now: it shows when the game next dresses them", self.name));
@@ -1304,7 +1354,9 @@ impl Lead {
         // own thread.
         let record = unsafe { core::mem::transmute::<usize, OutfitRecordOf>(at(g::CHARACTER_OUTFIT_RECORD.rva))(look as *const u8) } as usize;
         let Some(token) = mem::u64(record + 0x3d8).filter(|_| record >= 0x1_0000) else {
-            say(format_args!("  the outfit record of {what} was not found: it shows when the game next dresses them"));
+            if first {
+                say(format_args!("  {what}'s files are on their way"));
+            }
             return false;
         };
         let blocks = [[0u8; 32]; 2];
@@ -1319,13 +1371,16 @@ impl Lead {
                 blocks[1].as_ptr(),
             )
         };
-        say(format_args!("  the game was asked to dress {} in {what}: {}", self.name, if done != 0 { "taken" } else { "refused" }));
+        if first || done != 0 {
+            say(format_args!("  the game was asked to dress {} in {what}: {}", self.name, if done != 0 { "taken" } else { "not yet, its files are on their way" }));
+        }
         done != 0
     }
 
     /// After a change of the character or of the look, or the mod turned on: the look asked for
     /// is taken into the same 16 bytes, its files asked for, and the player dressed in it.
-    fn put_on(&self) -> bool {
+    /// `first`: the files are asked for; after that, whether they are in is only tried.
+    fn put_on(&self, first: bool) -> bool {
         if !self.wearing() {
             return false;
         }
@@ -1342,14 +1397,20 @@ impl Lead {
         let look = self.look.load(Relaxed);
         // SAFETY: the 16 bytes of ours for this lead's look.
         unsafe { core::ptr::copy_nonoverlapping(new.as_ptr(), look as *mut u8, 12) };
-        ask_files(self.number.load(Relaxed) as u32, look);
-        self.note_pieces(look);
-        say(format_args!("{} wears {}, look {index}", self.name, name_of(self.index)));
-        self.dress_player(look, "the chosen look")
+        if first {
+            ask_files(self.number.load(Relaxed) as u32, look);
+            say(format_args!("{} wears {}, look {index}", self.name, name_of(self.index)));
+        }
+        let dressed = self.dress_player(look, "the chosen look", first);
+        if first || dressed {
+            // Its pieces can be read once its files are in.
+            self.note_pieces(look);
+        }
+        dressed
     }
 
     /// The lead as the game has them again, at once: dressed in their own default look.
-    fn take_off(&self) -> bool {
+    fn take_off(&self, first: bool) -> bool {
         if !self.known() {
             return false;
         }
@@ -1357,8 +1418,10 @@ impl Lead {
         if own == 0 {
             return false;
         }
-        ask_files(self.number.load(Relaxed) as u32, own);
-        self.dress_player(own, "their own default look")
+        if first {
+            ask_files(self.number.load(Relaxed) as u32, own);
+        }
+        self.dress_player(own, "their own default look", first)
     }
 
     /// Loads the lead's own files without flashing their default outfit (used when `looks::restore`
@@ -1377,6 +1440,10 @@ impl Lead {
 
     /// Has the game load the look's files for the lead's model if this session has not yet.
     fn files_this_session(&self, look: u64) {
+        // (The trainer keeps the files of a look of its own loaded itself.)
+        if ![self.look.load(Relaxed) as u64, self.own_look.load(Relaxed) as u64].contains(&look) {
+            return;
+        }
         if self.loaded.swap(true, Relaxed) || look == 0 {
             return;
         }
@@ -1384,8 +1451,27 @@ impl Lead {
         say(format_args!("{} wears: a new session: the look's files were asked for again", self.name));
     }
 
-    /// The look to put on in place of `appearance`, if any.
+    /// The look to put on in place of `appearance`, if any: the lead's own, as the trainer keeps it,
+    /// where it can go on.
     fn worn(&self, appearance: u64, record_intercept: bool) -> Option<u64> {
+        let instead = self.stand_in_for(appearance, record_intercept)?;
+        Some(self.kept(0).map_or(instead, |k| k.at as u64))
+    }
+
+    /// The character the lead is now (0: themselves).
+    fn who(&self) -> u64 {
+        if restore() { 0 } else { key_of(self.index) }
+    }
+
+    /// The lead's own look, if it is known for who they are now and the game can put it on: `token` is
+    /// what the call that dresses them passes for it.
+    fn kept(&self, token: u64) -> Option<Kept> {
+        let kept = kept_look(self.index, self.who())?;
+        look_ready(kept.at, token).then_some(kept)
+    }
+
+    /// What goes on in place of an outfit that is not the lead's (as they wear it now).
+    fn stand_in_for(&self, appearance: u64, record_intercept: bool) -> Option<u64> {
         if appearance < 0x1_0000 {
             return None;
         }
@@ -1403,6 +1489,9 @@ impl Lead {
                 return None;
             }
             let pieces = look_pieces(appearance)?;
+            if made_from(&pieces, &OWN_LOOK[self.index].lock()) {
+                return None;
+            }
             let back = if self.index == LUCIA {
                 let seen: Vec<Pieces> = PIECES_SEEN.lock().iter().map(|(_, p)| p.clone()).collect();
                 lucia_way_back(&pieces, &seen, &WORN_BEFORE[LUCIA].lock())
@@ -1534,6 +1623,7 @@ fn ready_early() {
 unsafe extern "C" fn outfit_entered(regs: *mut Regs) {
     let _active = Active::enter();
     let regs = unsafe { &mut *regs };
+    regs.rax = 0;
     if regs.rcx < 0x1_0000 {
         return;
     }
@@ -1549,7 +1639,35 @@ unsafe extern "C" fn outfit_entered(regs: *mut Regs) {
     };
     let wearing = lead.wearing();
     let is_player = regs.rcx == local_player();
-    if is_player && is_trainer_request(regs.rdx) {
+    // The fifth argument: what the outfit's record has to hold for it to go on.
+    let token = mem::u64(&regs.ret as *const u64 as usize + 0x28).unwrap_or(0);
+    let trainers = is_trainer_request(regs.rdx);
+    if !is_player && !trainers && dressed_copy(lead, regs.rcx) {
+        return;
+    }
+    if !is_player && TICKS.load(Relaxed) > 30 && regs.rdx >= 0x1_0000 {
+        match other_lead_turn(lead, regs.rcx, regs.rdx, trainers, token) {
+            Some(Turn::Leave) => {
+                regs.rax = 1;
+                return;
+            }
+            Some(Turn::Kept) => {
+                if let Some(kept) = lead.kept(token) {
+                    say_often(format_args!("{}: the game had another outfit for them: their own look stays on ({} pieces)", lead.name, kept.pieces.len()));
+                    now_wears(lead.index, regs.rcx, Wears::Kept);
+                    regs.rdx = kept.at as u64;
+                    return;
+                }
+            }
+            Some(Turn::Game) => return,
+            None => {}
+        }
+    }
+    if trainers || is_player {
+        let ours = trainers && kept_look(lead.index, lead.who()).is_some_and(|k| look_pieces(regs.rdx).is_some_and(|p| lead_look::same(&p, &k.pieces)));
+        now_wears(lead.index, regs.rcx, if ours { Wears::Kept } else { Wears::Other });
+    }
+    if is_player && trainers {
         // VITrainer's own outfit apply: always allow straight through without intercepting or
         // treating it as a GTA VI game dress.
         return;
@@ -1582,6 +1700,286 @@ unsafe extern "C" fn outfit_entered(regs: *mut Regs) {
     }
 }
 
+/// The last peds of each lead's model that aren't the player but were dressed while that lead was played.
+static COPIES: [Spin<[u64; 4]>; LEADS] = [const { Spin::new([0; 4]) }; LEADS];
+
+/// Whether `lead` is the one being played.
+fn is_played(lead: &Lead) -> bool {
+    let player = local_player();
+    player >= 0x1_0000 && mem::u64(player as usize + 0x20) == Some(lead.record.load(Relaxed) as u64)
+}
+
+/// Whether the ped at `ped`, which isn't the player, is another of the lead being played and was dressed
+/// before: the copy a wardrobe tries clothes on. (The first time it gets the lead's own look: a ped just
+/// built can also be the next one the player plays as.)
+fn dressed_copy(lead: &Lead, ped: u64) -> bool {
+    if !is_played(lead) {
+        return false;
+    }
+    {
+        let mut copies = COPIES[lead.index].lock();
+        if !copies.contains(&ped) {
+            copies.rotate_right(1);
+            copies[0] = ped;
+            return false;
+        }
+    }
+    static TOLD: AtomicU64 = AtomicU64::new(0);
+    if TOLD.swap(ped, Relaxed) != ped {
+        say_often(format_args!("{}: a copy of who you play is dressed by the game (a wardrobe)", lead.name));
+    }
+    true
+}
+
+// --- The leads' own looks (see `lead_look`) --------------------------------------------------------
+
+/// The look the trainer keeps for each lead, as themselves and as the character they play as.
+static KEPT: [Spin<[Option<Kept>; 2]>; LEADS] = [const { Spin::new([None, None]) }; LEADS];
+/// The ped each lead was last dressed on, and in what.
+static WEARS: [Spin<(u64, Wears)>; LEADS] = [const { Spin::new((0, Wears::Unknown)) }; LEADS];
+
+/// An outfit a companion plugin asked for: whom for, when, and its id once it came.
+struct PluginsAsk {
+    ped: u64,
+    at: u64,
+    id: u64,
+}
+static PLUGINS_ASK: [Spin<PluginsAsk>; LEADS] = [const { Spin::new(PluginsAsk { ped: 0, at: 0, id: 0 }) }; LEADS];
+static PLUGINS_SEEN: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+/// How long a plugin's outfit may take to load.
+const PLUGINS_WAIT_MS: u64 = 10_000;
+
+fn slot_of(who: u64) -> usize {
+    usize::from(who != 0)
+}
+
+/// Keeps `pieces`, which the game knows as `id`, as the look of `lead` playing as `who` (0: as
+/// themselves). The outfit behind the id has to stay loaded until another is kept or [`forget_look`].
+pub fn keep_look(lead: usize, who: u64, id: [u32; 3], pieces: Vec<(u32, u32)>) {
+    if lead >= LEADS || pieces.is_empty() {
+        return;
+    }
+    // The game may be reading the bytes of the look before: each gets its own.
+    let at: &'static mut [u32; 4] = Box::leak(Box::new([id[0], id[1], id[2], 0]));
+    let at = at.as_ptr() as usize;
+    let was = {
+        let mut kept = KEPT[lead].lock();
+        kept[slot_of(who)].replace(Kept { who, at, pieces })
+    };
+    if was.is_some() {
+        let mut wears = WEARS[lead].lock();
+        if wears.1 == Wears::Kept {
+            wears.1 = Wears::Other;
+        }
+    }
+}
+
+pub fn forget_look(lead: usize, who: u64) {
+    if lead < LEADS {
+        KEPT[lead].lock()[slot_of(who)] = None;
+    }
+}
+
+fn kept_look(lead: usize, who: u64) -> Option<Kept> {
+    KEPT[lead].lock()[slot_of(who)].clone().filter(|k| k.who == who)
+}
+
+/// Whether the game can put on the look at `at` now: what its own dressing routine checks first.
+fn look_ready(at: usize, token: u64) -> bool {
+    if !INSTALLED.load(Relaxed) {
+        return false;
+    }
+    // SAFETY: the game's lookup of a look by its 12 bytes, which are ours.
+    let record = unsafe { core::mem::transmute::<usize, OutfitRecordOf>(self::at(g::CHARACTER_OUTFIT_RECORD.rva))(at as *const u8) } as usize;
+    record >= 0x1_0000
+        && mem::u64(record + 0x3d8) == Some(token)
+        && mem::u8(record + 0x39).zip(mem::u8(at + 0xa)).is_some_and(|(state, flags)| lead_look::loaded(state, flags))
+}
+
+fn now_wears(lead: usize, ped: u64, what: Wears) {
+    *WEARS[lead].lock() = (ped, what);
+}
+
+fn wears(lead: usize, ped: u64) -> Wears {
+    let (whose, what) = *WEARS[lead].lock();
+    if whose == ped { what } else { Wears::Unknown }
+}
+
+/// What the ped at `ped` was last dressed in, for the trainer.
+pub fn lead_wears(lead: usize, ped: usize) -> Wears {
+    if lead < LEADS { wears(lead, ped as u64) } else { Wears::Unknown }
+}
+
+/// The ped at `ped` was looked at and shows the lead's own look.
+pub fn wears_own_look(lead: usize, ped: usize) {
+    if lead < LEADS {
+        now_wears(lead, ped as u64, Wears::Kept);
+    }
+}
+
+/// Notes a companion plugin's request for a lead.
+fn note_plugins() {
+    let n = crate::outfit_requests::from_companions();
+    if PLUGINS_SEEN.swap(n, Relaxed) == n {
+        return;
+    }
+    let ped = crate::outfit_requests::last_ped();
+    if let Some(lead) = mem::u64(ped as usize + 0x20).and_then(lead_of_record) {
+        *PLUGINS_ASK[lead.index].lock() = PluginsAsk { ped, at: crate::sys::now_ms(), id: 0 };
+    }
+}
+
+/// Whether the outfit `id` for `ped` is one a companion plugin asked for.
+fn is_plugins(lead: usize, ped: u64, id: u64, pieces: &[(u32, u32)], kept: &[(u32, u32)]) -> bool {
+    note_plugins();
+    let mut ask = PLUGINS_ASK[lead].lock();
+    if ask.ped != ped || id == 0 {
+        return false;
+    }
+    if ask.id == 0 && crate::sys::now_ms().saturating_sub(ask.at) < PLUGINS_WAIT_MS && lead_look::made_from_worn(pieces, kept) {
+        ask.id = id;
+    }
+    ask.id == id
+}
+
+/// What becomes of the outfit at `appearance`, asked for the lead who isn't played. `None`: nothing is
+/// known of their own look.
+fn other_lead_turn(lead: &Lead, ped: u64, appearance: u64, trainers: bool, token: u64) -> Option<Turn> {
+    let kept = kept_look(lead.index, lead.who())?;
+    let kind = mem::u8(appearance as usize + 8)? & 0xf;
+    let pieces = look_pieces(appearance).unwrap_or_default();
+    let plugins = !trainers && is_plugins(lead.index, ped, mem::u64(appearance as usize)?, &pieces, &kept.pieces);
+    let clothed = pieces.iter().any(|p| crate::engine::item_exists(p.0) && lead_look::is_clothes_category(crate::engine::item_category(p.0)));
+    let turn = lead_look::for_the_other_lead(lead_look::Request {
+        ours: trainers || plugins,
+        kept: true,
+        ready: look_ready(kept.at, token),
+        wears: wears(lead.index, ped),
+        one_piece: kind == 1,
+        composed: kind == 3,
+        clothed,
+        themselves: lead.who() == 0,
+    });
+    if turn != Turn::Game && kind != 1 && pieces.len() >= 4 && !lead_look::made_from_worn(&pieces, &kept.pieces) {
+        *GAME_HAD[lead.index].lock() = pieces.clone();
+    }
+    if turn == Turn::Game && kind != 1 {
+        let what = if plugins {
+            Wears::Plugins
+        } else if trainers && lead_look::same(&pieces, &kept.pieces) {
+            Wears::Kept
+        } else if !clothed && kind != 3 {
+            Wears::Bare
+        } else {
+            Wears::Other
+        };
+        now_wears(lead.index, ped, what);
+    }
+    if turn == Turn::Leave {
+        static LAST: Spin<(u64, u64)> = Spin::new((0, 0));
+        let id = mem::u64(appearance as usize)?;
+        let mut last = LAST.lock();
+        if *last != (ped, id) {
+            *last = (ped, id);
+            say_often(format_args!("{}: left as they are (the game had {} pieces for them)", lead.name, pieces.len()));
+        }
+    }
+    Some(turn)
+}
+
+// --- Gear only for who you play (see `companion_gear`) --------------------------------------------
+
+static OWN_GEAR: AtomicBool = AtomicBool::new(false);
+/// When the game last changed the player's own clothes, and when the loadout wheel was last up.
+static PLAYER_CHANGED_AT: AtomicU64 = AtomicU64::new(0);
+static WHEEL_AT: AtomicU64 = AtomicU64::new(0);
+/// When the trainer last changed the player's clothes: the other lead never copies that.
+static TRAINER_CHANGED_AT: AtomicU64 = AtomicU64::new(0);
+static KNOWN_CLOTHES: [Spin<companion_gear::Known>; LEADS] = [const { Spin::new(companion_gear::Known::NEW) }; LEADS];
+/// `*(state + 0xC)`: the quick select wheel is up.
+const QUICK_SELECT_STATE: u32 = 0x09DC_62D0;
+
+/// Whether the other lead leaves their hat, glasses, mask and vest as they are when the player
+/// changes theirs.
+pub fn set_own_gear(on: bool) {
+    if OWN_GEAR.swap(on, Relaxed) != on {
+        for known in &KNOWN_CLOTHES {
+            known.lock().held.clear();
+        }
+    }
+}
+
+/// Whether the loadout wheel was up in the last few seconds.
+pub fn wheel_lately() -> bool {
+    let at = WHEEL_AT.load(Relaxed);
+    at != 0 && crate::sys::now_ms().saturating_sub(at) < WHEEL_LATELY_MS
+}
+/// A piece changed on the wheel goes on or off within this.
+const WHEEL_LATELY_MS: u64 = 5_000;
+
+/// The outfit the game last had for each lead while the other was played, for [`game_outfit_of`].
+static GAME_HAD: [Spin<Pieces>; LEADS] = [const { Spin::new(Vec::new()) }; LEADS];
+
+/// The game's own outfit for `lead` as it asked for it while the other lead was played (empty: it
+/// didn't).
+pub fn game_outfit_of(lead: usize) -> Vec<(u32, u32)> {
+    if lead < LEADS { GAME_HAD[lead].lock().clone() } else { Vec::new() }
+}
+
+pub fn own_gear() -> bool {
+    OWN_GEAR.load(Relaxed)
+}
+
+fn is_gear(hash: u32) -> bool {
+    crate::engine::item_exists(hash) && companion_gear::is_gear_category(crate::engine::item_category(hash))
+}
+
+/// Notes what a lead is dressed in, and tells whether it is the other lead copying the player's
+/// change of gear, to be left out.
+fn copies_gear(lead: &Lead, ped: u64, appearance: u64, trainers: bool) -> bool {
+    if TICKS.load(Relaxed) <= 30 || appearance < 0x1_0000 {
+        return false;
+    }
+    let player = ped == local_player();
+    let kind = mem::u8(appearance as usize + 8).map_or(0, |b| b & 0xf);
+    let Some(want) = look_pieces(appearance).filter(|p| !p.is_empty()) else { return false };
+    let now = crate::sys::now_ms();
+    let by_trainer = now.saturating_sub(TRAINER_CHANGED_AT.load(Relaxed)) < companion_gear::AFTER_MS;
+    let around = companion_gear::Around {
+        player_changed: by_trainer || now.saturating_sub(PLAYER_CHANGED_AT.load(Relaxed)) < companion_gear::AFTER_MS,
+        wheel: now.saturating_sub(WHEEL_AT.load(Relaxed)) < companion_gear::AFTER_MS,
+        one_piece: kind == 1,
+    };
+    let mut known = KNOWN_CLOTHES[lead.index].lock();
+    if !player && !trainers && (by_trainer || OWN_GEAR.load(Relaxed)) && companion_gear::is_copy(&known, &want, around, is_gear) {
+        if known.held != want {
+            say_often(format_args!(
+                "{} keeps their own gear: a change copied from yours was left out ({} pieces, {} worn)",
+                lead.name,
+                want.len(),
+                known.worn.len()
+            ));
+            known.held = want;
+        }
+        return true;
+    }
+    if kind == 1 {
+        return false;
+    }
+    if player && !trainers && known.game != want {
+        PLAYER_CHANGED_AT.store(now, Relaxed);
+    }
+    if player && trainers && known.worn != want {
+        TRAINER_CHANGED_AT.store(now, Relaxed);
+    }
+    known.held.clear();
+    if !trainers {
+        known.game = want.clone();
+    }
+    known.worn = want;
+    false
+}
+
 /// The last replaced request in the game's dress wrapper: (ped, look bytes, r8, r9) and when.
 static WEARS_LAST: Spin<Option<((u64, [u8; 12], u8, u32), u64)>> = Spin::new(None);
 const WEARS_RUN_MS: u64 = 1000;
@@ -1599,7 +1997,18 @@ unsafe extern "C" fn dress_called(regs: *mut Regs) {
     let Some(lead) = mem::u64(regs.rcx as usize + 0x20).and_then(lead_of_record) else {
         return;
     };
-    if regs.rcx == local_player() && is_trainer_request(regs.rdx) {
+    let trainers = is_trainer_request(regs.rdx);
+    // (A lead whose own look is known is looked after where every outfit goes through.)
+    // (Nor is a wardrobe's copy of the player held back.)
+    let known = regs.rcx != local_player() && (kept_look(lead.index, lead.who()).is_some() || is_played(lead));
+    if known {
+        return;
+    }
+    if copies_gear(lead, regs.rcx, regs.rdx, trainers) {
+        regs.rax = 1;
+        return;
+    }
+    if regs.rcx == local_player() && trainers {
         return;
     }
     if lead.worn(regs.rdx, false).is_none() {
@@ -1649,12 +2058,29 @@ unsafe extern "C" fn build_entered(regs: *mut Regs) {
         }
         return;
     }
+    if OUR_BUILD.load(Relaxed) {
+        return;
+    }
     let wearing = lead.wearing();
+    *WEARS[lead.index].lock() = (0, Wears::Unknown);
+    *COPIES[lead.index].lock() = [0; 4];
+    if let Some(kept) = lead.kept(0) {
+        say_often(format_args!("{} built in their own look ({} pieces)", lead.name, kept.pieces.len()));
+        regs.rdx = kept.at as u64;
+        return;
+    }
     if let Some(look) = lead.worn(regs.rdx, false) {
         lead.files_this_session(look);
         say_often(format_args!("{} built in {}", lead.name, if wearing { "the worn look" } else { "their own default look" }));
         regs.rdx = look;
     }
+}
+
+/// Set while the trainer itself makes a person: they are dressed as asked.
+static OUR_BUILD: AtomicBool = AtomicBool::new(false);
+
+pub fn set_our_build(on: bool) {
+    OUR_BUILD.store(on, Relaxed);
 }
 
 /// Set while our own code runs on the game's thread in the every-frame hook.
@@ -1685,50 +2111,130 @@ unsafe extern "C" fn create_entered(_regs: *mut Regs) {
     GUARDED.lock().clear();
 }
 
-/// Applies any pending character/look/off transition for both leads.
-/// MUST ONLY be called from `tick()` on the game's own thread (`CHARACTER_FRAME_CALL`), never from
-/// a script fiber (game routines like `CHARACTER_DEFAULT_LOOK` / `CHARACTER_DRESS_WRAPPER` require
-/// the main world-update thread's TLS & stack).
+/// The look loaded ahead of a choice: the lead, the character, the look, and what holds its files.
+static AHEAD: Spin<Option<((usize, u64, usize), u16)>> = Spin::new(None);
+
+/// Has the files of a look the player is about to choose loaded, `(lead, character, look)`, letting
+/// go of the one before. `None` lets go of it. From the trainer's own update.
+pub fn load_ahead(choice: Option<(usize, u64, usize)>) {
+    let had = *AHEAD.lock();
+    if had.map(|(what, _)| what) == choice {
+        return;
+    }
+    crate::engine::script_locked(|| {
+        let held = choice.and_then(|(lead, key, look)| {
+            let own = lookup(LEADS_STATE.get(lead)?.key)?;
+            let other = lookup(key)?;
+            let (bytes, under) = look_of(other.number, look);
+            if under == 0 || Some(under) != mem::u32(other.record + g::MODEL_RECORD_WARDROBE) {
+                return None;
+            }
+            #[repr(C, align(16))]
+            struct Look([u8; 16]);
+            let bytes = Look(bytes);
+            // SAFETY: a look the game just filled in.
+            unsafe { crate::engine::request_look(own.number, bytes.0.as_ptr() as usize) }
+        });
+        // (A choice whose files can't be asked for is remembered too: it isn't tried again.)
+        *AHEAD.lock() = choice.map(|what| (what, held.unwrap_or(0)));
+        if let Some((_, word)) = had.filter(|(_, word)| *word != 0) {
+            crate::engine::release_model_request(word);
+        }
+    });
+}
+
+/// How long a change is tried for before it is left to the game's next dressing.
+const CHANGE_WAIT_MS: u64 = 20_000;
+
+/// Acts on a change of a lead's character or look, or of the on/off: the look's files are asked for
+/// once, then the player is dressed in it as soon as the game takes it. One call at a time (see
+/// [`IN_TICK`]).
 fn sync_leads() {
     for lead in &LEADS_STATE {
         let key = key_of(lead.index);
         let now = (key, look_of_lead(lead.index), restore() || key == 0);
-        let before = lead.seen.lock().replace(now);
-        let Some(before) = before else { continue };
+        let before = *lead.seen.lock();
+        let Some(before) = before else {
+            *lead.seen.lock() = Some(now);
+            continue;
+        };
         if before == now {
             continue;
         }
-        if now.2 {
-            let skip_dress = SKIP_NEXT_DRESS[lead.index].swap(false, Relaxed);
-            if !before.2 {
-                say(format_args!("{} is as the game has them again", lead.name));
-                let ok = if skip_dress {
-                    lead.prepare_own_files()
-                } else {
-                    lead.take_off()
-                };
-                if !ok {
-                    // Dress was refused transiently: keep `before` so the next tick retries.
-                    *lead.seen.lock() = Some(before);
+        let (first, since) = {
+            let mut asked = lead.asked.lock();
+            match *asked {
+                Some((change, since)) if change == now => (false, since),
+                _ => {
+                    let since = crate::sys::now_ms();
+                    *asked = Some((now, since));
+                    (true, since)
                 }
+            }
+        };
+        let skip = SKIP_NEXT_DRESS[lead.index].load(Relaxed);
+        let done = if now.2 {
+            if before.2 {
+                true
+            } else {
+                if first {
+                    say(format_args!("{} is as the game has them again", lead.name));
+                }
+                if skip { lead.prepare_own_files() } else { lead.take_off(first) }
             }
         } else {
-            let skip_dress = SKIP_NEXT_DRESS[lead.index].swap(false, Relaxed);
-            say(format_args!("{} now plays as {}, look {}", lead.name, name_of(lead.index), now.1));
-            let ok = if lead.wearing() {
-                if skip_dress {
-                    true
-                } else {
-                    lead.put_on()
-                }
-            } else {
-                lead.take_off()
-            };
-            if !ok {
-                *lead.seen.lock() = Some(before);
+            if first {
+                say(format_args!("{} now plays as {}, look {}", lead.name, name_of(lead.index), now.1));
             }
+            if lead.wearing() {
+                skip || lead.put_on(first)
+            } else if lead.other.load(Relaxed) == key {
+                // It can't be worn: the lead as themselves.
+                lead.take_off(first)
+            } else {
+                false
+            }
+        };
+        let took = crate::sys::now_ms().saturating_sub(since);
+        if done || took >= CHANGE_WAIT_MS {
+            SKIP_NEXT_DRESS[lead.index].store(false, Relaxed);
+            *lead.seen.lock() = Some(now);
+            *lead.asked.lock() = None;
+            say(format_args!("{}: {} after {took} ms", lead.name, if done { "dressed" } else { "the look's files didn't come in" }));
         }
     }
+}
+
+/// Acts on a change at once, from the trainer's own update (inside a game script). The game's
+/// removal of peds, which [`tick`] waits for, can be seconds away. The dressing goes through the
+/// same routine, under the same lock, as the script command that dresses a ped; files are asked
+/// for the way the wardrobe asks for them, and never waited for.
+pub fn sync_from_script() {
+    // While a session starts, the first change is left to the game's own thread (see `build_entered`).
+    if !INSTALLED.load(Relaxed)
+        || local_player() == 0
+        || (TICKS.load(Relaxed) == 0 && crate::sys::now_ms().saturating_sub(INSTALLED_AT.load(Relaxed)) < FIRST_TICK_MS)
+    {
+        return;
+    }
+    let changed = LEADS_STATE.iter().any(|lead| {
+        let key = key_of(lead.index);
+        let now = (key, look_of_lead(lead.index), restore() || key == 0);
+        lead.seen.lock().is_some_and(|seen| seen != now)
+    });
+    if !changed && READY_MADE_REQ.lock().is_none() {
+        return;
+    }
+    if IN_TICK.swap(true, Relaxed) {
+        return;
+    }
+    FROM_SCRIPT.store(true, Relaxed);
+    crate::engine::script_locked(|| {
+        sync_leads();
+        resolve_ready_made();
+    });
+    FROM_SCRIPT.store(false, Relaxed);
+    IN_TICK.store(false, Relaxed);
 }
 
 /// True when hooks are installed and at least one lead has switched back to themselves (`key == 0`
@@ -1767,8 +2273,14 @@ unsafe extern "C" fn tick(_regs: *mut Regs) {
     if n == 0 {
         say(format_args!("the every-frame hook runs"));
     }
+    note_plugins();
     if IN_TICK.swap(true, Relaxed) {
         return;
+    }
+    if n % 4 == 0
+        && mem::u64(at(QUICK_SELECT_STATE)).filter(|&p| p >= 0x1_0000).and_then(|p| mem::u8(p as usize + 0xC)).is_some_and(|up| up != 0)
+    {
+        WHEEL_AT.store(crate::sys::now_ms(), Relaxed);
     }
     if n % 120 == 0 {
         for lead in &LEADS_STATE {
@@ -1802,6 +2314,100 @@ mod tests {
         assert_eq!((8 + 8 * 8 + 0x88) % 16, 0);
         let skippable = before_thunk(1, &[], 2, true);
         assert_eq!(&skippable[skippable.len() - 20..skippable.len() - 14], &[0x48, 0x85, 0xC0, 0x74, 0x01, 0xC3]);
+    }
+
+    /// The wardrobe's steps, through the real hooks: it builds a copy of the lead being played, dresses it,
+    /// and then asks for one outfit after another on it.
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    #[test]
+    fn a_wardrobe_dresses_its_copy_of_the_player() {
+        fn ped(record: u64) -> &'static mut [u64; 512] {
+            let ped = Box::leak(Box::new([0u64; 512]));
+            ped[4] = record; // +0x20
+            ped
+        }
+        let at = |p: &[u64; 512]| p.as_ptr() as u64;
+        let (jason, lucia) = (&LEADS_STATE[1 - LUCIA], &LEADS_STATE[LUCIA]);
+        let records: [&'static [u64; 512]; 2] = [ped(0), ped(0)];
+        let was = (lucia.record.load(Relaxed), jason.record.load(Relaxed), BASE.load(Relaxed));
+        lucia.record.store(at(records[0]) as usize, Relaxed);
+        jason.record.store(at(records[1]) as usize, Relaxed);
+        let (player, copy, second) = (ped(at(records[0])), ped(at(records[0])), ped(at(records[0])));
+        let companion = ped(at(records[1]));
+        let slot: &'static mut u64 = Box::leak(Box::new(at(player)));
+        BASE.store((slot as *const u64 as usize).wrapping_sub(g::LOCAL_PLAYER_PED as usize), Relaxed);
+        assert_eq!(local_player(), at(player));
+        let kept = |lead: usize| keep_look(lead, 0, [1, 2, 3], vec![(0xb717_4333, 1); 8]);
+        kept(LUCIA);
+        kept(jason.index);
+        // (A session that has been running for a while.)
+        let ticks = TICKS.swap(1000, Relaxed);
+
+        // The first time it gets her own look; from then on every outfit the game asks for goes on.
+        assert!(!dressed_copy(lucia, at(copy)));
+        let outfits: &'static [[u32; 4]; 3] = Box::leak(Box::new([[11, 12, 3, 0], [21, 22, 4, 0], [31, 32, 1, 0]]));
+        for round in 0..3 {
+            for outfit in outfits {
+                for hook in [outfit_entered as unsafe extern "C" fn(*mut Regs), dress_called] {
+                    let mut regs: Regs = unsafe { core::mem::zeroed() };
+                    regs.rcx = at(copy);
+                    regs.rdx = outfit.as_ptr() as u64;
+                    unsafe { hook(&mut regs) };
+                    assert_eq!((regs.rax, regs.rdx), (0, outfit.as_ptr() as u64), "round {round}: the game's outfit, not answered for");
+                }
+            }
+            // A second copy beside it changes nothing for the first.
+            assert_eq!(dressed_copy(lucia, at(second)), round > 0);
+        }
+        // The lead who isn't played is no copy, however often the game asks.
+        for _ in 0..3 {
+            assert!(!dressed_copy(jason, at(companion)));
+        }
+        // Once Jason is played, Lucia is the companion again.
+        *slot = at(companion);
+        assert!(!dressed_copy(lucia, at(copy)));
+
+        TICKS.store(ticks, Relaxed);
+        forget_look(LUCIA, 0);
+        forget_look(jason.index, 0);
+        for copies in &COPIES {
+            *copies.lock() = [0; 4];
+        }
+        lucia.record.store(was.0, Relaxed);
+        jason.record.store(was.1, Relaxed);
+        BASE.store(was.2, Relaxed);
+    }
+
+    /// The dress hook's thunk, run: our routine can let the game's go on, change what it is given, or
+    /// answer for it.
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    #[test]
+    fn the_dress_thunk_passes_changes_and_answers() {
+        extern "system" {
+            fn VirtualAlloc(at: usize, size: usize, kind: u32, protect: u32) -> *mut u8;
+        }
+        unsafe extern "C" fn ours(regs: *mut Regs) {
+            let regs = &mut *regs;
+            // The fifth argument, where the dressing hook reads it.
+            let fifth = *((&regs.ret as *const u64 as usize + 0x28) as *const u64);
+            assert_eq!(fifth, 55);
+            regs.rax = u64::from(regs.rcx == 2);
+            if regs.rcx == 3 {
+                regs.rdx = 1000;
+            }
+        }
+        // The game's routine: push rsi; pop rsi (replayed), then: lea rax, [rdx + r8]; add rax, r9; ret
+        unsafe {
+            let page = VirtualAlloc(0, 0x1000, 0x3000, 0x40) as usize;
+            let rest = [0x4Au8, 0x8D, 0x04, 0x02, 0x4C, 0x01, 0xC8, 0xC3];
+            core::ptr::copy_nonoverlapping(rest.as_ptr(), page as *mut u8, rest.len());
+            let code = before_thunk(ours as usize as u64, &[0x56, 0x5E], page as u64, true);
+            core::ptr::copy_nonoverlapping(code.as_ptr(), (page + 0x100) as *mut u8, code.len());
+            let run: extern "win64" fn(u64, u64, u64, u64, u64) -> u64 = core::mem::transmute(page + 0x100);
+            assert_eq!(run(1, 10, 20, 30, 55), 60, "as the game had it");
+            assert_eq!(run(3, 10, 20, 30, 55), 1050, "another outfit instead");
+            assert_eq!(run(2, 10, 20, 30, 55), 1, "done, and nothing changes");
+        }
     }
 
     #[test]
@@ -1908,6 +2514,8 @@ mod tests {
         // With no body list (a model the menu knows nothing of), two thirds of the worn look.
         assert!(!bodiless(&worn[..6], &worn, &[], false));
         assert!(bodiless(&worn[..5], &worn, &[], false));
+        // The game's copy of the worn look, everything but the body in it: stopped (it was let through).
+        assert!(bodiless(&worn[3..], &worn, &body, false));
         // Nothing known of the worn look: nothing stopped.
         assert!(!bodiless(&clothes, &[], &body, false));
     }
@@ -1938,6 +2546,14 @@ mod tests {
         assert!(!jason_way_back(&own[..6], &own));
         assert!(jason_way_back(&own[..5], &own));
         assert!(!jason_way_back(&own[..1], &[]));
+        // Jason in the player's own choice of clothes and body, with a piece more or less.
+        let look: Vec<u32> = (40..85).collect();
+        let mut asked: Vec<(u32, u32)> = look.iter().map(|&c| (c, 0)).collect();
+        assert!(jason_way_back(&asked, &own) && made_from(&asked, &look));
+        asked.truncate(38);
+        asked.push((99, 0));
+        assert!(made_from(&asked, &look));
+        assert!(!made_from(&made_as_other, &look) && !made_from(&asked, &[]));
     }
 
     #[test]

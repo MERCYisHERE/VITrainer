@@ -2157,6 +2157,7 @@ def load_bundle_entries(bundle_arg: Optional[str], platform_hint: str) -> Dict[s
 # Official menu locale packs shipped in the bundle. Matched case-insensitively.
 # A custom JSON, a nested path, or ".." is not an installable VISE file.
 _OFFICIAL_LOCALE_FILES = frozenset({
+    "plugins/locales/ar.json",
     "plugins/locales/de.json",
     "plugins/locales/es.json",
     "plugins/locales/fr.json",
@@ -2172,6 +2173,7 @@ _OFFICIAL_LOCALE_FILES = frozenset({
 
 # Packs that players had already added by hand before VISE shipped them.
 _FORMER_COMMUNITY_LOCALES = frozenset({
+    "plugins/locales/ar.json",
     "plugins/locales/ko-kr.json",
     "plugins/locales/vi.json",
     "plugins/locales/zh-cn.json",

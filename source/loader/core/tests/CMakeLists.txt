@@ -640,3 +640,20 @@ add_custom_target(vise_core_tests DEPENDS
 if(TARGET vise_mapped_image_tests)
     add_dependencies(vise_core_tests vise_mapped_image_tests)
 endif()
+
+foreach(regression IN ITEMS hook_chaining picture_retirement font_archive)
+    add_executable(vise_${regression}_tests ${regression}_tests.cpp)
+    target_link_libraries(vise_${regression}_tests PRIVATE vise::offline_core)
+    target_compile_features(vise_${regression}_tests PRIVATE cxx_std_20)
+    if(MSVC)
+        target_compile_options(vise_${regression}_tests PRIVATE /W4 /WX /permissive- /utf-8)
+    else()
+        target_compile_options(vise_${regression}_tests PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endif()
+    add_test(NAME vise.core.${regression} COMMAND vise_${regression}_tests)
+    set_tests_properties(vise.core.${regression} PROPERTIES TIMEOUT 60)
+    add_dependencies(vise_core_tests vise_${regression}_tests)
+endforeach()
+
+# Keep the aggregate build target aligned with every registered core test.
+add_dependencies(vise_core_tests vise_soft_raster_tests vise_sony_pad_tests)

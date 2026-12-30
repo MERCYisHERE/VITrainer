@@ -88,7 +88,9 @@ inline std::size_t render_external_hud_commands(
     const vise_external_hud_cmd_v1_t* cmds,
     std::uint32_t cmd_count,
     const char* text_pool,
-    std::uint32_t text_bytes) noexcept
+    std::uint32_t text_bytes,
+    ImTextureID (*resolve_image)(void*, uint32_t) = nullptr,
+    void* image_ctx = nullptr) noexcept
 {
     if (dl == nullptr || cmds == nullptr || cmd_count == 0u)
         return 0u;
@@ -103,6 +105,17 @@ inline std::size_t render_external_hud_commands(
     for (std::uint32_t i = 0u; i < cmd_count; ++i) {
         const vise_external_hud_cmd_v1_t& c = cmds[i];
         switch (static_cast<vise_external_hud_cmd_kind_t>(c.kind)) {
+            case VISE_EXT_HUD_CMD_IMAGE: {
+                if (!resolve_image || c.w <= 0 || c.h <= 0 || c.a <= 0) break;
+                const auto texture = resolve_image(image_ctx, c.reserved);
+                if (!texture) break;
+                dl->AddImage(texture, ImVec2(c.x * sx, c.y * sy),
+                    ImVec2((c.x+c.w) * sx, (c.y+c.h) * sy),
+                    ImVec2(c.r1,c.g1), ImVec2(c.b1,c.a1),
+                    ImGui::ColorConvertFloat4ToU32(ImVec4(c.r,c.g,c.b,c.a)));
+                ++drawn;
+                break;
+            }
             case VISE_EXT_HUD_CMD_RECT: {
                 if (c.w <= 0.0f || c.h <= 0.0f || c.a <= 0.0f)
                     break;
@@ -318,7 +331,9 @@ public:
                        float target_w,
                        float target_h,
                        ImFont* body_font,
-                       ImFont* bold_font) const noexcept
+                       ImFont* bold_font,
+                       ImTextureID (*resolve_image)(void*, uint32_t) = nullptr,
+                       void* image_ctx = nullptr) const noexcept
     {
         if (!has_commands())
             return 0u;
@@ -326,7 +341,7 @@ public:
             dl, target_w, target_h, frame_w_, frame_h_,
             body_font, bold_font,
             cmds_.data(), cmd_count_,
-            text_.data(), text_bytes_);
+            text_.data(), text_bytes_, resolve_image, image_ctx);
     }
 
 private:

@@ -15,7 +15,7 @@
 #include <thread>
 
 #if VISE_TEST_WIN64
-#  include <tlhelp32.h>
+#  include "../../core/src/hook_memory.hpp"
 #endif
 
 namespace {
@@ -404,13 +404,14 @@ bool test_win64_unaligned_target_rejected()
 
 using VirtualProtectFn = BOOL(WINAPI*)(LPVOID, SIZE_T, DWORD, PDWORD);
 using FlushInstructionCacheFn = BOOL(WINAPI*)(HANDLE, LPCVOID, SIZE_T);
-using Thread32FirstFn = BOOL(WINAPI*)(HANDLE, LPTHREADENTRY32);
-using Thread32NextFn = BOOL(WINAPI*)(HANDLE, LPTHREADENTRY32);
+using GetProcAddressFn = FARPROC(WINAPI*)(HMODULE, LPCSTR);
+using NextThreadFn = LONG(NTAPI*)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, HANDLE*);
 
 VirtualProtectFn g_real_virtual_protect = nullptr;
 FlushInstructionCacheFn g_real_flush_icache = nullptr;
-Thread32FirstFn g_real_thread32_first = nullptr;
-Thread32NextFn g_real_thread32_next = nullptr;
+GetProcAddressFn g_real_get_proc_address = nullptr;
+NextThreadFn g_real_next_thread = nullptr;
+NextThreadFn g_fake_next_thread = nullptr;
 void* g_fail_word_addr = nullptr;
 DWORD g_fail_prot = 0;
 bool g_injected = true;
@@ -441,36 +442,37 @@ BOOL WINAPI fake_near_flush_icache(HANDLE process, LPCVOID addr, SIZE_T size)
     return g_real_flush_icache(process, addr, size);
 }
 
-BOOL WINAPI fake_thread32_first_fail(HANDLE, LPTHREADENTRY32)
+constexpr LONG status_unsuccessful = static_cast<LONG>(0xC0000001u);
+
+// The patcher looks NtGetNextThread up by name: hand it the test's own.
+FARPROC WINAPI fake_get_proc_address(HMODULE module, LPCSTR name)
 {
-    SetLastError(ERROR_GEN_FAILURE);
-    return FALSE;
+    const FARPROC real = g_real_get_proc_address(module, name);
+    if (reinterpret_cast<ULONG_PTR>(name) <= 0xFFFFu || std::strcmp(name, "NtGetNextThread") != 0)
+        return real;
+    g_real_next_thread = reinterpret_cast<NextThreadFn>(reinterpret_cast<void*>(real));
+    return reinterpret_cast<FARPROC>(reinterpret_cast<void*>(g_fake_next_thread));
 }
 
-BOOL WINAPI fake_thread32_first_note(HANDLE snapshot, LPTHREADENTRY32 entry)
+LONG NTAPI fake_next_thread_fail_first(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, HANDLE*)
 {
-    if (!g_real_thread32_first(snapshot, entry))
-        return FALSE;
-    if (entry->th32ThreadID == g_helper_thread_id)
-        g_helper_thread_seen = true;
-    return TRUE;
+    return status_unsuccessful;
 }
 
 // Fails the call after the one that listed the helper, by which time the
 // patcher has suspended it; SuspendThread returns the count from before.
-BOOL WINAPI fake_thread32_next_fail(HANDLE snapshot, LPTHREADENTRY32 entry)
+LONG NTAPI fake_next_thread_fail_after_helper(HANDLE process, HANDLE at, ACCESS_MASK access,
+                                              ULONG attributes, ULONG flags, HANDLE* next)
 {
     if (g_helper_thread_seen) {
         g_helper_suspend_count = SuspendThread(g_helper_thread);
         (void)ResumeThread(g_helper_thread);
-        SetLastError(ERROR_GEN_FAILURE);
-        return FALSE;
+        return status_unsuccessful;
     }
-    if (!g_real_thread32_next(snapshot, entry))
-        return FALSE;
-    if (entry->th32ThreadID == g_helper_thread_id)
+    const LONG status = g_real_next_thread(process, at, access, attributes, flags, next);
+    if (status >= 0 && GetThreadId(*next) == g_helper_thread_id)
         g_helper_thread_seen = true;
-    return TRUE;
+    return status;
 }
 
 DWORD WINAPI wait_for_event_thread(void* event_handle)
@@ -633,7 +635,7 @@ bool test_win64_incomplete_thread_enumeration_refused()
 {
     const std::span<const uint8_t> prologue(synthetic_code, 12u);
 
-    // 1. Thread32First failure must refuse install rather than patching unsuspended.
+    // 1. A listing that fails at once must refuse install rather than patching unsuspended.
     {
         CodePage page;
         CHECK(load_code(page, 0u));
@@ -641,8 +643,9 @@ bool test_win64_incomplete_thread_enumeration_refused()
         NearHook hook;
         std::string error;
         {
-            hook_test::IatOverride first;
-            CHECK(first.install("Thread32First", &fake_thread32_first_fail, g_real_thread32_first));
+            g_fake_next_thread = &fake_next_thread_fail_first;
+            hook_test::IatOverride lookup;
+            CHECK(lookup.install("GetProcAddress", &fake_get_proc_address, g_real_get_proc_address));
             CHECK(!hook.install(target, reinterpret_cast<void*>(&detour_add_100), nullptr,
                                 prologue, 5u, &error));
         }
@@ -651,7 +654,7 @@ bool test_win64_incomplete_thread_enumeration_refused()
         CHECK(std::memcmp(target, synthetic_code, sizeof(synthetic_code)) == 0);
     }
 
-    // 2. Thread32Next stopping without ERROR_NO_MORE_FILES must refuse install
+    // 2. A listing that stops before its end must refuse install
     //    and resume any threads already suspended.
     {
         CodePage page;
@@ -671,10 +674,9 @@ bool test_win64_incomplete_thread_enumeration_refused()
         NearHook hook;
         std::string error;
         {
-            hook_test::IatOverride first;
-            CHECK(first.install("Thread32First", &fake_thread32_first_note, g_real_thread32_first));
-            hook_test::IatOverride next;
-            CHECK(next.install("Thread32Next", &fake_thread32_next_fail, g_real_thread32_next));
+            g_fake_next_thread = &fake_next_thread_fail_after_helper;
+            hook_test::IatOverride lookup;
+            CHECK(lookup.install("GetProcAddress", &fake_get_proc_address, g_real_get_proc_address));
             CHECK(!hook.install(target, reinterpret_cast<void*>(&detour_add_100), nullptr,
                                 prologue, 5u, &error));
         }
@@ -690,6 +692,61 @@ bool test_win64_incomplete_thread_enumeration_refused()
         CHECK(wait_status == WAIT_OBJECT_0);
     }
 
+    return true;
+}
+
+std::atomic<bool> g_stop_starting{false};
+std::atomic<unsigned> g_threads_started{0};
+
+DWORD WINAPI start_threads(void*)
+{
+    while (!g_stop_starting.load()) {
+        HANDLE thread = CreateThread(nullptr, 65536u, [](void*) -> DWORD { return 0; }, nullptr, 0, nullptr);
+        if (thread != nullptr) {
+            ++g_threads_started;
+            (void)WaitForSingleObject(thread, INFINITE);
+            (void)CloseHandle(thread);
+        }
+    }
+    return 0;
+}
+
+// Other threads start threads all the time while they are suspended: caught
+// inside the heap, or between creating a thread and its start. Neither may
+// keep suspend() waiting (seen under Wine). A hang ends in the test's timeout.
+bool test_win64_suspend_while_threads_start()
+{
+    std::array<HANDLE, 4> starters{};
+    for (HANDLE& starter : starters) {
+        starter = CreateThread(nullptr, 0, &start_threads, nullptr, 0, nullptr);
+        CHECK(starter != nullptr);
+    }
+    unsigned suspended = 0;
+    const ULONGLONG begin = GetTickCount64();
+    while (GetTickCount64() - begin < 3000u) {
+        {
+            vise::core::hook_memory::OtherThreadsSuspended others;
+            if (others.suspend()) {
+                ++suspended;
+                (void)others.any_inside(1u, 2u);
+            }
+        }
+        Sleep(1);
+    }
+    // None may be left suspended: SuspendThread returns the count from before.
+    bool all_resumed = true;
+    for (HANDLE starter : starters) {
+        all_resumed = SuspendThread(starter) == 0u && all_resumed;
+        (void)ResumeThread(starter);
+    }
+    g_stop_starting.store(true);
+    for (HANDLE starter : starters) {
+        (void)WaitForSingleObject(starter, 2000);
+        (void)CloseHandle(starter);
+    }
+    CHECK(all_resumed);
+    CHECK(suspended > 0u);
+    CHECK(g_threads_started.load() > 0u);
     return true;
 }
 
@@ -715,6 +772,8 @@ int main()
     if (!test_win64_restore_and_flush_failures())
         return 1;
     if (!test_win64_incomplete_thread_enumeration_refused())
+        return 1;
+    if (!test_win64_suspend_while_threads_start())
         return 1;
 #endif
     std::puts("VISE near hook tests passed");

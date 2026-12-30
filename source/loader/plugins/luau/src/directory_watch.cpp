@@ -1,9 +1,12 @@
 #include "directory_watch.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <fstream>
+#include <mutex>
 #include <system_error>
+#include <thread>
 #include <utility>
 
 #if defined(_WIN32)
@@ -22,6 +25,14 @@
 #endif
 
 namespace vise::luau {
+
+struct DirectoryWatch::FallbackScan {
+    std::atomic<bool> stop{false};
+    std::mutex mu;
+    std::thread thread;
+    std::optional<DirectoryWatch::Snapshot> published;
+    bool dirty = false;
+};
 
 namespace {
 constexpr double poll_seconds = 0.25;
@@ -51,13 +62,24 @@ DirectoryWatch::DirectoryWatch(std::filesystem::path directory, std::size_t max_
 {
 }
 
+void DirectoryWatch::stop_fallback() noexcept
+{
+    if (!fallback_)
+        return;
+    fallback_->stop.store(true, std::memory_order_release);
+    if (fallback_->thread.joinable())
+        fallback_->thread.join();
+    fallback_.reset();
+}
+
 DirectoryWatch::~DirectoryWatch() noexcept
 {
+    stop_fallback();
     close_change_handle();
 }
 
 DirectoryWatch::DirectoryWatch(DirectoryWatch&& other) noexcept
-    : directory_(std::move(other.directory_)),
+    : directory_((other.stop_fallback(), std::move(other.directory_))),
       max_scripts_(other.max_scripts_),
       max_source_bytes_(other.max_source_bytes_),
       observed_(std::move(other.observed_)),
@@ -80,6 +102,8 @@ DirectoryWatch& DirectoryWatch::operator=(DirectoryWatch&& other) noexcept
 {
     if (this == &other)
         return *this;
+    stop_fallback();
+    other.stop_fallback();
     close_change_handle();
     directory_ = std::move(other.directory_);
     max_scripts_ = other.max_scripts_;
@@ -115,8 +139,9 @@ void DirectoryWatch::ensure_change_handle_before_scan() noexcept
     if (change_handle_ != nullptr || directory_.empty())
         return;
     const DWORD attrs = ::GetFileAttributesW(directory_.c_str());
-    if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0u ||
-        (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0u) {
+    // The configured root may be a symlink or junction (#605). Watch its target
+    // just as scan_directory does; linked child scripts are still rejected there.
+    if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY) == 0u) {
         return;
     }
     constexpr DWORD kFilter = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
@@ -125,6 +150,58 @@ void DirectoryWatch::ensure_change_handle_before_scan() noexcept
     HANDLE h = ::FindFirstChangeNotificationW(directory_.c_str(), FALSE, kFilter);
     if (h != nullptr && h != INVALID_HANDLE_VALUE)
         change_handle_ = static_cast<void*>(h);
+#endif
+}
+
+bool DirectoryWatch::notification_live() const noexcept
+{
+#if defined(_WIN32)
+    return change_handle_ != nullptr && change_handle_ != INVALID_HANDLE_VALUE;
+#else
+    return false;
+#endif
+}
+
+void DirectoryWatch::fallback_loop()
+{
+#if defined(_WIN32)
+    FallbackScan* fb = fallback_.get();
+    while (fb != nullptr && !fb->stop.load(std::memory_order_acquire)) {
+        bool scanned = false;
+        {
+            std::lock_guard<std::mutex> lock(fb->mu);
+            if (fb->stop.load(std::memory_order_acquire))
+                break;
+            ensure_change_handle_before_scan();
+            if (!notification_live()) {
+                (void)scan_directory(false);
+                fb->published = observed_;
+                fb->dirty = true;
+                scanned = true;
+            }
+        }
+        const int slices = scanned ? 20 : 4;
+        for (int i = 0; i < slices && !fb->stop.load(std::memory_order_acquire); ++i)
+            ::Sleep(100u);
+    }
+#else
+    (void)0;
+#endif
+}
+
+void DirectoryWatch::ensure_fallback()
+{
+#if defined(_WIN32)
+    if (fallback_)
+        return;
+    fallback_ = std::make_unique<FallbackScan>();
+    try {
+        fallback_->thread = std::thread([this] { fallback_loop(); });
+    } catch (...) {
+        fallback_.reset();
+    }
+#else
+    (void)0;
 #endif
 }
 
@@ -189,7 +266,8 @@ DirectoryWatch::ScanOutcome DirectoryWatch::scan_directory(bool force_reload)
     last_content_reads_ = 0;
     unavailable_ = Unavailable::unreadable;
     std::error_code error;
-    if (!std::filesystem::is_directory(std::filesystem::symlink_status(directory_, error)) || error) {
+    // The configured scripts folder may itself be a link to a shared one.
+    if (!std::filesystem::is_directory(directory_, error) || error) {
         close_change_handle();
         return ScanOutcome::failed;
     }
@@ -433,9 +511,41 @@ const DirectoryWatch::Sources* DirectoryWatch::poll(double seconds, bool include
         return nullptr;
     until_poll_ = poll_seconds;
 
+    if (!notification_live())
+        ensure_change_handle_before_scan();
+
     if (!force_reload && try_skip_unchanged_scan()) {
         return include_unchanged ? &observed_->sources : nullptr;
     }
+
+#if defined(_WIN32)
+    // FindFirstChangeNotification failed. The script thread must not walk the directory
+    // while it holds runtime_mutex. A worker retries the watch and, while it is down,
+    // stats at >=2s and publishes a snapshot. A live handle keeps the normal scan below.
+    if (!force_reload && !notification_live()) {
+        const DWORD attrs = ::GetFileAttributesW(directory_.c_str());
+        const bool real_dir = attrs != INVALID_FILE_ATTRIBUTES &&
+                              (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0u;
+        if (real_dir) {
+            until_poll_ = 2.0;
+            ensure_fallback();
+            if (!fallback_)
+                return nullptr;
+            std::unique_lock<std::mutex> lock(fallback_->mu, std::try_to_lock);
+            if (!lock.owns_lock() || !fallback_->dirty || !fallback_->published)
+                return nullptr;
+            const bool changed = !observed_ || *observed_ != *fallback_->published;
+            observed_ = *fallback_->published;
+            fallback_->dirty = false;
+            if (!changed) {
+                pending_ = false;
+                return include_unchanged ? &observed_->sources : nullptr;
+            }
+            pending_ = true;
+            return nullptr;
+        }
+    }
+#endif
 
     const ScanOutcome outcome = scan_directory(force_reload);
     if (outcome == ScanOutcome::failed) {

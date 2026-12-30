@@ -50,6 +50,8 @@ pub mod script_tick;
 pub mod mission_timer;
 pub mod cam_guard;
 pub mod character_swap;
+mod companion_gear;
+pub mod lead_look;
 pub mod focus;
 pub mod cam_smooth;
 pub mod camera_shake;

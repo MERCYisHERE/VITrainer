@@ -1311,16 +1311,6 @@ fn missing_bundle_file(rel: &str, stage_dir: &Path) -> ViseError {
     ViseError::update(message)
 }
 
-fn read_staged_file(path: &Path, rel: &str, stage_dir: &Path) -> ViseResult<Vec<u8>> {
-    fs::read(path).map_err(|err| {
-        if err.kind() == std::io::ErrorKind::NotFound {
-            missing_bundle_file(rel, stage_dir)
-        } else {
-            err.into()
-        }
-    })
-}
-
 fn inspect_and_stage_bundle_zip(zip_path: &Path, work_dir: &Path) -> ViseResult<ValidatedBundle> {
     let file = File::open(zip_path).map_err(|e| {
         ViseError::update(format!("downloaded asset is not readable: {}", e))
@@ -1471,10 +1461,8 @@ fn inspect_and_stage_bundle_zip(zip_path: &Path, work_dir: &Path) -> ViseResult<
         let checksums = parse_checksums_bytes(&sums_raw)?;
 
         for (expected, rel) in &checksums {
-            // An antivirus can remove a file after the extraction stream was hashed.
             let actual = digests
                 .get(rel)
-                .filter(|_| files.get(rel).is_some_and(|path| path.is_file()))
                 .ok_or_else(|| missing_bundle_file(rel, &stage_dir))?;
             if actual != expected {
                 return Err(ViseError::update(format!(
@@ -1482,6 +1470,8 @@ fn inspect_and_stage_bundle_zip(zip_path: &Path, work_dir: &Path) -> ViseResult<
                     rel
                 )));
             }
+            // An antivirus can remove a file after the extraction stream was hashed.
+            File::open(&files[rel]).map_err(|e| ViseError::blocked_file(rel, e))?;
         }
 
         let manifest_path = files.get(MANIFEST_FILE_NAME).ok_or_else(|| {
@@ -2408,6 +2398,8 @@ pub fn perform_update(
         release.signature_url.as_deref(),
     )?;
     emit("VISE publisher signature verified.");
+    // Signature proof is required, so a later write block keeps its antivirus kind.
+    let verified = true;
 
     let downloads_dir = work_dir.join("downloads");
     fs::create_dir_all(&downloads_dir)?;
@@ -2424,7 +2416,7 @@ pub fn perform_update(
     .map_err(|e| {
         let msg = format!("Failed to download release asset: {}", e);
         emit(&format!("Update failed: {}", msg));
-        ViseError::update(msg)
+        ViseError::new(if verified { e.kind } else { "update" }, msg)
     })?;
 
     perform_update_from_zip_inner(
@@ -2437,6 +2429,7 @@ pub fn perform_update(
         &find_running_runner_processes,
         &mut atomic_replace_file,
     )
+    .map_err(|e| if verified { e } else { ViseError::update(e.message) })
 }
 
 // Offline archive fixtures only. Production updates always go through perform_update.
@@ -2624,7 +2617,7 @@ fn perform_update_from_zip_inner(
 
     for rel in archive_rels {
         let staged_path = &bundle.files[&rel];
-        let content = read_staged_file(staged_path, &rel, &bundle.stage_dir)?;
+        let content = fs::read(staged_path).map_err(|e| ViseError::blocked_file(&rel, e))?;
         let low = rel.to_ascii_lowercase();
         if hook_mode && (low == PROXY_ENABLED_NAME || low == PROXY_DISABLED_NAME) {
             log(format!("Skipped {} in script-hook mode", rel));
@@ -2781,21 +2774,19 @@ fn perform_update_from_zip_inner(
     let mut replaced: Vec<(PathBuf, Option<PathBuf>)> = Vec::new();
     let mut moved_existing: Vec<(PathBuf, PathBuf)> = Vec::new();
 
-    let apply_outcome: Result<(Vec<String>, Vec<String>), String> = (|| {
+    let apply_outcome: ViseResult<(Vec<String>, Vec<String>)> = (|| {
         let (migrated_mods, parked_conflicts) = prepare_existing_mods_for_vise(
             runner_dir,
             has_vise_vicehook,
             &mut created_dirs,
             &mut moved_existing,
             &mut log,
-        )
-        .map_err(|e| e.to_string())?;
+        )?;
 
         for (idx, (target, content)) in pending.iter().enumerate() {
             let dest = runner_dir.join(target);
             if let Some(parent) = dest.parent() {
-                ensure_dirs_tracked(parent, runner_dir, &mut created_dirs)
-                    .map_err(|e| e.to_string())?;
+                ensure_dirs_tracked(parent, runner_dir, &mut created_dirs)?;
             }
             let file_name = dest
                 .file_name()
@@ -2808,11 +2799,11 @@ fn perform_update_from_zip_inner(
             ));
             stage_paths.push(stage_path.clone());
             {
-                let mut f = File::create(&stage_path).map_err(|e| e.to_string())?;
-                f.write_all(content).map_err(|e| e.to_string())?;
-                f.sync_all().map_err(|e| e.to_string())?;
+                let mut f = File::create(&stage_path)?;
+                f.write_all(content)?;
+                f.sync_all()?;
             }
-            replace_fn(&stage_path, &dest).map_err(|e| e.to_string())?;
+            replace_fn(&stage_path, &dest).map_err(|e| ViseError::blocked_file(target, e))?;
             stage_paths.retain(|p| p != &stage_path);
             let bak = backups.get(target).cloned().flatten();
             replaced.push((dest, bak));
@@ -2820,18 +2811,27 @@ fn perform_update_from_zip_inner(
             log(format!("Updated {}", target));
         }
 
+        for (target, _) in &pending {
+            if let Err(e) = File::open(runner_dir.join(target)) {
+                let err = ViseError::blocked_file(target, e);
+                if err.is_antivirus() {
+                    return Err(err);
+                }
+            }
+        }
+
         if hook_mode {
-            kelvaroq::sync(runner_dir,true).map_err(|e| e.to_string())?;
+            kelvaroq::sync(runner_dir,true)?;
         }
         Ok((migrated_mods, parked_conflicts))
     })();
 
     let (migrated_mods, parked_conflicts) = match apply_outcome {
         Ok(pair) => pair,
-        Err(err_msg) => {
+        Err(err) => {
             log(format!(
                 "Write failed ({}); rolling back {} file(s)",
-                err_msg,
+                err,
                 replaced.len()
             ));
             rollback_update(
@@ -2842,8 +2842,8 @@ fn perform_update_from_zip_inner(
                 &mut log,
             );
             result.files_written.clear();
-            log(format!("Update failed: {}", err_msg));
-            return Err(ViseError::update(err_msg));
+            log(format!("Update failed: {}", err));
+            return Err(err);
         }
     };
 
@@ -3610,15 +3610,42 @@ mod tests {
                 assert_eq!(err.message.contains(hint), rel != "notes.txt");
             }
         }
+    }
 
-        let path = build_bundle_zip_file(tmp.path(), "1.0.2", &[], None, true, None);
-        let bundle = inspect_and_stage_bundle_zip(&path, tmp.path()).unwrap();
-        let rel = "plugins/hello.asi";
-        let staged = &bundle.files[rel];
-        fs::remove_file(staged).unwrap();
-        let err = read_staged_file(staged, rel, &bundle.stage_dir).unwrap_err();
-        assert!(err.message.contains("Windows Defender"));
-        assert!(err.message.contains(rel));
+    #[test]
+    fn antivirus_block_is_reported_and_rolled_back() {
+        let tmp = TempDir::new().unwrap();
+        let runner = tmp.path().join("runner");
+        seed_existing_runner(&runner, "1.0.1", true);
+        let install = make_install(&runner, "custom");
+        let archive = build_bundle_zip_file(tmp.path(), "1.0.2", &[], None, true, None);
+        let codes: &[Option<i32>] = if cfg!(windows) { &[None, Some(225), Some(226)] } else { &[None] };
+        for code in codes {
+            let err = perform_update_from_zip_inner(
+                &install,
+                &make_release("1.0.2"),
+                &archive,
+                &tmp.path().join("work"),
+                false,
+                None,
+                &|_| Vec::new(),
+                &mut |stage, dest| {
+                    if !dest.ends_with("vise_core.dll") {
+                        return atomic_replace_file(stage, dest);
+                    }
+                    match code {
+                        Some(n) => Err(std::io::Error::from_raw_os_error(*n)),
+                        None => fs::remove_file(dest),
+                    }
+                },
+            )
+            .unwrap_err();
+            assert!(err.is_antivirus(), "{err}");
+            assert!(err.message.contains("vise_core.dll"));
+            assert_eq!(fs::read(runner.join("vise_core.dll")).unwrap(), b"MZ core");
+        }
+        let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert!(!ViseError::blocked_file("vise_core.dll", denied).is_antivirus());
     }
 
     #[test]

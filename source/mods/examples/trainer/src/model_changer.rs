@@ -437,6 +437,13 @@ impl ModelChanger {
         Some(page)
     }
 
+    /// What Character Swap would put on for `row` of the outfits page: the lead, the model and its
+    /// look.
+    pub fn swap_outfit_at(&self, row: usize) -> Option<(usize, Model, usize)> {
+        let look = row.checked_sub(1).map_or(Some(0), |n| self.outfit_looks.get(n).copied())?;
+        Some((self.outfit_swap_lead?, self.outfit_model?, look))
+    }
+
     /// Plays as the outfits page's model in the chosen preset (row 0: the game's pick).
     pub fn play_outfit(&self, g: &Game<'_>, row: usize, state: looks::EditState) -> Result<()> {
         let model = self.outfit_model.ok_or(Error::NotFound)?;
@@ -535,8 +542,12 @@ impl ModelChanger {
             let _ = ped.entity().freeze(true);
             let defaults = ped.worn_items(g).unwrap_or_default();
             let wanted = with_default_body(g, model, saved, &defaults);
-            let deadline = g.now_ms() + 6_000;
-            g.every(200, move |g| {
+            // Pieces of other people's come from their wardrobes; what isn't in by `late` is left out
+            // rather than the whole look.
+            let donors = looks::hold_donors_of(g, &wanted);
+            let late = g.now_ms() + 6_000;
+            let deadline = late + 2_000;
+            g.every(50, move |g| {
                 let Some(ped) = g.ped_from_handle(handle) else {
                     staged.set(None);
                     looks::finish(g, &loading, &format!("{name} disappeared while loading the saved look"));
@@ -547,12 +558,24 @@ impl ModelChanger {
                     finish(g, &loading, &name, handle, owner, Err(Error::Refused("the saved outfit assets could not be restored")));
                     return Ok(Flow::Stop);
                 }
-                let Ok(outfit) = Outfit::new(g) else { return Ok(Flow::Continue) };
-                if !wanted.iter().all(|&item| looks::add_item(g, outfit, item)) {
-                    outfit.release(g);
+                let is_late = g.now_ms() >= late;
+                if !is_late && !looks::donors_ready(&donors) {
                     return Ok(Flow::Continue);
                 }
-                let keys: Vec<_> = wanted.iter().copied().map(ward_item_key).collect();
+                let Ok(outfit) = Outfit::new(g) else { return Ok(Flow::Continue) };
+                let missing: Vec<Item> = wanted.iter().copied().filter(|&item| !looks::add_item(g, outfit, item)).collect();
+                if !missing.is_empty() {
+                    if !is_late || missing.len() == wanted.len() {
+                        outfit.release(g);
+                        return Ok(Flow::Continue);
+                    }
+                    for item in &missing {
+                        zrox::log!("saved look: {} ({:08x}:{:08x}) didn't load", crate::item_label(item.hash), item.hash, item.variant);
+                    }
+                }
+                let keys: Vec<_> = wanted.iter().copied()
+                    .filter(|item| !missing.contains(item) && !crate::wardrobe_piece::is_non_readback_overlay(item.hash))
+                    .map(ward_item_key).collect();
                 let (staged, loading, name) = (staged.clone(), loading.clone(), name.clone());
                 let callback_state = loading.clone();
                 let callback_name = name.clone();

@@ -6,11 +6,14 @@
 //! registry driven directly by VITrainer's `BBC Mods` menu (no `mods.ini` I/O and
 //! no pause-menu button cloning).
 
+pub mod crash;
+pub mod mend;
 pub mod detour;
 pub mod frame;
 pub mod host;
 pub mod lang;
 pub mod pause_entries;
+pub mod start;
 pub mod switches;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

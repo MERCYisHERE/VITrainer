@@ -287,6 +287,39 @@ hook_memory::PatchResult commit_patch(void* target, const InlineHookPatch& patch
         return {"inline hook committed, but instruction cache flush failed", true};
     return {nullptr, true};
 }
+
+// Tequila's 5-byte E9 steals 6 bytes and resumes at +6. Byte 5 is CC or the
+// leftover stock byte; it is not executed. The tail from byte 6 must match.
+bool decode_e9_chain(std::uintptr_t site, std::span<const uint8_t> observed,
+                     std::span<const uint8_t> expected, std::uintptr_t& dest) noexcept
+{
+    dest = 0u;
+    if (observed.size() < 7u || observed.size() != expected.size() || observed[0] != 0xE9u)
+        return false;
+    if (observed[5] != 0xCCu && observed[5] != expected[5])
+        return false;
+    if (std::memcmp(observed.data() + 6, expected.data() + 6, observed.size() - 6u) != 0)
+        return false;
+    constexpr uint64_t user_max = 0x00007FFFFFFFFFFFull;
+    if (site > user_max - 6u)
+        return false;
+    int32_t displacement = 0;
+    std::memcpy(&displacement, observed.data() + 1, sizeof(displacement));
+    const auto sum = static_cast<std::int64_t>(site + 5u) + static_cast<std::int64_t>(displacement);
+    if (sum <= 0 || static_cast<uint64_t>(sum) > user_max)
+        return false;
+    dest = static_cast<std::uintptr_t>(sum);
+    if (dest >= site && dest < site + 6u) {
+        dest = 0u;
+        return false;
+    }
+    std::array<uint8_t, 1> probe{};
+    if (!read_process_code(dest, probe, nullptr)) {
+        dest = 0u;
+        return false;
+    }
+    return true;
+}
 #endif
 
 } // namespace
@@ -1143,16 +1176,76 @@ bool InlineHook::install_impl(void* target, void* detour,
     }
     LmbRelay relay{};
     std::array<uint8_t, max_patch_len> snapshot{};
+    bool chain_e9 = false;
+    std::uintptr_t previous_detour = 0u;
     if (chain_lmb) {
         if (!inspect_lmb_relay(target, expected_prologue, relay) || relay.detour == detour_addr) {
             set_error(out_error, "inline hook target is not a validated LMB relay");
             return false;
         }
         std::copy_n(relay.entry.begin(), patch_len, snapshot.begin());
-    } else if (!read_process_code(target_addr, std::span(snapshot).first(patch_len), nullptr) ||
-               !std::equal(expected_prologue.begin(), expected_prologue.end(), snapshot.begin())) {
-        set_error(out_error, "inline hook target prologue does not match expected bytes");
-        return false;
+    } else {
+        const bool read_ok =
+            read_process_code(target_addr, std::span(snapshot).first(patch_len), nullptr);
+        const bool matches = read_ok &&
+            std::equal(expected_prologue.begin(), expected_prologue.end(), snapshot.begin());
+        if (!matches) {
+            if (!read_ok ||
+                !decode_e9_chain(target_addr, std::span(snapshot).first(patch_len),
+                                 expected_prologue, previous_detour) ||
+                previous_detour == detour_addr) {
+                set_error(out_error, "inline hook target prologue does not match expected bytes");
+                return false;
+            }
+            chain_e9 = true;
+        }
+    }
+    if (chain_e9) {
+        // A 14-byte FF 25 at the site would overwrite the resume point at +6.
+        // Land a 5-byte E9 on a near stub, and publish a trampoline that jumps
+        // to the previous detour. That detour already ran the stolen 6 bytes.
+        hook_memory::ExecutableBlock block(target_addr);
+        if (block.data() == nullptr) {
+            set_error(out_error, "could not allocate inline hook trampoline");
+            return false;
+        }
+        constexpr std::size_t tramp_off = 32u;
+        write_abs_jmp64(block.data(), detour_addr);
+        write_abs_jmp64(block.data() + tramp_off, previous_detour);
+        if (!block.make_executable(tramp_off + min_patch_len)) {
+            set_error(out_error, "could not make inline hook trampoline executable");
+            return false;
+        }
+        int32_t displacement = 0;
+        const auto relay_addr = reinterpret_cast<std::uintptr_t>(block.data());
+        if (!hook_memory::rel32(target_addr + 5u, relay_addr, displacement)) {
+            set_error(out_error, "could not allocate inline hook trampoline");
+            return false;
+        }
+        InlineHookPatch chained{};
+        chained.length = patch_len;
+        std::copy_n(snapshot.begin(), patch_len, chained.original.begin());
+        chained.replacement = chained.original;
+        chained.replacement[0] = 0xE9u;
+        std::memcpy(chained.replacement.data() + 1u, &displacement, sizeof(displacement));
+        auto* const tramp = block.data() + tramp_off;
+        const auto result = commit_patch(target, chained, false, relay, out_trampoline, tramp);
+        if (!result.committed) {
+            set_error(out_error, result.error);
+            return false;
+        }
+        block.retain();
+        target_ = target;
+        trampoline_ = tramp;
+        patch_ = chained;
+        relay_ = relay;
+        patch_len_ = patch_len;
+        installed_ = true;
+        if (!result.ok())
+            set_error(out_error, result.error);
+        else
+            set_error(out_error, "chained over existing E9 detour");
+        return true;
     }
     InlineHookPatch patch{};
     if (!patch.prepare(std::span(snapshot).first(patch_len), detour_addr, chain_lmb))

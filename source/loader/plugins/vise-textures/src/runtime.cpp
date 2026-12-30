@@ -6,6 +6,7 @@
 #include "pool_match.hpp"
 #include "residency.hpp"
 #include "runner_files.hpp"
+#include "native_file_bridge.hpp"
 #include "start_gate.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -106,7 +107,9 @@ EarlyOpenQueue g_early_opens;
 // plans are shown to it as files, and DirectStorage is left alone. g_pools is empty then.
 struct FilePool {
     PoolFileView view;
+    std::vector<BaseMipSet> base_sets;  // only the tick and stop() use them once the list is filled
     std::atomic<bool> opened{false};
+    bool keys_logged = false;  // the tick's
 };
 // The lock is for the list. A view that was found in it is kept by drop_file_pools().
 std::shared_mutex g_file_pools_mx;
@@ -114,6 +117,16 @@ std::vector<std::unique_ptr<FilePool>> g_file_pools;
 // Those of an earlier start() that a thread of the runner was still reading: kept.
 std::vector<std::unique_ptr<FilePool>> g_file_pools_in_use;
 std::atomic<bool> g_by_files{false};
+const NativeFileBridge* g_native_bridge = nullptr;
+
+bool file_hooks_idle() noexcept {
+    return g_native_bridge ? g_native_bridge->idle() : runner_files::idle();
+}
+
+void remove_file_hooks() noexcept {
+    if (g_native_bridge) g_native_bridge->remove();
+    else runner_files::remove();
+}
 std::uintptr_t g_game = 0;
 std::atomic<bool> g_stop{false};
 std::atomic<bool> g_early_active{false};
@@ -206,12 +219,7 @@ std::uint64_t word_at(const void* p) {
 // ---- GTA VI 1.0.2.1 texture sets -------------------------------------------------------------
 // A set holds a streaming reference independently of the shader binding.
 // Check the actual entry points in addition to the image identity gate.
-constexpr std::uintptr_t kSetPool = 0x98CC208;
-constexpr std::uintptr_t kNodePool = 0x98CC210;
-constexpr std::uintptr_t kEntryPool = 0x98D26A0;
-constexpr std::uintptr_t kSetQueue = 0x98CC258;
-constexpr std::uintptr_t kSetStorage = 0x98CC2C8;
-constexpr std::uintptr_t kNodeStorage = 0x98CC2D8;
+constexpr std::uintptr_t kSetPool = texture_sets_1021::kSetPool;
 
 std::uint64_t game_word(std::uintptr_t rva) {
     return word_at(reinterpret_cast<const void*>(g_game + rva));
@@ -226,35 +234,22 @@ bool bind_sets() {
         fn = reinterpret_cast<Fn>(g_game + rva);
         return true;
     };
-    const std::uintptr_t find = g_game + 0x4F66960;
+    namespace ts = texture_sets_1021;
+    const std::uintptr_t find = g_game + ts::kFind;
     const auto* code = reinterpret_cast<const std::uint8_t*>(find);
     if (!readable_ptr(code, kFindEntryBytes, true) || !is_find_entry(code)) {
         return false;
     }
     g_sets.find = reinterpret_cast<decltype(g_sets.find)>(find);
-    return bind(g_sets.request, 0x2EAEB0, 0x8348535557565641ull) &&
-           bind(g_sets.loaded, 0x4E3EE00, 0x4804A8D4C1058B48ull) &&
-           bind(g_sets.release, 0x4E3AF50, 0x4C118B20EC834856ull);
+    return bind(g_sets.request, ts::kRequest, ts::kRequestFirst) &&
+           bind(g_sets.loaded, ts::kLoaded, ts::kLoadedFirst) &&
+           bind(g_sets.release, ts::kRelease, ts::kReleaseFirst);
 }
 
-// The set and key-node pools are initialized separately from the texture
-// directory (0x5B13A00). The allocator traps on exhaustion. Leave room for
-// the whole batch before handing it to the game.
 bool can_request(std::size_t count) {
-    const auto available = [](std::uintptr_t rva, std::size_t needed) {
-        const auto pool = game_word(rva);
-        if (pool == 0) {
-            return false;
-        }
-        const auto capacity = word_at(reinterpret_cast<const void*>(pool + 8)) >> 32;
-        const auto used = static_cast<std::uint32_t>(word_at(reinterpret_cast<const void*>(pool + 16)));
-        return capacity >= used + needed;
-    };
-    // Bits 32..47 of the queue's free-list head hold the next slot.
-    return game_word(kSetStorage) && game_word(kNodeStorage) &&
-           game_word(kSetQueue + 8) && game_word(kSetQueue + 0x20) &&
-           ((game_word(kSetQueue) >> 32) & 0xFFFFu) != 0xFFFFu &&
-           available(kSetPool, 1) && available(kNodePool, count) && available(kEntryPool, count);
+    return texture_sets_1021::has_room(g_game, count, [](std::uintptr_t address) {
+        return word_at(reinterpret_cast<const void*>(address));
+    });
 }
 
 bool seh_update_set(BaseMipSet& set, bool release) {
@@ -665,6 +660,14 @@ bool patch_slot(void** slot, void* fn) {
     return ok;
 }
 
+// Another hook can put itself in front of a DirectStorage slot after us and keep
+// calling on to us, so this module stays mapped once a slot points at it.
+void pin_self() noexcept {
+    HMODULE self = nullptr;
+    (void)GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                             reinterpret_cast<LPCWSTR>(&pin_self), &self);
+}
+
 // Larp More Better 0.9.1+ (larp_hal.dll) verifies every HAL IAT slot against its own
 // exports during startup and aborts on any mismatch ("incorrect HAL IAT target for
 // DStorageGetFactory"). Leave the IAT untouched and hook the COM factory directly instead.
@@ -698,6 +701,7 @@ bool hook_queue_vtable_locked(void** qm) {
         g_queue_hooks[count] = {};
         return false;
     }
+    pin_self();
     return true;
 }
 
@@ -761,6 +765,7 @@ std::string hook_factory_object_locked(void* factory, bool probe_queue) {
         }
         g_open_file_slot = &fm[kOpenFileSlot];
     }
+    pin_self();
     g_factory_hooked.store(true, std::memory_order_release);
     return {};
 }
@@ -960,9 +965,10 @@ void remove_ds_hooks() {
             *g_queue_hooks[i].slot == reinterpret_cast<void*>(&ds_enqueue)) {
             patch_slot(g_queue_hooks[i].slot, reinterpret_cast<void*>(g_queue_hooks[i].original));
         }
-        g_queue_hooks[i] = {};
     }
-    g_queue_hook_count.store(0u, std::memory_order_release);
+    // The entries stay. A slot another hook (vise-vfs' byte ranges) took after us still
+    // calls ds_enqueue, which passes on to the original it finds here; so does a call
+    // that loaded ds_enqueue before the restore.
     if (g_open_file_slot != nullptr && readable_ptr(g_open_file_slot, sizeof(void*), false) &&
         *g_open_file_slot == reinterpret_cast<void*>(&ds_open_file)) {
         patch_slot(g_open_file_slot, reinterpret_cast<void*>(g_open_file.load(std::memory_order_acquire)));
@@ -1003,7 +1009,7 @@ const PoolFileView* file_view_of(const wchar_t* path) noexcept {
             const PoolPlan& plan = pool->view.plan();
             if (path_matches_pool(normal, plan.rel, plan.in_pack)) {
                 if (!pool->opened.exchange(true)) {
-                    log_line("the runner opened " + plan.rel + format("; it sees %u replaced texture(s)", plan.replaced));
+                    log_line("the runner opened " + plan.rel + format("; it sees %u replaced and %u added texture(s)", plan.replaced, plan.added));
                 }
                 return &pool->view;
             }
@@ -1022,7 +1028,7 @@ void log_runner_line(const char* line) noexcept {
 
 void drop_file_pools() {
     const std::unique_lock lock(g_file_pools_mx);
-    if (!g_file_pools.empty() && !runner_files::idle()) {
+    if (!g_file_pools.empty() && !file_hooks_idle()) {
         for (auto& pool : g_file_pools) {
             g_file_pools_in_use.push_back(std::move(pool));
         }
@@ -1031,7 +1037,17 @@ void drop_file_pools() {
 }
 
 // Whether the runner reads the pools itself and its file calls lead here now.
-bool hook_runner_files() {
+bool hook_runner_files(const std::filesystem::path& base_dir) {
+    if (const auto* bridge = find_native_file_bridge(base_dir)) {
+        if (!bridge->bind(&file_view_of, &log_runner_line)) {
+            log_line("native file bridge could not bind texture views");
+            return false;
+        }
+        g_native_bridge = bridge;
+        g_by_files.store(true, std::memory_order_release);
+        log_line("native file bridge active; early pool opens wait for texture views");
+        return true;
+    }
     const HMODULE runner = runner_files::find_runner();
     if (runner == nullptr) {
         return false;
@@ -1171,7 +1187,7 @@ void worker() {
             return;  // stop() opened the gate: the texture files may still be read in
         }
         if (g_file_pools.empty()) {
-            runner_files::remove();
+            remove_file_hooks();
         }
         return;
     }
@@ -1427,9 +1443,134 @@ std::vector<FoundFile> find_dgtex(const std::filesystem::path& base_dir) {
     return paths;
 }
 
+// The sets view the plan's keys: it must stay where it is. Blank added keys are left out
+// so a placeholder slot is not pinned black; contiguous real keys still share a set.
+std::vector<BaseMipSet> base_sets_of(const PoolPlan& plan) {
+    std::vector<BaseMipSet> sets;
+    const auto keys = plan.added_keys();
+    std::size_t index = 0;
+    while (index < keys.size()) {
+        if (added_key_payload_is_blank(plan, keys[index])) {
+            ++index;
+            continue;
+        }
+        std::size_t end = index + 1u;
+        while (end < keys.size() && (end - index) < BaseMipSet::max_keys &&
+               !added_key_payload_is_blank(plan, keys[end])) {
+            ++end;
+        }
+        sets.push_back(BaseMipSet{keys.subspan(index, end - index)});
+        index = end;
+    }
+    return sets;
+}
+
+// A placeholder .dgtex (all-zero image) that a mod may fill in place later.
+struct BlankSlot {
+    std::filesystem::path path;
+    std::uint64_t key = 0;
+    std::string pool_rel;
+    std::uint64_t payload_size = 0;
+    std::uint64_t file_size = 0;
+    FILETIME written{};
+};
+
+struct BlankSource {
+    std::filesystem::path path;
+    std::string pool_low;
+    std::uint64_t key = 0;
+    bool add = false;
+};
+
+std::mutex g_blank_mx;
+std::vector<BlankSlot> g_blank_slots;
+
+void clear_blank_slots() {
+    std::lock_guard<std::mutex> lock(g_blank_mx);
+    g_blank_slots.clear();
+}
+
+void publish_blank_slots(std::vector<BlankSlot> slots) {
+    std::lock_guard<std::mutex> lock(g_blank_mx);
+    if (g_stop.load(std::memory_order_acquire)) {
+        g_blank_slots.clear();
+        return;
+    }
+    g_blank_slots = std::move(slots);
+}
+
+std::string pool_key_of(std::string rel) {
+    for (char& c : rel) {
+        if (c == '/') {
+            c = '\\';
+        }
+    }
+    return lower_ascii(std::move(rel));
+}
+
+bool same_file_time(const FILETIME& a, const FILETIME& b) noexcept {
+    return a.dwLowDateTime == b.dwLowDateTime && a.dwHighDateTime == b.dwHighDateTime;
+}
+
+bool file_stamp(const std::filesystem::path& path, std::uint64_t& size, FILETIME& written) {
+    WIN32_FILE_ATTRIBUTE_DATA info{};
+    if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info) == 0 ||
+        (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0u) {
+        return false;
+    }
+    ULARGE_INTEGER wide{};
+    wide.LowPart = info.nFileSizeLow;
+    wide.HighPart = info.nFileSizeHigh;
+    size = wide.QuadPart;
+    written = info.ftLastWriteTime;
+    return true;
+}
+
+void collect_blank_slots(const PoolPlan& plan, const std::vector<BlankSource>& sources, std::vector<BlankSlot>& out) {
+    const std::string pool_low = pool_key_of(plan.rel);
+    for (const std::uint64_t key : plan.added_keys()) {
+        if (!added_key_payload_is_blank(plan, key)) {
+            continue;
+        }
+        const BlankSource* winner = nullptr;
+        for (const BlankSource& src : sources) {
+            if (src.add && src.key == key && src.pool_low == pool_low) {
+                winner = &src;
+            }
+        }
+        const std::uint64_t payload = added_payload_bytes(plan, key);
+        if (winner == nullptr || payload == 0u) {
+            continue;
+        }
+        BlankSlot slot;
+        slot.path = winner->path;
+        slot.key = key;
+        slot.pool_rel = plan.rel;
+        slot.payload_size = payload;
+        (void)file_stamp(slot.path, slot.file_size, slot.written);
+        out.push_back(std::move(slot));
+    }
+}
+
+// Calls fn(plan, sets, ready) for every pool, whichever way it is served. `ready`: the
+// game has the added keys.
+template <typename Fn>
+void for_each_set_list(Fn&& fn) {
+    for (auto& pool : g_pools) {
+        fn(pool->plan, pool->base_sets,
+           pool->handles.any_swapped() && pool->keys_served.load(std::memory_order_acquire) != 0u);
+    }
+    const std::shared_lock lock(g_file_pools_mx);
+    for (auto& pool : g_file_pools) {
+        fn(pool->view.plan(), pool->base_sets, pool->view.keys_read());
+    }
+}
+
 void stage_dgtex(const std::vector<FoundFile>& paths, StockPoolReader& reader) {
+    clear_blank_slots();
     struct Loaded {
         NamedDgtex entry;
+        std::filesystem::path path;
         std::string why;
     };
     std::vector<const FoundFile*> take;
@@ -1464,6 +1605,7 @@ void stage_dgtex(const std::vector<FoundFile>& paths, StockPoolReader& reader) {
         }
         Loaded& one = loaded[i];
         try {
+            one.path = take[i]->path;
             one.entry.file = take[i]->display_name.empty()
                                  ? narrow(take[i]->path.filename().wstring())
                                  : take[i]->display_name;
@@ -1480,9 +1622,17 @@ void stage_dgtex(const std::vector<FoundFile>& paths, StockPoolReader& reader) {
     log_line(format("read %zu file(s), %llu MiB, in %.1f s", take.size(), static_cast<unsigned long long>(total_bytes >> 20),
                     static_cast<double>(GetTickCount64() - read_start) / 1000.0));
     std::vector<NamedDgtex> valid;
+    std::vector<BlankSource> sources;
     valid.reserve(loaded.size());
+    sources.reserve(loaded.size());
     for (Loaded& one : loaded) {
         if (one.why.empty()) {
+            BlankSource src;
+            src.path = std::move(one.path);
+            src.pool_low = pool_key_of(one.entry.item.pool_rel);
+            src.key = one.entry.item.key;
+            src.add = one.entry.item.action == DgtexAction::Add;
+            sources.push_back(std::move(src));
             valid.push_back(std::move(one.entry));
         } else {
             skipped.push_back(one.entry.file + ": " + one.why + "; skipped");
@@ -1508,16 +1658,6 @@ void stage_dgtex(const std::vector<FoundFile>& paths, StockPoolReader& reader) {
         log_line(std::move(line));
     }
 
-    const bool by_files = g_by_files.load(std::memory_order_acquire);
-    if (by_files) {
-        const std::size_t adding = std::erase_if(
-            valid, [](const NamedDgtex& file) { return file.item.action == DgtexAction::Add; });
-        if (adding != 0u) {
-            log_line(format("%zu file(s) add a texture, and with this runner textures can only be replaced; skipped",
-                            adding));
-        }
-    }
-
     std::vector<PoolPlan> plans;
     std::vector<std::string> plan_log;
     const std::string error = plan_all(valid, reader, plans, plan_log);
@@ -1528,7 +1668,8 @@ void stage_dgtex(const std::vector<FoundFile>& paths, StockPoolReader& reader) {
         log_line("doing nothing: " + error);
         return;
     }
-    if (by_files) {
+    std::vector<BlankSlot> watched;
+    if (g_by_files.load(std::memory_order_acquire)) {
         for (PoolPlan& plan : plans) {
             const std::string rel = plan.rel;
             auto pool = std::make_unique<FilePool>();
@@ -1536,9 +1677,12 @@ void stage_dgtex(const std::vector<FoundFile>& paths, StockPoolReader& reader) {
                 log_line(rel + ": NOT changing this pool: " + why);
                 continue;
             }
+            pool->base_sets = base_sets_of(pool->view.plan());
+            collect_blank_slots(pool->view.plan(), sources, watched);
             const std::unique_lock lock(g_file_pools_mx);
             g_file_pools.push_back(std::move(pool));
         }
+        publish_blank_slots(std::move(watched));
         log_line("applying " + std::to_string(g_file_pools.size()) + " pool(s) of texture changes");
         return;
     }
@@ -1547,14 +1691,11 @@ void stage_dgtex(const std::vector<FoundFile>& paths, StockPoolReader& reader) {
     for (PoolPlan& plan : plans) {
         auto state = std::make_unique<PoolState>();
         state->plan = std::move(plan);
-        auto keys = state->plan.added_keys();
-        while (!keys.empty()) {
-            const auto size = std::min(keys.size(), BaseMipSet::max_keys);
-            state->base_sets.push_back(BaseMipSet{keys.first(size)});
-            keys = keys.subspan(size);
-        }
+        state->base_sets = base_sets_of(state->plan);
+        collect_blank_slots(state->plan, sources, watched);
         g_pools.push_back(std::move(state));
     }
+    publish_blank_slots(std::move(watched));
     // Replay any .ttpf opens that arrived before staging completed (including any whose
     // StartGate wait timed out) right before g_ready.open() publishes g_pools.
     for (const EarlyPoolOpen& early : g_early_opens.drain()) {
@@ -1690,12 +1831,14 @@ void start(const std::filesystem::path& base_dir, const TargetImage& target, boo
         if (!target.available || target.build != "1.0.2.1" ||
             target.image_size < kExpectedImageSize || target.timestamp != kExpectedTimestamp ||
             target.base == 0 || !has_any_dgtex_candidate(base_dir)) {
+            if (const auto* bridge = find_native_file_bridge(base_dir)) (void)bridge->bind(nullptr, nullptr);
             return;  // Let vise_plugin_init run normal standby/diagnostics logging.
         }
         std::string tried;
         const auto game_root = vise::launcher::find_game_root(
             base_dir, exe_path().parent_path(), has_game_data, tried);
         if (!has_game_data(game_root)) {
+            if (const auto* bridge = find_native_file_bridge(base_dir)) (void)bridge->bind(nullptr, nullptr);
             return;  // Let vise_plugin_init report the missing game folder cleanly.
         }
         g_ready.close();
@@ -1710,6 +1853,7 @@ void start(const std::filesystem::path& base_dir, const TargetImage& target, boo
         g_next_check = 0;
         g_pools.clear();
         drop_file_pools();
+        clear_blank_slots();
         g_game = target.base;
         {
             std::lock_guard<std::mutex> lock(g_log_mx);
@@ -1720,7 +1864,7 @@ void start(const std::filesystem::path& base_dir, const TargetImage& target, boo
         // Arm the DStorageGetFactory IAT hook synchronously BEFORE spawning staging/worker
         // so the game's first DirectStorage call cannot beat us — unless the runner reads
         // pools directly or verifies its HAL IAT slots on startup (LMB 0.9.1+).
-        if (!hook_runner_files() && !runner_verifies_hal_iat()) {
+        if (!hook_runner_files(base_dir) && !runner_verifies_hal_iat()) {
             std::string arm_err;
             (void)try_arm_iat_hook_now(arm_err);
         }
@@ -1760,18 +1904,21 @@ void start(const std::filesystem::path& base_dir, const TargetImage& target, boo
     g_next_check = 0;
     g_pools.clear();
     drop_file_pools();
+    clear_blank_slots();
     {
         std::lock_guard<std::mutex> lock(g_log_mx);
         g_log_lines.clear();
     }
     log_line(std::string("vise-textures 0.1.0 loaded (GTA VI 1.0.2.1 / VISE)"));
     if (!target.available) {
+        if (const auto* bridge = find_native_file_bridge(base_dir)) (void)bridge->bind(nullptr, nullptr);
         log_line("no matched game image from VISE; standby (nothing hooked)");
         return;
     }
     // Empty installs never inspect game data, touch DirectStorage, or launch a worker.
     const auto paths = find_dgtex(base_dir);
     if (paths.empty()) {
+        if (const auto* bridge = find_native_file_bridge(base_dir)) (void)bridge->bind(nullptr, nullptr);
         return;
     }
     if (target.build != "1.0.2.1" || target.image_size < kExpectedImageSize ||
@@ -1797,7 +1944,7 @@ void start(const std::filesystem::path& base_dir, const TargetImage& target, boo
         g_thread = std::thread(worker);
     };
     // Before the texture files are read: it decides what they are made into.
-    hook_runner_files();
+    hook_runner_files(base_dir);
     const bool started = any_dgtex_header(paths);
     if (started) {
         start_worker();
@@ -1807,13 +1954,126 @@ void start(const std::filesystem::path& base_dir, const TargetImage& target, boo
         if (!g_pools.empty() || !g_file_pools.empty()) {
             start_worker();  // The files could not be opened for the first look, but could be read now
         } else {
-            runner_files::remove();
+            remove_file_hooks();
         }
     }
 }
 
+namespace {
+
+bool sets_contain(const std::vector<BaseMipSet>& sets, std::uint64_t key) noexcept {
+    for (const BaseMipSet& set : sets) {
+        for (const std::uint64_t one : set.keys) {
+            if (one == key) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void include_added_key(std::vector<BaseMipSet>& sets, const PoolPlan& plan, std::uint64_t key) {
+    if (added_key_payload_is_blank(plan, key) || sets_contain(sets, key)) {
+        return;
+    }
+    const auto keys = plan.added_keys();
+    for (std::size_t i = 0; i < keys.size(); ++i) {
+        if (keys[i] == key) {
+            sets.push_back(BaseMipSet{keys.subspan(i, 1)});
+            return;
+        }
+    }
+}
+
+bool apply_filled_payload(const std::string& pool_rel, std::uint64_t key, std::span<const std::uint8_t> bytes) {
+    const auto finish = [&](PoolPlan& plan, std::vector<BaseMipSet>& sets) {
+        if (!write_added_payload(plan, key, bytes)) {
+            return false;
+        }
+        include_added_key(sets, plan, key);
+        return sets_contain(sets, key);
+    };
+    if (g_by_files.load(std::memory_order_acquire)) {
+        const std::unique_lock lock(g_file_pools_mx);
+        for (auto& pool : g_file_pools) {
+            if (pool->view.plan().rel == pool_rel) {
+                return finish(pool->view.plan(), pool->base_sets);
+            }
+        }
+        return false;
+    }
+    for (auto& pool : g_pools) {
+        if (pool->plan.rel == pool_rel) {
+            return finish(pool->plan, pool->base_sets);
+        }
+    }
+    return false;
+}
+
+// Re-read placeholder files. A mod that reserved an all-zero slot can fill the same
+// .dgtex later; once the image bytes are not zero, pin that key like any other add.
+void refresh_blank_slots() {
+    try {
+        std::vector<BlankSlot> slots;
+        {
+            std::lock_guard<std::mutex> lock(g_blank_mx);
+            slots = g_blank_slots;
+        }
+        if (slots.empty() || g_stop.load(std::memory_order_acquire)) {
+            return;
+        }
+        bool dirty = false;
+        std::vector<BlankSlot> keep;
+        keep.reserve(slots.size());
+        for (BlankSlot& slot : slots) {
+            if (g_stop.load(std::memory_order_acquire)) {
+                keep.push_back(std::move(slot));
+                continue;
+            }
+            std::uint64_t size = 0;
+            FILETIME written{};
+            if (!file_stamp(slot.path, size, written) ||
+                (size == slot.file_size && same_file_time(written, slot.written))) {
+                keep.push_back(std::move(slot));
+                continue;
+            }
+            dirty = true;
+            std::vector<std::uint8_t> file;
+            const bool read = read_small_file(slot.path, size, file);
+            DgtexItem item;
+            const bool parsed = read && parse_dgtex(file, "placeholder.dgtex", item).empty();
+            slot.file_size = size;
+            slot.written = written;
+            const bool filled =
+                parsed && item.action == DgtexAction::Add && item.key == slot.key &&
+                pool_key_of(item.pool_rel) == pool_key_of(slot.pool_rel) &&
+                !image_payload_is_blank(item.data) &&
+                static_cast<std::uint64_t>(item.data.size()) == slot.payload_size &&
+                apply_filled_payload(slot.pool_rel, slot.key,
+                                     std::span<const std::uint8_t>(item.data.data(), item.data.size()));
+            if (!filled) {
+                keep.push_back(std::move(slot));
+                continue;
+            }
+            log_line(format("filled placeholder %016llX in %s; requesting its base mips",
+                            static_cast<unsigned long long>(slot.key), slot.pool_rel.c_str()));
+        }
+        if (dirty) {
+            std::lock_guard<std::mutex> lock(g_blank_mx);
+            if (g_stop.load(std::memory_order_acquire)) {
+                g_blank_slots.clear();
+            } else {
+                g_blank_slots = std::move(keep);
+            }
+        }
+    } catch (...) {
+    }
+}
+
+}  // namespace
+
 void tick() {
-    if (g_stop.load(std::memory_order_acquire) || !g_ready.is_open() || g_set_fault || g_pools.empty()) {
+    if (g_stop.load(std::memory_order_acquire) || !g_ready.is_open() || g_set_fault) {
         return;
     }
     const auto now = GetTickCount64();
@@ -1821,22 +2081,31 @@ void tick() {
         return;
     }
     g_next_check = now + 250;
+    refresh_blank_slots();
+    {
+        const std::shared_lock lock(g_file_pools_mx);
+        for (auto& pool : g_file_pools) {
+            if (!pool->keys_logged && pool->view.keys_read()) {
+                pool->keys_logged = true;
+                log_line("served the keys of " + pool->view.plan().rel);  // as with DirectStorage
+            }
+        }
+    }
     // The manager destroys its pools at 0x3E43250. Handles are indices
     // into that instance and cannot be polled or released in another one.
     if (g_set_owner && game_word(kSetPool) != g_set_owner) {
-        for (auto& pool : g_pools) {
-            for (auto& set : pool->base_sets) {
+        for_each_set_list([](const PoolPlan&, std::vector<BaseMipSet>& sets, bool) {
+            for (auto& set : sets) {
                 set = BaseMipSet{set.keys};
             }
-        }
+        });
         g_set_owner = 0;
     }
-    for (auto& pool : g_pools) {
-        if (!pool->handles.any_swapped() ||
-            !pool->keys_served.load(std::memory_order_acquire)) {
-            continue;
+    for_each_set_list([](const PoolPlan& plan, std::vector<BaseMipSet>& sets, bool ready) {
+        if (!ready || g_set_fault) {
+            return;
         }
-        for (auto& set : pool->base_sets) {
+        for (auto& set : sets) {
             if (set.resident) {
                 continue;
             }
@@ -1854,15 +2123,15 @@ void tick() {
             }
             if (!seh_update_set(set, false)) {
                 g_set_fault = true;
-                log_line("texture-set call faulted; stopping base mip requests for " + pool->plan.rel);
+                log_line("texture-set call faulted; stopping base mip requests for " + plan.rel);
                 return;
             }
             if (set.resident || (!pending && set.requested())) {
                 log_line(format("base mips %s for %zu added texture(s) in %s",
-                                set.resident ? "loaded" : "requested", set.keys.size(), pool->plan.rel.c_str()));
+                                set.resident ? "loaded" : "requested", set.keys.size(), plan.rel.c_str()));
             }
         }
-    }
+    });
 }
 
 void stop() {
@@ -1878,16 +2147,16 @@ void stop() {
     } catch (...) {
     }
     if (g_set_owner && game_word(kSetPool) == g_set_owner) {
-        for (auto& pool : g_pools) {
-            for (auto& set : pool->base_sets) {
+        for_each_set_list([](const PoolPlan& plan, std::vector<BaseMipSet>& sets, bool) {
+            for (auto& set : sets) {
                 if (set.requested() && !seh_update_set(set, true)) {
-                    log_line("could not release base mips for " + pool->plan.rel);
+                    log_line("could not release base mips for " + plan.rel);
                 }
             }
-        }
+        });
         g_set_owner = 0;
     }
-    runner_files::remove();
+    remove_file_hooks();
     g_by_files.store(false, std::memory_order_release);
     remove_ds_hooks();
     // Wait briefly for any game thread already inside a DirectStorage detour to exit cleanly.
@@ -1899,6 +2168,7 @@ void stop() {
     g_early_opens.clear();
     g_early_active.store(false, std::memory_order_release);
     g_before_game.store(false, std::memory_order_release);
+    clear_blank_slots();
     // Planned pools stay allocated for the process lifetime: a game thread may still be
     // inside a detour that read a vtable slot just before the hooks were restored.
 }

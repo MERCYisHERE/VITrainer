@@ -50,7 +50,7 @@ After selecting the runner, the installer offers:
 
 | Option | Result |
 | --- | --- |
-| 1 — Yes | Install all thirteen extra mods. |
+| 1 — Yes | Install all sixteen extra mods. |
 | 2 — No | Install VITrainer and the built-in script extender with optional modules disabled. |
 | 3 — Custom | Select the exact add-ons to install by entering their list numbers, separated by commas. |
 
@@ -72,6 +72,8 @@ The list shows the currently installed selection. Enter on the initial prompt re
 | 12 | Lucia Emotes |
 | 13 | VISF |
 | 14 | Volumetric Tire Smoke |
+| 15 | Legal Open Carry |
+| 16 | Radio Volume |
 
 On updates, the installer removes deselected VITrainer-owned runtime files where their recorded content still matches; preserves independent mods and modified user configuration/presets; and keeps a shared hook only where a selected dependent module requires it. The stored selection is in `plugins/VITrainer-OptionalMods.ini`.
 

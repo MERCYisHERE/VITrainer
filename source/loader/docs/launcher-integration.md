@@ -58,7 +58,7 @@ Every Windows and Linux bundle ships a UTF-8 (no BOM) `vise-bundle.json` at the 
   "platform": "windows-x64",
   "target_build": "1.0.2.1",
   "abi": "1.1",
-  "features": ["packages"],
+  "features": ["packages", "byte_ranges", "addon_by_key", "needs"],
   "entry_proxy": "xinput1_4.dll",
   "core_library": "vise_core.dll",
   "bundled_plugins": [
@@ -83,7 +83,7 @@ Every Windows and Linux bundle ships a UTF-8 (no BOM) `vise-bundle.json` at the 
 | `platform` | `string` | `"windows-x64"` or `"linux-x64"` |
 | `target_build` | `string` | Primary verified title build profile (e.g. `"1.0.2.1"`) |
 | `abi` | `string` | VISE C ABI version (`"1.1"`) |
-| `features` | `string[]` | Optional capability list. `"packages"` means the runtime discovers and loads `packages/<id>/` packages (see Package Root in §2). Absent on bundles without package support. |
+| `features` | `string[]` | Optional capability list. `"packages"` means the runtime discovers and loads `packages/<id>/` packages (see Package Root in §2); the other entries are listed under Package Capability Detection. Absent on bundles without package support. |
 | `entry_proxy` | `string` | Entry binary (`"xinput1_4.dll"` on Windows, `"libvise_core.so"` on Linux) |
 | `core_library` | `string` | Core runtime binary (`"vise_core.dll"` on Windows, `"libvise_core.so"` on Linux) |
 | `bundled_plugins` | `string[]` | Exact relative paths of plugins packaged in this archive |
@@ -98,6 +98,16 @@ Package support is advertised by the bundle manifest, not by the version string:
 - A bundle that supports `packages/<id>/` lists `"features": ["packages"]`.
 - A launcher must install a package as one `packages/<id>/` folder only when the installed `vise-bundle.json` contains `"packages"` in `features`. Checking the feature list is the contract; do not infer package support from `version`, `abi`, or file presence.
 - When the field is absent, or does not contain `"packages"`, deploy flat only if the bundle also ships a flat-compatible variant: entry `scripts/<id>.luau`, local modules `scripts/lib/<id>/**`, assets `scripts/<id>/assets/**`, and native files `plugins/<id>__<name>.asi`. Copying package files into those paths is not a working fallback: `require("@/core")`, `@/assets/...`, and `vise.mod` are package-only (old runtimes reject `@/`, and current flat scripts cannot load package modules). Without an author-provided flat variant, refuse the install and require a package-capable bundle instead of half-converting the mod. Old runtimes ignore `packages/` entirely, so a package installed against an old bundle is inert.
+- What vise-vfs reads from a package beyond `packages`, each listed by the release that ships it (the Linux bundle ships no vise-vfs, so it lists none of them):
+
+  | Entry | Meaning |
+  | :--- | :--- |
+  | `byte_ranges` | vise-vfs serves `packages/<id>/ranges/ranges.json` (`vise.byte_ranges.v1`) over title files |
+  | `addon_by_key` | vise-vfs registers `stream/**/addon/0x<16 hex>.<ext>` under that 64-bit key |
+  | `needs` | vise-vfs reads `<file>.needs` beside a loose `.zft`, `.zdr` or `.zdd` |
+  | `table_merge` | vise-vfs merges `packages/<id>/tables/tables.json` (`vise.table_merge.v1`) rows into the shared tables |
+
+  A tool that writes a package for one of these checks the entry, not the version: a runtime without it ignores the files. Where an older form serves the same content (a whole loose file in `stream/` or `overrides/` for an entry of an archive), the tool writes that; otherwise it refuses the install and asks for a runtime that lists the entry. Byte ranges over an archive itself (`.rpf`) have no older form: `stream/` does not accept `.rpf` files.
 - Unknown `features` entries must be ignored; the list is additive across releases, and old consumers that do not read it keep working.
 
 ---
@@ -144,6 +154,8 @@ VISE attaches on Windows through the runner directory's `xinput1_4.dll` proxy. A
 │   │   ├── stream/                 # Layer 2 streaming assets (incl. stream/addon/)
 │   │   ├── textures/               # DirectStorage .dgtex textures
 │   │   ├── patches/                # Layered .vpatch.json (+ optional preset.json)
+│   │   ├── ranges/                 # Byte ranges over title files (ranges.json + data files)
+│   │   ├── tables/                 # Shared-table merges for add-on vehicles (tables.json + diffs, fragments, parts)
 │   │   └── overrides/              # Layer 1 loose mount overrides (common/, platform/, ...)
 │   └── .disabled/<id>/             # Disabled package (atomic whole-directory toggle)
 └── mods/
@@ -170,6 +182,8 @@ packages/<id>/
   stream/*               # Layer 2 streaming assets (loaded by vise-vfs; addon/ preserved)
   textures/*             # DirectStorage .dgtex textures (loaded by vise-textures)
   patches/*              # layered .vpatch.json + optional preset.json (loaded by vise-vfs)
+  ranges/*               # ranges.json + data files: byte ranges over title files (loaded by vise-vfs)
+  tables/*               # tables.json + diffs, fragments, parts: shared-table merges (loaded by vise-vfs)
   overrides/*            # Layer 1 loose mount overrides (loaded by vise-vfs)
 ```
 
@@ -203,11 +217,11 @@ Runtime rules a launcher can rely on:
 
 - **One optional entry script per package.** Every other `.luau` in the package is a module. `require("@/core")` resolves `<package>/scripts/lib/core.luau`; bare `require("name")` still resolves the shared `scripts/lib`. Packages that omit `entry` are skipped silently by Luau (0 script slots, 0 warnings, never shadow flat `scripts/<id>.luau`).
 - **Identity and storage.** Logs and tracebacks use `<id>/<entry>`; `vise.storage` uses `scripts/.data/<id>.json`, not the entry stem. Scripts see a read-only `vise.mod = { id, name, version, entry }`.
-- **Direct game-asset loading (zero duplication).** `vise-vfs` loads active `packages/<id>/{overrides,stream,patches}` directly (startup and live Rescan), and `vise-textures` loads active `packages/<id>/textures/**/*.dgtex`. Loose files in `mods/` (`mods/<mount>/`, `mods/stream/`, `mods/textures/`) always take precedence over packages, while packages resolve by `(load_order, id)`. Patch caches (`.vise_cache/`) and preset state (`.vise_presets.json`) are created on demand strictly under `mods/` so packages stay read-only.
+- **Direct game-asset loading (zero duplication).** `vise-vfs` loads active `packages/<id>/{overrides,stream,patches,ranges,tables}` directly (startup and live Rescan), and `vise-textures` loads active `packages/<id>/textures/**/*.dgtex`. Loose files in `mods/` (`mods/<mount>/`, `mods/stream/`, `mods/textures/`) always take precedence over packages, while packages resolve by `(load_order, id)`. Patch caches (`.vise_cache/`) and preset state (`.vise_presets.json`) are created on demand strictly under `mods/` so packages stay read-only. Byte ranges (`ranges/ranges.json`) are the one place where later packages win: where two packages' ranges overlap, the later package in `(load_order, id)` order wins, as later patches do. See [`plugins/vise-vfs/README.md`](../plugins/vise-vfs/README.md#byte-ranges-packagesidranges).
 - **Load order.** Flat `plugins/*.asi` load first, exactly as today. Declared package natives then load sorted by `(load_order, id, package-relative path)`. A flat file with the same filename as a declared package native is skipped and the package wins (one log line). Luau entries load after flat scripts.
 - **Disabled and invalid packages.** `packages/.disabled/` is never loaded by core, Luau, `vise-vfs`, or `vise-textures`. If both `packages/<id>/` and `packages/.disabled/<id>/` are valid, the active copy loads and the disabled copy is logged as shadowed. A bad manifest, symlinked package directory, or over-cap package is skipped with one log line and does not affect other packages.
-- **Slots & two-tier caps.** A package with a Luau `entry` counts as one `max_scripts` slot (asset-only/native-only packages use zero). Core payload (`scripts/`, `assets/`, `plugins/`, root) is capped at 256 files / 32 MiB; game-asset subsystem dirs (`stream/`, `textures/`, `patches/`, `overrides/`) allow up to 4,096 files / 2 GiB.
-- **Hot reload.** The entry plus `scripts/lib/**/*.luau` reload with the same 250 ms two-snapshot, last-good rules as flat scripts; edits under `stream/`, `textures/`, `patches/`, or `overrides/` are ignored by Luau hot-reload polling. Discovery is a startup snapshot for Luau/natives/textures: adding or enabling a package folder needs a restart (or a new watch session in an offline host), while `vise-vfs` refreshes package VFS/stream/patch roots on live Rescan. Removing a running package folder or moving it to `packages/.disabled/` unloads its Luau entry after two matching snapshots without a restart; already-loaded package natives stay loaded until restart.
+- **Slots & two-tier caps.** A package with a Luau `entry` counts as one `max_scripts` slot (asset-only/native-only packages use zero). Core payload (`scripts/`, `assets/`, `plugins/`, root) is capped at 256 files / 32 MiB; game-asset subsystem dirs (`stream/`, `textures/`, `patches/`, `overrides/`, `ranges/`, `tables/`) allow up to 4,096 files / 2 GiB.
+- **Hot reload.** The entry plus `scripts/lib/**/*.luau` reload with the same 250 ms two-snapshot, last-good rules as flat scripts; edits under `stream/`, `textures/`, `patches/`, `overrides/`, `ranges/`, or `tables/` are ignored by Luau hot-reload polling. Discovery is a startup snapshot for Luau/natives/textures: adding or enabling a package folder needs a restart (or a new watch session in an offline host), while `vise-vfs` refreshes package VFS/stream/patch/range roots on live Rescan. Removing a running package folder or moving it to `packages/.disabled/` unloads its Luau entry after two matching snapshots without a restart; already-loaded package natives stay loaded until restart.
 - **Coexistence.** Flat `scripts/`, `plugins/`, and `mods/` behavior is unchanged. Packages are manifest-gated, so old runtimes that do not scan `packages/` simply ignore them. A package-only install may omit flat `scripts/` and `mods/` when `packages/` exists; an existing `scripts` path that is not a directory is still rejected.
 
 ### Launcher Trust Note: Packages Can Contain Native Code

@@ -39,6 +39,8 @@ pub(crate) fn poll_enabled() -> bool {
     let old = ENABLED.swap(desired, Ordering::AcqRel);
     if old != desired && INSTALLED.load(Ordering::Acquire) {
         firstperson::set_enabled(desired);
+    } else if !desired {
+        firstperson::finish_leaving();
     }
     desired
 }

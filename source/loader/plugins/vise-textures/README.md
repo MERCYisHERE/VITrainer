@@ -58,9 +58,9 @@ Common standby messages: `no matched game image from VISE; standby`, `standby: n
 
 ### Runners that read the pools themselves
 
-Anachronic (`hustler_game.dll`) has file code of its own in place of the title's DirectStorage calls: it opens the `.ttpf` pools with `CreateFileW` and reads them with `ReadFile`, so there is no factory or queue to hook. When that module is loaded, the plugin leaves DirectStorage alone and leads the module's imports of `CreateFileW`, `ReadFile` and `CloseHandle` through itself instead (`src/runner_files.cpp`; no other module's calls). A planned pool is then shown to the runner as one file (`src/pool_file_view.hpp`): the header with the longer chunk table, the changed records, and the new data behind the stock end. Everything else comes from the stock file, and nothing in the game's memory is searched or swapped.
+Anachronic (`hustler_game.dll`) and Tequila's native version (`tequila_native.dll`) have file code of their own in place of the title's DirectStorage calls: it opens the `.ttpf` pools with `CreateFileW` and reads them with `ReadFile`, so there is no factory or queue to hook. When one of these modules is loaded, the plugin leaves DirectStorage alone and leads the module's imports of `CreateFileW`, `ReadFile` and `CloseHandle` through itself instead (`src/runner_files.cpp`; no other module's calls). A planned pool is then shown to the runner as one file (`src/pool_file_view.hpp`): the header with the longer chunk table, the changed directory, and the new data behind the stock end. Everything else comes from the stock file, and nothing in the game's memory is searched or swapped.
 
-Such a file has no room for a longer directory, so on these runners textures can be **replaced, not added**; files that add one are skipped and counted in `vise.log`. The log says `this runner reads the texture pools itself`, then `the runner opened ...; it sees N replaced texture(s)` for each pool, and `the runner read new texture data` once.
+Added textures make the directory longer. It grows in its place: every stock pool has free bytes between the directory and its first chunk of pixels, 4 KB (168 textures) in the smallest. A pool whose additions don't fit is left alone, and `vise.log` says so. The log says `this runner reads the texture pools itself`, then `the runner opened ...; it sees N replaced and M added texture(s)` for each pool, and `the runner read new texture data` once.
 
 ### Base mip residency on 1.0.2.1
 
@@ -93,6 +93,6 @@ ctest --test-dir build -C Release -R textures --output-on-failure
 
 - GTA VI `1.0.2.1` only; the DirectStorage import RVA, vtable slots and request layout are build-specific.
 - The in-game rendering pass is not covered by the offline tests; check `vise.log` for the lines above after installing texture files.
-- Adding a texture changes a pool's index; replaced textures keep their index position. Only `.ttpf` pools opened through DirectStorage on the game's pool path are served, or by a runner that reads them itself (replacements only, see above).
+- Adding a texture changes a pool's index; replaced textures keep their index position. Only `.ttpf` pools opened through DirectStorage on the game's pool path are served, or by a runner that reads them itself (see above).
 - At most 32 data pieces per file (matching the DGTX header); each piece must be a multiple of 4 KiB.
 - At most 4096 `.dgtex` files, 1 GiB per file and 2 GiB in total. Files are read in path order; those that no longer fit are skipped, and `vise.log` shows `texture budget full: skipped ...` with the count and sizes. All loaded texture data stays in RAM while the game runs, and large sets take longer to read at start-up.

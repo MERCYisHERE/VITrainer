@@ -537,10 +537,20 @@ bool apply_vehicle_kit(uint32_t preset, Installed installed, Apply apply, Restor
     return true;
 }
 
+[[nodiscard]] inline bool is_cross_category_vehicle_variant(const VehicleVariant& variant) noexcept {
+    for (const auto& entry : kVehicleCatalog) {
+        if (std::string_view(entry.model) == variant.model) {
+            return std::string_view(entry.category) != variant.category;
+        }
+    }
+    return true;
+}
+
 [[nodiscard]] inline size_t vehicle_category_spawn_count(const VehicleCategoryInfo& category) noexcept {
     size_t count = category.count;
     for (const auto& variant : kVehicleVariants) {
-        if (std::string_view(category.id) == variant.category) {
+        if (std::string_view(category.id) == variant.category &&
+            is_cross_category_vehicle_variant(variant)) {
             ++count;
         }
     }
