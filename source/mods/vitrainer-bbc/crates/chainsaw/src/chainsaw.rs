@@ -108,12 +108,13 @@ fn xinput_get_state_fn() -> Option<XInputGetStateFn> {
                 if h != 0 {
                     let p = GetProcAddress(h, b"XInputGetState\0".as_ptr() as *const std::ffi::c_char);
                     if p != 0 {
-                        return Some(std::mem::transmute::<usize, XInputGetStateFn>(p));
+                        return Some(std::mem::transmute::<usize, XInputGetStateFn>(bbc_mods::pad::with_game_pad(p)));
                     }
                 }
             }
         }
-        None
+        // SAFETY: the same signature.
+        Some(unsafe { std::mem::transmute::<usize, XInputGetStateFn>(bbc_mods::pad::with_game_pad(0)) })
     })
 }
 

@@ -544,7 +544,7 @@ impl AppState {
         let (resolved, exes, _) = engine::resolve_subfolder_redirect(&dir);
         if exes.is_empty() && engine::is_pure_game_data_folder(&resolved) {
             self.inline_notice = Some(
-                "That's your game .rpf data folder — select your runner folder (LMB\\bin, VODKA, TEQUILA, etc.)."
+                "That's your game .rpf data folder — select your runner folder (LMB\\bin, VODKA, TEQUILA, SUSPECT, etc.)."
                     .to_string(),
             );
             return;
@@ -977,7 +977,7 @@ impl AppState {
             c.fill_rounded_rect(pill, 18.0, argb(140, 14, 7, 26));
             c.stroke_rounded_rect(pill, 18.0, argb(38, 255, 215, 245), 1.0);
             c.draw_text(
-                "Scanning drives for LMB, VODKA, TEQUILA, Whiskey & GTA VI runners...",
+                "Scanning drives for LMB, VODKA, TEQUILA, SUSPECT & GTA VI runners...",
                 pill,
                 12.5,
                 false,
@@ -2127,7 +2127,7 @@ impl AppState {
             }
             HitId::RunnerBrowse => {
                 let mut dlg = rfd::FileDialog::new()
-                    .set_title("Select your GTA VI runner folder (LMB, VODKA, TEQUILA, Whiskey, etc.)");
+                    .set_title("Select your GTA VI runner folder (LMB, VODKA, TEQUILA, SUSPECT, etc.)");
                 if let Some(r) = self.active_runner() {
                     dlg = dlg.set_directory(&r.dir);
                 }
@@ -2357,12 +2357,12 @@ pub fn render_preview_screenshots(out_dir: &Path, bundle_dir: PathBuf) -> std::i
 
     // 3. Update Available prompt screen
     let sample_rel = ReleaseInfo {
-        version: "1.0.5".to_string(),
-        tag_name: "v1.0.5".to_string(),
-        title: "VITrainer v1.0.5".to_string(),
+        version: "1.0.6".to_string(),
+        tag_name: "v1.0.6".to_string(),
+        title: "VITrainer v1.0.6".to_string(),
         changelog: "## Highlights\n- Fixed Mute Combat & Wanted Music across all free-roam combat stems\n- Redesigned VITrainer-Setup.exe with native Vice City UI\n- Fast silent launch-time GitHub update checker with Changelog & Skip Update\n- Added More Features > GitHub status link in-game\n\n## Improvements\n- Auto-detects LMB, VODKA, Whiskey and custom translation layers\n- Standalone web-installer mode downloads directly from GitHub".to_string(),
         html_url: updater::GITHUB_PAGE_URL.to_string(),
-        zip_name: "VITrainer-v1.0.5-Windows-x64.zip".to_string(),
+        zip_name: "VITrainer-v1.0.6-Windows-x64.zip".to_string(),
         zip_url: String::new(),
         zip_size: 86 * 1024 * 1024,
         sha_url: String::new(),

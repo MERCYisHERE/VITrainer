@@ -192,7 +192,7 @@ fn load_xinput_get_state() -> Option<XInputGetStateFn> {
         return Some(unsafe { std::mem::transmute(p) });
     }
     if XINPUT_TRIED.swap(true, Ordering::AcqRel) {
-        return None;
+        return Some(unsafe { std::mem::transmute(bbc_mods::pad::with_game_pad(0)) });
     }
     unsafe {
         for dll in [b"xinput1_4.dll\0".as_slice(), b"xinput1_3.dll\0", b"xinput9_1_0.dll\0"] {
@@ -203,7 +203,7 @@ fn load_xinput_get_state() -> Option<XInputGetStateFn> {
             if !h.is_null() {
                 let proc = GetProcAddress(h, b"XInputGetState\0".as_ptr());
                 if !proc.is_null() {
-                    let addr = proc as usize;
+                    let addr = bbc_mods::pad::with_game_pad(proc as usize);
                     XINPUT_GET_STATE.store(addr, Ordering::Release);
                     return Some(std::mem::transmute(addr));
                 }

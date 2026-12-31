@@ -43,6 +43,11 @@ With `input = gamepad` they are on the controller instead:
 | **Hold DPAD DOWN** | Every button is the game's again (the game's map and camera view) |
 | **Hold DPAD DOWN, press B** | Hide or show the gauge; a "CAR GAUGE" row shows in that view |
 
+**PlayStation controllers and native renderers (v0.3.1):** the pad is read from the game's own controller input as
+well as from the runner's SDL3, so a DualSense or DualShock 4 shifts, clutches and shows the gauge like an Xbox pad, also
+on native renderers, which never ask SDL3. B is Circle, X is Square, LB is L1, RB is R1 and the stick clicks are L3 and R3;
+the ini takes either kind of name.
+
 **The pedals and the gears (v0.3.0), as in Forza Horizon's Manual w/ Clutch:**
 
 - **The gear decides the direction.** Gas (RT) drives the way the gear in points, so in R it drives backwards. The

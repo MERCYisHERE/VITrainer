@@ -28,7 +28,8 @@ const PATCH_TO: &[u8] = &[0xB8, 0x01, 0x00, 0x00, 0x00];
 /// The runner switches the view itself, on the same prompt: this plugin then adds the prompt and
 /// the field of view, and keeps no view state of its own that could fight the runner's.
 static RUNNER_VIEW: AtomicBool = AtomicBool::new(false);
-/// The runner shows the prompt itself.
+/// The runner has the prompt's place too and has unlocked it. It may show it or, as an option of its own,
+/// not (SUSPECT's is off by default), so it is asked for here as well: the title finds the one it has.
 static RUNNER_PROMPT: AtomicBool = AtomicBool::new(false);
 /// The prompt goes away once the view is back in third person.
 static PROMPT_LEAVING: AtomicBool = AtomicBool::new(false);
@@ -413,7 +414,7 @@ pub fn prepare_view_state(base: usize, p: &NativeFirstPersonHooks) -> Result<(),
 pub(crate) fn set_enabled(enabled: bool) {
     if !enabled { ON.store(false, Ordering::Release); }
     // A runner's first person can only be left with the prompt: it stays until then.
-    let stays = !enabled && RUNNER_VIEW.load(Ordering::Acquire) && !RUNNER_PROMPT.load(Ordering::Acquire)
+    let stays = !enabled && RUNNER_VIEW.load(Ordering::Acquire)
         && VS_RT.get().is_some_and(|rt| unsafe { crate::fov::view_is_first_person(rt.base) });
     PROMPT_LEAVING.store(stays, Ordering::Release);
     if !stays { set_prompt_allowed(enabled); }
@@ -461,7 +462,7 @@ pub unsafe fn install_view_state_hooks(base: usize, p: &NativeFirstPersonHooks) 
     }
     let runner_prompt = is_taken(base, base + p.register_prompt_call);
     RUNNER_PROMPT.store(runner_prompt, Ordering::Release);
-    if !runner_prompt && !unsafe { install_prompt(base, p) } {
+    if !unsafe { install_prompt(base, p) } {
         return false;
     }
     is_taken(base, base + p.cam_postfx_start_call)
@@ -478,9 +479,9 @@ pub unsafe fn install_view_state_hooks(base: usize, p: &NativeFirstPersonHooks) 
 /// What the runner does itself, for the log.
 pub(crate) fn runner_parts() -> Option<&'static str> {
     match (RUNNER_VIEW.load(Ordering::Acquire), RUNNER_PROMPT.load(Ordering::Acquire)) {
-        (true, true) => Some("the runner switches the view and shows the prompt; the field of view is this plugin's"),
+        (true, true) => Some("the runner switches the view and has a prompt of its own; the prompt is asked for here too, and the field of view is this plugin's"),
         (true, false) => Some("the runner switches the view; the prompt and the field of view are this plugin's"),
-        (false, true) => Some("the runner shows the prompt"),
+        (false, true) => Some("the runner has a prompt of its own; it is asked for here too"),
         (false, false) => None,
     }
 }
@@ -498,18 +499,11 @@ unsafe fn install_prompt(base: usize, p: &NativeFirstPersonHooks) -> bool {
         return false;
     }
 
-    if unsafe {
-        crate::restore::redirect_call(
-            base + p.register_prompt_call,
-            base + p.register_prompt_target,
-            register_prompt_entered,
-        )
-    }
-    .is_err()
-    {
-        return false;
-    }
-    true
+    // A runner's hook there stays: it runs after ours.
+    let site = base + p.register_prompt_call;
+    let code = unsafe { std::slice::from_raw_parts(site as *const u8, 5) };
+    let Some(target) = crate::hooks::rel32_call_target(code, site) else { return false; };
+    unsafe { crate::restore::redirect_call(site, target, register_prompt_entered) }.is_ok()
 }
 
 #[cfg(test)]

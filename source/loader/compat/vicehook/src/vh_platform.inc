@@ -824,8 +824,10 @@ VH_API int hookInstall(HMODULE module, void* target, void* detour, void** origin
         if (state.records.size() >= kVhHookCapacity ||
             state.next_id <= 0 || state.next_id == (std::numeric_limits<int>::max)()) {
             warn_msg = "[ViceHook] hookInstall refused: hook table full";
-        } else if (std::ranges::any_of(state.records, [target](const VhHookRecord& r) {
-                       return r.target == target;
+        } else if (std::ranges::any_of(state.records, [target, detour](const VhHookRecord& r) {
+                       // VITrainer: several mods may hook one function (each is chained onto the
+                       // jump of the one before); only the same detour twice is refused.
+                       return r.target == target && r.detour == detour;
                    })) {
             char buf[128]{};
             std::snprintf(buf, sizeof(buf),

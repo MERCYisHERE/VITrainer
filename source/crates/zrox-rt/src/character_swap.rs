@@ -1694,7 +1694,13 @@ unsafe extern "C" fn outfit_entered(regs: *mut Regs) {
         say_often(format_args!(
             "{} dressed in {}",
             lead.name,
-            if wearing { "the worn look" } else { "their own default look" }
+            if kept_look(lead.index, lead.who()).is_some_and(|k| k.at as u64 == look) {
+                "their own look"
+            } else if wearing {
+                "the worn look"
+            } else {
+                "their own default look"
+            }
         ));
         regs.rdx = look;
     }

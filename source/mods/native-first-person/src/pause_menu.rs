@@ -653,6 +653,24 @@ fn poll_sdl3_mask() -> u16 {
     mask
 }
 
+/// The controller the game reads, from VITrainer's menu: a PlayStation controller, or one a runner hands to
+/// the game alone, is not in XInput.
+fn game_pad() -> Option<XInputGamepad> {
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+    unsafe {
+        let menu = GetModuleHandleA(c"vise-menu.asi".as_ptr().cast());
+        if menu.is_null() {
+            return None;
+        }
+        let share = GetProcAddress(menu, c"vitrainer_pad_state".as_ptr().cast())?;
+        // SAFETY: `u32 (XINPUT_GAMEPAD*)`.
+        let share: unsafe extern "C" fn(*mut XInputGamepad) -> u32 =
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, _>(share);
+        let mut pad = XInputGamepad::default();
+        (share(&mut pad) == 1).then_some(pad)
+    }
+}
+
 fn poll_xinput_mask() -> (u16, bool) {
     let mut mask = 0u16;
     let mut any_connected = false;
@@ -665,6 +683,23 @@ fn poll_xinput_mask() -> (u16, bool) {
             any_connected = true;
             let g = st.gamepad;
             mask |= g.buttons
+                & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT | PAD_LB | PAD_RB | PAD_A | PAD_B);
+            if g.thumb_ly > STICK_DEADZONE {
+                mask |= PAD_UP;
+            } else if g.thumb_ly < -STICK_DEADZONE {
+                mask |= PAD_DOWN;
+            }
+            if g.thumb_lx < -STICK_DEADZONE {
+                mask |= PAD_LEFT;
+            } else if g.thumb_lx > STICK_DEADZONE {
+                mask |= PAD_RIGHT;
+            }
+        }
+    }
+    if mask == 0 {
+        if let Some(g) = game_pad() {
+            any_connected = true;
+            mask = g.buttons
                 & (PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT | PAD_LB | PAD_RB | PAD_A | PAD_B);
             if g.thumb_ly > STICK_DEADZONE {
                 mask |= PAD_UP;

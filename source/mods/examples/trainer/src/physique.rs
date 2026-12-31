@@ -238,7 +238,7 @@ impl State {
             // binding must not restore the old body's morphs onto the new one.
             self.binding = None;
         }
-        if crate::character_swap::is_restoring() { return Ok(Flow::Continue); }
+        if crate::character_swap::is_restoring(g) { return Ok(Flow::Continue); }
         let values = levels(g, lead);
         if self.binding.as_ref().is_some_and(|b| b.handle != handle || b.lead != lead) {
             self.restore(g);

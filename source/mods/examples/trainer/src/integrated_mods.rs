@@ -236,12 +236,23 @@ fn describe(spec: &Setting) -> &'static str {
     if spec.file == MT_INI && !spec.live { "The transmission plugin reloads after the setting changes." }
     else { "Applies live while the plugin is active. Left / Right changes the value." }
 }
+/// A controller button as both kinds of pad call it.
+fn button_label(name: &str) -> &str {
+    match name {
+        "A" => "A / Cross", "B" => "B / Circle", "X" => "X / Square", "Y" => "Y / Triangle",
+        "LB" => "LB / L1", "RB" => "RB / R1", "LS" => "LS / L3", "RS" => "RS / R3",
+        "VIEW" => "VIEW / Touchpad", "MENU" => "MENU / Options",
+        other => other,
+    }
+}
 fn page(id: u32) -> Page {
     let mut rows: Vec<Row> = settings(id).iter().map(|spec| {
         let raw = read_value(spec);
         match spec.kind {
             Kind::Toggle => Row::toggle(spec.label, on(&raw)).description(describe(spec)),
-            Kind::Choice(_) => Row::action(spec.label).detail(raw).with_horizontal_adjustment(true).description(describe(spec)),
+            Kind::Choice(names) => Row::action(spec.label)
+                .detail(if names == BUTTONS || names == OPTIONAL_BUTTONS { String::from(button_label(&raw)) } else { raw })
+                .with_horizontal_adjustment(true).description(describe(spec)),
             Kind::Number { min,max,divisor,suffix,.. } => {
                 let v = num_value(&raw,min,max,divisor);
                 let pct = ((v-min)*100/(max-min)) as u8;

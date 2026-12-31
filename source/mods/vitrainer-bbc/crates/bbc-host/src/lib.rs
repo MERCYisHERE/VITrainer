@@ -12,6 +12,7 @@ pub mod detour;
 pub mod frame;
 pub mod host;
 pub mod lang;
+pub mod pad;
 pub mod pause_entries;
 pub mod start;
 pub mod switches;

@@ -425,7 +425,8 @@ fn try_install(base: usize) -> Result<(), String> {
         .as_deref()
         .and_then(ui_archive)
         .or_else(|| {
-            let dir = std::env::var_os("LARP_GAME_DIR").filter(|p| !p.is_empty())?;
+            let dir = ["LARP_GAME_DIR", "SUSPECT_NATIVE_GAME_DIR", "SUSPECT_GAME_DIR"].into_iter()
+                .find_map(|name| std::env::var_os(name).filter(|p| !p.is_empty()))?;
             ui_archive(Path::new(&dir))
         })
         .or_else(|| launcher_ui(bbc_mods::start::current_exe().ok()?.parent()?))

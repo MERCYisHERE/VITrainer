@@ -700,9 +700,10 @@ impl Runtime {
             // `pad_filter` reads the title's controller and applies the exact Pause/Horn/RB-left
             // rules. vise_core reads the same device, so it is only asked when that gives nothing;
             // always with `open = false`, so its coarse X|Y-only filter stays transparent.
-            let title_pad = zrox_rt::pad_filter::update(open, typing, now)
-                .or_else(|| crate::core_plugin::controller_buttons(false))
-                .map(pad_share::gameinput_buttons);
+            let own = zrox_rt::pad_filter::update(open, typing, now);
+            let title_raw = own.or_else(|| crate::core_plugin::controller_buttons(false));
+            zrox_rt::pad_filter::note(title_raw, own.is_some(), title_raw.is_some() && keyboard_or_mouse(&table), now);
+            let title_pad = title_raw.map(pad_share::gameinput_buttons);
             let shared = page.map(pad_share::menu_buttons);
             if !open && mr.pad.blocking {
                 mr.pad.source = None;
@@ -1808,6 +1809,12 @@ fn pad_buttons() -> u8 {
         }
     }
     held
+}
+
+/// Whether any key or mouse button is down.
+fn keyboard_or_mouse(table: &impl KeyState) -> bool {
+    Key::ALL.iter().any(|&key| table.is_down(key))
+        || (zrox_rt::win32::focused_window().is_some() && [1, 2, 4].into_iter().any(zrox_rt::win32::async_key_down))
 }
 
 fn keyboard_pad_aliases(table: &impl KeyState) -> u8 {

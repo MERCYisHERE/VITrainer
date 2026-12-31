@@ -97,6 +97,15 @@ pub struct BodyKeeper {
     /// Until when the game may still be dressing a lead it just made, or the player just became: nothing
     /// it puts on then was picked by the player.
     fresh_until: u64,
+    /// The lead's own look while it still has to come back on (a game just loaded, say), and until when
+    /// that is tried. Until then nothing they show is taken for the player's choice.
+    coming_back: Option<(Vec<Item>, u64)>,
+    /// How long until it is tried again, once the first tries are over.
+    back_wait: u64,
+    /// The menu was open since then: a change may be the player's.
+    menu_opened: bool,
+    /// The menu is or was just open: the edit revision that stands for no change of the player's in it.
+    menu_from: Option<u32>,
     /// Since when what is worn differs from the look last kept for the lead.
     unshared_since: u64,
     /// The lead's own look last told to Character Swap, and whose it is.
@@ -282,6 +291,9 @@ const PUT_BACK_SPAN_MS: u64 = 20_000;
 const PICKED_MS: u64 = 3_000;
 /// How long the game takes to be done dressing a lead anew.
 const FRESH_MS: u64 = 15_000;
+/// How long a look that has to come back is tried, and how often.
+const COMING_BACK_MS: u64 = 90_000;
+const COMING_BACK_EVERY_MS: u64 = 3_000;
 /// Farther than this from where it was opened (m), a wardrobe is closed, whatever the plugin says.
 const WARDROBE_REACH: f32 = 3.0;
 
@@ -389,7 +401,35 @@ fn apply_game_delta(
     (merged, added.len(), removed.len())
 }
 
+/// Whether the game shows a loading screen or has faded the picture out.
+fn screen_hidden() -> bool {
+    const LOADING_SCREEN: u64 = 0x6F9A_64F3_8E2B_40A7;
+    const FADED_OUT: u64 = 0x20D0_07B8_0AB8_D37F;
+    [LOADING_SCREEN, FADED_OUT].into_iter().any(|hash| {
+        zrox::core_plugin::call_native_hash(hash, &zrox::__private::rt::command::Args::new()).is_some_and(|r| r.bool())
+    })
+}
+
 impl BodyKeeper {
+    /// Call while the menu is open.
+    pub fn menu_open(&mut self, state: &looks::EditState) {
+        self.menu_opened = true;
+        if self.menu_from.is_none() {
+            let status = state.get();
+            // A look of ours still going on counts one up by itself.
+            self.menu_from = Some(status.revision.wrapping_add(u32::from(status.pending && self.restoring)));
+        }
+    }
+
+    /// `look` has to come back on, whatever the game shows for now.
+    fn bring_back(&mut self, look: &[Item], now: u64) {
+        if self.coming_back.is_none() {
+            self.coming_back = Some((look.to_vec(), now + COMING_BACK_MS));
+            self.back_wait = COMING_BACK_EVERY_MS;
+            self.menu_opened = false;
+        }
+    }
+
     /// Whether the look may be put back now: not if it already was again and again, as when a
     /// mission insists on its own clothes.
     fn may_put_back(&mut self, now: u64) -> bool {
@@ -485,8 +525,8 @@ impl BodyKeeper {
     fn share(&mut self, g: &Game<'_>, state: &looks::EditState) {
         // How long a piece that doesn't go on is waited for.
         const SETTLE_MS: u64 = 4_000;
-        if !self.customized || self.desired.is_empty() || self.restoring || self.pending_target.is_some() || self.before_bare.is_some()
-            || self.wardrobe_spot.is_some() || state.get().pending || character_swap::is_restoring() || g.player_model_changed()
+        if !self.customized || self.desired.is_empty() || self.coming_back.is_some() || self.restoring || self.pending_target.is_some() || self.before_bare.is_some()
+            || self.wardrobe_spot.is_some() || state.get().pending || character_swap::is_restoring(g) || g.player_model_changed()
         {
             self.unshared_since = 0;
             return;
@@ -519,7 +559,7 @@ impl BodyKeeper {
 
     fn keep_up(&mut self, g: &Game<'_>, state: &looks::EditState) {
         let status = state.get();
-        if status.pending || character_swap::is_restoring() {
+        if status.pending || character_swap::is_restoring(g) {
             return;
         }
         // Reading the clothes goes through the game's shared script lock, which can hold up its own
@@ -534,6 +574,14 @@ impl BodyKeeper {
         let (Ok(model), Ok(base_worn)) = (me.model(), me.worn_items(g)) else { return };
         if base_worn.is_empty() {
             return;
+        }
+        let now = g.now_ms();
+        if now < self.fresh_until && screen_hidden() {
+            // What the game does behind a loading screen isn't the player's doing, however long it takes.
+            self.fresh_until = now + FRESH_MS;
+            if let Some((_, until)) = self.coming_back.as_mut() {
+                *until = now + COMING_BACK_MS;
+            }
         }
         let lead_idx = character_swap::lead_of_model(model);
         let active_swap = character_swap::active_swap(g);
@@ -589,6 +637,8 @@ impl BodyKeeper {
         let ped = me.handle().ok();
         let actor_changed = model.hash() != self.model || swapped_hash != self.swapped || ped != self.ped;
         let rev_changed = self.revision != Some(status.revision) || native_rev != self.native_rev;
+        // Pieces the game or another mod changed, with the menu never open, are no choice of the player's.
+        let not_theirs = self.coming_back.is_some() && !self.menu_opened && self.revision == Some(status.revision);
         let base_changed = !same_set(&self.last_base, &base_worn);
 
         if actor_changed {
@@ -617,6 +667,9 @@ impl BodyKeeper {
             self.before_bare = None;
             self.wardrobe_custom = false;
             self.picked_until = 0;
+            self.coming_back = None;
+            self.menu_opened = false;
+            self.menu_from = None;
             let intact_now = self.has_intact_body_cached(g, model, &base_worn);
             self.desired = if intact_now {
                 wardrobe_piece::worn_with_base(&me, base_worn.clone())
@@ -645,6 +698,7 @@ impl BodyKeeper {
                         zrox::log!("outfit keeper: {} is back in your own look ({} pieces)", character_swap::lead_name(lead), own.len());
                         self.pending_target = Some(own.clone());
                         self.dress_wait_until = g.now_ms();
+                        self.bring_back(&own, g.now_ms());
                     }
                     self.desired = own;
                 }
@@ -671,6 +725,10 @@ impl BodyKeeper {
         //    processing any subsequent in-game dress event. Also advance `dress_seq` past any
         //    companion-mod (`vi_body [composer]`) or in-menu intercepts so closing the menu never
         //    replays a stale intercept over what the user just equipped.
+        if self.menu_from.take().is_some_and(|from| status.revision != from) {
+            // Something was changed in the menu: that is what counts now, not a look still going on.
+            self.restoring = false;
+        }
         if rev_changed {
             self.revision = Some(status.revision);
             self.native_rev = native_rev;
@@ -681,12 +739,13 @@ impl BodyKeeper {
             } else {
                 base_worn.clone()
             };
-            if core::mem::take(&mut self.restoring) {
-                if self.pending_target.is_none() && intact_now {
+            if core::mem::take(&mut self.restoring) || not_theirs {
+                if self.pending_target.is_none() && self.coming_back.is_none() && intact_now {
                     self.desired = full;
                 }
                 self.guard_tries = 0;
             } else {
+                self.coming_back = None;
                 self.dress_seq = lead_idx.map_or(0, |l| g.swap_wardrobe_intercept_seq(l));
                 self.dress_tries = 0;
                 self.pending_target = None;
@@ -719,6 +778,7 @@ impl BodyKeeper {
             let chosen = wardrobe_piece::worn_with_base(&me, base_worn.clone());
             self.desired = own.chain(garments_of(g, model, &chosen)).collect();
             self.before_bare = None;
+            self.coming_back = None;
         }
 
         // 2. Process any genuine GTA VI game dress caught by `outfit_entered` (Radial ITEMS Wheel,
@@ -759,7 +819,8 @@ impl BodyKeeper {
                 self.dress_seq = seq;
                 self.dress_tries = 0;
                 self.last_base = base_worn.clone();
-                if self.has_intact_body_cached(g, model, &base_worn)
+                if self.coming_back.is_none()
+                    && self.has_intact_body_cached(g, model, &base_worn)
                     && same_garment_set(g, model, &base_worn, &self.desired)
                 {
                     // Accept CBBE skin/body mesh updates cleanly while keeping every garment.
@@ -836,6 +897,11 @@ impl BodyKeeper {
             }
             self.desired = merged.clone();
             self.last_base = base_worn;
+            if self.coming_back.as_ref().is_some_and(|(own, _)| !same_set(own, &merged)) {
+                self.coming_back = None;
+            } else if anew && !live_matches {
+                self.bring_back(&merged, now);
+            }
 
             if live_matches {
                 self.dress_seq = seq;
@@ -889,6 +955,25 @@ impl BodyKeeper {
             return;
         }
 
+        // The player's own look isn't on yet: it is asked for again, now and then.
+        if self.pending_target.is_none() {
+            if let Some((own, until)) = self.coming_back.clone() {
+                let now = g.now_ms();
+                if now < self.dress_wait_until {
+                    return;
+                }
+                if now >= until {
+                    let shown = wardrobe_piece::worn_with_base(&me, base_worn.clone());
+                    character_swap::note_missing("your own look", &character_swap::not_on(&shown, &own), own.len());
+                    self.coming_back = None;
+                    self.last_base = base_worn;
+                    return;
+                }
+                self.pending_target = Some(own);
+                self.pending_verify_tries = DRESS_MAX_TRIES - 1;
+            }
+        }
+
         // 3. Verify any recently applied delta target stuck on the live ped (in-game menus can
         //    transiently refuse `PED_APPLY_OUTFIT_REQUEST` until settled).
         if let Some(target) = self.pending_target.clone() {
@@ -918,18 +1003,33 @@ impl BodyKeeper {
                 crate::reference_data::appearance(ti.hash).is_some()
                     || current_id.iter().any(|ci| ward_item_key(*ci) == ward_item_key(*ti))
             });
+            // A look that comes back has to be on to the last piece and colour (some the game never
+            // lists: those are not waited for).
+            let back = self.coming_back.is_some();
             if intact_now
                 && id_ok
                 && extra_unwanted == 0
                 && (target_garments.is_empty() || matched == target_garments.len())
+                && (!back || self.pending_verify_tries >= 2 || character_swap::not_on(&full_now, &target).is_empty())
             {
-                self.desired = full_now;
+                if back {
+                    self.coming_back = None;
+                    self.desired = target;
+                    zrox::log!("outfit keeper: your own look is back on ({} pieces)", self.desired.len());
+                } else {
+                    self.desired = full_now;
+                }
                 self.pending_target = None;
                 self.pending_verify_tries = 0;
             } else if now >= self.dress_wait_until {
                 if self.pending_verify_tries >= DRESS_MAX_TRIES {
                     self.pending_target = None;
                     self.pending_verify_tries = 0;
+                    if back {
+                        self.dress_wait_until = now + self.back_wait;
+                        self.back_wait *= 2;
+                        return;
+                    }
                 } else {
                     self.pending_verify_tries += 1;
                     self.dress_wait_until = now + DRESS_RETRY_MS;
@@ -1025,6 +1125,9 @@ impl BodyKeeper {
                     self.restoring = true;
                     self.guard_tries += 1;
                     self.desired = target.clone();
+                    if anew {
+                        self.bring_back(&target, now);
+                    }
                     self.pending_target = Some(target);
                     self.pending_verify_tries = 0;
                     self.dress_wait_until = now + DRESS_RETRY_MS;

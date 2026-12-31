@@ -32,7 +32,8 @@ struct PadSnapshot {
 };
 
 // Button names as Manual-6 accepts them (A B X Y LB RB LS RS UP DOWN LEFT RIGHT VIEW),
-// plus MENU. Case-insensitive. Returns nullopt for an unknown name.
+// plus MENU, and what a PlayStation pad calls them (CROSS CIRCLE SQUARE TRIANGLE L1 R1 L3 R3
+// CREATE SHARE TOUCHPAD OPTIONS). Case-insensitive. Returns nullopt for an unknown name.
 std::optional<std::uint32_t> parse_button(std::string_view name);
 
 // The canonical name of a single button bit, or "?" for anything else.

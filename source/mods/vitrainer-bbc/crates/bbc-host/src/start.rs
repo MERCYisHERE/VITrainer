@@ -189,11 +189,26 @@ fn module_path(module: usize) -> Option<PathBuf> {
     (length > 0 && length < path.len()).then(|| std::ffi::OsString::from_wide(&path[..length]).into())
 }
 
+/// The folder VITrainer is in, when that is not the folder of the runner's program: SUSPECT keeps mods
+/// in one folder for all its versions, and each version's program in one that goes with the next update.
+pub fn mods_home() -> Option<PathBuf> {
+    static HOME: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    HOME.get_or_init(|| {
+        let folder = this_module().as_deref().and_then(folder_of)?;
+        let exe = std::env::current_exe().ok()?;
+        let core = |dir: &Path| dir.join("vise_core.dll").is_file();
+        let away = folder.file_name().is_some_and(|n| n.eq_ignore_ascii_case("mods"))
+            && core(&folder)
+            && !exe.ancestors().skip(1).take(2).any(core);
+        away.then_some(folder)
+    }).clone()
+}
+
 /// Where the runner's program is, for finding files beside it. A native runner's program sits in a
 /// folder of its own, so there this is the folder that holds `plugins`, as for the classic one.
 pub fn current_exe() -> std::io::Result<PathBuf> {
     let exe = std::env::current_exe()?;
-    if native_base().is_none() {
+    if native_base().is_none() && mods_home().is_none() {
         return Ok(exe);
     }
     Ok(match (this_module().as_deref().and_then(folder_of), exe.file_name()) {
@@ -212,6 +227,7 @@ mod tests {
             (r"G:\R\TEQUILA\plugins\vitrainer-bbc.asi", r"G:\R\TEQUILA"),
             (r"G:\R\LMB\bin\plugins\.vise-hot\vitrainer-bbc.1.2.asi", r"G:\R\LMB\bin"),
             (r"G:\R\VODKA\Mods\car_wardrobe.dll", r"G:\R\VODKA"),
+            (r"C:\L\Suspect\mods\plugins\vitrainer-bbc.asi", r"C:\L\Suspect\mods"),
         ] {
             assert_eq!(folder_of(Path::new(module)), Some(PathBuf::from(folder)));
         }

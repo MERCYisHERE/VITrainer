@@ -54,20 +54,15 @@ Select any image to see the full-size menu. [Jump to installation](#install-in-a
 | :--- | :--- |
 | [![Manual transmission, tire smoke and Photo Mode](docs/assets/gallery/14-Mods.png)](docs/assets/gallery/14-Mods.png) | [![Theme, colors, opacity, header and logo settings](docs/assets/gallery/16-Settings.png)](docs/assets/gallery/16-Settings.png) |
 
-## New in v1.0.5
+## New in v1.0.6
 
-- **Radio Volume:** new optional mod. Turn the car radio up or down from the game's own radio menu, with three slider styles.
-- **Clothes that stay:** Jason and Lucia each keep their own look through character switches, houses, loading and restarts.
-- **Whole outfits saved:** every clothing piece and prop, and every character's clothes load from the menu.
-- **Faster character swaps,** and hats, masks and glasses that go on and off the loadout wheel properly.
-- **Free Combat and the wardrobe:** LB and RB change tabs again in wardrobe and shop menus.
-- **Native and classic renderers** from the same installation, detected at launch.
-- **Manual Transmission gauge** stays on screen after changing TEQUILA graphics settings.
-- **Fewer crashes:** PerfectAim's movement fix is repaired while you play, and a crash log is written if anything goes wrong.
-- **VISE 1.2.2:** no more periodic frame time spikes, better native runner support.
-- **Setup:** all 16 optional mods.
-
-[Full changelog](Changelog.txt).
+- **SUSPECT support:** Setup finds it by itself, and one install works with both its classic and native renderers. Native First Person works there too.
+- **PlayStation controllers in Manual Transmission:** Circle upshift, Square downshift, L1 clutch.
+- **Radio Volume, Fly, Free Camera and the built-in mods** hear every controller the game does.
+- **Your last outfit comes back** when you start the game, for both Jason and Lucia.
+- **Runners on a G: drive:** add-on models load without moving anything.
+- **Mods that use the same game function** work together instead of blocking each other.
+- **TEQUILA:** mods that need to start while the game is loading now do.
 
 ## Compatibility
 
@@ -80,6 +75,7 @@ Select any image to see the full-size menu. [Jump to installation](#install-in-a
 | LARP DILIH | The folder containing `larp-dilih.exe` or `dilih.exe` |
 | VODKA / VODKA-AMD | The folder containing `vodka.exe`, `vodka-amd.exe`, or its compatible variant |
 | TEQUILA (Classic & Native PC) | The folder containing `tequila.exe` or its launcher / `bin` folder |
+| SUSPECT (Classic & Native PC) | Found by itself in `%LOCALAPPDATA%\Suspect`; the folder of its launcher works too |
 | Darner, VIctory, ReVIctory, Vesper, Whiskey and related layers | The folder containing that runner’s executable |
 | Other recognized compatible runners | Browse to their executable or runner directory |
 
@@ -91,9 +87,9 @@ Select any image to see the full-size menu. [Jump to installation](#install-in-a
 ## Install in a few clicks
 
 1. Close the game and its runner.
-2. Download **`VITrainer-Setup.exe`** (standalone web installer — automatically fetches & SHA-256 verifies the latest release) **or** the full offline **`VITrainer-v1.0.5-Windows-x64.zip`** from [Releases](https://github.com/MERCYisHERE/VITrainer/releases/latest).
+2. Download **`VITrainer-Setup.exe`** (standalone web installer — automatically fetches & SHA-256 verifies the latest release) **or** the full offline **`VITrainer-v1.0.6-Windows-x64.zip`** from [Releases](https://github.com/MERCYisHERE/VITrainer/releases/latest).
 3. Double-click **`VITrainer-Setup.exe`** *(if using the ZIP, extract all files first and run `VITrainer-Setup.exe` from the extracted folder)*.
-4. Pick your detected runner chip (`LMB`, `VODKA`, `TEQUILA`, `Whiskey`, `Larp`, etc.) or click **Browse...** to select any custom runner folder.
+4. Pick your detected runner chip (`LMB`, `VODKA`, `TEQUILA`, `SUSPECT`, `Whiskey`, `Larp`, etc.) or click **Browse...** to select any custom runner folder.
 5. Keep or customize **Optional mods**, **Check updates on launch**, and **Desktop & Start shortcut**, then click **Install now**.
 6. Launch using your new **VITrainer** Desktop/Start Menu shortcut (or `Launch-VITrainer.exe`), then press **F4** or **RB + D-pad Left** in-game to open VITrainer.
 

@@ -18,6 +18,8 @@
 #include "plugin/hud.hpp"
 #include "plugin/input_keyboard.hpp"
 #include "plugin/input_sdl3.hpp"
+#include "plugin/input_title.hpp"
+#include "plugin/pad_shift.hpp"
 #include "plugin/plugin_state.hpp"
 #include "plugin/vehicle_probe.hpp"
 #include "plugin/vise_util.hpp"
@@ -31,11 +33,18 @@ Config g_config;
 vise_handle_t g_wait_tick{};
 bool g_image_checked = false;
 
-// Input paths in order of preference (D3). Only path B exists so far.
+// The input paths (D3): the runner's SDL3 and the game's own GameInput. Both are listened to,
+// each from when it is there; core/pad_router.hpp says which one counts.
 plugin::Sdl3InputSource g_sdl3;
-plugin::InputSource* const g_inputs[] = {&g_sdl3};
-plugin::InputSource* g_input = nullptr;  // the one installed
-bool g_input_settled = true;            // true: nothing left to try
+plugin::TitleInputSource g_title;
+struct InputPath {
+    plugin::InputSource* source;
+    bool settled = false;    // nothing left to try
+    bool installed = false;
+};
+InputPath g_inputs[] = {{&g_sdl3}, {&g_title}};
+bool g_input_wanted = false;  // the game's hooks are in: the pad may be hooked too
+bool g_title_drove = false;   // for the log
 
 using plugin::sv;
 
@@ -162,40 +171,55 @@ bool check_target_image() {
     plugin::hud_install(g_host, overlay_draw, ini_path());
     plugin::game_prompt_install(g_host);
     if (g_config.input == InputMode::Keyboard) plugin::keyboard_install(g_host);
-    g_input_settled = false;  // the input path next, from try_inputs()
+    plugin::pad_shift_configure();
+    g_title.set_image(info.base_address, info.image_size);
+    g_input_wanted = true;  // the input paths next, from try_inputs()
     return true;
 }
 
-// Installs the first input path that works (startup step 7). Until one does,
-// the plugin never shifts: the hook sees input_ready false.
+// Shifting starts with the first input path that works (startup step 7). Until then the
+// plugin never shifts: the hook sees input_ready false.
+void begin_shifting(const char* path) {
+    SharedState& s = plugin::shared();
+    s.manual.store(g_config.start_manual, std::memory_order_relaxed);
+    s.input_ready.store(true, std::memory_order_release);
+    const std::string how =
+        g_config.input == InputMode::Keyboard
+            ? (g_config.keys.toggle ? "press the " + key_name(g_config.keys.toggle) + " key" : "no switch key")
+            : "press " + std::string(button_name(g_config.shift_up)) + " + " +
+                  std::string(button_name(g_config.shift_down)) + " together";
+    MT_INFO("input: %s%s; starting in %s (%s to switch)", path,
+            g_config.input == InputMode::Keyboard ? " + keyboard" : "",
+            g_config.start_manual ? "MANUAL" : "automatic", how.c_str());
+}
+
 void try_inputs() {
-    if (g_input_settled) return;
-    for (plugin::InputSource* in : g_inputs) {
-        switch (in->install()) {
-        case plugin::InstallResult::Installed: {
-            g_input = in;
-            g_input_settled = true;
-            SharedState& s = plugin::shared();
-            s.manual.store(g_config.start_manual, std::memory_order_relaxed);
-            s.input_ready.store(true, std::memory_order_release);
-            const std::string how =
-                g_config.input == InputMode::Keyboard
-                    ? (g_config.keys.toggle ? "press the " + key_name(g_config.keys.toggle) + " key" : "no switch key")
-                    : "press " + std::string(button_name(g_config.shift_up)) + " + " +
-                          std::string(button_name(g_config.shift_down)) + " together";
-            MT_INFO("input: %s%s; starting in %s (%s to switch)", in->name(),
-                    g_config.input == InputMode::Keyboard ? " + keyboard" : "",
-                    g_config.start_manual ? "MANUAL" : "automatic", how.c_str());
-            return;
-        }
+    if (!g_input_wanted) return;
+    for (InputPath& in : g_inputs) {
+        if (in.settled) continue;
+        switch (in.source->install()) {
+        case plugin::InstallResult::Installed:
+            in.settled = in.installed = true;
+            if (plugin::shared().input_ready.load(std::memory_order_relaxed)) {
+                MT_INFO("input: %s too", in.source->name());
+            } else {
+                begin_shifting(in.source->name());
+            }
+            break;
         case plugin::InstallResult::NotYet:
-            return;  // ask again next tick, before trying a worse path
+            break;  // ask again next tick
         case plugin::InstallResult::Failed:
+            in.settled = true;
+            if (g_inputs[0].settled && g_inputs[1].settled && !g_inputs[0].installed && !g_inputs[1].installed)
+                MT_WARN("input: no way to read the pad and hide buttons here; staying in automatic");
             break;
         }
     }
-    g_input_settled = true;
-    MT_WARN("input: no way to read the pad and hide buttons here; staying in automatic");
+    if (g_inputs[1].installed) g_title.tick();
+    if (const bool drives = plugin::pad_title_drives(); drives != g_title_drove) {
+        g_title_drove = drives;
+        MT_INFO("input: the pad is read through %s", drives ? "the game's GameInput" : "SDL3");
+    }
 }
 
 void VISE_CALL startup_tick(void* /*user*/, double /*dt*/) {
@@ -245,7 +269,8 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
 
 VISE_PLUGIN_SHUTDOWN(const vise_host_api_v1* host) {
     if (vise_handle_valid(g_wait_tick)) host->unregister_tick(host->ctx, g_wait_tick);
-    if (g_input != nullptr) g_input->uninstall();
+    for (InputPath& in : g_inputs)
+        if (in.installed) in.source->uninstall();
     mt::plugin::shared().input_ready.store(false, std::memory_order_relaxed);
     mt::plugin::keyboard_shutdown(host);
     mt::plugin::game_prompt_shutdown(host);

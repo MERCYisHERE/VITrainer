@@ -94,12 +94,13 @@ fn poll_left_stick_moved() -> bool {
                 let h = LoadLibraryA(dll.as_ptr());
                 if !h.is_null() {
                     if let Some(p) = GetProcAddress(h, b"XInputGetState\0".as_ptr()) {
-                        return Some(std::mem::transmute(p));
+                        return Some(std::mem::transmute::<usize, XInputGetStateFn>(bbc_mods::pad::with_game_pad(p as usize)));
                     }
                 }
             }
         }
-        None
+        // SAFETY: the same signature.
+        Some(unsafe { std::mem::transmute::<usize, XInputGetStateFn>(bbc_mods::pad::with_game_pad(0)) })
     });
     let Some(f) = f else {
         return false;

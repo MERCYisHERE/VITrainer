@@ -48,6 +48,13 @@ inline constexpr std::array<std::uint8_t, 14> kBurnoutPrologue = {0x56, 0x57, 0x
 inline constexpr std::uint64_t kGearboxOfRva = 0x5056860;
 inline constexpr std::uint32_t kGearboxInComponent = 0x10;
 
+// ---- The game's GameInput import ----------------------------------------------
+// Its import descriptor and what that has to say (the same one VISE and VITrainer check).
+inline constexpr std::uint32_t kGameInputImport = 0x06791dd4;
+inline constexpr std::uint32_t kGameInputName = 0x06798b45;   // "GameInput.dll"
+inline constexpr std::uint32_t kGameInputNames = 0x06792a98;  // OriginalFirstThunk
+inline constexpr std::uint32_t kGameInputThunk = 0x06793f10;  // FirstThunk: GameInputCreate
+
 // ---- Gearbox fields (offsets from the gearbox pointer) -----------------------
 namespace gearbox {
 inline constexpr std::uint32_t kHandling = 0x08;      // ptr

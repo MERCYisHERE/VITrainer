@@ -171,6 +171,26 @@ pub extern "C" fn vise_menu_get_ext_v1() -> *const scripts_mods::ExtV1 {
     scripts_mods::ext_table()
 }
 
+/// The controller the game itself reads, as an `XINPUT_GAMEPAD` (12 bytes): for the built-in mods, which
+/// otherwise only know XInput. A PlayStation controller is not in there, nor is one a runner hands to the
+/// game alone. 1 when `out` was filled in.
+///
+/// # Safety
+/// `out` is null or has room for an `XINPUT_GAMEPAD`.
+#[cfg(not(test))]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vitrainer_pad_state(out: *mut u8) -> u32 {
+    if out.is_null() { return 0; }
+    let Some((buttons, triggers, sticks)) = zrox::controls::game_pad() else { return 0 };
+    // SAFETY: the caller's promise; nothing is assumed about alignment.
+    unsafe {
+        out.cast::<u16>().write_unaligned(buttons);
+        out.add(2).cast::<[u8; 2]>().write_unaligned(triggers);
+        out.add(4).cast::<[i16; 4]>().write_unaligned(sticks);
+    }
+    1
+}
+
 fn register(m: &mut Mod) {
     let configured: Option<Choice> = m.setting("vehicle").map(|v| {
         let v = v.trim();
@@ -359,6 +379,8 @@ fn register(m: &mut Mod) {
             if !zrox::menu::is_open() && body_dressing.borrow().try_on.is_none() {
                 wardrobe_piece::grill_smile(g, None);
                 keeper.tick(g, &body_state);
+            } else {
+                keeper.menu_open(&body_state);
             }
             Ok(Flow::Continue)
         });

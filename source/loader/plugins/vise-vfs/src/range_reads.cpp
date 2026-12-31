@@ -321,6 +321,12 @@ constexpr std::array<const wchar_t*, kModules> kRunnerModules = {nullptr, L"hust
                                                                  L"tequila_native.dll",
                                                                  L"clancy_native.dll"};
 
+// SUSPECT reads title files the same way. One process has one runner, so it takes CLANCY's place.
+HMODULE runner_module(std::size_t i) noexcept {
+    const HMODULE module = GetModuleHandleW(kRunnerModules[i]);
+    return module == nullptr && i == kModules - 1u ? GetModuleHandleW(L"suspect_native.dll") : module;
+}
+
 struct ModuleHooks {
     HMODULE module = nullptr;
     Import create;
@@ -1147,7 +1153,7 @@ std::string install_file_hooks(std::uintptr_t title_base) {
     };
     g_modules[0].module = reinterpret_cast<HMODULE>(title_base);
     for (std::size_t i = 1u; i < kModules; ++i) {
-        g_modules[i].module = GetModuleHandleW(kRunnerModules[i]);
+        g_modules[i].module = runner_module(i);
     }
     add(kRunnerModules[0], install_module<0>());
     add(kRunnerModules[1], install_module<1>());

@@ -39,6 +39,12 @@ const CONTEXT_CONTROL_AMD64: u32 = 0x0010_0001;
 static PAGES: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
 static PATCH_MUTEX: Mutex<()> = Mutex::new(());
 
+/// Nothing here patches code while this is held. Whoever patches stops all other threads for it; two that
+/// do so at once stop each other for good, so another mod's hooks are placed under this.
+pub fn hold_patches() -> std::sync::MutexGuard<'static, ()> {
+    PATCH_MUTEX.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 #[repr(align(16))]
 struct AlignedContext(CONTEXT);
 

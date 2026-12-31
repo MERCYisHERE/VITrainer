@@ -1,4 +1,27 @@
-# VITrainer v1.0.5 — Radio Volume, Clothes That Stay Per Character, Native & Classic Renderers From One Install, VISE 1.2.2 & Wardrobe Fixes
+# VITrainer v1.0.6 — SUSPECT Support, PS5 Manual Transmission, Mods on a G: Drive & Outfits That Come Back
+
+### New
+- **SUSPECT support:** Setup finds SUSPECT by itself, and one install works with both its classic and native renderers. It goes into SUSPECT's own `mods` folder, so SUSPECT updates leave it alone.
+- **Manual Transmission on PlayStation controllers:** **Circle** upshift, **Square** downshift, **L1** clutch. The menu shows PlayStation button names.
+- **Radio Volume, Fly, Free Camera, Body Studio, Chainsaw and Photo Mode hear every controller the game does.** PlayStation controllers, and controllers on SUSPECT, did nothing there before.
+- **Native First Person on SUSPECT:** the first-person button shows even when SUSPECT's own one is switched off.
+
+### Clothing & characters
+- **Your last outfit comes back when you start the game,** for both Jason and Lucia, no matter which one you played last.
+
+### Other mods
+- **Runners on a G: drive:** add-on models now load. TEQUILA keeps the letter G: for the game's own files, so custom models there were refused.
+- **Mods that use the same game function now work together.** Before, only the first one worked and the rest were blocked. This affected Maze Exhausts, Speedworks and Wheels.
+- **TEQUILA:** mods that need to start while the game is loading now do. They used to start too late.
+- **SUSPECT:** put other mods in `Suspect\mods\mods`, with their `stream` and `textures` folders. Mods that change parts of the game's files work there too.
+
+### Help
+- New [Troubleshooting](docs/TROUBLESHOOTING.md) answers for SUSPECT, G: drives, PlayStation controllers and outfits.
+
+### Installation
+Download **`VITrainer-Setup.exe`** directly (standalone web installer) or extract **`VITrainer-v1.0.6-Windows-x64.zip`** and double-click **`VITrainer-Setup.exe`**. Close the game first, select your runner (`LMB`, `VODKA`, `TEQUILA`, `SUSPECT`, `Whiskey`, `Larp`, etc.), click **Install now** (or **Update now**), and open the menu in-game with **F4** or **RB + D-pad Left**. [README](README.md) · [Installation and removal](docs/INSTALL.md).
+
+## VITrainer v1.0.5 — Radio Volume, Clothes That Stay Per Character, Native & Classic Renderers From One Install, VISE 1.2.2 & Wardrobe Fixes
 
 ### New
 - **Radio Volume** (Mods > Radio Volume): turn the car radio up or down right from the game's own radio menu. Hold the radio button (D-pad Left or Q) and press Y / B, or Up / Down. A slider under the song name appears and disappears with the menu. Pick from three styles; your volume is saved.
@@ -28,9 +51,6 @@
 - Fixes growing video memory use with frame generation overlays, and custom phone apps after loading a save.
 - Better support for TEQUILA, Darner, Suspect and Clancy native runners.
 - All VITrainer loader changes were carried over, so existing scripts and plugins keep working.
-
-### Installation
-Download **`VITrainer-Setup.exe`** directly (standalone web installer) or extract **`VITrainer-v1.0.5-Windows-x64.zip`** and double-click **`VITrainer-Setup.exe`**. Close the game first, select your runner (`LMB`, `VODKA`, `TEQUILA`, `Whiskey`, `Larp`, etc.), click **Install now** (or **Update now**), and open the menu in-game with **F4** or **RB + D-pad Left**. [README](README.md) · [Installation and removal](docs/INSTALL.md).
 
 ## VITrainer v1.0.4 — VISE 1.2.0, Volumetric Tire Smoke, Legal Open Carry, New Manual Transmission, Weather That Stays & Stutter Fixes
 

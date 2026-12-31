@@ -87,7 +87,7 @@ TEST_CASE("the shipped ini format parses") {
 }
 
 TEST_CASE("bad values keep defaults and warn") {
-    const auto r = parse_config("shift_up = L3\nover_rev_limit = 9\nhud = maybe\nnope = 1\njunk line\n");
+    const auto r = parse_config("shift_up = L4\nover_rev_limit = 9\nhud = maybe\nnope = 1\njunk line\n");
     CHECK(r.warnings.size() == 5);
     CHECK(r.config.shift_up == button::kB);
     CHECK(r.config.over_rev_limit == doctest::Approx(1.15f));

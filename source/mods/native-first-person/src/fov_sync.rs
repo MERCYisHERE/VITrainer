@@ -265,8 +265,10 @@ fn resolve_settings_ini() -> Option<PathBuf> {
         let p = PathBuf::from(dir).join(TITLE_STORAGE).join("settings.ini");
         p.is_file().then_some(p)
     };
-    if let Some(p) = std::env::var_os("LARP_DATA_DIR").and_then(from_env) {
-        return Some(p);
+    for name in ["LARP_DATA_DIR", "SUSPECT_NATIVE_DATA_DIR", "SUSPECT_DATA_DIR"] {
+        if let Some(p) = std::env::var_os(name).and_then(from_env) {
+            return Some(p);
+        }
     }
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {

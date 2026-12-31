@@ -253,7 +253,7 @@ bool run_tests()
         CHECK(g_orig_a(7) == 8);
         CHECK(g_detour_a_calls.load(std::memory_order_relaxed) == 1);
 
-        // One hook per target address: second install fails and leaves sentinel intact.
+        // A second hook that doesn't give the jump that is there now fails and leaves sentinel intact.
         CHECK(hookInstall(self_mod, image.page.bytes + kStockARva,
                           hook_test::fn_ptr_to_void(&detour_b), &sentinel,
                           nullptr, 0) == 0);
@@ -382,13 +382,22 @@ bool run_tests()
             CHECK(image.fn(kChainARva)(5) == 4105);
             CHECK(g_detour_chain_a_calls.load(std::memory_order_relaxed) == 1);
 
-            // Duplicate install on same target refused even with updated E9 bytes.
+            // The same detour twice on one target is refused even with updated E9 bytes; another
+            // plugin's is chained onto it and comes off again.
             std::array<uint8_t, 64> current_chain{};
             std::memcpy(current_chain.data(), image.page.bytes + kChainARva, 64);
             CHECK(hookInstall(self_mod, image.page.bytes + kChainARva,
-                              hook_test::fn_ptr_to_void(&detour_chain_b), &sentinel,
+                              hook_test::fn_ptr_to_void(&detour_chain_a), &sentinel,
                               current_chain.data(), 64) == 0);
             CHECK(sentinel == reinterpret_cast<void*>(static_cast<uintptr_t>(0x1u)));
+            const int second_id = hookInstall(
+                self_mod, image.page.bytes + kChainARva, hook_test::fn_ptr_to_void(&detour_chain_b),
+                reinterpret_cast<void**>(&g_orig_chain_b), current_chain.data(), 64);
+            CHECK(second_id > chain_id);
+            CHECK(image.fn(kChainARva)(5) == 9105);
+            CHECK(hookRemove(second_id) == TRUE);
+            CHECK(std::memcmp(image.page.bytes + kChainARva, current_chain.data(), 64) == 0);
+            CHECK(image.fn(kChainARva)(5) == 4105);
 
             // Third-party overwrite of our chained E9: hookRemove returns FALSE and preserves bytes.
             uint8_t* const chain_b4 = image.page.bytes + kChainARva + 4u;

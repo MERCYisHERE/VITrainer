@@ -125,6 +125,8 @@ pub fn start(g: &Game<'_>, swapped: [Option<(u64, String)>; 2]) {
         let own = g.store().get(&key(lead, OWN_LOOK)).map(|list| parse_item_list(&list)).unwrap_or_default();
         if character_swap::is_valid_lead_outfit(g, lead, &own) {
             remember(g, lead, 0, &own, None);
+        } else if !own.is_empty() {
+            zrox::log!("looks: {}'s saved look isn't their own body's: left out", lead_name(lead));
         }
     }
 }

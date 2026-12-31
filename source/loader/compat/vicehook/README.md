@@ -217,7 +217,7 @@ Inline function hooks (`hookInstall` / `hookRemove`) verify up to 256 expected
 bytes (including 64-byte prologues and optional null/0 expected spans), route
 stock prologues through VISE's `register_hook` / `EntryHook` table, support
 5-byte `E9` jump chaining when a target already starts with a matching `jmp
-rel32`, enforce one bridge hook per target address, publish `*original` before
+rel32`, chain the hooks of several plugins on one target address (only the same detour twice is refused), publish `*original` before
 patching, clean up module-owned hooks on unload and shutdown, and report
 `getHookFeature` `1` when the host enables `"hooks"`.
 

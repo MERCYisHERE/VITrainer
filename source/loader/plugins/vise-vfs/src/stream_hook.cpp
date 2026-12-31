@@ -21,13 +21,16 @@
 #  define VISE_VFS_STREAM_WIN64 0
 #endif
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <limits>
 #include <new>
+#include <string>
 #include <thread>
 
 namespace vise_vfs {
@@ -417,6 +420,41 @@ bool read_verified_raw_streamer(uintptr_t game_base,
     out_instance = reinterpret_cast<void*>(inst_addr);
     out_vtable = expected_vt;
     return true;
+}
+
+// VITrainer: runners put the title's package on G: and look there for whatever the title opens by that
+// letter, "xg:\\..." included (the title makes "g:\\..." of it). By the device its drive is on, or by the
+// volume's own name, a loose file on a real G: is opened itself; the title takes both for local files.
+// Empty: not on G:, or it can't be opened so.
+std::string g_drive_path_without_letter(std::string_view path) {
+    if (path.size() > 1u && (path[0] == 'x' || path[0] == 'X')) path.remove_prefix(1u);
+    if (path.size() < 3u || (path[0] != 'G' && path[0] != 'g') || path[1] != ':' ||
+        (path[2] != '\\' && path[2] != '/')) {
+        return {};
+    }
+    constexpr std::size_t kLongest = 250u; // the title keeps a path in 256 bytes
+    const auto usable = [](std::string& candidate) {
+        std::ranges::replace(candidate, '/', '\\');
+        if (candidate.size() > kLongest) return false;
+        const std::filesystem::path wide(std::u8string(
+            reinterpret_cast<const char8_t*>(candidate.data()), candidate.size()));
+        const HANDLE file = CreateFileW(wide.c_str(), GENERIC_READ,
+                                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE) return false;
+        CloseHandle(file);
+        return true;
+    };
+    char name[96]{};
+    if (QueryDosDeviceA("G:", name, sizeof(name)) != 0u && std::string_view(name).starts_with("\\Device\\")) {
+        std::string by_device = std::string("\\\\?\\globalroot") + name + std::string(path.substr(2u));
+        if (usable(by_device)) return by_device;
+    }
+    if (GetVolumeNameForVolumeMountPointA("G:\\", name, sizeof(name))) {
+        std::string by_volume = std::string(name) + std::string(path.substr(3u));
+        if (usable(by_volume)) return by_volume;
+    }
+    return {};
 }
 
 // Pure-POD SEH helpers (no C++ objects with destructors so MSVC __try compiles cleanly).
@@ -953,7 +991,9 @@ std::size_t bind_pending_entries_live(StreamIndex* index,
 
             uint16_t raw_idx = kInvalidRawEntryIndex;
             StreamAssetMeta meta{};
-            const std::string raw_path = raw_streamer_path_for_local_file(entry.local_utf8_path);
+            std::string raw_path = raw_streamer_path_for_local_file(entry.local_utf8_path);
+            if (std::string by_device = g_drive_path_without_letter(raw_path); !by_device.empty())
+                raw_path = std::move(by_device);
             const bool via_xg = (raw_path != entry.local_utf8_path);
             const bool call_ok = seh_bind_raw_file(
                 raw_streamer, raw_vtable, raw_path.c_str(), &raw_idx, &meta);

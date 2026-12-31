@@ -478,12 +478,20 @@ pub(crate) fn appearance_generation(lead: usize) -> u32 {
     OUTFIT_GENERATION[lead].load(Ordering::Acquire)
 }
 
-/// True while any Character Swap outfit restore (NPC or default lead) is still in flight.
-pub fn is_restoring() -> bool {
-    RESTORING[LUCIA].load(Ordering::Acquire)
-        || RESTORING[JASON].load(Ordering::Acquire)
-        || RESTORING_LEAD[LUCIA].load(Ordering::Acquire)
-        || RESTORING_LEAD[JASON].load(Ordering::Acquire)
+/// True while the saved look of the lead being played (as themselves or as someone else) is still going on.
+pub fn is_restoring(g: &Game<'_>) -> bool {
+    waits_for(playing(g), [LUCIA, JASON].map(|lead| {
+        RESTORING[lead].load(Ordering::Acquire) || RESTORING_LEAD[lead].load(Ordering::Acquire)
+    }))
+}
+
+/// A saved look only holds back the lead it is for: the other one's waits for them to be played,
+/// however long that takes. (Nobody known to be played: either counts.)
+fn waits_for(played: Option<usize>, restoring: [bool; 2]) -> bool {
+    match played {
+        Some(lead) => restoring.get(lead).copied().unwrap_or(false),
+        None => restoring.contains(&true),
+    }
 }
 
 /// True when `items` contains `lead`'s exclusive head and eyes meshes (`LUCIA_HEAD` + `LUCIA_EYES`
@@ -743,7 +751,7 @@ pub(crate) fn not_on(worn: &[Item], wanted: &[Item]) -> Vec<Item> {
         .collect()
 }
 
-fn note_missing(what: &str, missing: &[Item], of: usize) {
+pub(crate) fn note_missing(what: &str, missing: &[Item], of: usize) {
     if missing.is_empty() {
         return;
     }
@@ -884,7 +892,7 @@ fn watch_swap_anatomy(g: &Game<'_>, lead: usize, model: u64, edit: looks::EditSt
         if playing(g) != Some(lead)
             || !ready(g, lead)
             || g.character_swap_pending_apply(lead)
-            || is_restoring()
+            || is_restoring(g)
             || edit.get().pending
             || !g.player().is_ok_and(|ped| ped.ready_to_render().unwrap_or(false))
         {
@@ -1828,6 +1836,17 @@ pub fn describe(g: &Game<'_>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_other_leads_saved_look_holds_nobody_back() {
+        // Lucia plays as someone else, but Jason is played: her look waits for her, his goes on.
+        assert!(!waits_for(Some(JASON), [true, false]));
+        assert!(waits_for(Some(LUCIA), [true, false]));
+        assert!(waits_for(Some(JASON), [false, true]));
+        assert!(waits_for(None, [true, false]));
+        assert!(!waits_for(None, [false, false]));
+    }
+
 
     #[test]
     fn people_go_to_the_lead_of_their_build() {

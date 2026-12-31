@@ -1,4 +1,4 @@
-VITrainer 1.0.5 with the VISE 1.2.2 runtime and BBC Mods 0.7.86
+VITrainer 1.0.6 with the VISE 1.2.2 runtime and BBC Mods 0.7.86
 
 Install or update using VITrainer-Setup.exe. The canonical vise-menu.asi contains the VITrainer menu. Open the menu with F4 or RB + D-pad Left.
 

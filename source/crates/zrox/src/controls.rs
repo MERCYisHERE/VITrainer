@@ -247,7 +247,7 @@ pub fn enable(_: &Game<'_>, control: Control) {
     unsafe { raw::call(&cmd::ENABLE_CONTROL_ACTION, &a, 0) };
 }
 
-/// Raw analog axes and digital buttons read directly from the host's XInput controller,
+/// Raw analog axes and digital buttons read directly from the controller,
 /// bypassing game control-disable flags and working even while the trainer menu is open.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PadAxes {
@@ -305,10 +305,56 @@ fn deadzone_trigger(raw: u8, dz: f32) -> f32 {
     if v <= dz { 0.0 } else { (v - dz) / (1.0 - dz) }
 }
 
-/// Reads the first active XInput controller's raw sticks, triggers and buttons directly from Windows
-/// (via `vise_xinput_get_raw_state` / `XInputGetState`), so features like Fly and Free Camera stay
-/// responsive on a controller even when game movement controls are disabled or the menu is open.
+impl PadAxes {
+    fn idle(&self) -> bool {
+        self.buttons == 0 && [self.lx, self.ly, self.rx, self.ry, self.lt, self.rt].iter().all(|v| *v == 0.0)
+    }
+
+    /// The controller the game reads itself.
+    fn of_game(pad: zrox_rt::pad_filter::Pad) -> Self {
+        let (buttons, [lt, rt], [lx, ly, rx, ry]) = pad.xinput();
+        Self {
+            lx: deadzone_stick(lx, 0.16),
+            ly: deadzone_stick(ly, 0.16),
+            rx: deadzone_stick(rx, 0.16),
+            ry: deadzone_stick(ry, 0.16),
+            lt: deadzone_trigger(lt, 0.08),
+            rt: deadzone_trigger(rt, 0.08),
+            buttons,
+        }
+    }
+
+    /// XInput's controller while it is used, else the game's own: a PlayStation controller, or one a runner
+    /// hands to the game alone, is not in XInput at all, or only as one that never moves.
+    fn pick(xinput: Option<Self>, game: Option<Self>) -> Option<Self> {
+        match xinput {
+            Some(pad) if !pad.idle() => Some(pad),
+            _ => game.or(xinput),
+        }
+    }
+}
+
+/// The game's own controller as an `XINPUT_GAMEPAD` (buttons, triggers, sticks), without what the menu keeps
+/// from the game: for plug-ins that only know XInput. `None` when there is none.
+pub fn game_pad() -> Option<(u16, [u8; 2], [i16; 4])> {
+    // A plug-in may ask before the menu is linked in, when there is no clock yet either.
+    if !zrox_rt::link::is_linked() {
+        return None;
+    }
+    zrox_rt::pad_filter::pad(zrox_rt::sys::now_ms(), true).map(|pad| pad.xinput())
+}
+
+/// Reads the controller: XInput's, or the one the game reads itself where XInput has none in use, so
+/// features like Fly and Free Camera stay responsive on it even when game movement controls are disabled
+/// or the menu is open.
 pub fn host_pad_axes() -> Option<PadAxes> {
+    let game = zrox_rt::pad_filter::pad(zrox_rt::sys::now_ms(), false).map(PadAxes::of_game);
+    PadAxes::pick(xinput_pad_axes(), game)
+}
+
+/// Reads the first active XInput controller's raw sticks, triggers and buttons directly from Windows
+/// (via `vise_xinput_get_raw_state` / `XInputGetState`).
+fn xinput_pad_axes() -> Option<PadAxes> {
     use core::sync::atomic::{AtomicUsize, Ordering};
     type GetState = unsafe extern "system" fn(u32, *mut XInputState) -> u32;
     #[repr(C)]
@@ -366,4 +412,21 @@ pub fn host_pad_axes() -> Option<PadAxes> {
         }
     }
     connected.then_some(out)
+}
+
+#[cfg(test)]
+mod pad_tests {
+    use super::*;
+
+    #[test]
+    fn the_games_own_controller_counts_where_xinput_has_none_in_use() {
+        let radio = PadAxes { buttons: 0x0004, ..PadAxes::default() };
+        let other = PadAxes { lx: 0.5, ..PadAxes::default() };
+        let picked = |x, g| PadAxes::pick(x, g).map(|p| (p.buttons, p.lx));
+        assert_eq!(picked(None, Some(radio)), Some((4, 0.0)));
+        assert_eq!(picked(Some(PadAxes::default()), Some(radio)), Some((4, 0.0)));
+        assert_eq!(picked(Some(other), Some(radio)), Some((0, 0.5)));
+        assert_eq!(picked(Some(PadAxes::default()), None), Some((0, 0.0)));
+        assert_eq!(picked(None, None), None);
+    }
 }

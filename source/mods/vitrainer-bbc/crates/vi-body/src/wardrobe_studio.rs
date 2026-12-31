@@ -2904,7 +2904,7 @@ fn get_xinput_fn() -> Option<FnXInputGetState> {
                         h,
                         b"XInputGetState\0".as_ptr(),
                     ) {
-                        f_ptr = p as usize;
+                        f_ptr = bbc_mods::pad::with_game_pad(p as usize);
                         XINPUT_GET_STATE.store(f_ptr, Ordering::Release);
                         break;
                     }
@@ -2912,11 +2912,10 @@ fn get_xinput_fn() -> Option<FnXInputGetState> {
             }
         }
     }
-    if f_ptr != 0 {
-        Some(unsafe { std::mem::transmute::<usize, FnXInputGetState>(f_ptr) })
-    } else {
-        None
+    if f_ptr == 0 {
+        f_ptr = bbc_mods::pad::with_game_pad(0);
     }
+    Some(unsafe { std::mem::transmute::<usize, FnXInputGetState>(f_ptr) })
 }
 
 fn poll_xinput_gamepad() -> Option<XInputGamepad> {

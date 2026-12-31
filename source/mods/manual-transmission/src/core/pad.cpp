@@ -11,6 +11,13 @@ struct Named {
     std::uint32_t bit;
 };
 
+// What a PlayStation pad calls them: read from the ini as well, never written.
+constexpr std::array<Named, 12> kPlayStation{{
+    {"CROSS", button::kA},   {"CIRCLE", button::kB},  {"SQUARE", button::kX}, {"TRIANGLE", button::kY},
+    {"L1", button::kLB},     {"R1", button::kRB},     {"L3", button::kLS},    {"R3", button::kRS},
+    {"CREATE", button::kView}, {"SHARE", button::kView}, {"TOUCHPAD", button::kView}, {"OPTIONS", button::kMenu},
+}};
+
 constexpr std::array<Named, 14> kButtons{{
     {"A", button::kA},       {"B", button::kB},       {"X", button::kX},     {"Y", button::kY},
     {"LB", button::kLB},     {"RB", button::kRB},     {"LS", button::kLS},   {"RS", button::kRS},
@@ -31,6 +38,9 @@ bool iequals(std::string_view a, std::string_view b) {
 
 std::optional<std::uint32_t> parse_button(std::string_view name) {
     for (const auto& b : kButtons) {
+        if (iequals(b.name, name)) return b.bit;
+    }
+    for (const auto& b : kPlayStation) {
         if (iequals(b.name, name)) return b.bit;
     }
     return std::nullopt;

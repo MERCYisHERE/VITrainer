@@ -44,19 +44,23 @@ pub fn native_runner() -> bool {
 }
 
 /// The folder of the classic runner's program. A native runner's program sits in a folder of its
-/// own, so there it is the folder that holds this file's `mods` folder.
+/// own, so there it is the folder that holds this file's `mods` folder; so it is with SUSPECT, which
+/// keeps mods in one folder for all its versions.
 pub fn runner_dir() -> Option<std::path::PathBuf> {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW};
-    if !native_runner() {
-        return std::env::current_exe().ok()?.parent().map(std::path::Path::to_path_buf);
-    }
+    let program = std::env::current_exe().ok()?.parent().map(std::path::Path::to_path_buf);
     let name: Vec<u16> = "car_wardrobe.dll\0".encode_utf16().collect();
     let mut path = [0u16; 1024];
     // SAFETY: a terminated name and a buffer of the length given.
     let length = unsafe { GetModuleFileNameW(GetModuleHandleW(name.as_ptr()), path.as_mut_ptr(), path.len() as u32) } as usize;
     let file = std::path::PathBuf::from(std::ffi::OsString::from_wide(path.get(..length)?));
-    file.parent()?.parent().map(std::path::Path::to_path_buf)
+    let holder = file.parent()?.parent().map(std::path::Path::to_path_buf);
+    let core = |dir: &std::path::PathBuf| dir.join("vise_core.dll").is_file();
+    let away = holder.as_ref().is_some_and(|dir| {
+        dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("mods")) && core(dir)
+    }) && !program.as_ref().is_some_and(core);
+    if native_runner() || away { holder } else { program }
 }
 
 pub fn init_log() {

@@ -25,7 +25,7 @@ use windows_sys::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, SHGetKn
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const DRIVE_FIXED: u32 = 3;
 
-pub const APP_VERSION: &str = "1.0.5";
+pub const APP_VERSION: &str = "1.0.6";
 pub const MANIFEST_NAME: &str = ".vitrainer-install-manifest.json";
 pub const CLI_MANIFEST_NAME: &str = ".vise-manage-manifest.json";
 pub const OPTIONAL_SELECTION_REL: &str = "plugins/VITrainer-OptionalMods.ini";
@@ -368,7 +368,90 @@ pub fn unique_id() -> String {
     unique_suffix()
 }
 
+/// Whether `dir` is where SUSPECT keeps its versions, its native engine and its `mods` folder. That is in
+/// the user's own folder whatever place was chosen for its launcher.
+fn is_suspect_home(dir: &Path) -> bool {
+    dir.join("native").join("suspect-native.exe").is_file() || !suspect_classic_exes(dir).is_empty()
+}
+
+fn suspect_classic_exes(home: &Path) -> Vec<PathBuf> {
+    let Ok(versions) = fs::read_dir(home.join("versions")) else { return Vec::new() };
+    let mut exes: Vec<PathBuf> = versions
+        .flatten()
+        .flat_map(|v| ["suspect-classic.exe", "suspect-classic-znver5.exe"].map(|exe| v.path().join(exe)))
+        .filter(|exe| exe.is_file())
+        .collect();
+    exes.sort();
+    exes
+}
+
+fn suspect_home() -> Option<PathBuf> {
+    let home = std::env::var_os("SUSPECT_HOME").filter(|v| !v.is_empty()).map(PathBuf::from);
+    let usual = std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Suspect"));
+    [home, usual].into_iter().flatten().find(|dir| is_suspect_home(dir))
+}
+
+fn suspect_launcher_in(dir: &Path) -> Option<PathBuf> {
+    Some(dir.join("Suspect-Launcher.exe")).filter(|p| p.is_file())
+}
+
+/// SUSPECT's `mods` folder, for any folder of SUSPECT: both of its engines load what is there, and it
+/// stays when a new version comes.
+fn suspect_mods_for(dir: &Path) -> Option<PathBuf> {
+    let home = dir
+        .ancestors()
+        .take(4)
+        .find(|d| is_suspect_home(d))
+        .map(Path::to_path_buf)
+        .or_else(|| suspect_launcher_in(dir).and_then(|_| suspect_home()))?;
+    Some(home.join("mods"))
+}
+
+/// SUSPECT's folder when `mods` is the `mods` folder in it.
+fn suspect_home_of(mods: &Path) -> Option<&Path> {
+    mods.parent()
+        .filter(|home| mods.file_name().is_some_and(|n| n.eq_ignore_ascii_case("mods")) && is_suspect_home(home))
+}
+
+/// SUSPECT's launcher may be anywhere: beside the other runners, most likely.
+fn find_suspect_launcher(home: &Path) -> Option<PathBuf> {
+    if let Some(found) = suspect_launcher_in(home) {
+        return Some(found);
+    }
+    let bundle = bundle_dir();
+    let mut around: Vec<PathBuf> = bundle.ancestors().skip(1).take(2).map(Path::to_path_buf).collect();
+    for drive in fixed_drives() {
+        for rel in [
+            "Games\\Grand Theft Auto VI\\Translation Layers",
+            "Games\\Grand Theft Auto VI",
+            "Games\\GTA VI\\Translation Layers",
+            "Games\\GTA VI",
+            "Games",
+        ] {
+            around.push(drive.join(rel));
+        }
+    }
+    if let Some(user) = std::env::var_os("USERPROFILE").map(PathBuf::from) {
+        around.extend(["Desktop", "Downloads", "Documents"].map(|sub| user.join(sub)));
+    }
+    around.iter().find_map(|dir| {
+        suspect_launcher_in(dir).or_else(|| {
+            fs::read_dir(dir).ok()?.flatten().take(60).find_map(|e| suspect_launcher_in(&e.path()))
+        })
+    })
+}
+
+/// The game's folder as SUSPECT's launcher has it.
+fn suspect_game_dir(home: &Path) -> Option<PathBuf> {
+    let raw = fs::read_to_string(home.join("launcher").join("config.json")).ok()?;
+    let config: serde_json::Value = serde_json::from_str(raw.trim_start_matches('\u{feff}')).ok()?;
+    config.get("game_dir").and_then(|v| v.as_str()).map(PathBuf::from).filter(|dir| dir.is_dir())
+}
+
 pub fn runner_short_name(dir: &Path) -> String {
+    if let Some(home) = suspect_home_of(dir) {
+        return home.file_name().map(|n| n.to_string_lossy().to_uppercase()).unwrap_or_else(|| "SUSPECT".to_string());
+    }
     let leaf = dir
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
@@ -605,6 +688,12 @@ pub fn is_pure_game_data_folder(dir: &Path) -> bool {
 
 pub fn resolve_subfolder_redirect(dir: &Path) -> (PathBuf, Vec<String>, bool) {
     let dir = normalize_dir(dir);
+    if let Some(mods) = suspect_mods_for(&dir) {
+        let _ = fs::create_dir_all(&mods);
+        let mods = normalize_dir(&mods);
+        let redirected = mods != dir;
+        return (mods, vec!["Suspect-Launcher.exe".to_string()], redirected);
+    }
     // If the user selects TEQUILA\native, redirect up to the parent TEQUILA folder
     // because xinput1_4.dll / vise_core.dll / plugins live at the TEQUILA root.
     if dir
@@ -672,6 +761,20 @@ pub fn running_runners_in_dir(target_dir: &Path) -> Vec<RunningRunner> {
                     pid: 0,
                     dir: Some(normalize_dir(target_dir)),
                 });
+            }
+        }
+    }
+    if let Some(home) = suspect_home_of(target_dir) {
+        let mut exes = suspect_classic_exes(home);
+        exes.extend(["native\\native\\suspect-native.exe", "native\\suspect-native.exe"].map(|rel| home.join(rel)));
+        for exe in exes {
+            if exe.is_file() && is_file_locked(&exe) {
+                locked.push(RunningRunner {
+                    name: exe.file_name().unwrap_or_default().to_string_lossy().to_string(),
+                    pid: 0,
+                    dir: Some(normalize_dir(target_dir)),
+                });
+                break;
             }
         }
     }
@@ -856,6 +959,10 @@ pub fn find_candidate_runners(bundle: &Path) -> Vec<RunnerCandidate> {
                 }
             }
         }
+    }
+
+    if let Some(home) = suspect_home() {
+        add(&home.join("mods"), "Suspect-Launcher.exe".to_string(), false, "LocalAppData");
     }
 
     // 1. LocalAppData / AppData & BBC Mod Manager config
@@ -1647,6 +1754,9 @@ fn find_game_root_for_showroom(target_dir: &Path, bundle_dir: &Path) -> Option<P
         roots.push(p.join("AMERICAS"));
     };
 
+    if let Some(dir) = suspect_home_of(target_dir).and_then(suspect_game_dir) {
+        push_pair(dir);
+    }
     for var in ["VITRAINER_GAME_ROOT", "VICTORY_GAME_DIR", "LARP_GAME_DIR", "VODKA_GAME_DIR", "TEQUILA_GAME_DIR"] {
         if let Ok(val) = std::env::var(var) {
             let v = val.trim().trim_matches('"');
@@ -1818,6 +1928,9 @@ pub fn resolve_launch_target(target_dir: &Path, runner_exes: &[String]) -> Optio
             }
         }
     }
+    if let Some(home) = suspect_home_of(target_dir) {
+        return find_suspect_launcher(home).map(|p| p.to_string_lossy().to_string());
+    }
     if let Ok(rd) = fs::read_dir(target_dir) {
         let mut launchers: Vec<String> = rd
             .flatten()
@@ -1897,7 +2010,7 @@ pub fn install_core(
             exit_code: 1,
             title: "Wrong folder selected".to_string(),
             subtitle: "That looks like your GTA VI .rpf game data folder (no runner executable).".to_string(),
-            details: vec!["Select your runner folder instead (e.g. LMB\\bin, VODKA, TEQUILA, or Vesper).".to_string()],
+            details: vec!["Select your runner folder instead (e.g. LMB\\bin, VODKA, TEQUILA, SUSPECT, or Vesper).".to_string()],
             target_dir,
             launch_target: None,
             warnings: Vec::new(),
@@ -2313,6 +2426,19 @@ pub fn install_core(
         tracked.insert(OPTIONAL_SELECTION_REL.to_string());
         if let Ok(h) = sha256_file(&opt_path) {
             new_hashes.insert(OPTIONAL_SELECTION_REL.to_string(), h);
+        }
+
+        // SUSPECT tells mods nothing of the game's folder that they all know how to read: this file does.
+        if let Some(game) = suspect_home_of(&target_dir).and_then(suspect_game_dir) {
+            let rel = "game-dir.txt";
+            let file = target_dir.join(rel);
+            journal
+                .write_text(&format!("{}\n", game.display()), &file)
+                .map_err(|e| (1, format!("Could not write {rel}: {e}")))?;
+            tracked.insert(rel.to_string());
+            if let Ok(h) = sha256_file(&file) {
+                new_hashes.insert(rel.to_string(), h);
+            }
         }
 
         // Auto-update launch helper (silent zero-console Launch-VITrainer.exe + legacy cmd)
@@ -3598,6 +3724,38 @@ mod tests {
         left.sort();
         assert_eq!(left, ["RadioVolumeControl.asi", "ViceLua.asi"]);
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn suspect_folders_lead_to_its_mods() {
+        let base = normalize_dir(&std::env::temp_dir()).join(format!("vitrainer-suspect-{}", unique_id()));
+        let home = base.join("Suspect");
+        let version = home.join("versions").join("v3.2.1");
+        for exe in [version.join("suspect-classic.exe"), home.join("native").join("suspect-native.exe")] {
+            fs::create_dir_all(exe.parent().unwrap()).unwrap();
+            fs::write(exe, b"x").unwrap();
+        }
+        fs::create_dir_all(home.join("launcher")).unwrap();
+        let config = serde_json::json!({ "game_dir": base.to_string_lossy() }).to_string();
+        fs::write(home.join("launcher").join("config.json"), config).unwrap();
+        let mods = home.join("mods");
+        for picked in [home.clone(), version.clone(), home.join("native"), mods.clone(), home.join("launcher")] {
+            let (dir, exes, _) = resolve_subfolder_redirect(&picked);
+            assert_eq!(dir, normalize_dir(&mods), "{}", picked.display());
+            assert_eq!(exes, ["Suspect-Launcher.exe"]);
+        }
+        assert_eq!(runner_short_name(&mods), "SUSPECT");
+        assert_eq!(suspect_game_dir(&home), Some(base.clone()));
+        assert!(running_runners_in_dir(&mods).is_empty());
+
+        // Other runners keep their own folders.
+        let other = base.join("TEQUILA");
+        fs::create_dir_all(other.join("native")).unwrap();
+        fs::write(other.join("tequila.exe"), b"x").unwrap();
+        assert_eq!(resolve_subfolder_redirect(&other).0, normalize_dir(&other));
+        assert_eq!(resolve_subfolder_redirect(&other.join("native")).0, normalize_dir(&other));
+        assert_eq!(runner_short_name(&other), "TEQUILA");
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]

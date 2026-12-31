@@ -11,6 +11,8 @@
 //! in sole control. When `bbc_mods.dll` is not loaded, all 5 mods run standalone inside
 //! VITrainer and are controlled live from VITrainer's `BBC Mods` menu via C-ABI exports.
 
+mod early_mods;
+mod game_dir;
 mod photo_mode;
 mod phone_folder;
 mod rpc;
@@ -396,6 +398,8 @@ pub unsafe extern "C" fn vitrainer_plugin_init(
 
     INIT_ONCE.call_once(|| {
         init_logging();
+        game_dir::tell_vise();
+        early_mods::start();
         if optional_mods::enabled(9) { rpc::start(); }
 
         let bbc_overridden = is_bbc_dll_loaded();
@@ -439,7 +443,9 @@ pub unsafe extern "C" fn vitrainer_plugin_init(
             let log = |msg: &str| if let Some(host) = host {
                 host_log(unsafe { &*(host as *const VitrainerHostApiV1) }, VITRAINER_LOG_INFO, msg);
             };
+            early_mods::game_starts();
             set_up_mods(base, image_size, tls_index, bbc_overridden, &log);
+            early_mods::set_up();
         });
     });
 

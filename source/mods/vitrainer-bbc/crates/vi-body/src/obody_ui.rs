@@ -1016,11 +1016,11 @@ fn poll_gamepad_buttons() -> u16 {
             let h = GetModuleHandleA(dll.as_ptr());
             if !h.is_null() {
                 if let Some(p) = GetProcAddress(h, b"XInputGetState\0".as_ptr()) {
-                    return Some(std::mem::transmute(p));
+                    return Some(std::mem::transmute::<usize, FnXInputGetState>(bbc_mods::pad::with_game_pad(p as usize)));
                 }
             }
         }
-        None
+        Some(std::mem::transmute::<usize, FnXInputGetState>(bbc_mods::pad::with_game_pad(0)))
     });
     let Some(get_state) = f else {
         return 0;

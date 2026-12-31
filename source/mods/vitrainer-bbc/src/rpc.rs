@@ -58,7 +58,7 @@ fn configure(dir:&Path, snapshot:&Path)->Result<(),String>{
             }
         }
     }
-    if let Some(data) = std::env::var_os("LARP_DATA_DIR") {
+    if let Some(data) = ["LARP_DATA_DIR", "SUSPECT_NATIVE_DATA_DIR", "SUSPECT_DATA_DIR"].into_iter().find_map(std::env::var_os) {
         if Path::new(&data).is_dir() {
             cfg["paths"]["larp_data_dir"] = data.to_string_lossy().into_owned().into();
         }

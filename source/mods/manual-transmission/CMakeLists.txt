@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(ManualTransmission
-    VERSION 0.3.0
+    VERSION 0.3.1
     DESCRIPTION "Drop-in manual gearbox for GTA VI 1.0.2.1 (VISE plugin), ported from Manual-6"
     LANGUAGES CXX)
 
@@ -81,6 +81,7 @@ add_library(mt_core STATIC
     src/core/hud.cpp
     src/core/keyboard.cpp
     src/core/pad.cpp
+    src/core/pad_router.cpp
     src/core/player_detect.cpp
     src/core/shift_input.cpp)
 target_include_directories(mt_core PUBLIC src)
@@ -96,6 +97,8 @@ if(WIN32)
         src/plugin/hud.cpp
         src/plugin/input_keyboard.cpp
         src/plugin/input_sdl3.cpp
+        src/plugin/input_title.cpp
+        src/plugin/pad_shift.cpp
         src/plugin/plugin_state.cpp
         src/plugin/vehicle_probe.cpp)
     target_link_libraries(ManualTransmission PRIVATE mt_core mt_vise_sdk mt_minhook mt_warnings)
@@ -137,6 +140,7 @@ if(MT_BUILD_TESTS)
         tests/test_hud.cpp
         tests/test_keyboard.cpp
         tests/test_pad.cpp
+        tests/test_pad_router.cpp
         tests/test_player_detect.cpp
         tests/test_shared_state.cpp
         tests/test_shift_input.cpp)

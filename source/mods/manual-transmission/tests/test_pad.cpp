@@ -9,8 +9,21 @@ TEST_CASE("button names parse case-insensitively") {
     CHECK(parse_button("lb") == button::kLB);
     CHECK(parse_button("Right") == button::kRight);
     CHECK(parse_button("VIEW") == button::kView);
-    CHECK_FALSE(parse_button("L3").has_value());
+    CHECK_FALSE(parse_button("L4").has_value());
     CHECK_FALSE(parse_button("").has_value());
+}
+
+TEST_CASE("PlayStation button names are read too") {
+    CHECK(parse_button("circle") == button::kB);
+    CHECK(parse_button("Square") == button::kX);
+    CHECK(parse_button("CROSS") == button::kA);
+    CHECK(parse_button("TRIANGLE") == button::kY);
+    CHECK(parse_button("L1") == button::kLB);
+    CHECK(parse_button("R1") == button::kRB);
+    CHECK(parse_button("L3") == button::kLS);
+    CHECK(parse_button("R3") == button::kRS);
+    CHECK(parse_button("TOUCHPAD") == button::kView);
+    CHECK(parse_button("OPTIONS") == button::kMenu);
 }
 
 TEST_CASE("button names round-trip") {
